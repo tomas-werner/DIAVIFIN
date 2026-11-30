@@ -62,6 +62,8 @@ def source_context(records,selections,currency,company_id):
         if not pair or pair[0]!=code or pair[1].get('deleted') or (code!='core.company' and pair[1].get('company')!=company_id):fail('Version, exercice ou période absent du dossier.')
         return pair[1]
     company=ref(company_id,'core.company')
+    from .statement_builder import require_current_sources
+    require_current_sources(records,[x.snapshot_id for x in selections])
     selected=[]; years=set(); source_count=0; rowsets={x.snapshot_id:[] for x in selections}
     if len(rowsets)!=len(selections):fail('Versions dupliquées.')
     for code,r in records.values():

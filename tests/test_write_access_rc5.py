@@ -70,9 +70,9 @@ with tempfile.TemporaryDirectory() as td:
     policy(editor,{},['vault_withdraw']);assert e.post(url+'/vault/'+did+'/withdraw',headers=H,data={'reason':'Synthetic withdrawal'}).status_code==200
     # A custom form cannot inherit rights by declaring a standard family.
     policy(editor,{'16':['create']},['configuration'])
-    state=latest()['state'];state['customForms']=[{'code':'custom.acl_fixture','family':'16','company':True,'label':'Synthetic form','fields':[]}]
+    state=latest()['state'];state['customForms']=[{'code':'custom.acl_fixture','family':'16','company':True,'label':'Synthetic form','fields':[dict(key='x_label',label='Libellé',type='text',required=False,readonly=False,mode='detail',settings={})]}]
     save(e,state)
-    custom=rr('custom-row',{'label':'Test custom'})
+    custom=rr('custom-row',{'x_label':'Test custom'})
     patch(e,[('custom.acl_fixture',custom)],403)
     policy(editor,{'custom':['create']});patch(e,[('custom.acl_fixture',custom)])
     # In mandatory mode, no policy means no writes, even for an administrator.

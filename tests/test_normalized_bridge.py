@@ -23,18 +23,47 @@ for kind in ['amount','reference','duplicate','date','unit','missing_country']:
     else:del bad['rows']['core.company'][0]['values']['country_code']
     try:prepare(bad,'wid',3);raise AssertionError(kind+' accepted')
     except ValueError:pass
+# RC11: accounts, parent-before-child ordering and balance generated columns.
+from tests.test_sage_intake_rc11 import RAW
+from backend.sage_intake import plan as sage_plan,make_rows
+b=copy.deepcopy(s);b['rows']['core.fiscal_year'][0]['values']['closed']=False
+# Reuse the source schema with an independent synthetic 2025 fixture.
+raw=RAW.replace(b'010126',b'010125').replace(b'150226',b'150225').replace(b'160226',b'160225')
+summary,lines=sage_plan(b,1,raw,'cp850','p','RAN');assert summary['eligible']
+sid,bid=make_rows(b,summary,lines,True)
+p8=prepare(b,'wid',4);assert len(p8['rows'])==12 and p8['summary']['eligible']['accounting.balance_line']==3 and p8['summary']['excluded_forms']['imports.batch']==1
+for z in p8['rows']:
+    if z['table']=='accounting.balance_line':assert 'closing_debit' not in z['values'] and 'closing_credit' not in z['values']
+for kind in ('closing','parent','cycle','duplicate','missing'):
+    broken=copy.deepcopy(b)
+    if kind=='closing':broken['rows']['accounting.balance_line'][0]['values']['closing_credit']='999'
+    if kind=='parent':broken['rows']['accounting.account'][0]['values']['parent_id']='absent'
+    if kind=='cycle':broken['rows']['accounting.account'][0]['values']['parent_id']=broken['rows']['accounting.account'][0]['id']
+    if kind=='duplicate':broken['rows']['accounting.account'][1]['values']['code']=broken['rows']['accounting.account'][0]['values']['code']
+    if kind=='missing':del broken['rows']['accounting.balance_line'][0]['values']['opening_debit']
+    try:prepare(broken,'wid',4);raise AssertionError(kind+' accepted')
+    except ValueError:pass
+
 # Use actual verified SQLite source; no database production data in recipe.
 with tempfile.TemporaryDirectory() as td:
     src=Path(td)/'source.sqlite3';os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(src);c.create_account('bridge-admin','Synthetic','Synthetic-test-1!',True);t=TestClient(app);t.post('/api/collab/login',headers=H,json={'login':'bridge-admin','password':'Synthetic-test-1!'}).raise_for_status();wid=t.post('/api/collab/admin/workspaces',headers=H,json={'label':'Synthetic bridge'}).json()['id'];s['rows']['accounting.statement_line'][0]['status']='draft';s['rows']['core.fiscal_year'][0]['values']['closed']=False
-    t.put('/api/collab/workspaces/'+wid,headers=H,json={'revision':0,'state':s}).raise_for_status();plan=read_plan(src,wid);assert len(plan['rows'])==5 and plan['source_revision']==1
+    t.put('/api/collab/workspaces/'+wid,headers=H,json={'revision':0,'state':s}).raise_for_status()
+    # Create the Sage batch through the actual server endpoint, not by forging a receipt.
+    from tests.test_sage_intake_rc11 import request
+    ep='/api/collab/workspaces/'+wid
+    q=request(t,ep,raw=raw,period_id='p');q.raise_for_status();pv=q.json()['summary'];assert pv['eligible']
+    q=request(t,ep,'commit',raw=raw,period_id='p',preview_id=pv['preview_id'],revision=str(pv['workspace_revision']),confirm_coverage='true',confirm_opening='true',provisional='true');q.raise_for_status()
+    plan=read_plan(src,wid);assert len(plan['rows'])==12 and plan['source_revision']==2
     pg=os.getenv('DIAVIFIN_TEST_DATABASE_URL')
     if pg:
-        r=apply_test(plan,pg,'RC4_RECIPE');assert r['mapped']==5
+        r=apply_test(plan,pg,'RC4_RECIPE');assert r['mapped']==12
         e=create_engine(pg)
         with e.connect() as conn:
             assert conn.execute(text('SELECT amount FROM accounting.statement_line')).scalar_one()==Decimal('1000.1234')
-            assert conn.execute(text('SELECT count(*) FROM pilot_bridge.source_map')).scalar_one()==5
+            assert conn.execute(text('SELECT count(*) FROM pilot_bridge.source_map')).scalar_one()==12
+            assert conn.execute(text('SELECT count(*) FROM accounting.balance_line')).scalar_one()==3
+            assert conn.execute(text('SELECT sum(closing_debit) FROM accounting.balance_line')).scalar_one()==Decimal('1000.0000')
         e.dispose()
         print('PASS actual PostgreSQL bridge')
     else:print('SKIP PostgreSQL apply: no disposable server configured')
-print('PASS RC4 normalized bridge: exact decimal, 5 tables, omitted scope, approval reset, references/duplicates/period/unit rejected, verified source.')
+print('PASS RC11 normalized bridge: exact decimal, 8 tables, omitted scope, approval reset, references/duplicates/period/unit rejected, verified source.')

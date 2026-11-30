@@ -1,0 +1,152 @@
+[
+  {
+    "test": "smoke_api.py",
+    "code": 0,
+    "seconds": 2.18
+  },
+  {
+    "test": "test_bank_engine.js",
+    "code": 0,
+    "seconds": 0.07
+  },
+  {
+    "test": "test_bank_transactions.py",
+    "code": 0,
+    "seconds": 2.59
+  },
+  {
+    "test": "test_business_integration_rc7.py",
+    "code": 0,
+    "seconds": 3.35
+  },
+  {
+    "test": "test_collaboration.py",
+    "code": 0,
+    "seconds": 4.18
+  },
+  {
+    "test": "test_customization_rc9.py",
+    "code": 0,
+    "seconds": 3.1
+  },
+  {
+    "test": "test_deployment_rc4.py",
+    "code": 0,
+    "seconds": 2.69
+  },
+  {
+    "test": "test_document_review.py",
+    "code": 0,
+    "seconds": 2.68
+  },
+  {
+    "test": "test_document_vault.py",
+    "code": 0,
+    "seconds": 3.83
+  },
+  {
+    "test": "test_encrypted_backup.py",
+    "code": 0,
+    "seconds": 2.29
+  },
+  {
+    "test": "test_entry_controls.py",
+    "code": 0,
+    "seconds": 2.9
+  },
+  {
+    "test": "test_financial_engine.js",
+    "code": 0,
+    "seconds": 0.12
+  },
+  {
+    "test": "test_financial_server.py",
+    "code": 0,
+    "seconds": 5.75
+  },
+  {
+    "test": "test_io_rc10.py",
+    "code": 0,
+    "seconds": 2.2
+  },
+  {
+    "test": "test_load_rc4.py",
+    "code": 0,
+    "seconds": 5.39
+  },
+  {
+    "test": "test_login_limits.py",
+    "code": 0,
+    "seconds": 3.03
+  },
+  {
+    "test": "test_mfa_rc5.py",
+    "code": 0,
+    "seconds": 3.75
+  },
+  {
+    "test": "test_migration_rc5.py",
+    "code": 0,
+    "seconds": 2.09
+  },
+  {
+    "test": "test_normalized_bridge.py",
+    "code": 0,
+    "seconds": 2.15
+  },
+  {
+    "test": "test_planning_engine.js",
+    "code": 0,
+    "seconds": 0.17
+  },
+  {
+    "test": "test_planning_transactions.py",
+    "code": 0,
+    "seconds": 2.85
+  },
+  {
+    "test": "test_read_access_rc6.py",
+    "code": 0,
+    "seconds": 2.74
+  },
+  {
+    "test": "test_records.py",
+    "code": 0,
+    "seconds": 4.13
+  },
+  {
+    "test": "test_reporting_transactions.py",
+    "code": 0,
+    "seconds": 3.16
+  },
+  {
+    "test": "test_restore_copy.py",
+    "code": 0,
+    "seconds": 2.4
+  },
+  {
+    "test": "test_review_transactions.py",
+    "code": 0,
+    "seconds": 3.8
+  },
+  {
+    "test": "test_sage_intake_rc11.py",
+    "code": 0,
+    "seconds": 2.78
+  },
+  {
+    "test": "test_schema_rc12.py",
+    "code": 0,
+    "seconds": 2.19
+  },
+  {
+    "test": "test_team_work_rc8.py",
+    "code": 0,
+    "seconds": 3.5
+  },
+  {
+    "test": "test_write_access_rc5.py",
+    "code": 0,
+    "seconds": 3.67
+  }
+]

@@ -123,12 +123,26 @@ def _initialize_engine():
             url = 'sqlite:///' + DB_PATH.as_posix()
         if not (url.startswith('sqlite:') or url.startswith('postgresql+psycopg:')):
             raise RuntimeError('Utiliser SQLite ou postgresql+psycopg.')
-        _engine = create_engine(url, pool_pre_ping=True)
-        if _engine.dialect.name == 'sqlite':
-            @event.listens_for(_engine, 'connect')
+        # Register the whole pilot schema even for standalone CLI commands.
+        from . import document_vault, financial_server
+        if len(meta.tables)!=18:raise RuntimeError('Incomplete pilot model.')
+        if url.startswith('postgresql+psycopg:'):
+            from .pilot_transfer import recipe_url
+            url=recipe_url(url)
+            candidate=create_engine(url,pool_pre_ping=True,hide_parameters=True,connect_args={'connect_timeout':5})
+        else:
+            candidate=create_engine(url,pool_pre_ping=True,hide_parameters=True)
+        if candidate.dialect.name == 'sqlite':
+            @event.listens_for(candidate, 'connect')
             def sqlite_setup(dbapi_connection, _):
                 cur = dbapi_connection.cursor(); cur.execute('PRAGMA foreign_keys=ON'); cur.execute('PRAGMA busy_timeout=10000'); cur.close()
-        meta.create_all(_engine)
+        from .schema_guard import bootstrap
+        try:
+            bootstrap(candidate,meta)
+        except Exception:
+            candidate.dispose()
+            raise
+        _engine=candidate
         if not os.environ.get('DIAVIFIN_DATABASE_URL'):
             try: DB_PATH.chmod(0o600)
             except OSError: pass
@@ -493,7 +507,7 @@ def validate_record_scope(state, previous, records, company):
             raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
 
 
-def commit_workspace(c,old,role,user,state,server_report_id=None):
+def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None):
     wid=old['id'];ensure_record_index(c,old)
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
     state,serialized,company,records=normalize_state(state,old['company_id'])
@@ -501,7 +515,13 @@ def commit_workspace(c,old,role,user,state,server_report_id=None):
     from .write_access import enforce_state
     enforce_state(c,wid,user,prev,state,records)
     if role!='reviewer' and any(state[k]!=prev[k] for k in ['customFields','customForms','customModules','formulas']): raise HTTPException(403,'Configuration réservée au contrôleur.')
+    from .customization_controls import validate_configuration
+    validate_configuration(prev,state,record_map(prev),records)
     validate_record_scope(state,record_map(prev),records,company)
+    from .sage_intake import validate_receipts
+    validate_receipts(record_map(prev),records,server_sage_batch_id)
+    from .statement_builder import validate_receipts as validate_statement_receipts
+    validate_statement_receipts(record_map(prev),records,server_statement_batch_id)
     from .entry_controls import validate_entry_controls
     validate_entry_controls(record_map(prev),records)
     from .reporting_controls import validate_reporting
@@ -517,7 +537,7 @@ def commit_workspace(c,old,role,user,state,server_report_id=None):
     res=c.execute(update(spaces).where(spaces.c.id==wid,spaces.c.revision==old['revision']).values(revision=revision,state=serialized,company_id=company,editors=dumps(editors)))
     if res.rowcount!=1: raise HTTPException(409,'Conflit de version : recharger le dossier.')
     index_changes(c,wid,record_map(prev),records,revision,user['id'])
-    c.execute(insert(versions).values(workspace_id=wid,revision=revision,actor_id=user['id'],created=int(time.time()),state=serialized,summary=f'{changed} ligne(s) créée(s) ou modifiée(s); transaction V0.5'))
+    c.execute(insert(versions).values(workspace_id=wid,revision=revision,actor_id=user['id'],created=int(time.time()),state=serialized,summary=f'{changed} ligne(s) créée(s) ou modifiée(s); '+('configuration RC9 modifiée' if any(state[k]!=prev[k] for k in ('customFields','customForms','customModules','formulas')) else 'transaction registre')))
     return {'revision':revision,'row_revisions':row_revisions(c,wid),'state':state}
 
 
@@ -544,7 +564,7 @@ def indexed_read(c,wid,user):
 def get_workspace(wid: str,user=Depends(require_user)):
     with engine().begin() as c:
         row,role=indexed_read(c,wid,user)
-        return {'id':wid,'label':row['label'],'revision':row['revision'],'role':role,'state':json.loads(row['state']),'row_revisions':row_revisions(c,wid)}
+        return {'id':wid,'label':row['label'],'revision':row['revision'],'role':role,'user_id':user['id'],'state':json.loads(row['state']),'row_revisions':row_revisions(c,wid)}
 
 
 @router.get('/workspaces/{wid}/review-summary')
@@ -657,9 +677,10 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description='Initialiser un administrateur local DIAVIFIN')
     parser.add_argument('command',choices=['init-admin']); parser.add_argument('--login',required=True);parser.add_argument('--name',required=True)
     args=parser.parse_args()
-    with engine().connect() as c:
-        if c.execute(select(users.c.id).where(users.c.admin==True).limit(1)).scalar(): raise SystemExit('Administrateur déjà configuré.')
+    from backend import collaboration as canonical
+    with canonical.engine().connect() as c:
+        if c.execute(select(canonical.users.c.id).where(canonical.users.c.admin==True).limit(1)).scalar(): raise SystemExit('Administrateur déjà configuré.')
     pw=getpass('Mot de passe (12 caractères minimum) : ')
     if pw!=getpass('Confirmer : '): raise SystemExit('Mots de passe différents.')
-    create_account(args.login,args.name,pw,admin=True)
+    canonical.create_account(args.login,args.name,pw,admin=True)
     print('Administrateur créé. Aucun mot de passe par défaut.')

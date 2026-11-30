@@ -1,4 +1,4 @@
-"""RC4: dry-run and test-only transfer of five normalized financial tables.
+"""RC13: dry-run and test-only transfer of twelve normalized financial tables.
 No live synchronization, production writes, approval transfer, or silent coercion.
 Input is a verified SQLite snapshot. Target must be an empty disposable PG DB.
 """
@@ -7,14 +7,73 @@ from datetime import date
 from contextlib import closing
 from decimal import Decimal,InvalidOperation
 from pathlib import Path
-from sqlalchemy import create_engine,text
+from sqlalchemy import create_engine,text,inspect
 from sqlalchemy.engine import make_url
 from .backup import backup
 from .restore_copy import verify
 
-TABLES=('core.company','core.fiscal_year','core.period','accounting.statement_snapshot','accounting.statement_line')
+TABLES=('core.company','core.fiscal_year','core.period','accounting.statement_snapshot','accounting.statement_line','accounting.account','accounting.balance_snapshot','accounting.balance_line','operations.party','treasury.bank_account','treasury.bank_statement','treasury.bank_transaction')
 CURRENCIES={'MAD','EUR','USD','GBP'}
 SECTORS={'REAL_ESTATE','CONSTRUCTION','INDUSTRY','TRADE','SERVICES','HOLDING','OTHER'}
+
+# Explicit identifier contract. Even a hand-built transfer plan cannot add SQL
+# identifiers or route an ID to a different table. Values remain bound params.
+VALUE_COLUMNS={
+ 'core.company':set('code legal_name country_code currency_code accounting_standard trade_name legal_form ice tax_identifier trade_register trade_register_city cnss_number sector_code main_activity secondary_activity headquarters_address city creation_date capital paid_up_capital active'.split()),
+ 'core.fiscal_year':set('label start_date end_date closed'.split()),
+ 'core.period':set('label period_type start_date end_date closed'.split()),
+ 'accounting.statement_snapshot':set('label revision status source_type'.split()),
+ 'accounting.statement_line':set('statement_type line_code line_label amount unit side gross_amount allowance_amount comment source_type validation_status'.split()),
+ 'accounting.account':set('code name account_class nature expected_side auxiliary_type source_type validation_status active'.split()),
+ 'accounting.balance_snapshot':set('label revision status source_type'.split()),
+ 'accounting.balance_line':set('opening_debit opening_credit movement_debit movement_credit comment source_type validation_status'.split()),
+ 'operations.party':set('code legal_name is_customer is_supplier ice sector_code country_code city category payment_terms_days credit_limit currency_code contact_reference source_type validation_status'.split()),
+ 'treasury.bank_account':set('code bank_name account_label masked_account_number currency_code active source_type validation_status'.split()),
+ 'treasury.bank_statement':set('start_date end_date opening_balance closing_balance statement_reference source_type validation_status'.split()),
+ 'treasury.bank_transaction':set('line_number operation_date value_date original_label bank_reference cheque_number debit credit reported_balance cash_flow_class transfer_reference source_type validation_status'.split()),
+}
+REFERENCE_COLUMNS={
+ 'core.company':{},'core.fiscal_year':{'company_id':'core.company'},
+ 'core.period':{'company_id':'core.company','fiscal_year_id':'core.fiscal_year'},
+ 'accounting.statement_snapshot':{'company_id':'core.company','period_id':'core.period'},
+ 'accounting.statement_line':{'company_id':'core.company','snapshot_id':'accounting.statement_snapshot'},
+ 'accounting.account':{'company_id':'core.company','parent_id':'accounting.account'},
+ 'accounting.balance_snapshot':{'company_id':'core.company','period_id':'core.period'},
+ 'accounting.balance_line':{'company_id':'core.company','snapshot_id':'accounting.balance_snapshot','account_id':'accounting.account'},
+ 'operations.party':{'company_id':'core.company','account_id':'accounting.account'},
+ 'treasury.bank_account':{'company_id':'core.company','account_id':'accounting.account'},
+ 'treasury.bank_statement':{'company_id':'core.company','bank_account_id':'treasury.bank_account','period_id':'core.period'},
+ 'treasury.bank_transaction':{'company_id':'core.company','statement_id':'treasury.bank_statement','party_id':'operations.party'},
+}
+
+OPTIONAL_REFERENCES={'accounting.account':{'parent_id'},'operations.party':{'account_id'},'treasury.bank_account':{'account_id'},'treasury.bank_statement':{'period_id'},'treasury.bank_transaction':{'party_id'}}
+
+def state_digest(state):
+    return hashlib.sha256(json.dumps(state,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+
+def verify_plan(plan):
+    if not isinstance(plan,dict) or not isinstance(plan.get('rows'),list):raise ValueError('Plan de transfert invalide.')
+    if not isinstance(plan.get('workspace_id'),str) or not 1<=len(plan['workspace_id'])<=128 or '\x00' in plan['workspace_id']:raise ValueError('Dossier source invalide.')
+    if type(plan.get('source_revision')) is not int or not 0<=plan['source_revision']<=2147483647:raise ValueError('Révision source invalide.')
+    if not isinstance(plan.get('source_state_sha256'),str) or not re.fullmatch('[0-9a-f]{64}',plan['source_state_sha256']):raise ValueError('Empreinte état invalide.')
+    seen={};n_company=0
+    for row in plan['rows']:
+        if not isinstance(row,dict) or row.get('table') not in VALUE_COLUMNS:raise ValueError('Table de transfert non autorisée.')
+        table=row['table'];v=row.get('values');r=row.get('references');sid=row.get('source_id')
+        if not isinstance(v,dict) or set(v)!=VALUE_COLUMNS[table] or not isinstance(r,dict):raise ValueError('Colonnes de transfert non autorisées ou incomplètes.')
+        allowed=REFERENCE_COLUMNS[table];required=set(allowed)-OPTIONAL_REFERENCES.get(table,set())
+        if not required<=set(r)<=set(allowed):raise ValueError('Colonnes de référence invalides.')
+        if not isinstance(sid,str) or not sid or sid in seen:raise ValueError('ID source invalide ou dupliqué.')
+        for k,rid in r.items():
+            if not isinstance(rid,str) or seen.get(rid)!=allowed[k]:raise ValueError('Référence source absente, hors ordre ou de type incorrect.')
+        if 'status' in v and v['status']!='draft' or 'validation_status' in v and v['validation_status']!='draft' or 'closed' in v and v['closed'] is not False:raise ValueError('Transfert de statut officiel interdit.')
+        if 'source_type' in v and v['source_type']!='import':raise ValueError('Source de transfert invalide.')
+        if not isinstance(row.get('sha256'),str) or not re.fullmatch('[0-9a-f]{64}',row['sha256']):raise ValueError('Empreinte source invalide.')
+        seen[sid]=table;n_company+=table=='core.company'
+    if n_company!=1:raise ValueError('Un seul dossier société par plan.')
+    summary=plan.get('summary')
+    if not isinstance(summary,dict) or summary.get('eligible')!=dict(collections.Counter(seen.values())) or summary.get('approvals_transferred') is not False:raise ValueError('Manifeste de transfert incohérent.')
+    return len(seen)
 
 def req(v,k):
     s=v.get(k)
@@ -103,7 +162,108 @@ def prepare(state,wid,revision):
         if d['side'] and d['side'] not in {'asset','liability','equity','income','expense','other'}:raise ValueError('Sens de rubrique invalide.')
         if d['unit']!=currency:raise ValueError('Unité différente de la devise : conversion non prévue.')
         unique(('line',sid,d['statement_type'],d['line_code']));add('accounting.statement_line',r,d,set(d)-{'source_type','validation_status'}|{'snapshot_id'},[('company_id',company_id),('snapshot_id',sid)])
-    return {'workspace_id':wid,'source_revision':revision,'rows':result,'summary':{'eligible':dict(collections.Counter(r['table'] for r in result)),'excluded_forms':dict(excluded),'omitted_nonempty_fields':dict(omitted),'deleted_excluded':sum(bool(r.get('deleted')) for rs in state['rows'].values() for r in rs),'sage_import_batches_excluded':len(state.get('imports',[])),'approvals_transferred':False}}
+    # Account hierarchy is copied in parent-before-child order. No CGNC inference.
+    pending={r['id']:r for r in active['accounting.account']}
+    if len(pending)!=len(active['accounting.account']):raise ValueError('ID compte dupliqué.')
+    while pending:
+        progress=False
+        for rid,r in list(pending.items()):
+            v=r['values'];parent=opt(v,'parent_id')
+            if parent and parent in pending:continue
+            if r.get('year') not in ('',None):raise ValueError('Compte rattaché à un exercice au lieu de la société.')
+            d={'code':req(v,'code'),'name':req(v,'name'),'account_class':req(v,'account_class'),'nature':enum(v,'nature',{'asset','liability','equity','expense','income','other'}),'expected_side':opt(v,'expected_side'),'auxiliary_type':opt(v,'auxiliary_type'),'source_type':'import','validation_status':'draft'}
+            if d['expected_side'] not in (None,'debit','credit','mixed') or d['auxiliary_type'] not in (None,'customer','supplier','other'):raise ValueError('Nature auxiliaire ou sens du compte invalide.')
+            if 'active' in v and not isinstance(v['active'],bool):raise ValueError('Statut actif du compte invalide.')
+            d['active']=v.get('active',True);unique(('account',d['code']))
+            rr=[('company_id',company_id)]
+            if parent:ref(parent,'accounting.account');rr.append(('parent_id',parent))
+            add('accounting.account',r,d,set(d)-{'source_type','validation_status'}|{'parent_id'},rr);del pending[rid];progress=True
+        if not progress:raise ValueError('Cycle dans la hiérarchie des comptes.')
+    for r in active['accounting.balance_snapshot']:
+        v=r['values'];pid=req(v,'period_id');_,p=ref(pid,'core.period')
+        if r.get('year')!=p.get('year'):raise ValueError('Balance hors exercice.')
+        d={'label':req(v,'label'),'revision':posint(v,'revision'),'status':'draft','source_type':'import'}
+        unique(('balance_snapshot',pid,d['revision']));add('accounting.balance_snapshot',r,d,{'label','revision','period_id'},[('company_id',company_id),('period_id',pid)])
+    for r in active['accounting.balance_line']:
+        v=r['values'];sid=req(v,'snapshot_id');aid=req(v,'account_id');_,snap=ref(sid,'accounting.balance_snapshot');ref(aid,'accounting.account')
+        if r.get('year')!=snap.get('year'):raise ValueError('Ligne balance hors exercice.')
+        d={k:amt(v,k,positive=True) for k in ('opening_debit','opening_credit','movement_debit','movement_credit')}
+        closing=d['opening_debit']-d['opening_credit']+d['movement_debit']-d['movement_credit']
+        # PostgreSQL generates the closing columns; verify the stored pilot result first.
+        if amt(v,'closing_debit',positive=True)!=max(closing,Decimal(0)) or amt(v,'closing_credit',positive=True)!=max(-closing,Decimal(0)):raise ValueError('Clôture balance incohérente.')
+        if d['opening_debit'] and d['opening_credit']:raise ValueError('Solde ouverture sur deux sens : net à contrôler.')
+        d.update(comment=opt(v,'comment'),source_type='import',validation_status='draft')
+        unique(('balance_line',sid,aid));add('accounting.balance_line',r,d,set(d)-{'source_type','validation_status'}|{'snapshot_id','account_id','closing_debit','closing_credit'},[('company_id',company_id),('snapshot_id',sid),('account_id',aid)])
+    def bool_field(v,k,default=False):
+        value=v.get(k,default)
+        if type(value) is not bool:raise ValueError(k+': booléen attendu.')
+        return value
+    def optional_ref(v,k,code,rr):
+        rid=opt(v,k)
+        if rid is not None:ref(rid,code);rr.append((k,rid))
+        return rid
+    def import_values(d):return dict(d,source_type='import',validation_status='draft')
+    def add_extra(code,r,d,rr):
+        add(code,r,import_values(d),set(d)|set(REFERENCE_COLUMNS[code])-{'company_id'},rr)
+    for r in active['operations.party']:
+        v=r['values'];d={k:req(v,k) for k in ('code','legal_name')}
+        if r.get('year') not in ('',None):raise ValueError('Tiers rattaché à un exercice.')
+        d.update({k:opt(v,k) for k in ('ice','sector_code','country_code','city','category','currency_code','contact_reference')})
+        d.update(is_customer=bool_field(v,'is_customer'),is_supplier=bool_field(v,'is_supplier'),credit_limit=amt(v,'credit_limit',True,True))
+        if not (d['is_customer'] or d['is_supplier']):raise ValueError('Tiers sans rôle client ou fournisseur.')
+        if d['ice'] and not re.fullmatch(r'[0-9]{15}',d['ice']):raise ValueError('ICE tiers invalide.')
+        if d['country_code'] and not re.fullmatch('[A-Z]{2}',d['country_code']):raise ValueError('Pays tiers invalide.')
+        if d['sector_code'] and d['sector_code'] not in SECTORS:raise ValueError('Secteur tiers non reconnu.')
+        if d['currency_code'] and d['currency_code'] not in CURRENCIES:raise ValueError('Devise tiers non reconnue.')
+        terms=v.get('payment_terms_days');d['payment_terms_days']=None
+        if terms not in ('',None):
+            if isinstance(terms,bool) or not re.fullmatch(r'[0-9]+',str(terms)) or int(terms)>2147483647:raise ValueError('Délai de paiement invalide.')
+            d['payment_terms_days']=int(terms)
+        rr=[('company_id',company_id)];optional_ref(v,'account_id','accounting.account',rr)
+        unique(('party',d['code']));add_extra('operations.party',r,d,rr)
+    for r in active['treasury.bank_account']:
+        v=r['values']
+        if r.get('year') not in ('',None):raise ValueError('Compte bancaire rattaché à un exercice.')
+        d={k:req(v,k) for k in ('code','bank_name','account_label')}
+        d.update(masked_account_number=opt(v,'masked_account_number'),currency_code=enum(v,'currency_code',CURRENCIES),active=bool_field(v,'active',True))
+        rr=[('company_id',company_id)];optional_ref(v,'account_id','accounting.account',rr)
+        unique(('bank_account',d['code']));add_extra('treasury.bank_account',r,d,rr)
+    statements={}
+    for r in active['treasury.bank_statement']:
+        v=r['values'];aid=req(v,'bank_account_id');ref(aid,'treasury.bank_account')
+        year,_=ref(r.get('year'),'core.fiscal_year');start,end=dt(v,'start_date'),dt(v,'end_date')
+        if not year['start_date']<=start<=end<=year['end_date']:raise ValueError('Relevé hors exercice.')
+        rr=[('company_id',company_id),('bank_account_id',aid)];pid=optional_ref(v,'period_id','core.period',rr)
+        if pid:
+            p,pr=ref(pid,'core.period')
+            if pr.get('year')!=r.get('year') or not p['start_date']<=start<=end<=p['end_date']:raise ValueError('Relevé hors période.')
+        d={'start_date':start,'end_date':end,'opening_balance':amt(v,'opening_balance'),'closing_balance':amt(v,'closing_balance'),'statement_reference':opt(v,'statement_reference')}
+        unique(('bank_statement',aid,start,end));add_extra('treasury.bank_statement',r,d,rr);statements[r['id']]=[]
+    for r in active['treasury.bank_transaction']:
+        v=r['values'];sid=req(v,'statement_id');parent,pr=ref(sid,'treasury.bank_statement');op=dt(v,'operation_date')
+        if pr.get('year')!=r.get('year') or not parent['start_date']<=op<=parent['end_date']:raise ValueError('Mouvement bancaire hors contexte du relevé.')
+        debit=amt(v,'debit',True,True);credit=amt(v,'credit',True,True)
+        # Same explicit one-sided movement convention as the bank engine.
+        debit=Decimal(0) if debit is None else debit;credit=Decimal(0) if credit is None else credit
+        if (debit>0)==(credit>0):raise ValueError('Un seul sens bancaire positif requis.')
+        d={'line_number':posint(v,'line_number'),'operation_date':op,'value_date':dt(v,'value_date',True),'original_label':req(v,'original_label'),'debit':debit,'credit':credit,'reported_balance':amt(v,'reported_balance',True)}
+        d.update({k:opt(v,k) for k in ('bank_reference','cheque_number','cash_flow_class','transfer_reference')})
+        if d['cash_flow_class'] not in (None,'operating','investing','financing','internal_transfer','unclassified'):raise ValueError('Classe de flux bancaire invalide.')
+        rr=[('company_id',company_id),('statement_id',sid)];optional_ref(v,'party_id','operations.party',rr)
+        unique(('bank_line',sid,d['line_number']));add_extra('treasury.bank_transaction',r,d,rr);statements[sid].append(d)
+    # Draft-only copy: inconsistencies remain explicit in the manifest; never certify a partial statement.
+    bank_review={'statements':len(statements),'inconsistent_statements':0,'intermediate_discrepancies':0,'chronology_discrepancies':0}
+    for sid,lines in statements.items():
+        sv,_=ref(sid,'treasury.bank_statement');balance=sv['opening_balance'];last=None;bad=False
+        for line in sorted(lines,key=lambda d:d['line_number']):
+            if last is not None and line['operation_date']<last:bank_review['chronology_discrepancies']+=1;bad=True
+            last=line['operation_date'];balance+=line['credit']-line['debit']
+            if line['reported_balance'] is not None and balance!=line['reported_balance']:bank_review['intermediate_discrepancies']+=1;bad=True
+        if balance!=sv['closing_balance']:bad=True
+        bank_review['inconsistent_statements']+=int(bad)
+    output={'workspace_id':wid,'source_revision':revision,'source_state_sha256':state_digest(state),'rows':result,'summary':{'eligible':dict(collections.Counter(r['table'] for r in result)),'excluded_forms':dict(excluded),'omitted_nonempty_fields':dict(omitted),'deleted_excluded':sum(bool(r.get('deleted')) for rs in state['rows'].values() for r in rs),'sage_import_batches_excluded':len(state.get('imports',[])),'approvals_transferred':False,'bank_review':bank_review}}
+    verify_plan(output)
+    return output
 
 def read_plan(source,wid):
     with tempfile.TemporaryDirectory(prefix='diavifin-bridge-') as td:
@@ -113,33 +273,54 @@ def read_plan(source,wid):
             if not r:raise ValueError('Dossier source introuvable.')
             return prepare(json.loads(r['state']),wid,r['revision'])
 
-def apply_test(plan,url,org_code):
+def apply_many_test(plans,url,org_code):
+    if not plans or len(plans)>50:raise ValueError('Un à cinquante dossiers de recette requis.')
+    for p in plans:verify_plan(p)
+    if len({p['workspace_id'] for p in plans})!=len(plans):raise ValueError('Dossier source dupliqué.')
     u=make_url(url)
     if os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1' or u.drivername!='postgresql+psycopg' or not (u.database or '').startswith('diavifin_test_'):
         raise ValueError('Base PostgreSQL jetable diavifin_test_* et accord explicite requis.')
-    engine=create_engine(u)
+    engine=create_engine(u,hide_parameters=True)
     try:
         with engine.begin() as c:
+            if any(n.startswith('pilot_') for n in inspect(c).get_table_names(schema='public')):raise ValueError('Cible normalisée mélangée avec le pilote; utiliser une base séparée.')
             c.execute(text('LOCK TABLE core.organization IN ACCESS EXCLUSIVE MODE'))
             if c.execute(text('SELECT count(*) FROM core.organization')).scalar_one()!=0:raise ValueError('Base cible non vide.')
             c.execute(text('CREATE SCHEMA pilot_bridge'))
-            c.execute(text('CREATE TABLE pilot_bridge.source_map (workspace_id text NOT NULL, source_revision integer NOT NULL, source_id text NOT NULL, target_table text NOT NULL, target_id bigint NOT NULL, source_status text NOT NULL, row_sha256 char(64) NOT NULL, PRIMARY KEY(workspace_id,source_id), UNIQUE(target_table,target_id))'))
-            org=c.execute(text('INSERT INTO core.organization(code,name) VALUES (:code,:name) RETURNING id'),{'code':org_code,'name':'Recette synthétique DIAVIFIN'}).scalar_one();ids={}
-            for row in plan['rows']:
-                table=row['table']
-                if table not in TABLES:raise ValueError('Table non autorisée.')
-                values=dict(row['values']);values.update({k:ids[rid] for k,rid in row['references'].items()})
-                if table=='core.company':values['organization_id']=org
-                # All identifiers originate exclusively from prepare(), not source values.
-                sql=f"INSERT INTO {table} ({','.join(values)}) VALUES ({','.join(':'+k for k in values)}) RETURNING id"
-                target=c.execute(text(sql),values).scalar_one();ids[row['source_id']]=target
-                c.execute(text('INSERT INTO pilot_bridge.source_map VALUES (:wid,:rev,:sid,:tab,:tid,:status,:sha)'),{'wid':plan['workspace_id'],'rev':plan['source_revision'],'sid':row['source_id'],'tab':table,'tid':target,'status':row['source_status'],'sha':row['sha256']})
-            return {'status':'synthetic_import_committed','mapped':len(ids),**plan['summary']}
+            c.execute(text('CREATE TABLE pilot_bridge.projection_manifest (workspace_id text PRIMARY KEY, company_id bigint NOT NULL UNIQUE REFERENCES core.company(id), source_revision integer NOT NULL CHECK(source_revision>=0), source_state_sha256 char(64) NOT NULL, summary jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(workspace_id,company_id))'))
+            c.execute(text('CREATE TABLE pilot_bridge.source_map (workspace_id text NOT NULL REFERENCES pilot_bridge.projection_manifest(workspace_id) DEFERRABLE INITIALLY DEFERRED, source_revision integer NOT NULL, source_id text NOT NULL, target_table text NOT NULL, target_id bigint NOT NULL, source_status text NOT NULL, row_sha256 char(64) NOT NULL, PRIMARY KEY(workspace_id,source_id), UNIQUE(target_table,target_id))'))
+            org=c.execute(text('INSERT INTO core.organization(code,name) VALUES (:code,:name) RETURNING id'),{'code':org_code,'name':'Recette synthétique DIAVIFIN'}).scalar_one()
+            results=[]
+            for plan in plans:
+                ids={};company_target=None
+                for row in plan['rows']:
+                    table=row['table']
+                    values=dict(row['values']);values.update({k:ids[rid] for k,rid in row['references'].items()})
+                    if table=='core.company':values['organization_id']=org
+                    # Read back the inserted columns in the same SQL transaction.
+                    # Any cast/truncation or generated balance mismatch aborts the entire transfer.
+                    check_columns=list(values)+(['closing_debit','closing_credit'] if table=='accounting.balance_line' else [])
+                    sql=f"INSERT INTO {table} ({','.join(values)}) VALUES ({','.join(':'+k for k in values)}) RETURNING id,{','.join(check_columns)}"
+                    inserted=c.execute(text(sql),values).mappings().one();target=inserted['id']
+                    for k,v in values.items():
+                        if inserted[k]!=v:raise ValueError('Valeur cible différente après insertion: '+table+'.'+k)
+                    if table=='accounting.balance_line':
+                        net=values['opening_debit']-values['opening_credit']+values['movement_debit']-values['movement_credit']
+                        if inserted['closing_debit']!=max(net,Decimal(0)) or inserted['closing_credit']!=max(-net,Decimal(0)):raise ValueError('Clôture générée SQL incohérente.')
+                    ids[row['source_id']]=target
+                    if table=='core.company':company_target=target
+                    c.execute(text('INSERT INTO pilot_bridge.source_map VALUES (:wid,:rev,:sid,:tab,:tid,:status,:sha)'),{'wid':plan['workspace_id'],'rev':plan['source_revision'],'sid':row['source_id'],'tab':table,'tid':target,'status':row['source_status'],'sha':row['sha256']})
+                c.execute(text('INSERT INTO pilot_bridge.projection_manifest(workspace_id,company_id,source_revision,source_state_sha256,summary) VALUES (:wid,:co,:rev,:sha,CAST(:summary AS jsonb))'),{'wid':plan['workspace_id'],'co':company_target,'rev':plan['source_revision'],'sha':plan['source_state_sha256'],'summary':json.dumps(plan['summary'],ensure_ascii=False,allow_nan=False)})
+                results.append({'status':'synthetic_import_committed','mapped':len(ids),**plan['summary']})
+            return results
     finally:engine.dispose()
 
+def apply_test(plan,url,org_code):
+    return apply_many_test([plan],url,org_code)[0]
+
 def main():
-    p=argparse.ArgumentParser(description='Préparer un transfert de cinq tables normalisées (recette uniquement).');p.add_argument('--source',required=True,type=Path);p.add_argument('--workspace',required=True);p.add_argument('--apply-synthetic',action='store_true');p.add_argument('--organization-code',default='DIAVIFIN_RECIPE');a=p.parse_args()
-    plan=read_plan(a.source,a.workspace)
-    report=apply_test(plan,os.environ['DIAVIFIN_TEST_DATABASE_URL'],a.organization_code) if a.apply_synthetic else {'status':'dry_run_no_target_write',**plan['summary']}
+    p=argparse.ArgumentParser(description='Préparer un transfert de douze tables normalisées (recette uniquement).');p.add_argument('--source',required=True,type=Path);p.add_argument('--workspace',required=True,action='append');p.add_argument('--apply-synthetic',action='store_true');p.add_argument('--organization-code',default='DIAVIFIN_RECIPE');a=p.parse_args()
+    plans=[read_plan(a.source,wid) for wid in a.workspace]
+    report=apply_many_test(plans,os.environ['DIAVIFIN_TEST_DATABASE_URL'],a.organization_code) if a.apply_synthetic else [{'status':'dry_run_no_target_write','workspace_id':plan['workspace_id'],**plan['summary']} for plan in plans]
     print(json.dumps(report,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

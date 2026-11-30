@@ -19,6 +19,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
       - run: python -m pip install -r backend/requirements.txt httpx playwright
       - run: python build.py
+      - run: python tools/package_release.py --check-only
       - run: python run_recipe.py
       - run: python -m playwright install --with-deps chromium
       - run: python tests/smoke_review.py
@@ -29,6 +30,8 @@ jobs:
       - run: python tests/smoke_permissions.py
       - run: python tests/smoke_read_access_rc6.py
       - run: python tests/smoke_team_work_rc8.py
+      - run: python tests/smoke_customization_rc9.py
+      - run: python tests/smoke_business_integration_rc7.py
   postgres-pilot-recipe:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -52,6 +55,14 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r backend/requirements-postgres.txt httpx
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: bash database/recipe_pilot_rc12.sh
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: diavifin_test
+          PGPASSWORD: synthetic-ci-only
+          PGDATABASE: diavifin_test_pilot
       - run: python tests/test_records.py
         env:
           DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_pilot
@@ -148,3 +159,68 @@ jobs:
         env:
           DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_team
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+
+  postgres-projection-rc13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: diavifin_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: diavifin_test_projection
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U diavifin_test -d diavifin_test_projection"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: diavifin_test
+      PGPASSWORD: synthetic-ci-only
+      PGDATABASE: diavifin_test_projection
+      DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_projection
+      DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements-postgres.txt httpx
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: bash database/recipe_projection_rc13.sh
+
+  postgres-pilot-transfer-rc14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: diavifin_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: diavifin_test_transfer_rc14
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U diavifin_test -d diavifin_test_transfer_rc14"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_transfer_rc14
+      DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r backend/requirements-postgres.txt httpx
+      - run: bash database/recipe_pilot_transfer_rc14.sh

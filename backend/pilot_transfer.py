@@ -1,0 +1,225 @@
+"""RC14: verified one-way pilot copy. Only synthetic PostgreSQL targets via CLI.
+Preserves the canonical pilot (not a normalized mapping). No automatic cutover.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import tempfile
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.types import Boolean, Integer, LargeBinary, String, Text
+from .server import app  # register every pilot table, including vault and proofs
+from .collaboration import meta
+from .schema_guard import check_schema
+from .restore_copy import restore_copy
+
+EXPECTED = 18
+BATCH_ROWS = 64
+BATCH_BYTES = 8 * 1024 * 1024
+
+
+def recipe_url(value):
+    """No implicit runtime URL, multi-host, service, or search_path overrides."""
+    try:
+        u = make_url(value)
+        if (u.drivername != 'postgresql+psycopg' or
+                not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', u.database or '') or
+                not u.username or not u.host or not u.password or
+                not re.fullmatch(r'[A-Za-z0-9.:-]+', u.host) or
+                set(u.query) - {'sslmode', 'sslrootcert'} or
+                any(not isinstance(v, str) for v in u.query.values()) or
+                (u.host not in {'127.0.0.1', '::1', 'localhost'} and u.query.get('sslmode') != 'verify-full')):
+            raise ValueError
+        return u
+    except Exception:
+        raise ValueError('URL de recette PostgreSQL invalide : base diavifin_test_*, hote explicite, TLS verifie hors loopback.') from None
+
+
+def exact_schema(conn):
+    if len(meta.tables) != EXPECTED:
+        raise ValueError('Version du modele pilote inattendue.')
+    inspector = inspect(conn)
+    if set(inspector.get_table_names()) != set(meta.tables):
+        raise ValueError('Tables pilotes manquantes ou supplementaires.')
+    check_schema(conn, meta)
+    for t in meta.sorted_tables:
+        if {c['name'] for c in inspector.get_columns(t.name)} != set(t.c.keys()):
+            raise ValueError('Colonnes non couvertes dans ' + t.name)
+
+
+def value_bytes(col, value):
+    """Typed, length-prefixed representation. No rounding or JSON reserialization."""
+    if value is None:
+        if not col.nullable:
+            raise ValueError('Valeur requise absente.')
+        return b'N'
+    if isinstance(col.type, Boolean):
+        if type(value) is not bool:
+            raise ValueError('Booleen invalide.')
+        return b'B1' if value else b'B0'
+    if isinstance(col.type, Integer):
+        if type(value) is not int or not -(2**31) <= value < 2**31:
+            raise ValueError('Entier hors plage PostgreSQL INTEGER.')
+        return b'I' + str(value).encode('ascii')
+    if isinstance(col.type, LargeBinary):
+        if not isinstance(value, (bytes, bytearray, memoryview)):
+            raise ValueError('Valeur binaire invalide.')
+        return b'X' + bytes(value)
+    if isinstance(col.type, (String, Text)):
+        if not isinstance(value, str) or '\x00' in value:
+            raise ValueError('Texte invalide pour PostgreSQL.')
+        if col.type.length is not None and len(value) > col.type.length:
+            raise ValueError('Texte trop long pour la colonne cible.')
+        return b'T' + value.encode('utf-8')
+    raise ValueError('Type SQL non couvert : ' + col.name)
+
+
+def fingerprint(conn, table, insert_into=None):
+    # SQL order for text keys may differ by database collation. Digest each row,
+    # then combine sorted fixed-width row digests; multiplicity is retained.
+    # Memory is proportional to number of rows, not document or snapshot size.
+    digests = []
+    batch = []
+    size = 0
+    count = 0
+    with conn.execute(select(table).execution_options(stream_results=True, max_row_buffer=1)).mappings() as result:
+        for row in result:
+            payload = dict(row)
+            h = hashlib.sha256()
+            row_size = 0
+            for col in table.columns:
+                b = value_bytes(col, payload[col.name]); row_size += len(b)
+                h.update(len(b).to_bytes(8, 'big')); h.update(b)
+            digests.append(h.digest()); count += 1
+            if insert_into is not None:
+                if batch and (len(batch) >= BATCH_ROWS or size + row_size > BATCH_BYTES):
+                    insert_into.execute(table.insert(), batch); batch = []; size = 0
+                batch.append(payload); size += row_size
+    if batch:
+        insert_into.execute(table.insert(), batch)
+    combined = hashlib.sha256(table.name.encode('utf-8') + b'\x00')
+    for d in sorted(digests):
+        combined.update(d)
+    return count, combined.hexdigest()
+
+
+@contextmanager
+def verified_source(path):
+    """Online SQLite backup into private temp location, verified and session-free.
+    Source is never modified. Keep original archive/MFA key available separately.
+    """
+    path = Path(path)
+    with tempfile.TemporaryDirectory(prefix='diavifin-transfer-') as td:
+        candidate = Path(td) / 'candidate.sqlite3'
+        report = restore_copy(path, candidate)
+        # SQLite accepts values that strict PostgreSQL columns reject. In
+        # particular Boolean coercion in SQLAlchemy must not hide bad 0/1 values.
+        with closing(sqlite3.connect(candidate.resolve().as_uri()+'?mode=ro', uri=True)) as raw:
+            for t in meta.sorted_tables:
+                for col in t.columns:
+                    if isinstance(col.type, Boolean):
+                        if raw.execute(f'SELECT 1 FROM "{t.name}" WHERE "{col.name}" NOT IN (0,1) OR typeof("{col.name}") NOT IN (\'integer\',\'null\') LIMIT 1').fetchone():
+                            raise ValueError('Booleen source non canonique dans '+t.name)
+        source = create_engine('sqlite:///'+str(candidate))
+        try:
+            with source.connect() as conn:
+                exact_schema(conn)
+                report.pop('candidate', None)
+                yield conn, report
+        finally:
+            source.dispose()
+
+
+def plan(path):
+    with verified_source(path) as (src, report):
+        counts = {t.name:fingerprint(src,t)[0] for t in meta.sorted_tables}
+        return {'status':'source_verified_only','tables':counts,'total_rows':sum(counts.values()),
+                'sessions_revoked_in_candidate':report['revoked_sessions'],'source_integrity':report,
+                'production_authorized':False}
+
+
+def copy_into(src, target, expected_database=None):
+    """Internal testable core. Target must be a new, exclusively reserved DB.
+    SQLite target is only a local algorithm test; CLI refuses SQLite targets.
+    """
+    with target.begin() as dst:
+        if dst.dialect.name == 'postgresql':
+            if not expected_database or not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}',expected_database):
+                raise ValueError('Cible PostgreSQL de recette requise.')
+            info = dst.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding'), current_user = session_user")).one()
+            if info[0]!=expected_database or info[1]<140000 or info[2]!='UTF8' or not info[3]:
+                raise ValueError('Identite, version ou encodage PostgreSQL incompatible.')
+            dst.execute(text('SET LOCAL search_path TO public, pg_catalog'))
+            dst.execute(text("SET LOCAL lock_timeout = '5s'"))
+            dst.execute(text("SET LOCAL statement_timeout = '120s'"))
+            if not dst.execute(text('SELECT pg_try_advisory_xact_lock(19704321,14)')).scalar_one():
+                raise ValueError('Une autre migration est en cours.')
+            schemas = set(inspect(dst).get_schema_names()) - {'public','information_schema','pg_catalog'}
+            if any(not s.startswith('pg_') for s in schemas):
+                raise ValueError('La cible contient des schemas non pilotes.')
+            if dst.execute(text("SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public') + (SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') + (SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')")).scalar_one():
+                raise ValueError('Le schema public de la cible doit etre vide.')
+        elif dst.dialect.name == 'sqlite':
+            # Explicit BEGIN: SQLite legacy driver otherwise auto-commits DDL.
+            dst.exec_driver_sql('BEGIN IMMEDIATE')
+            if not dst.exec_driver_sql('PRAGMA foreign_keys').scalar_one():
+                raise ValueError('Controle des cles etrangeres requis.')
+        else:
+            raise ValueError('Dialecte non pris en charge.')
+        inspector=inspect(dst)
+        if inspector.get_table_names() or inspector.get_view_names():
+            raise ValueError('La cible doit etre vide ; aucune fusion ou ecrasement.')
+        meta.create_all(dst)
+        exact_schema(dst)
+        copied={}
+        for table in meta.sorted_tables:
+            expected=fingerprint(src,table,insert_into=dst)
+            actual=fingerprint(dst,table)
+            if expected != actual:
+                raise ValueError('Divergence apres relecture : '+table.name)
+            copied[table.name]=expected[0]
+        if copied['pilot_sessions'] != 0:
+            raise ValueError('Les sessions ne doivent pas etre transferees.')
+        if dst.dialect.name=='sqlite' and dst.exec_driver_sql('PRAGMA foreign_key_check').fetchone():
+            raise ValueError('Cles etrangeres cible incoherentes.')
+        # Deferred constraints, if any, must also pass before commit.
+        if dst.dialect.name=='postgresql':
+            dst.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
+    return {'status':'verified_candidate_committed','tables':copied,'total_rows':sum(copied.values()),
+            'readback_match':True,'target_dialect':target.dialect.name,'production_authorized':False}
+
+
+def transfer(path, target_url):
+    if os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1':
+        raise ValueError('Accord explicite de recette synthetique requis.')
+    u=recipe_url(target_url)
+    # Never use DIAVIFIN_DATABASE_URL as a target or fallback.
+    engine=create_engine(u, pool_pre_ping=True, hide_parameters=True, connect_args={'connect_timeout':5})
+    try:
+        with verified_source(path) as (src, report):
+            result=copy_into(src,engine,u.database)
+            result['sessions_revoked_in_candidate']=report['revoked_sessions']
+            result['source_integrity']=report
+            return result
+    finally:
+        engine.dispose()
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description='RC14 : transfert verifie du pilote, source synthetique et cible jetable uniquement')
+    p.add_argument('--source',required=True,type=Path)
+    p.add_argument('--apply-synthetic',action='store_true',help='Copier dans une base de recette vide (aucune activation)')
+    a=p.parse_args()
+    try:
+        r=transfer(a.source,os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL','')) if a.apply_synthetic else plan(a.source)
+        print(json.dumps(r,indent=2,ensure_ascii=False))
+    except Exception as e:
+        # Do not log SQLAlchemy exception strings, DSNs, SQL values or source rows.
+        print(json.dumps({'status':'refused_or_failed','error_type':type(e).__name__,'production_authorized':False}))
+        raise SystemExit(1)

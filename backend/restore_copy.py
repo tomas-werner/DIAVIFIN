@@ -37,6 +37,11 @@ def verify(conn):
                 except (ValueError,TypeError):p=None
                 m=p.get('server_calculation') if isinstance(p,dict) else None
                 if isinstance(m,dict) and m.get('schema')=='diavifin.server-calculation.v1':marked.add((wid,rid))
+        from .statement_builder import verify_receipts, receipt as statement_receipt
+        verify_receipts(expected)
+        for code,row in expected.values():
+            m=statement_receipt(row) if code=='imports.batch' else None
+            if m and not conn.execute('SELECT 1 FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,m['proof']['source_revision'])).fetchone():raise ValueError('Révision source RC15 absente')
         count+=len(expected)
     financial_proofs=0;verified=set()
     if 'pilot_financial_proofs' in tables:

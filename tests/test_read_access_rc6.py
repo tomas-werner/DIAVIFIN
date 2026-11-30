@@ -32,7 +32,7 @@ def main():
     state=c.empty_state();state['rows']={'core.company':[co],'core.fiscal_year':[fy],'core.establishment':[st]}
     state['imports']=[{'id':'import-secret','company':'co','year':'fy','lines':[]}]
     a.put(url,headers=H,json={'revision':0,'state':state}).raise_for_status()
-    original=a.get(url).json();assert e.get(url).json()==dict(original,role='editor')
+    original=a.get(url).json();assert e.get(url).json()==dict(original,role='editor',user_id=editor)
     # Submit as editor and approve as independent administrator.
     for t,status in [(e,'submitted'),(a,'reviewed'),(a,'approved')]:
         cur=a.get(url).json();r=cur['state']['rows']['core.establishment'][0];r['status']=status

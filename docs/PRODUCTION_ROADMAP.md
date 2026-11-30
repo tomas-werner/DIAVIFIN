@@ -1,4 +1,4 @@
-# DIAVIFIN — Feuille de route vers V1.0
+# DIAVIFIN — Feuille de route vers V2.0
 
 DIAVIFIN est le référentiel des travaux, analyses et contrôles. La responsabilité du registre comptable officiel (Sage ou DIAVIFIN) doit être confirmée avant toute écriture directe vers un logiciel comptable. La plateforme devra rester utilisable par tous les collaborateurs autorisés, sans accès intersociété non prévu.
 
@@ -12,7 +12,7 @@ DIAVIFIN est le référentiel des travaux, analyses et contrôles. La responsabi
 | V0.7 | Rapprochement, factures, trésorerie, financement et fiscalité | Rapprochements partiels/groupés testés, référentiels applicables approuvés |
 | V0.8 | Modèle financier intégré, FP&A, valorisation et simulations | Bilans projetés équilibrés, scénarios indépendants, formules versionnées |
 | V0.9 | Personnalisation, consolidation, reporting, Power BI et extensions sectorielles | Formules sûres, permissions aux exports et données, recettes par secteur |
-| V1.0 | Mise en service avec pilote métier | Validation métier, sécurité, performances, reprise après incident, formation et accord du responsable |
+| V2.0 | Mise en service avec pilote métier | Validation métier, sécurité, performances, reprise après incident, formation et accord du responsable |
 
 ## Règles de production à respecter
 
@@ -27,3 +27,19 @@ DIAVIFIN est le référentiel des travaux, analyses et contrôles. La responsabi
 ## Décisions d'organisation à recueillir
 
 Périmètre des équipes, effectifs et nombre de sociétés, choix d'hébergement et accès distant, fournisseur d'identité, affectations et permissions, chaîne de validation, statut de Sage, modalités du reporting et suivi du temps, exigences de conservation/sauvegarde, droits sur le dépôt de départ. Ne pas demander de mots de passe ni de clés d'accès dans un chat.
+
+
+## Roadmap actuelle vers DIAVIFIN V2.0
+
+| Version | Objet | Etat |
+|---|---|---|
+| RC14 | Transfert du pilote, transactions, droits SQL, recette PostgreSQL | Pilote local testé ; recette PostgreSQL bloquée |
+| RC15 | Mapping explicite, balances et états financiers analytiques | Pilote local développé ; mapping CGNC officiel et recette métier à valider |
+| RC16 | Interconnexion des processus et données métiers | À réaliser |
+| RC17 | Automatisation financière et dépendances | À réaliser |
+| RC18 | Power BI, reporting et multisociétés | À réaliser |
+| RC19 | Immobilier et adaptation sectorielle | À réaliser |
+| RC20 | Recette réelle, audit, infrastructure et formation | À réaliser |
+| V2.0 | Mise en production définitive | Soumise à toutes les validations |
+
+Le changement de nom ne constitue pas une validation de la production. La RC14 ne transforme pas encore les 18 tables du pilote en un moteur relationnel métier de 132 tables.

@@ -1,5 +1,6 @@
 """Operational status restricted to administrators; no financial content or secrets."""
 from datetime import datetime,timezone
+from pathlib import Path
 import shutil,subprocess,sys,time
 from fastapi import APIRouter,Depends
 from sqlalchemy import select,func,text
@@ -11,10 +12,13 @@ router=APIRouter(prefix='/api/ops')
 START=time.monotonic()
 
 def check_node():
+    root=Path(__file__).resolve().parent.parent
+    required=('backend/financial_runner.cjs','frontend/financial_engine.js','frontend/reporting_engine.js','frontend/formula_engine.js')
+    missing=[name for name in required if not (root/name).is_file()]
     try:
         p=subprocess.run(['node','--version'],capture_output=True,text=True,timeout=3,check=True)
-        v=p.stdout.strip();return {'ready':v.startswith('v22.'),'version':v[:40]}
-    except (OSError,subprocess.SubprocessError):return {'ready':False,'version':None}
+        v=p.stdout.strip();return {'ready':v.startswith('v22.') and not missing,'version':v[:40],'missing_assets':missing}
+    except (OSError,subprocess.SubprocessError):return {'ready':False,'version':None,'missing_assets':missing}
 
 @router.get('/status')
 def status(user=Depends(c.require_admin)):
@@ -29,4 +33,4 @@ def status(user=Depends(c.require_admin)):
     try:load_key();vault=True
     except ValueError:vault=False
     node=check_node()
-    return {'version':'1.0 RC8','utc':datetime.now(timezone.utc).isoformat(),'profile':settings.mode,'production_authorized':False,'mfa_required':settings.require_mfa,'write_policy_required':settings.require_write_policy,'read_policy_required':settings.require_read_policy,'uptime_seconds':round(time.monotonic()-START),'database':{'engine':db.dialect.name,'reachable':ready,'storage':'pilot-register'},'counts':counts,'financial_node':node,'vault_key_available':vault,'ocr_available':bool(shutil.which('tesseract')),'python':sys.version.split()[0], 'pending':['PostgreSQL and normalized API recipe','SSO, broader filtered editing and independent security audit','Business acceptance','Backup schedule and isolated recovery exercise','Production authorization']}
+    return {'version':'2.0 RC15','utc':datetime.now(timezone.utc).isoformat(),'profile':settings.mode,'production_authorized':False,'mfa_required':settings.require_mfa,'write_policy_required':settings.require_write_policy,'read_policy_required':settings.require_read_policy,'uptime_seconds':round(time.monotonic()-START),'database':{'engine':db.dialect.name,'reachable':ready,'storage':'pilot-register'},'counts':counts,'financial_node':node,'vault_key_available':vault,'ocr_available':bool(shutil.which('tesseract')),'python':sys.version.split()[0], 'pending':['PostgreSQL and normalized API recipe','SSO, broader filtered editing and independent security audit','Business acceptance','Backup schedule and isolated recovery exercise','Production authorization']}

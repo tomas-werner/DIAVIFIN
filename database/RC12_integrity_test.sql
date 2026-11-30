@@ -1,0 +1,77 @@
+-- Execute ONLY after 016_normalized_integrity_RC12.sql on disposable PostgreSQL.
+-- Synthetic assertions; rollback all fixture records. SQL errors fail the recipe.
+BEGIN;
+SET LOCAL search_path=pg_catalog,public;
+DO $$
+DECLARE org bigint; co bigint; fy bigint; p bigint; a bigint; e bigint; j bigint; entry bigint; bal bigint; usr bigint; bad boolean; st text; stamp text:=txid_current()::text;
+BEGIN
+ INSERT INTO core.organization(code,name) VALUES('RC12-'||stamp,'Synthetic RC12') RETURNING id INTO org;
+ INSERT INTO core.app_user(external_subject,email,display_name) VALUES('rc12-'||stamp,'rc12@example.invalid','Synthetic RC12') RETURNING id INTO usr;
+ INSERT INTO core.company(organization_id,code,legal_name) VALUES(org,'TEST','Synthetic') RETURNING id INTO co;
+ INSERT INTO core.fiscal_year(company_id,label,start_date,end_date) VALUES(co,'2026','2026-01-01','2026-12-31') RETURNING id INTO fy;
+ INSERT INTO core.period(company_id,fiscal_year_id,label,period_type,start_date,end_date) VALUES(co,fy,'January','month','2026-01-01','2026-01-31') RETURNING id INTO p;
+ bad:=false;
+ BEGIN UPDATE core.fiscal_year SET start_date='2026-01-02' WHERE id=fy; EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: fiscal year shrink accepted'; END IF;
+ bad:=false;
+ BEGIN INSERT INTO core.period(company_id,fiscal_year_id,label,period_type,start_date,end_date) VALUES(co,fy,'Bad','custom','2025-01-01','2026-01-01'); EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: period outside year accepted'; END IF;
+ bad:=false;
+ BEGIN UPDATE core.company SET capital='NaN'::numeric WHERE id=co; EXCEPTION WHEN check_violation THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: nonfinite capital accepted'; END IF;
+ INSERT INTO accounting.account(company_id,code,name,account_class,nature,validation_status) VALUES(co,'A','Asset','2','asset','validated') RETURNING id INTO a;
+ INSERT INTO accounting.account(company_id,code,name,account_class,nature,validation_status) VALUES(co,'E','Expense','6','expense','validated') RETURNING id INTO e;
+ INSERT INTO accounting.journal(company_id,code,name,journal_type) VALUES(co,'OD','Journal','general') RETURNING id INTO j;
+ bad:=false;
+ BEGIN INSERT INTO accounting.journal_entry(company_id,journal_id,period_id,entry_number,accounting_date,label) VALUES(co,j,p,'OUT','2026-02-01','Invalid date'); EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: date outside period accepted'; END IF;
+ bad:=false;
+ BEGIN INSERT INTO accounting.journal_entry(company_id,journal_id,period_id,entry_number,accounting_date,label,posting_state) VALUES(co,j,p,'REV','2026-01-01','Invalid reversal','reversed'); EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: direct reversed state accepted'; END IF;
+ INSERT INTO accounting.journal_entry(company_id,journal_id,period_id,entry_number,accounting_date,label,validation_status) VALUES(co,j,p,'E1','2026-01-15','Synthetic balanced entry','validated') RETURNING id INTO entry;
+ INSERT INTO accounting.journal_line(company_id,entry_id,line_number,account_id,label,debit,validation_status) VALUES(co,entry,1,a,'Debit',100,'validated');
+ INSERT INTO accounting.journal_line(company_id,entry_id,line_number,account_id,label,credit,validation_status) VALUES(co,entry,2,e,'Credit',100,'validated');
+ UPDATE core.period SET closed=true WHERE id=p;
+ bad:=false;
+ BEGIN UPDATE accounting.journal_entry SET posting_state='posted' WHERE id=entry; EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: posted in closed period'; END IF;
+ UPDATE core.period SET closed=false WHERE id=p;
+ UPDATE core.fiscal_year SET closed=true WHERE id=fy;
+ bad:=false;
+ BEGIN UPDATE accounting.journal_entry SET posting_state='posted' WHERE id=entry; EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: posted in closed fiscal year'; END IF;
+ UPDATE core.fiscal_year SET closed=false WHERE id=fy;
+ UPDATE accounting.journal_entry SET posting_state='posted' WHERE id=entry;
+ bad:=false;
+ BEGIN DELETE FROM accounting.journal_entry WHERE id=entry; EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: posted entry delete accepted'; END IF;
+ bad:=false;
+ BEGIN UPDATE core.period SET start_date='2026-01-02' WHERE id=p; EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: posted period boundaries changed'; END IF;
+ -- Expense account has zero closing but nonzero movements. This must not
+ -- disappear from mapping diagnostics. Balanced openings and movements.
+ INSERT INTO accounting.balance_snapshot(company_id,period_id,revision,label) VALUES(co,p,1,'Synthetic') RETURNING id INTO bal;
+ INSERT INTO accounting.balance_line(company_id,snapshot_id,account_id,opening_debit,movement_credit,validation_status) VALUES(co,bal,a,100,100,'validated');
+ INSERT INTO accounting.balance_line(company_id,snapshot_id,account_id,opening_credit,movement_debit,validation_status) VALUES(co,bal,e,100,100,'validated');
+ UPDATE accounting.balance_snapshot SET status='approved',approved_by=usr,approved_at=now() WHERE id=bal;
+ INSERT INTO accounting.mapping_rule(company_id,account_id,statement_type,line_code,mapping_version,valid_from,validation_status) VALUES(co,e,'income_statement','TEST_EXPIRED',1,'2025-01-01','validated');
+ UPDATE accounting.mapping_rule SET valid_until='2025-12-31' WHERE company_id=co AND mapping_version=1;
+ INSERT INTO accounting.analysis_basis(company_id,period_id,balance_snapshot_id,mapping_version) VALUES(co,p,bal,1);
+ SELECT control_status INTO st FROM accounting.v_mapping_basis_control WHERE company_id=co AND account_id=e;
+ IF st IS DISTINCT FROM 'unmapped' THEN RAISE EXCEPTION 'RC12: zero-closing movement or expired mapping overlooked'; END IF;
+ bad:=false;
+ BEGIN UPDATE accounting.mapping_rule SET valid_until=NULL WHERE company_id=co AND mapping_version=1; EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: frozen mapping updated'; END IF;
+ bad:=false;
+ BEGIN INSERT INTO accounting.mapping_rule(company_id,account_id,statement_type,line_code,mapping_version,valid_from,validation_status) VALUES(co,e,'income_statement','LATE',1,'2026-01-01','validated'); EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: late mapping insertion accepted'; END IF;
+ INSERT INTO accounting.mapping_rule(company_id,account_id,statement_type,line_code,mapping_version,valid_from,allocation_ratio,validation_status) VALUES(co,e,'income_statement','PARTIAL',2,'2026-01-01',0.5,'validated');
+ UPDATE accounting.analysis_basis SET mapping_version=2 WHERE company_id=co AND period_id=p;
+ SELECT control_status INTO st FROM accounting.v_mapping_basis_control WHERE company_id=co AND account_id=e;
+ IF st IS DISTINCT FROM 'allocation_error' THEN RAISE EXCEPTION 'RC12: partial mapping not detected'; END IF;
+ bad:=false;
+ BEGIN DELETE FROM accounting.mapping_rule WHERE company_id=co AND mapping_version=1; EXCEPTION WHEN raise_exception THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'RC12: old frozen mapping removable after reselection'; END IF;
+ RAISE NOTICE 'RC12 normalized integrity tests passed; fixtures rolled back';
+END $$;
+ROLLBACK;

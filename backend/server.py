@@ -1,4 +1,4 @@
-"""DIAVIFIN RC7 API. Local-only by default; optional synthetic TLS pilot behind a trusted loopback proxy.
+"""DIAVIFIN RC15 API. Local-only by default; optional synthetic TLS pilot behind a trusted loopback proxy.
 Run from project root: python -m backend.server. Never bind publicly.
 """
 from pathlib import Path
@@ -16,7 +16,7 @@ from pydantic import BaseModel
 ROOT = Path(__file__).resolve().parent.parent
 from backend.deployment import settings,BodyAdmission
 from backend.collaboration import require_user
-app = FastAPI(title='DIAVIFIN recipe tools', version='1.0.0rc7', docs_url=None if settings.tls else '/docs', openapi_url=None if settings.tls else '/openapi.json', redoc_url=None)
+app = FastAPI(title='DIAVIFIN recipe tools', version='2.0.0rc15', docs_url=None if settings.tls else '/docs', openapi_url=None if settings.tls else '/openapi.json', redoc_url=None)
 app.add_middleware(BodyAdmission)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.hosts)
 
@@ -60,7 +60,7 @@ def index():
 
 @app.get('/api/health')
 def health():
-    return {'app':'DIAVIFIN','version':'1.0-rc8','scope':'tls-pilot' if settings.tls else 'local-only','tesseract':bool(shutil.which('tesseract')),'financial_server':bool(shutil.which('node'))}
+    return {'app':'DIAVIFIN','version':'2.0-rc15','scope':'tls-pilot' if settings.tls else 'local-only','tesseract':bool(shutil.which('tesseract')),'financial_server':bool(shutil.which('node'))}
 
 async def read_limited(file: UploadFile, limit: int=20*1024*1024):
     data=await file.read(limit+1)
@@ -77,7 +77,7 @@ async def extract(file: UploadFile=File(...),language: str=Form('fra+eng')):
         from starlette.concurrency import run_in_threadpool
         return await run_in_threadpool(extract_document,data,language)
     except HTTPException: raise
-    except Exception as e: raise HTTPException(422,'Extraction impossible : '+str(e)[:300])
+    except Exception: raise HTTPException(422,'Extraction impossible : document invalide ou non pris en charge.')
 
 def extract_document(data,language):
     import pymupdf
@@ -119,7 +119,7 @@ async def document_review(file: UploadFile=File(...), language: str=Form('fra+en
     try:
         return await run_in_threadpool(review_document,data,language)
     except HTTPException: raise
-    except Exception as e: raise HTTPException(422,'Extraction impossible : '+str(e)[:300])
+    except Exception: raise HTTPException(422,'Extraction impossible : document invalide ou non pris en charge.')
 
 def review_document(data,language):
     import hashlib
@@ -153,26 +153,76 @@ async def xlsx(file: UploadFile=File(...)):
     from starlette.concurrency import run_in_threadpool
     try: return await run_in_threadpool(read_workbook,data)
     except HTTPException: raise
-    except Exception as e: raise HTTPException(422,'Classeur illisible : '+str(e)[:300])
+    except Exception: raise HTTPException(422,'Classeur illisible ou non pris en charge.')
+
+# A workbook's dimension metadata is not authoritative. Check actual worksheet
+# coordinates before iterating, including sparse rows and understated dimensions.
+XLSX_MAX_ROWS=50_001
+XLSX_MAX_COLS=200
+XLSX_MAX_CELLS=1_000_000
+XLSX_MAX_TEXT=8*1024*1024
+
+def worksheet_extent(z, path):
+    from defusedxml.ElementTree import iterparse
+    from openpyxl.utils.cell import coordinate_to_tuple
+    ns='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    max_row=max_col=last_row=col=0
+    in_row=False
+    with z.open(path) as stream:
+        for event, elem in iterparse(stream,events=('start','end'),forbid_dtd=True):
+            if event=='start' and elem.tag==ns+'row':
+                if in_row: raise ValueError('Nested row')
+                row=int(elem.get('r',str(last_row+1)))
+                if row<=last_row: raise ValueError('Unordered row')
+                if row>XLSX_MAX_ROWS: raise HTTPException(413,'Limite de lignes Excel depassee.')
+                last_row=row;max_row=row;col=0;in_row=True
+            elif event=='end' and elem.tag==ns+'c':
+                if not in_row: raise ValueError('Cell outside row')
+                address=elem.get('r')
+                if address:
+                    r,c=coordinate_to_tuple(address)
+                    if r!=last_row or c<=col: raise ValueError('Inconsistent cell coordinate')
+                else:c=col+1
+                if c>XLSX_MAX_COLS: raise HTTPException(413,'Limite de colonnes Excel depassee.')
+                col=c;max_col=max(max_col,col)
+                if max_row*max_col>XLSX_MAX_CELLS: raise HTTPException(413,'Limite de cellules Excel depassee.')
+                elem.clear()
+            elif event=='end' and elem.tag==ns+'row':
+                if not in_row: raise ValueError('Unexpected row end')
+                in_row=False;elem.clear()
+                if max_row*max_col>XLSX_MAX_CELLS: raise HTTPException(413,'Limite de cellules Excel depassee.')
+    return max_row,max_col
 
 def read_workbook(data):
     from zipfile import ZipFile
     from openpyxl import load_workbook
+    from openpyxl.worksheet._read_only import ReadOnlyWorksheet
     with ZipFile(BytesIO(data)) as z:
-        if sum(i.file_size for i in z.infolist())>100*1024*1024: raise HTTPException(413,'Classeur décompressé trop volumineux.')
-    wb=load_workbook(BytesIO(data),read_only=True,data_only=True,keep_links=False)
-    try:
-        ws=wb.active
-        if ws.max_row>50001 or ws.max_column>200: raise HTTPException(413,'50 000 lignes et 200 colonnes maximum.')
-        def val(x):
-            if isinstance(x,datetime): return x.date().isoformat() if x.time()==datetime.min.time() else x.isoformat()
-            if isinstance(x,date): return x.isoformat()
-            return '' if x is None else str(x)
-        rows=[[val(c) for c in row] for row in ws.iter_rows(values_only=True)]
-        while rows and not any(rows[-1]): rows.pop()
-        if not rows: raise HTTPException(422,'Feuille active vide.')
-        return {'sheet':ws.title,'rows':rows}
-    finally: wb.close()
+        entries=z.infolist()
+        if len(entries)>2000 or sum(i.file_size for i in entries)>100*1024*1024:
+            raise HTTPException(413,'Classeur decompresse trop volumineux.')
+        if len({i.filename for i in entries})!=len(entries): raise ValueError('Duplicate ZIP entries')
+        wb=load_workbook(BytesIO(data),read_only=True,data_only=True,keep_links=False)
+        try:
+            ws=wb.active
+            if not isinstance(ws,ReadOnlyWorksheet): raise HTTPException(422,'Feuille active non tabulaire.')
+            nrows,ncols=worksheet_extent(z,ws._worksheet_path)
+            if not nrows or not ncols: raise HTTPException(422,'Feuille active vide.')
+            ws.reset_dimensions()
+            def val(x):
+                if isinstance(x,datetime): return x.date().isoformat() if x.time()==datetime.min.time() else x.isoformat()
+                if isinstance(x,date): return x.isoformat()
+                return '' if x is None else str(x)
+            rows=[];size=0
+            for row in ws.iter_rows(min_row=1,max_row=nrows,min_col=1,max_col=ncols,values_only=True):
+                out=[val(c) for c in row]
+                size+=sum(len(c.encode('utf-8')) for c in out)
+                if size>XLSX_MAX_TEXT: raise HTTPException(413,'Contenu texte Excel trop volumineux.')
+                rows.append(out)
+            while rows and not any(rows[-1]): rows.pop()
+            if not rows: raise HTTPException(422,'Feuille active vide.')
+            return {'sheet':ws.title,'rows':rows}
+        finally: wb.close()
 
 class Report(BaseModel):
     title: str
@@ -180,15 +230,41 @@ class Report(BaseModel):
     note: str=''
 
 def protect_excel(value):
-    # Treat user-controlled text as literal, never an executable formula.
-    if isinstance(value,str) and re.match(r'^[=+@\-\t\r]',value): return "'"+value
+    # Preserve numeric values; untrusted strings must remain inert.
+    if isinstance(value,str) and (value.startswith(('\t','\r','\n')) or value.lstrip().startswith(('=','+','@','-'))): return "'"+value
     return value
+
+def validate_report(report,fmt):
+    import math
+    if not report.rows or not report.rows[0] or len(report.rows)>5000 or len(report.rows[0])>50 or len(report.title)>250 or len(report.note)>3000:
+        raise HTTPException(400,'Dimensions du rapport non prises en charge.')
+    width=len(report.rows[0])
+    if any(len(r)!=width for r in report.rows): raise HTTPException(400,'Table non rectangulaire.')
+    if width*len(report.rows)>50_000: raise HTTPException(413,'Rapport trop volumineux.')
+    if fmt=='docx' and (width>12 or len(report.rows)>1000): raise HTTPException(413,'Rapport Word trop volumineux. Utiliser Excel ou scinder le rapport.')
+    if fmt=='pptx' and max(1,(len(report.rows)-1+9)//10)*max(1,(width-1+4)//5)>100:
+        raise HTTPException(413,'Rapport PowerPoint trop volumineux. Scinder le rapport.')
+    # XML 1.0 legal character range: reject, rather than silently strip input.
+    invalid=re.compile(r'[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+    total=0
+    for v in (report.title,report.note):
+        if invalid.search(v): raise HTTPException(422,'Caractere non pris en charge dans le rapport.')
+        total+=len(v)
+    for row in report.rows:
+        for v in row:
+            if isinstance(v,str):
+                if invalid.search(v): raise HTTPException(422,'Caractere non pris en charge dans le rapport.')
+                if len(v)>5000: raise HTTPException(413,'Cellule du rapport trop longue.')
+                total+=len(v)
+            elif v is not None:
+                try: valid=math.isfinite(v)
+                except (ValueError,OverflowError,TypeError): valid=False
+                if not valid: raise HTTPException(422,'Nombre non fini dans le rapport.')
+            if total>1_000_000: raise HTTPException(413,'Contenu texte du rapport trop volumineux.')
 
 @app.post('/api/export/{fmt}',dependencies=[Depends(auxiliary_access)])
 def export(fmt: Literal['xlsx','docx','pptx'],report:Report):
-    if not report.rows or len(report.rows)>5000 or max(map(len,report.rows))>50 or len(report.title)>250 or len(report.note)>3000:
-        raise HTTPException(400,'Dimensions du rapport non prises en charge.')
-    if any(len(r)!=len(report.rows[0]) for r in report.rows): raise HTTPException(400,'Table non rectangulaire.')
+    validate_report(report,fmt)
     buf=BytesIO()
     if fmt=='xlsx':
         from openpyxl import Workbook
@@ -222,7 +298,7 @@ def export(fmt: Literal['xlsx','docx','pptx'],report:Report):
         # Paginate rows and year columns so the table stays legible.
         width=len(report.rows[0]); column_groups=[[0]+list(range(start,min(start+5,width))) for start in range(1,width,5)] or [[0]]
         for indices in column_groups:
-            for offset in range(1,len(report.rows),10):
+            for offset in (range(1,len(report.rows),10) if len(report.rows)>1 else [1]):
                 segment=[report.rows[0]]+report.rows[offset:offset+10]
                 slide=prs.slides.add_slide(prs.slide_layouts[6]);bg=slide.background.fill;bg.solid();bg.fore_color.rgb=RGBColor(244,247,251)
                 box=slide.shapes.add_textbox(Inches(.5),Inches(.35),Inches(12.3),Inches(.8));p=box.text_frame.paragraphs[0];p.text=report.title;p.font.size=Pt(25);p.font.bold=True;p.font.color.rgb=RGBColor(16,43,67)
@@ -298,9 +374,30 @@ app.include_router(team_router)
 def team_page(workspace_id: str):
     return FileResponse(ROOT / "frontend" / "team_work.html", media_type="text/html; charset=utf-8")
 
+from backend.sage_intake import router as sage_intake_router
+app.include_router(sage_intake_router)
+
+@app.get('/workspace/{workspace_id}/sage-intake')
+def sage_intake_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'sage_intake.html', media_type='text/html; charset=utf-8')
+
+from backend.normalized_read import router as normalized_router
+app.include_router(normalized_router)
+
+@app.get('/workspace/{workspace_id}/normalized')
+def normalized_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'normalized.html', media_type='text/html; charset=utf-8')
+
 if __name__=='__main__':
     import os,uvicorn
     port=int(os.environ.get('DIAVIFIN_PORT','8080'))
     if not 1024<=port<=65535:raise SystemExit('DIAVIFIN_PORT : port compris entre 1024 et 65535.')
     uvicorn.run(app,host='127.0.0.1',port=port,access_log=False,proxy_headers=False)
 
+
+from backend.statement_builder import router as statement_builder_router
+app.include_router(statement_builder_router)
+
+@app.get('/workspace/{workspace_id}/statement-builder')
+def statement_builder_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'statement_builder.html', media_type='text/html; charset=utf-8')

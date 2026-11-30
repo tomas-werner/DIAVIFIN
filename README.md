@@ -1,3 +1,72 @@
+# DIAVIFIN V2.0 RC15 — Accounting Intelligence
+
+Version candidate, hors production. Nouveau générateur d’états analytiques brouillons depuis les balances et les règles de mapping explicites. 31 catégories, 43 rubriques, reçus figés, contrôles de dépendance et continuité facultative. Aucun mapping CGNC présumé, aucun changement de schéma physique ni bascule PostgreSQL.
+
+- [Guide RC15](docs/V20_RC15_RELEASE.md)
+- [Résultats RC15](docs/TEST_RESULTS_RC15.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+- [Roadmap vers V2.0](docs/PRODUCTION_ROADMAP.md)
+
+---
+
+# DIAVIFIN V2.0 RC14 — Database Integration
+
+La version finale portera le nom **DIAVIFIN V2.0**, selon la décision utilisateur. RC14 reste une version candidate hors production. Outil de copie transactionnelle des 18 tables pilotes SQLite vers un PostgreSQL jetable, vérification du schéma et relecture exacte, révocation des sessions, diagnostic du rôle applicatif, recette Docker / CI dédiée.
+
+- [Guide RC14 et procédure PostgreSQL](docs/V20_RC14_RELEASE.md)
+- [Résultats RC14](docs/TEST_RESULTS_RC14.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+- [Feuille de route V2.0](docs/PRODUCTION_ROADMAP.md)
+
+**Important :** PostgreSQL réel n'est pas disponible dans l'environnement de développement. La copie complète et les contrôles ont été testés localement avec SQLite comme cible de vérification algorithmique. Le pilote reste la source canonique. Aucun basculement automatique, aucun élargissement de la projection des 12 tables. PostgreSQL est limité aux bases de recette explicites `diavifin_test_*` dans la RC14. Les archives, données et clés réelles ne doivent jamais être incluses.
+
+---
+
+Les versions V1.0 ci-dessous sont historiques.
+
+# DIAVIFIN V1.0 RC13 — Projection relationnelle multi-sociétés
+
+RC13 : passerelle 12 tables, registre SQL de recette en lecture seule, politiques RLS proposées. Lire `docs/V10_RC13_RELEASE.md` et `docs/TEST_RESULTS_RC13.md`. Le pilote reste canonique. PostgreSQL réel non validé ; ne pas utiliser en production. `python tests/test_projection_rc13.py` vérifie le plan et l’API locale ; `bash database/recipe_projection_rc13.sh` exige une instance PostgreSQL de recette jetable.
+
+---
+
+# DIAVIFIN V1.0 RC11 — Intégration Sage contrôlée
+
+**Recette hors production.** Import serveur Sage i7, balance brouillon, reçu de collecte et passerelle normalisée à huit tables. Contrôles mémoire sur quatre exports MPI, tests synthétiques ciblés réussis ; recette générale incomplète. Aucune nouvelle migration DDL.
+
+- [Guide RC11](docs/V10_RC11_RELEASE.md)
+- [Tests RC11](docs/TEST_RESULTS_RC11.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+
+Les sections précédentes sont historiques.
+
+---
+
+# DIAVIFIN V1.0 RC10 - Quality Assurance
+
+**Recette synthétique, hors production.** Contrôles XLSX et exports renforcés, recette locale et dossier de réception métier. Aucune migration supplémentaire. 28 scripts rapides et 13 parcours navigateur réussis ; 2 parcours non conclusifs, 4 non relancés séparément.
+
+- [Guide RC10](docs/V10_RC10_RELEASE.md)
+- [Tests RC10](docs/TEST_RESULTS_RC10.md)
+- [Cahier de recette métier](docs/RECETTE_METIER_RC10.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+
+Les guides précédents sont historiques. PostgreSQL réel et réception IT/métier restent obligatoires.
+
+---
+
+# DIAVIFIN V1.0 RC9 — Customization & UX
+
+**Recette synthétique, hors production.** Centre de navigation, favoris personnels, préférences navigateur par compte et dossier, configuration no-code non destructive, prévisualisation des champs et correspondances d'import. Validation transactionnelle des définitions et valeurs personnalisées nouvelles. Aucun DDL supplémentaire ; reprendre une copie du dossier RC8 et conserver ses clés. PostgreSQL et validation métier non réalisés.
+
+- [Guide RC9](docs/V10_RC9_RELEASE.md)
+- [Tests RC9](docs/TEST_RESULTS_RC9.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+
+Les guides ci-dessous sont historiques. Les conditions de production restent obligatoires.
+
+---
+
 # DIAVIFIN V1.0 RC8 — Collaborative ERP
 
 **Recette synthétique, hors production.** Nouveau registre de tâches collaboratives lié aux comptes réels, affectation, échéances, priorités, temps déclarés, commentaires, retour et approbation indépendante. Accès uniquement aux membres en lecture complète. Deux tables additives ; les anciennes missions restent distinctes. Les nouveautés nécessitent le serveur. PostgreSQL et recette métier non validés.

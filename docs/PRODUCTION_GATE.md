@@ -1,6 +1,20 @@
+# Conditions de production V2.0 — actualisation RC15
+
+**NON AUTORISÉ POUR LA PRODUCTION.** Le générateur RC15 produit des états analytiques figés au stade brouillon. Exiger une recette sur balances et états officiels, un mapping CGNC approuvé, la couverture des retraitements, la gestion des clôtures et la promotion indépendante des résultats. Les comptes absents ne sont supposés nuls qu'après attestation de couverture complète et affectation intégrale des comptes de balance. Les états de la RC15 ne remplacent pas les comptes publiés. PostgreSQL réel, migration relationnelle complète, sécurité, charge et validation métier restent des conditions bloquantes. La RC15 ne modifie pas les 18 tables du pilote.
+
+---
+
+# Porte de validation vers DIAVIFIN V2.0 (RC14)
+
+Nom de mise en production confirmé : **DIAVIFIN V2.0**. Le passage à cette version exige une autorisation formelle après recette IT, métier et sécurité. Le nouveau transfert conserve les 18 tables pilotes, sans migrer automatiquement le modèle métier JSON vers les 132 tables normalisées. Les 12 tables de projection RC13 restent en recette.
+
+Conditions critiques RC14 : PostgreSQL 16 réel, transfert intégral et relecture sur instance isolée ; rôle non privilégié et refus de DDL ; isolation RLS de la projection ; tests concurrents et contrôle de reprise pg_dump/pg_restore ; plan de coupure et retour arrière ; intégration normalisée et validation CGNC/fiscale. Le PostgreSQL de production est désactivé dans cette version : seulement un nom de base diavifin_test_* et une option synthétique explicite. Aucun droit de production accordé.
+
+---
+
 # DIAVIFIN — Conditions de passage à la V1.0 de production
 
-Statut : **NON AUTORISÉ POUR LA PRODUCTION**. La RC6 est une candidate de recette, locale par défaut. Le fait qu'un module soit accessible ou qu'un calcul synthétique passe un test ne signifie pas que le module couvre toutes les opérations ni que ses résultats sont réglementaires.
+Statut : **NON AUTORISÉ POUR LA PRODUCTION**. La RC9 est une candidate de recette, locale par défaut. Le fait qu'un module soit accessible ou qu'un calcul synthétique passe un test ne signifie pas que le module couvre toutes les opérations ni que ses résultats sont réglementaires.
 
 ## 1. Recette de réception
 
@@ -112,3 +126,26 @@ Installer Node.js 22 côté serveur. Exécuter `python tests/test_financial_serv
 - Deux nouvelles tables additives de tâches et événements. Affectations nominatives, temps déclarés, échéances, commentaire, retour et approbation indépendante. La validation de tâche est distincte des validations financières. Recette API SQLite, migration synthétique et parcours navigateur RC8 réussis.
 - Accès complet au dossier obligatoire ; aucune confidentialité individuelle à l'intérieur du registre. Les utilisateurs filtrés sont exclus. Les anciennes missions ne sont pas migrées. Alertes de retard à la demande, pas de notifications automatiques ni supervision multisociétés.
 - Le test CI PostgreSQL dédié est préparé, non exécuté. Les conditions critiques antérieures restent ouvertes : intégration normalisée, validation CGNC/métier, audit indépendant, proxy réel, capacité cible, sécurité documentaire et validation formelle IT. Voir `docs/V10_RC8_RELEASE.md` et `docs/TEST_RESULTS_RC8.md`.
+
+
+## RC9 — Personnalisation et UX
+
+Le catalogue no-code dispose de contrôles d'identifiants, de types, de non-destruction et d'ajout facultatif des extensions. Préférences standard isolées par compte/dossier dans le navigateur et non dans la base partagée. La migration des anciennes définitions et la suppression de champs restent hors périmètre ; le serveur doit refuser les changements structurels destructifs. Les nouvelles interfaces ont une recette synthétique ciblée. Vérifier la compatibilité des catalogues existants, le stockage navigateur réel, l'accessibilité et les formats d'import du site avant réception. Les préférences ne modifient pas les habilitations. Aucune nouvelle table. Pas de portage React/TypeScript ni de workflow partagé personnalisable. PostgreSQL, recette métier et audit de sécurité indépendant restent bloquants.
+
+
+## RC10 - Recette qualité
+
+Les contrôles d’import XLSX et d’export Office ont été renforcés. 28 scripts rapides et 13 parcours navigateur ont réussi, 2 ont dépassé leur délai et 4 ne sont pas relancés séparément. Le diagnostic des prérequis locaux est positif ; cela ne signifie pas que le serveur cible est prêt. Voir `TEST_RESULTS_RC10.md` et `RECETTE_METIER_RC10.md`. Aucun nouveau DDL. Toutes les portes critiques PostgreSQL, architecture normalisée, sécurité, CGNC/fiscalité, infrastructure et réception métier restent ouvertes. **Production non autorisée.**
+
+
+## RC11 — Intégration comptable
+
+Le connecteur contrôlé crée des balances brouillon et des reçus de collecte via les tables existantes. La passerelle normalisée couvre huit tables en préparation seulement. Le contrôle mémoire des exports MPI a réussi sur la structure et les équilibres, mais il manque les états officiels et le plan comptable détaillé. Validation comptable, sécurité indépendante, écriture PostgreSQL effective et recette complète restent bloquantes. **Production non autorisée.**
+
+## RC12 — Audit de structure et corrections de livraison
+
+La cible normalisée proposée compte 132 tables avec la migration 016 (non exécutée sous PostgreSQL). Le pilote compte 18 tables effectivement créées et vérifiées sous SQLite. Le bootstrap refuse les schémas physiques incompatibles et le mélange pilote/cible. La passerelle reste limitée à huit tables en recette. Le ZIP contient désormais le runner financier et un manifeste SHA-256. La liste d'index candidats et les écarts de dictionnaire figurent dans `ARCHITECTURE_SQL_RC12.md` et `SQL_INVENTORY_RC12.json`. Les validations PostgreSQL, permissions/RLS de production, intégration normalisée, CGNC/fiscalité, recette MPI, audit indépendant et infrastructure réelle restent des portes bloquantes. Aucune autorisation de production.
+
+## RC13 — Projection relationnelle
+
+La passerelle couvre douze tables, en copie de recette uniquement. Registre API en lecture seule avec provenance, droits dossier et refus des copies obsolètes. Politiques RLS et recette réelle deux sociétés / deux comptes SQL préparées, non exécutées. Le compte de lecture doit être dédié et non privilégié. Ne pas utiliser les données réelles avant recette PostgreSQL, validation métier, audit indépendant et contrôle des accès. Aucun passage de source canonique, aucune écriture normalisée opérationnelle. Voir `V10_RC13_RELEASE.md`.

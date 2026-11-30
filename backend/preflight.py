@@ -1,5 +1,5 @@
 """Read-only deployment diagnostic. Never initializes or changes the database."""
-import argparse,importlib.metadata,json,os,shutil,sqlite3,subprocess,sys
+import argparse,importlib.metadata,importlib.util,json,os,shutil,sqlite3,subprocess,sys
 from contextlib import closing
 from pathlib import Path
 from backend.operations_status import check_node
@@ -7,7 +7,7 @@ from backend.archive_key import load_key
 from backend.encrypted_backup import read_key
 from backend.deployment import settings
 
-PACKAGES=['fastapi','uvicorn','SQLAlchemy','cryptography','PyMuPDF','pytesseract','Pillow','openpyxl','python-docx','python-pptx','python-multipart']
+PACKAGES=['fastapi','uvicorn','SQLAlchemy','cryptography','PyMuPDF','pytesseract','Pillow','openpyxl','python-docx','python-pptx','python-multipart','defusedxml']
 def check(source=None):
     deps={}
     for p in PACKAGES:
@@ -29,8 +29,9 @@ def check(source=None):
                 db['integrity']=(c.execute('PRAGMA quick_check').fetchone()[0]=='ok' and not c.execute('PRAGMA foreign_key_check').fetchone())
                 db['pilot_schema_present']=bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_workspaces'").fetchone())
         except (OSError,sqlite3.Error):pass
+    postgres={'driver_available':importlib.util.find_spec('psycopg') is not None,'psql_available':bool(shutil.which('psql')),'docker_available':bool(shutil.which('docker')),'connected':False,'production_authorized':False}
     node=check_node();ready=all(deps.values()) and node['ready'] and sys.version_info>=(3,11)
     if source:ready=ready and db['integrity'] and db.get('pilot_schema_present',False)
-    return {'version':'1.0 RC6','profile':settings.mode,'mfa_required':settings.require_mfa,'write_policy_required':settings.require_write_policy,'read_policy_required':settings.require_read_policy,'python':sys.version.split()[0],'runtime_ready':bool(ready),'packages':deps,'node':node,'ocr_languages':lang,'ocr_french_english_ready':{'fra','eng'}<=set(lang),'archive_key_available':archive,'independent_backup_key_available':backup,'sqlite':db,'production_authorized':False}
+    return {'version':'2.0 RC15','profile':settings.mode,'mfa_required':settings.require_mfa,'write_policy_required':settings.require_write_policy,'read_policy_required':settings.require_read_policy,'python':sys.version.split()[0],'runtime_ready':bool(ready),'packages':deps,'node':node,'ocr_languages':lang,'ocr_french_english_ready':{'fra','eng'}<=set(lang),'archive_key_available':archive,'independent_backup_key_available':backup,'sqlite':db,'postgresql_recipe':postgres,'production_authorized':False}
 if __name__=='__main__':
     p=argparse.ArgumentParser(description='Diagnostic DIAVIFIN sans modification de base');p.add_argument('--source',type=Path);p.add_argument('--require-runtime',action='store_true');a=p.parse_args();r=check(a.source);print(json.dumps(r,ensure_ascii=False,indent=2));raise SystemExit(1 if a.require_runtime and not r['runtime_ready'] else 0)
