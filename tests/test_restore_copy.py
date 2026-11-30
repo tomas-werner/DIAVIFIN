@@ -1,0 +1,26 @@
+"""Synthetic backup/restore: no overwrite, consistent registry, revoked sessions."""
+import os,sys,tempfile,sqlite3
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+from backend import collaboration as c
+from backend.server import app
+from backend.backup import backup
+from backend.restore_copy import restore_copy
+from fastapi.testclient import TestClient
+from tests.test_records import row
+H={'X-DIAVIFIN-Request':'workspace'}
+with tempfile.TemporaryDirectory() as td:
+    d=Path(td);src=d/'original.sqlite3';bak=d/'backup.sqlite3';dest=d/'candidate.sqlite3';os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(src)
+    c.create_account('restore-admin','Test','Restore-synthetic-1!',True);t=TestClient(app);t.post('/api/collab/login',headers=H,json={'login':'restore-admin','password':'Restore-synthetic-1!'}).raise_for_status();wid=t.post('/api/collab/admin/workspaces',headers=H,json={'label':'Synthetic'}).json()['id'];s=c.empty_state();s['rows']={'core.company':[row('co',{'code':'S','legal_name':'Fictif','currency_code':'MAD'})]};t.put('/api/collab/workspaces/'+wid,headers=H,json={'revision':0,'state':s}).raise_for_status()
+    backup(src,bak);report=restore_copy(bak,dest);assert report['records']==1 and report['workspaces']==1 and report['revoked_sessions']==1
+    with sqlite3.connect(dest) as conn:assert conn.execute('SELECT count(*) FROM pilot_sessions').fetchone()[0]==0 and conn.execute('SELECT count(*) FROM pilot_record_events').fetchone()[0]>=1
+    with sqlite3.connect(bak) as conn:assert conn.execute('SELECT count(*) FROM pilot_sessions').fetchone()[0]==1
+    try:restore_copy(bak,dest);raise AssertionError('Overwrite accepted')
+    except FileExistsError:pass
+    # Structurally valid SQLite but logically inconsistent register must be rejected.
+    bad=d/'bad.sqlite3';backup(bak,bad)
+    with sqlite3.connect(bad) as conn:conn.execute("UPDATE pilot_records SET payload='{}'");conn.commit()
+    try:restore_copy(bad,d/'bad_candidate.sqlite3');raise AssertionError('Inconsistent candidate accepted')
+    except ValueError:pass
+    assert not (d/'bad_candidate.sqlite3').exists();assert dest.exists()
+    print('PASS restore: verified backup/candidate, original untouched, sessions revoked, no overwrite, logical mismatch rejected.')

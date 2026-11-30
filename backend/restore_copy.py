@@ -1,0 +1,110 @@
+"""Restore a SQLite backup to a NEW candidate file; never replace production.
+Check the database, workspace snapshots, register and latest audit events.
+Revoke restored sessions in the candidate to require a fresh login.
+"""
+import argparse, json, sqlite3
+from contextlib import closing
+from pathlib import Path
+from .backup import backup
+
+REQUIRED={'pilot_users','pilot_sessions','pilot_workspaces','pilot_memberships','pilot_versions','pilot_admin_events','pilot_login_limits','pilot_records','pilot_record_events','pilot_record_checkpoints'}
+
+def verify(conn):
+    conn.row_factory=sqlite3.Row
+    if [r[0] for r in conn.execute('PRAGMA integrity_check')]!=['ok']:raise ValueError('Contrôle d’intégrité SQLite échoué')
+    if conn.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('Clés étrangères incohérentes')
+    tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not REQUIRED<=tables:raise ValueError('Schéma pilote absent ou migration préalable nécessaire')
+    count=0;spaces=0;marked=set()
+    for w in conn.execute('SELECT id,revision,state FROM pilot_workspaces'):
+        spaces+=1;wid,revision,state=w['id'],w['revision'],json.loads(w['state'])
+        latest=conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,revision)).fetchone()
+        if not latest or json.loads(latest['state'])!=state:raise ValueError('Historique et dossier divergent')
+        cp=conn.execute('SELECT revision FROM pilot_record_checkpoints WHERE workspace_id=?',(wid,)).fetchone()
+        if not cp or cp[0]!=revision:raise ValueError('Point de migration absent ou incohérent')
+        expected={r['id']:(code,r) for code,rs in state['rows'].items() for r in rs}
+        if len(expected)!=sum(map(len,state['rows'].values())):raise ValueError('Identifiants de ligne dupliqués')
+        actual={r['record_id']:r for r in conn.execute('SELECT * FROM pilot_records WHERE workspace_id=?',(wid,))}
+        if set(expected)!=set(actual):raise ValueError('Registre incomplet ou excédentaire')
+        for rid,(code,row) in expected.items():
+            a=actual[rid]
+            if json.loads(a['payload'])!=row or a['form_code']!=code or a['revision']>revision or a['company_id']!=(row.get('company') or None) or a['fiscal_year_id']!=(row.get('year') or None) or a['status']!=row['status'] or bool(a['deleted'])!=bool(row.get('deleted')):raise ValueError('Valeur ou contexte du registre incohérent')
+            event=conn.execute('SELECT payload,form_code FROM pilot_record_events WHERE workspace_id=? AND record_id=? AND revision=?',(wid,rid,a['revision'])).fetchone()
+            if not event or json.loads(event['payload'])!=row or event['form_code']!=code:raise ValueError('Historique de ligne incohérent')
+            if code=='reporting.report_snapshot':
+                raw=row['values'].get('frozen_payload')
+                try:p=json.loads(raw) if isinstance(raw,str) else raw
+                except (ValueError,TypeError):p=None
+                m=p.get('server_calculation') if isinstance(p,dict) else None
+                if isinstance(m,dict) and m.get('schema')=='diavifin.server-calculation.v1':marked.add((wid,rid))
+        count+=len(expected)
+    financial_proofs=0;verified=set()
+    if 'pilot_financial_proofs' in tables:
+        import hashlib
+        for pr in conn.execute('SELECT * FROM pilot_financial_proofs'):
+            record=conn.execute('SELECT payload,form_code FROM pilot_records WHERE workspace_id=? AND record_id=?',(pr['workspace_id'],pr['report_id'])).fetchone()
+            if not record or record['form_code']!='reporting.report_snapshot':raise ValueError('Preuve financière sans rapport')
+            raw=json.loads(record['payload'])['values']['frozen_payload'];m=json.loads(raw).get('server_calculation',{})
+            if hashlib.sha256(raw.encode('utf-8')).hexdigest()!=pr['payload_sha256'] or m.get('schema')!='diavifin.server-calculation.v1' or m.get('source_digest')!=pr['source_digest'] or m.get('source_revision')!=pr['source_revision']:raise ValueError('Preuve financière incohérente')
+            source=conn.execute('SELECT 1 FROM pilot_versions WHERE workspace_id=? AND revision=?',(pr['workspace_id'],pr['source_revision'])).fetchone()
+            if not source:raise ValueError('Révision financière source absente')
+            verified.add((pr['workspace_id'],pr['report_id']));financial_proofs+=1
+    if marked!=verified:raise ValueError('Registre des preuves financières incomplet ou excédentaire')
+    documents=0
+    if 'pilot_vault_documents' in tables or 'pilot_vault_events' in tables:
+        if not {'pilot_vault_documents','pilot_vault_events'}<=tables:raise ValueError('Schema coffre incomplet')
+        from .document_vault import decrypt
+        from .archive_key import load_key
+        for r in conn.execute('SELECT * FROM pilot_vault_documents'):
+            decrypt(r,load_key());documents+=1
+            ev=conn.execute('SELECT action FROM pilot_vault_events WHERE workspace_id=? AND document_id=?',(r['workspace_id'],r['id'])).fetchall()
+            if sum(x[0]=='deposit' for x in ev)!=1 or sum(x[0]=='withdraw' for x in ev)!=int(r['withdrawn']):raise ValueError('Historique documentaire incoherent')
+    rc5_tables={'pilot_mfa_credentials','pilot_write_policies'}
+    if rc5_tables & tables and not rc5_tables<=tables:raise ValueError('Schema des habilitations RC5 incomplet')
+    mfa_count=0
+    if 'pilot_mfa_credentials' in tables:
+        from .mfa import decrypt_secret
+        for row in conn.execute('SELECT * FROM pilot_mfa_credentials'):
+            if row['last_counter']<0:raise ValueError('Compteur MFA invalide')
+            decrypt_secret(row);mfa_count+=1
+    policies=0
+    if 'pilot_write_policies' in tables:
+        from .write_access import canonical
+        for row in conn.execute('SELECT policy FROM pilot_write_policies'):
+            p=json.loads(row['policy']);canonical(p['families'],p['special']);policies+=1
+    read_count=0
+    if 'pilot_read_policies' in tables:
+        from .read_access import canonical
+        for row in conn.execute('SELECT policy FROM pilot_read_policies'):
+            p=json.loads(row['policy']);canonical(p['mode'],p['forms'],p['approved_only'],p.get('edit_snapshot'));read_count+=1
+    team_count=0
+    team_tables={'pilot_team_tasks','pilot_team_events'}
+    if team_tables & tables and not team_tables<=tables:raise ValueError('Schema travail collaboratif incomplet')
+    if team_tables<=tables:
+        from .team_work import STATES
+        for task in conn.execute('SELECT * FROM pilot_team_tasks'):
+            history=conn.execute('SELECT * FROM pilot_team_events WHERE workspace_id=? AND task_id=? ORDER BY revision',(task['workspace_id'],task['id'])).fetchall()
+            if not history or len(history)!=task['revision'] or any(e['revision']!=i+1 for i,e in enumerate(history)) or history[0]['action']!='create' or task['status'] not in STATES:raise ValueError('Historique des tâches incomplet')
+            if json.loads(history[-1]['snapshot'])!=dict(task) or sum(e['minutes'] for e in history)!=task['minutes']:raise ValueError('Historique des tâches incoherent')
+            team_count+=1
+    return {'team_tasks_verified':team_count,'read_policies_verified':read_count,'mfa_credentials_verified':mfa_count,'write_policies_verified':policies,'financial_proofs_verified':financial_proofs,'documents_verified':documents,'workspaces':spaces,'records':count,'users':conn.execute('SELECT count(*) FROM pilot_users').fetchone()[0]}
+
+def restore_copy(source:Path,destination:Path):
+    backup(source,destination) # exclusive destination; never overwrites
+    try:
+        with closing(sqlite3.connect(destination)) as conn:
+            report=verify(conn)
+            report['revoked_sessions']=conn.execute('DELETE FROM pilot_sessions').rowcount
+            conn.commit()
+            verify(conn)
+        report['candidate']=str(destination)
+        report['status']='verified_isolated_candidate'
+        return report
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description='Restaurer une sauvegarde SQLite dans une NOUVELLE base de recette')
+    p.add_argument('--source',required=True,type=Path);p.add_argument('--destination',required=True,type=Path)
+    a=p.parse_args();print(json.dumps(restore_copy(a.source,a.destination),ensure_ascii=False,indent=2))

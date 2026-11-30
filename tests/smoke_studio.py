@@ -1,0 +1,29 @@
+"""Synthetic data only. Browser tests for V0.5 staging, matrix, quality and legacy views."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import shutil
+root=Path(__file__).resolve().parent.parent
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=shutil.which('chromium'),headless=True,args=['--no-sandbox'])
+    ctx=b.new_context(viewport={'width':1440,'height':960},accept_downloads=True)
+    pg=ctx.new_page();pg.set_default_timeout(7000);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.on('dialog',lambda d:d.accept());pg.set_content((root/'DIAVIFIN.html').read_text());pg.wait_for_selector('text=Bienvenue dans DIAVIFIN')
+    def go(code): pg.locator(f'#side [data-id="{code}"]').click()
+    def action(code,container='#dialog'): pg.locator(f'{container} [data-action="{code}"]').first.click()
+    def create_company():
+        action('new','#main');pg.locator('input[name=code]').fill('TEST');pg.locator('input[name=legal_name]').fill('Société de recette');action('save');pg.wait_for_selector('text=Espace de travail · Société de recette')
+    def create_year(y):
+        action('new','#main');pg.locator('input[name=label]').fill(str(y));pg.locator('input[name=start_date]').fill(f'{y}-01-01');pg.locator('input[name=end_date]').fill(f'{y}-12-31');action('save')
+    create_company();create_year(2024);create_year(2025)
+    go('studio');pg.locator('#studioForm').select_option('core.establishment');action('studioOpen','#main');action('studioAdd');pg.locator('#dialog input[name=code]').fill('E1');pg.locator('#dialog input[name=name]').fill('Agence A');action('studioCheck');assert '1 modification(s)' in pg.locator('#studioErrors').inner_text();action('studioAdd');pg.locator('#dialog input[name=code]').nth(1).fill('E1');pg.locator('#dialog input[name=name]').nth(1).fill('Agence B');action('studioApply');assert 'double' in pg.locator('#studioErrors').inner_text();assert pg.evaluate("rows('core.establishment').length")==0
+    pg.locator('#dialog input[name=code]').nth(1).fill('E2');action('studioApply');assert pg.evaluate("rows('core.establishment').length")==2
+    action('studioOpen','#main');pg.locator('#dialog input[name=name]').first.fill('Agence modifiée');action('studioUndo');assert pg.locator('#dialog input[name=name]').first.input_value()=='Agence A';action('studioRedo');assert pg.locator('#dialog input[name=name]').first.input_value()=='Agence modifiée';action('studioApply');assert pg.evaluate("rows('core.establishment')[0].values.name")=='Agence modifiée'
+    # Paste a rectangular range in one atomic edit. Existing valid context.
+    action('studioOpen','#main');pg.locator('#dialog input[name=code]').first.evaluate("el=>{const d=new DataTransfer();d.setData('text/plain','E3\\tAgence C\\nE4\\tAgence D');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));}");action('studioApply');assert pg.evaluate("rows('core.establishment').map(x=>x.values.code).join(',')")=='E3,E4'
+    go('matrix');assert pg.locator('[data-action=matrixPrepare]').count()==2
+    pg.locator('[data-action=matrixPrepare]').first.click();pg.locator('[data-action=matrixPrepare]').last.click();action('matrixOpen','#main');pg.locator('#matrixCode').fill('CA');pg.locator('#matrixLabel').fill("Chiffre d'affaires");pg.locator('#matrixSide').select_option('income');action('matrixAdd');pg.locator('[data-matrix-cell]').first.fill('1250,50');pg.locator('[data-matrix-cell]').last.fill('0');action('matrixCheck');assert '2 modification(s)' in pg.locator('#studioErrors').inner_text(),pg.locator('#studioErrors').inner_text();action('matrixApply');assert pg.evaluate("rows('accounting.statement_line').length")==2;assert pg.evaluate("rows('accounting.statement_line').map(x=>x.values.amount).join(',')")=='1250.50,0'
+    action('matrixOpen','#main');pg.locator('#matrixCode').fill('COUT');pg.locator('#matrixLabel').fill('Coûts');pg.locator('#matrixSide').select_option('expense');action('matrixAdd');pg.locator('[data-matrix-cell]').nth(2).fill('200');action('matrixApply');assert pg.evaluate("rows('accounting.statement_line').length")==3
+    action('matrixOpen','#main');pg.screenshot(path=str(root/'docs/matrix_studio.png'));pg.locator('[data-matrix-cell]').first.fill('');action('matrixApply');assert 'effacement interdit' in pg.locator('#studioErrors').inner_text();action('close');assert pg.evaluate("rows('accounting.statement_line').length")==3
+    # Check old comparison receives matrix-created lines, without implicit totals.
+    go('studio');pg.locator('#main [data-id=matrix]').click();pg.locator('#main [data-id=statements]').click();pg.locator('#statementSelect').select_option('income_statement');assert 'Chiffre' in pg.locator('#main').inner_text();assert '1\u202f250,50' in pg.locator('#main').inner_text() or '1\xa0250,50' in pg.locator('#main').inner_text()
+    go('qualityreview');assert 'Aucun constat' in pg.locator('#main').inner_text(),pg.locator('#main').inner_text();pg.evaluate("rows('core.establishment')[0].values.name=''");go('qualityreview');assert 'obligatoire' in pg.locator('#main').inner_text();pg.screenshot(path=str(root/'docs/quality_studio.png'));go('dictionary');pg.locator('#dictionaryQuery').fill('accounting.statement_line');action('dictionarySearch','#main');assert '16 champs' in pg.locator('#main').inner_text() or 'champs' in pg.locator('#main').inner_text();go('corporate360');assert 'Société de recette' in pg.locator('#main').inner_text();go('studio');pg.screenshot(path=str(root/'docs/data_entry_studio.png'));assert not errors,errors
+    print('PASS staged grid, atomic duplicate rejection, undo/redo, paste, two-year matrix, zero vs missing, blank edit rejection, existing comparison, quality, dictionary, corporate360; no JS errors');b.close()

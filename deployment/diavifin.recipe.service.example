@@ -1,0 +1,24 @@
+# Example only: adapt paths, OS account, credentials and private recipe environment.
+# Use a dedicated test database, an encrypted volume and restricted OS access.
+[Unit]
+Description=DIAVIFIN RC4 recette (loopback only)
+After=network.target
+
+[Service]
+Type=simple
+User=diavifin-recipe
+Group=diavifin-recipe
+WorkingDirectory=/opt/diavifin-recipe
+EnvironmentFile=/etc/diavifin/recipe.env
+ExecStart=/opt/diavifin-recipe/.venv/bin/python -m backend.server
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/diavifin-recipe/data
+
+[Install]
+WantedBy=multi-user.target

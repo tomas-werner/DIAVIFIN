@@ -1,0 +1,269 @@
+# DIAVIFIN V1.0 RC8 — Collaborative ERP
+
+**Recette synthétique, hors production.** Nouveau registre de tâches collaboratives lié aux comptes réels, affectation, échéances, priorités, temps déclarés, commentaires, retour et approbation indépendante. Accès uniquement aux membres en lecture complète. Deux tables additives ; les anciennes missions restent distinctes. Les nouveautés nécessitent le serveur. PostgreSQL et recette métier non validés.
+
+- [Guide RC8](docs/V10_RC8_RELEASE.md)
+- [Tests RC8](docs/TEST_RESULTS_RC8.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+
+Conserver les bases et clés existantes, sauvegarder avant migration, utiliser uniquement des données fictives. Les guides suivants sont historiques.
+
+---
+
+# DIAVIFIN V1.0 RC7 — Business Integration
+
+**Recette synthétique, hors production.** La RC7 ajoute un centre de contrôle balance/journal structuré, le rapprochement des mouvements par compte et une première correction de montant en accès filtré. Aucune migration DDL supplémentaire ; les politiques RC6 restent compatibles. Le serveur est requis pour ces nouveautés. PostgreSQL réel et le référentiel CGNC restent non validés.
+
+- [Guide RC7](docs/V10_RC7_RELEASE.md)
+- [Tests RC7](docs/TEST_RESULTS_RC7.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+
+Les guides précédents sont historiques. Utiliser des données fictives, conserver les clés et effectuer une sauvegarde avant mise à niveau.
+
+---
+
+# DIAVIFIN V1.0 RC6 — Data & Security
+
+**Recette synthétique, non destinée à la production.** La RC6 ajoute une consultation filtrée côté serveur, une matrice d'habilitations par formulaire/champ, le blocage des anciennes voies d'accès pour ces membres et une migration additive. Les utilisateurs à accès filtré travaillent en lecture seule. Les droits d'écriture RC5 restent applicables aux membres en accès complet. PostgreSQL et la recette métier restent non validés.
+
+- [Guide RC6](docs/V10_RC6_RELEASE.md)
+- [Résultats des tests RC6](docs/TEST_RESULTS_RC6.md)
+- [Conditions de mise en production](docs/PRODUCTION_GATE.md)
+
+Les guides suivants sont historiques. Configurer des politiques explicites et le mode obligatoire `DIAVIFIN_REQUIRE_READ_POLICY=1` avant la recette collective. Le HTML autonome ne comprend pas les fonctions de sécurité serveur. Conserver toutes les clés et bases existantes. Ne pas déposer de données réelles dans cette version de recette.
+
+---
+
+# DIAVIFIN V1.0 RC5 — Identités et habilitations
+
+**Version de recette, non destinée à la production.** Cette livraison conserve le socle RC4 et ajoute le TOTP, les politiques d’écriture transactionnelles et les contrôles de restauration associés. Voir [le guide RC5](docs/V10_RC5_RELEASE.md), [les conditions de production](docs/PRODUCTION_GATE.md) et [les tests RC5](docs/TEST_RESULTS_RC5.md). Le HTML autonome ne comprend pas les fonctions de sécurité serveur. Les droits de lecture par famille/colonne ne sont pas isolés. Ne pas déposer de données réelles avant validation IT/métier.
+
+Pour le serveur local : installation RC4, provisionnement du coffre, enrôlement via `python -m backend.mfa enroll`, puis administration > Habilitations d’écriture. Les modes `DIAVIFIN_REQUIRE_MFA=1` et `DIAVIFIN_REQUIRE_WRITE_POLICY=1` doivent être activés après configuration des comptes. Ne jamais régénérer les clés existantes.
+
+---
+
+# DIAVIFIN V1.0 RC4 — Exploitation et recette collective
+
+**Version candidate, non autorisée pour la production.** La RC4 reprend les 18 modules, 115 formulaires et 1 645 champs de la RC3. Elle ajoute un diagnostic administrateur, une sauvegarde intégrale SQLite chiffrée, un profil HTTPS de recette explicite et une passerelle de transfert limitée à cinq tables normalisées. La base active reste le registre pilote; aucune donnée MPI n'est livrée.
+
+- [Guide RC4](docs/V10_RC4_RELEASE.md)
+- [Résultats de recette RC4](docs/TEST_RESULTS_RC4.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+- [Guide RC3, calculs financiers](docs/V10_RC3_RELEASE.md)
+
+Les guides historiques ci-dessous sont conservés pour référence. Les instructions RC4 prévalent, notamment l'installation et les sauvegardes. Le profil réseau reste désactivé par défaut. Ne pas utiliser des données réelles tant que la recette métier et la validation IT n'ont pas abouti.
+
+---
+
+# DIAVIFIN V1.0 RC3 — Moteur financier centralisé
+
+**Candidate de recette locale, non destinée à la production.** La RC3 conserve les 18 modules, 115 formulaires et 1 645 champs de la RC2. Elle ajoute le recalcul serveur du moteur FI (54 formules, 50 agrégats), les KPI personnalisés, les rapports calculés par le serveur, le registre des preuves (13 tables pilotes) et le contrôle des dépendances avant validation. Node.js 22 est requis pour ces nouveaux calculs serveur ; aucune installation npm. La version HTML autonome reste utilisable sans installation.
+
+- [Guide RC3 et installation](docs/V10_RC3_RELEASE.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+- [Résultats de recette RC3](docs/TEST_RESULTS_RC3.md)
+
+Les documents et modules des versions précédentes sont conservés. Les sections historiques ci-dessous ne décrivent pas nécessairement les fonctionnalités de la RC3 : le guide RC3 prévaut. PostgreSQL réel, tables normalisées et sécurité de production restent non validés. Aucune donnée MPI incluse.
+
+---
+
+# DIAVIFIN V1.0 RC2 — Coffre documentaire & sécurité du pilote
+
+**Nouvelle version de recette locale, hors production.** Conservation des 18 modules, 115 formulaires et 1 645 champs. Coffre documentaire serveur avec chiffrement AES-GCM, droits par dossier et niveau de confidentialité, empreinte SHA-256, historique des téléchargements/retraits et restauration contrôlée ; limitation concurrente des tentatives de connexion. 12 tables pilotes, socle financier normalisé inchangé.
+
+- [Guide de démarrage et note RC2](docs/V10_RC2_RELEASE.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+- [Résultats de recette RC2](docs/TEST_RESULTS_RC2.md)
+
+Le coffre n'est disponible qu'en mode serveur. La RC2 ne doit pas être exposée au réseau ni utilisée comme source principale de production avant les contrôles requis. PostgreSQL réel, migration normalisée et sécurité de production restent non validés. Les sections suivantes décrivent les livraisons historiques ; la note RC2 prévaut.
+
+---
+
+# DIAVIFIN V1.0 RC1 — Candidate de recette
+
+**Nouveau :** cartographie des risques, scoring, échéances fiscales/juridiques, préconsolidation de gestion, recalcul serveur ciblé, restauration isolée et recette continue préparée. 18 modules métiers, 20 familles, 115 formulaires, 1 645 champs.
+
+- [Note de version RC1](docs/V10_RC1_RELEASE.md)
+- [Conditions de mise en production](docs/PRODUCTION_GATE.md)
+- [Recette automatisée](run_recipe.py)
+
+Pilote local, hors production. Ouvrir DIAVIFIN.html (individuel) ou utiliser les scripts Windows du serveur local (collaboration). Aucune donnée confidentielle n’est incluse. Les sections ci-dessous sont l’historique des versions ; la note RC1 prévaut.
+
+---
+
+# DIAVIFIN V0.9 — Reporting & BI Center
+
+**Version actuelle du pilote :** tableaux de bord paramétrables, KPI arithmétiques, modèles versionnés, rapports figés avec manifeste source, contrôle serveur et exports BI. 113 formulaires, 1 623 champs, 18 modules et 20 familles. Voir [la note de version V0.9](docs/V09_RELEASE.md) et [la connexion Power BI par fichiers](integrations/powerbi/README.md). Usage local de recette exclusivement.
+
+Les sections suivantes décrivent les livraisons historiques et les instructions de base ; la note V0.9 prévaut pour les nouveautés et limites actuelles.
+
+---
+
+# DIAVIFIN V0.8 — Financial Planning Center
+
+**Nouveau :** business plan intégré simplifié, révisions de scénarios, écarts budgétaires, trésorerie 13 semaines, échéancier, WACC/DCF/VAN/TRI, multiples, sensibilité et Monte-Carlo reproductible. Voir [la note de version V0.8](docs/V08_RELEASE.md). Aucun changement de schéma du pilote. Recette locale uniquement.
+
+---
+
+# DIAVIFIN V0.7 — Document Review & Bank Reconciliation
+
+**Nouveau :** extraction locale de texte et tableaux PDF natifs, propositions de champs facture, import bancaire contrôlé, recherche de chèques, rapprochement assisté et partiel, garde-fous serveur anti-surallocation, continuité des relevés et contrôle des totaux des lignes facture. Voir [la note de version V0.7](docs/V07_RELEASE.md). Les modules et le catalogue précédents sont conservés. Aucun changement de schéma requis ; pilote local de recette uniquement.
+
+---
+
+# DIAVIFIN V0.6 — Financial Intelligence Center
+
+**Nouveau :** 50 agrégats sources, 54 formules documentées, sélection explicite des versions financières, modèles de rubriques dans la matrice, comparatif, diagnostic et exports traçables. Voir [la note de version V0.6](docs/V06_RELEASE.md). Toutes les fonctions V0.5 sont conservées. Aucun changement SQL requis. Moteur client en lecture seule, pilote de recette local uniquement.
+
+---
+
+# DIAVIFIN V0.5 — Data Entry Studio avancé
+
+**Nouveau :** grille par lots, matrice financière pluriannuelle, registre des contrôles, dictionnaire et dossier société 360°. Le pilote collaboratif V0.4 est conservé et ses contrôles serveur renforcés. Lire [la note V0.5](docs/V05_RELEASE.md) pour démarrer, migrer et tester. Base vide, usage local de recette uniquement.
+
+---
+
+# DIAVIFIN V0.4 — Pilote transactionnel local
+
+**Nouveau :** registre SQL par enregistrement, sauvegarde différentielle, historique individuel et migration additive depuis V0.3b. Le socle fonctionnel précédent est conservé. Pour démarrer, consulter [la note V0.4](docs/V04_RELEASE.md). Pour migrer un dossier existant, travailler sur une copie de sauvegarde, puis `python -m backend.migrate_records --apply`. Le serveur reste local uniquement. Le mode HTML autonome n'utilise pas le registre SQL. PostgreSQL et les tables métiers normalisées restent à valider et à connecter.
+
+---
+
+## Documentation historique conservée (V0.3b et versions précédentes)
+
+# DIAVIFIN V0.3b — Pilote local de collaboration
+
+**Nouveau :** portail de connexion, affectations par dossier société, sauvegardes serveur versionnées, circuit de contrôle et historique. Pour démarrer en mode partagé, exécuter `INIT_ADMIN_WINDOWS.bat`, puis `START_WINDOWS.bat` et ouvrir `http://127.0.0.1:8080/collaboration`. Le mode HTML individuel reste disponible. Lire **[la documentation V0.3b](docs/V03B_RELEASE.md)** avant utilisation. Le pilote ne doit pas être exposé au réseau et n'est pas une version de production. SQLite testé, adaptateur PostgreSQL non testé; aucune donnée MPI incluse.
+
+---
+
+## Documentation historique V0.3a (conservée pour les fonctions individuelles)
+
+# DIAVIFIN — Finance Workspace V0.3a
+
+Version incrémentale locale de travail, à base vide. DIAVIFIN est destiné à l'analyse et au pilotage financier multisociété et multiexercice. Ce dépôt est un **prototype fonctionnel**, pas une version de production. Le plan comptable détaillé et le mapping CGNC sont volontairement reportés à la phase de corrections.
+
+## Nouveau dans V0.3a
+
+Centre Missions & tâches, répertoire local des collaborateurs, missions liées à la société et à l’exercice, tableau Kanban ou liste, filtres par mission/responsable/validation, calcul d’avancement hors tâches annulées, échéances et journal des travaux effectués avec export CSV et impression. Les 18 modules existants sont conservés. Trois formulaires supplémentaires sont intégrés au catalogue, et trois champs sont ajoutés au formulaire des tâches. Les identités locales ne sont pas des utilisateurs authentifiés. La migration SQL de collaboration est une proposition non exécutée ; elle ne doit pas être utilisée en production. Voir `docs/V03A_RELEASE.md` et `docs/PRODUCTION_ROADMAP.md`.
+
+## 1. Démarrer immédiatement
+
+**Sans installation :** ouvrir `DIAVIFIN.html` avec Chrome, Edge ou Firefox. Le fichier contient l'interface, le catalogue et les calculs. Créer d'abord une société puis son exercice. Les formulaires, la grille, la personnalisation, l'import Sage TXT, les calculs et les exports CSV/JSON sont disponibles hors connexion. Si le navigateur interdit l'accès à IndexedDB sur `file://`, les données ne persistent pas : exporter une sauvegarde JSON avant fermeture, ou utiliser le serveur local ci-dessous.
+
+**Avec OCR et exports Office :**
+
+1. Décompresser le ZIP dans un dossier de travail, hors d'un dossier Git public.
+2. Installer Python 3.11 ou 3.12. Sous Windows, lancer `START_WINDOWS.bat` (connexion Internet nécessaire au premier téléchargement des dépendances). Ou utiliser les commandes :
+
+```bash
+python -m venv .venv
+# Windows PowerShell : .\.venv\Scripts\Activate.ps1
+# Linux/macOS : source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python -m backend.server
+```
+
+3. Ouvrir <http://127.0.0.1:8080/>. Garder cette même URL : les données navigateur sont séparées par origine.
+4. Pour l'OCR de scans, installer Tesseract OCR et les langues `fra`, `eng`, et éventuellement `ara` ; vérifier `tesseract --list-langs` et la présence de Tesseract dans le PATH. Les PDF contenant du texte peuvent être lus sans exécuter Tesseract. Le serveur est prévu uniquement pour la machine locale ; **ne pas l'exposer à Internet ni au réseau de l'entreprise**.
+
+## 2. Parcours d'essai
+
+1. Dans l'accueil, créer une société (code, raison sociale et champs d'identification). Créer son exercice avec les dates exactes.
+2. Ouvrir `Data Entry Studio`, choisir une famille, puis un formulaire. Tester les modes essentiel et détaillé, la grille (double-clic sur une cellule), le copier-coller d'un tableau et le choix des colonnes.
+3. Ouvrir `Connecteur Sage`. Choisir un grand livre TXT ; contrôler le profil, les dates, l'équilibre, les soldes cumulés, le RAN, les doublons potentiels et les pièces manquantes. Valider l'instantané après lecture des contrôles.
+4. Examiner `Grand livre Sage`, `Balance reconstruite`, puis `Analyse financière` : comparer les exercices sans assimiler une situation intermédiaire à une clôture annuelle. Aucun plan comptable d'une société réelle n'est intégré.
+5. Pour saisir un bilan ou un CPC officiel, créer une version d'état et ses lignes. La page `Bilan · CPC · ESG` compare les états saisis directement, sans les additionner aux calculs issus du grand livre.
+6. Dans `Customization Studio`, créer des champs, formulaires, modules et étapes intermédiaires. Dans `Calculs et simulations`, tester les formules arithmétiques, VAN, TRI conventionnel, WACC et DCF simplifié.
+7. Sauvegarder régulièrement avec `Sauvegarde & export` (JSON). Pour Power BI, importer le CSV de la balance ou de l'analyse via Power Query ; il ne s'agit pas d'un connecteur Power BI direct.
+
+### Profil Sage
+
+Par défaut, neuf colonnes tabulées sans en-tête : compte, date comptable, journal, pièce, libellé, lettrage, débit, crédit, solde cumulé. Les positions, le séparateur et l'encodage sont configurables. Le lecteur gère UTF-8, CP850 et Windows-1252 ; le format n'est pas imposé par une version spécifique de Sage. Les dates acceptent JJMMAA (2000–2099), JJ/MM/AAAA et AAAA-MM-JJ. Les montants du grand livre sont convertis en entiers au 1/10 000 de devise, dans la plage des entiers sûrs JavaScript. Les montants négatifs en colonnes débit/crédit sont signalés, et non inversés automatiquement.
+
+Le profil charge **un instantané actif par société et exercice**, pas un flux incrémental : si un nouvel export cumulé arrive, il remplace explicitement l'ancien. Le journal RAN contribue aux soldes d'ouverture et non aux mouvements. Le solde cumulé est contrôlé dans l'ordre du fichier. Les références de pièce absentes restent absentes. Aucun doublon potentiel n'est éliminé sans décision de l'utilisateur.
+
+## 3. Architecture des sources
+
+```text
+DIAVIFIN/
+├── DIAVIFIN.html              # interface autonome générée
+├── START_WINDOWS.bat          # démarrage local avec services auxiliaires
+├── build.py                   # régénération du HTML
+├── frontend/
+│   ├── index.template.html
+│   ├── styles.css
+│   ├── app.js                 # navigation, saisie, import, calculs, export
+│   ├── missions.js            # centre des missions et reporting des travaux
+│   └── catalog.json           # 107 formulaires SQL + 2 extensions locales
+├── backend/
+│   ├── server.py              # FastAPI : OCR, XLSX, exports Office
+│   └── requirements.txt
+├── database/
+│   ├── DIAVIFIN_database.sql  # socle PostgreSQL précédent inchangé
+│   ├── DIAVIFIN_test.sql      # recette SQL précédente
+│   └── migrations/           # proposition de migration collaboration, non exécutée
+├── docs/
+│   ├── SQL_Foundation.md
+│   ├── INTEGRATION_AVIALUX.md
+│   ├── VERIFICATION.md       # recette historique V0.2
+│   ├── V03A_RELEASE.md
+│   └── PRODUCTION_ROADMAP.md
+└── tests/
+    ├── smoke_browser.py
+    ├── smoke_api.py
+    └── smoke_missions.py
+```
+
+Régénérer après modification des sources : `python build.py`.
+
+### Données et interface
+
+20 familles, 18 modules principaux, 112 formulaires (107 hérités du catalogue SQL, 2 extensions V0.2 et 3 nouveaux formulaires de collaboration). Le catalogue comprend 1 619 champs configurés. Les familles, écrans et dépendances sont décrits dans `frontend/catalog.json`. Les champs peuvent être saisis dans une fiche à sections ou en grille. Les tables partagent les références locales quand elles sont connues. Les relations, règles, formules et montants ne sont pas encore intégralement validés côté SQL. Certains libellés techniques restent à franciser.
+
+Les fenêtres sont latérales ou centrales redimensionnables ; les onglets et la navigation par pages sont réglables. Les modes de profondeur et de densité sont indépendants. Montserrat est utilisée si installée sur la machine ; sinon police système. Aucune dépendance CDN. Pas d'IA générative.
+
+## 4. État des modules
+
+| Module | Disponible dans ce jet | À compléter pour la version cible |
+|---|---|---|
+| Gestion des sociétés | CRUD, exercices, référentiels, relations locales | droits et gouvernance serveur |
+| Gestion des groupes | groupes, participations, transactions, écrans de saisie | moteur de consolidation et éliminations |
+| Documents et OCR | métadonnées, OCR/lecture PDF via serveur local | structuration automatique des factures, stockage documentaire et contrôles |
+| Collecte | catalogue, saisie, CSV/TXT/XLSX, contrôle Sage | connecteurs logiciels directs et import multi-profils enregistré |
+| Fiabilisation comptable | comptes, balances, écritures, Sage et contrôles | validation comptable exhaustive, mapping CGNC |
+| Rapprochement | tableaux de banque, opérations, chèques, correspondances | algorithmes automatiques de lettrage et rapprochement |
+| BFR | formulaires clients/fournisseurs/stocks et BFR comptable indicatif | balances âgées, délais et allocation métier testés |
+| Analyse financière | balance, résultat classes 6–7, indicateurs par préfixe, états saisis comparatifs | bilan/CPC CGNC générés, ESG, CAF, ratios et retraitements complets |
+| Diagnostic | notes, risques, indicateurs provisoires | règles et conclusions validées |
+| Stratégie | modèles et formulaires SWOT/PESTEL/Porter, marché, objectifs | visualisations et analyses sectorielles avancées |
+| Risques | registre, contrôles, scoring, mitigation : saisie | scoring et stress tests métier automatisés |
+| Juridique et fiscal | obligations, déclarations, contrats, litiges : saisie | référentiels réglementaires versionnés et moteur fiscal |
+| Business plan | hypothèses, ventes, coûts, financement et prévisions : saisie | états prévisionnels interconnectés |
+| Trésorerie et financement | contrats, échéanciers, banques et prévisions : saisie | moteur de trésorerie et DSCR validé |
+| Ingénierie financière | formulaires et calculs manuels VAN, TRI, DCF, WACC | valorisation liée aux scénarios et données comptables |
+| FP&A | budgets, forecasts, hypothèses et simulations : saisie | prévisions intégrées, analyse des écarts, Monte-Carlo |
+| Reporting | comparatif, impression PDF, CSV, JSON et exports Office via API | Report/Dashboard Builder exhaustifs et Power BI direct |
+| Audit | journal local, contrôles, tâches et corbeille | audit inviolable, permissions et séparation des rôles |
+
+Les extensions sectorielles sont accessibles depuis `Secteurs & extensions`. Les formulaires de promotion immobilière, BTP, production, services et intragroupe sont disponibles ; des modèles supplémentaires peuvent être créés. Les règles sectorielles spécifiques (banques, assurances, etc.) ne sont pas prêtes à la production.
+
+## 5. PostgreSQL et migration
+
+Le fichier `database/DIAVIFIN_database.sql` est le socle de 126 tables établi précédemment. Il est conservé tel quel. Il peut être installé dans une base **vide et séparée** pour étude et recette, jamais dans un dossier de production ou une base Avialux existante sans migration contrôlée :
+
+```bash
+createdb -U postgres diavifin_dev
+psql -U postgres -d diavifin_dev -v ON_ERROR_STOP=1 -f database/DIAVIFIN_database.sql
+psql -U postgres -d diavifin_dev -v ON_ERROR_STOP=1 -f database/DIAVIFIN_test.sql
+```
+
+Le serveur FastAPI de cette version ne lit/écrit pas cette base ; l'interface utilise IndexedDB. Il reste à rapprocher les entités, créer les migrations, mapper les identifiants et mettre en place les API CRUD, la sécurité multi-utilisateurs, les transactions, la validation métier et les tests PostgreSQL. Voir `docs/INTEGRATION_AVIALUX.md`.
+
+## 6. Sécurité et confidentialité
+
+Aucune extraction Sage réelle, aucun fichier MAE, aucune société ni aucune donnée financière confidentielle ne sont présents dans ce pack. Le premier démarrage est vide. Le stockage local est modifiable et non chiffré par l'application : ce prototype ne fournit ni authentification, ni contrôle d'accès serveur, ni audit inviolable. Utiliser des données fictives ou anonymisées pour les essais ; ne pas verser les fichiers réels à un dépôt public. Les données de test sont uniquement en mémoire lors de la recette navigateur. Les exports JSON et Office peuvent contenir des données financières : les conserver dans un dossier protégé.
+
+## 7. Recette
+
+Voir `docs/VERIFICATION.md`. La cible V1.0 reste celle validée : 18 modules totalement fonctionnels, React/TypeScript, FastAPI, PostgreSQL, OCR, sans IA générative, multi-utilisateurs, validation hiérarchique et déploiement sécurisé. Ce premier jet ne doit pas être présenté comme cette V1.0.

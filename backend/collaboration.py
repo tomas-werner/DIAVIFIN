@@ -1,0 +1,665 @@
+"""Local collaborative pilot: versioned company workspaces, not the final relational ledger.
+SQLAlchemy supports SQLite (tested) and PostgreSQL (adapter, not tested here).
+All authorization is server-side. Run behind loopback-only server.py in this release.
+"""
+import argparse
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+import threading
+from getpass import getpass
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import (Boolean, Column, ForeignKey, Integer, MetaData, String,
+                        Table, Text, Index, LargeBinary, ForeignKeyConstraint, func, case, create_engine, delete, insert, select, update, event)
+from sqlalchemy.exc import IntegrityError
+from backend.deployment import settings
+
+ROOT = Path(__file__).resolve().parent.parent
+DB_PATH = ROOT / 'data' / 'collaboration.sqlite3'
+COOKIE = 'diavifin_session'
+TTL = 8 * 3600
+MAX_STATE = 24 * 1024 * 1024
+STAGES = ['draft', 'submitted', 'reviewed', 'approved']
+ROLES = {'viewer', 'editor', 'reviewer'}
+meta = MetaData()
+users = Table('pilot_users', meta,
+    Column('id', String(36), primary_key=True), Column('login', String(80), nullable=False, unique=True),
+    Column('name', String(160), nullable=False), Column('password', String(256), nullable=False),
+    Column('admin', Boolean, nullable=False), Column('active', Boolean, nullable=False))
+sessions = Table('pilot_sessions', meta,
+    Column('digest', String(64), primary_key=True), Column('user_id', ForeignKey(users.c.id), nullable=False),
+    Column('expires', Integer, nullable=False))
+spaces = Table('pilot_workspaces', meta,
+    Column('id', String(36), primary_key=True), Column('label', String(160), nullable=False),
+    Column('revision', Integer, nullable=False), Column('state', Text, nullable=False),
+    Column('editors', Text, nullable=False), Column('company_id', String(128), nullable=True))
+members = Table('pilot_memberships', meta,
+    Column('workspace_id', ForeignKey(spaces.c.id), primary_key=True),
+    Column('user_id', ForeignKey(users.c.id), primary_key=True), Column('role', String(16), nullable=False))
+versions = Table('pilot_versions', meta,
+    Column('workspace_id', ForeignKey(spaces.c.id), primary_key=True), Column('revision', Integer, primary_key=True),
+    Column('actor_id', ForeignKey(users.c.id), nullable=False), Column('created', Integer, nullable=False),
+    Column('state', Text, nullable=False), Column('summary', String(240), nullable=False))
+actions = Table('pilot_admin_events', meta,
+    Column('id', String(36), primary_key=True), Column('actor_id', ForeignKey(users.c.id), nullable=False),
+    Column('created', Integer, nullable=False), Column('action', String(80), nullable=False), Column('target', String(200), nullable=False))
+# Persistent login throttling, including nonexistent usernames.
+attempts = Table('pilot_login_limits', meta, Column('login', String(80), primary_key=True),
+    Column('window_start', Integer, nullable=False), Column('count', Integer, nullable=False))
+# V0.4: indexed records with server-assigned revisions. The compatibility snapshot
+# and record projection are committed atomically in the same transaction.
+record_index = Table('pilot_records', meta,
+    Column('workspace_id', ForeignKey(spaces.c.id), primary_key=True),
+    Column('record_id', String(128), primary_key=True),
+    Column('form_code', String(200), nullable=False),
+    Column('company_id', String(128), nullable=True),
+    Column('fiscal_year_id', String(128), nullable=True),
+    Column('status', String(16), nullable=False),
+    Column('deleted', Boolean, nullable=False),
+    Column('revision', Integer, nullable=False),
+    Column('payload', Text, nullable=False))
+Index('ix_pilot_records_scope', record_index.c.workspace_id, record_index.c.form_code, record_index.c.fiscal_year_id, record_index.c.deleted, record_index.c.status)
+record_events = Table('pilot_record_events', meta,
+    Column('workspace_id', ForeignKey(spaces.c.id), primary_key=True),
+    Column('record_id', String(128), primary_key=True),
+    Column('revision', Integer, primary_key=True),
+    Column('form_code', String(200), nullable=False),
+    Column('actor_id', ForeignKey(users.c.id), nullable=False),
+    Column('created', Integer, nullable=False),
+    Column('action', String(32), nullable=False),
+    Column('payload', Text, nullable=False))
+index_checkpoints = Table('pilot_record_checkpoints', meta,
+    Column('workspace_id', ForeignKey(spaces.c.id), primary_key=True),
+    Column('revision', Integer, nullable=False))
+mfa_credentials = Table('pilot_mfa_credentials', meta,
+    Column('user_id', ForeignKey(users.c.id), primary_key=True),
+    Column('nonce', LargeBinary, nullable=False), Column('ciphertext', LargeBinary, nullable=False),
+    Column('last_counter', Integer, nullable=False), Column('created', Integer, nullable=False))
+write_policies = Table('pilot_write_policies', meta,
+    Column('workspace_id', String(36), primary_key=True), Column('user_id', String(36), primary_key=True),
+    Column('policy', Text, nullable=False),
+    ForeignKeyConstraint(['workspace_id','user_id'], ['pilot_memberships.workspace_id','pilot_memberships.user_id'], ondelete='CASCADE'))
+# RC6: separate read policy; no full snapshot for filtered memberships.
+read_policies = Table('pilot_read_policies', meta,
+    Column('workspace_id', String(36), primary_key=True), Column('user_id', String(36), primary_key=True),
+    Column('policy', Text, nullable=False),
+    ForeignKeyConstraint(['workspace_id','user_id'], ['pilot_memberships.workspace_id','pilot_memberships.user_id'], ondelete='CASCADE'))
+team_tasks=Table('pilot_team_tasks',meta,
+    Column('workspace_id',ForeignKey(spaces.c.id),primary_key=True),Column('id',String(36),primary_key=True),
+    Column('title',String(160),nullable=False),Column('mission',String(120),nullable=False),Column('description',Text,nullable=False),
+    Column('assignee',ForeignKey(users.c.id),nullable=False),Column('creator',ForeignKey(users.c.id),nullable=False),
+    Column('due_on',String(10),nullable=False),Column('priority',String(12),nullable=False),Column('status',String(16),nullable=False),
+    Column('revision',Integer,nullable=False),Column('submitted_by',ForeignKey(users.c.id)),Column('approved_by',ForeignKey(users.c.id)),
+    Column('created',Integer,nullable=False),Column('updated',Integer,nullable=False),Column('minutes',Integer,nullable=False))
+Index('ix_pilot_team_tasks_scope',team_tasks.c.workspace_id,team_tasks.c.status,team_tasks.c.assignee,team_tasks.c.due_on)
+team_events=Table('pilot_team_events',meta,
+    Column('workspace_id',String(36),primary_key=True),Column('task_id',String(36),primary_key=True),Column('revision',Integer,primary_key=True),
+    Column('actor',ForeignKey(users.c.id),nullable=False),Column('created',Integer,nullable=False),Column('action',String(16),nullable=False),
+    Column('note',Text,nullable=False),Column('minutes',Integer,nullable=False),Column('work_date',String(10)),Column('snapshot',Text,nullable=False),
+    ForeignKeyConstraint(['workspace_id','task_id'],['pilot_team_tasks.workspace_id','pilot_team_tasks.id']))
+_engine = None
+_engine_lock = threading.Lock()
+
+
+def engine():
+    with _engine_lock:
+        return _initialize_engine()
+
+def _initialize_engine():
+    global _engine
+    if _engine is None:
+        url = os.environ.get('DIAVIFIN_DATABASE_URL')
+        if not url:
+            DB_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            url = 'sqlite:///' + DB_PATH.as_posix()
+        if not (url.startswith('sqlite:') or url.startswith('postgresql+psycopg:')):
+            raise RuntimeError('Utiliser SQLite ou postgresql+psycopg.')
+        _engine = create_engine(url, pool_pre_ping=True)
+        if _engine.dialect.name == 'sqlite':
+            @event.listens_for(_engine, 'connect')
+            def sqlite_setup(dbapi_connection, _):
+                cur = dbapi_connection.cursor(); cur.execute('PRAGMA foreign_keys=ON'); cur.execute('PRAGMA busy_timeout=10000'); cur.close()
+        meta.create_all(_engine)
+        if not os.environ.get('DIAVIFIN_DATABASE_URL'):
+            try: DB_PATH.chmod(0o600)
+            except OSError: pass
+    return _engine
+
+
+def dumps(value):
+    try: return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    except (ValueError, TypeError, RecursionError): raise HTTPException(422, 'JSON invalide.')
+
+
+def clean_login(login):
+    s = login.strip().lower()
+    if not re.fullmatch(r'[a-z0-9_.@+\-]{3,80}', s): raise HTTPException(422, 'Identifiant invalide.')
+    return s
+
+
+def password_hash(password):
+    if not 12 <= len(password) <= 256: raise HTTPException(422, 'Mot de passe : 12 à 256 caractères.')
+    salt = secrets.token_bytes(16)
+    return '600000$'+salt.hex()+'$'+hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600000).hex()
+
+
+def check_password(password, encoded):
+    iterations,salt,expected = encoded.split('$')
+    result=hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),int(iterations)).hex()
+    return hmac.compare_digest(result,expected)
+
+
+def create_account(login,name,password,admin=False):
+    login=clean_login(login); name=name.strip()
+    if not 1<=len(name)<=160: raise HTTPException(422,'Nom invalide.')
+    uid=str(uuid4())
+    try:
+        with engine().begin() as c:
+            c.execute(insert(users).values(id=uid,login=login,name=name,password=password_hash(password),admin=admin,active=True))
+    except IntegrityError: raise HTTPException(409,'Identifiant déjà utilisé.')
+    return uid
+
+
+def token_digest(token): return hashlib.sha256(token.encode()).hexdigest()
+
+
+def require_user(request: Request):
+    token=request.cookies.get(COOKIE,'')
+    if len(token)>128 or not token: raise HTTPException(401,'Connexion requise.')
+    with engine().connect() as c:
+        u=c.execute(select(users.c.id,users.c.login,users.c.name,users.c.admin).join(sessions,users.c.id==sessions.c.user_id).where(
+            sessions.c.digest==token_digest(token),sessions.c.expires>int(time.time()),users.c.active==True)).mappings().first()
+        if u:
+            enabled=c.execute(select(mfa_credentials.c.user_id).where(mfa_credentials.c.user_id==u['id'])).scalar_one_or_none() is not None
+        else:enabled=False
+    if not u or (settings.require_mfa and not enabled): raise HTTPException(401,'Session expirée ou invalide.')
+    return dict(u,mfa_enabled=enabled)
+
+
+def require_admin(user=Depends(require_user)):
+    if not user['admin']: raise HTTPException(403,'Administration requise.')
+    return user
+
+
+def write_guard(request: Request):
+    # Cookie-authenticated writes require custom header; no CORS allowed by server.py.
+    if request.headers.get('X-DIAVIFIN-Request')!='workspace': raise HTTPException(403,'Requête non autorisée.')
+
+
+def membership(c, wid, user):
+    row=c.execute(select(spaces).where(spaces.c.id==wid)).mappings().first()
+    role=c.execute(select(members.c.role).where(members.c.workspace_id==wid,members.c.user_id==user['id'])).scalar_one_or_none()
+    if not row or not role: raise HTTPException(404,'Dossier introuvable ou non affecté.')
+    return row,role
+
+
+def access(c, wid, user):
+    row,role=membership(c,wid,user)
+    from .read_access import get_policy
+    if get_policy(c,wid,user['id'])['mode']!='full':
+        raise HTTPException(403,'Consultation filtrée : utiliser le registre de lecture autorisé.')
+    return row,role
+
+
+def admin_event(c, actor, action, target):
+    c.execute(insert(actions).values(id=str(uuid4()),actor_id=actor,created=int(time.time()),action=action,target=target))
+
+
+def empty_state():
+    return dict(version=1,rows={},imports=[],customForms=[],customModules=[],customFields={},formulas=[],workflow=STAGES,audit=[],prefs={},views={})
+
+
+def normalize_state(s, company_id):
+    if not isinstance(s,dict) or s.get('version')!=1 or isinstance(s.get('version'),bool): raise HTTPException(422,'Version du dossier invalide.')
+    if not all(isinstance(s.get(k),dict) for k in ['rows','customFields','prefs','views']) or not all(isinstance(s.get(k),list) for k in ['imports','customForms','customModules','formulas','workflow','audit']): raise HTTPException(422,'Structure du dossier invalide.')
+    if s['workflow']!=STAGES: raise HTTPException(422,'Circuit standard obligatoire dans le pilote partagé.')
+    if len(s['rows'])>500 or len(s['imports'])>300: raise HTTPException(413,'Dossier trop volumineux.')
+    company_rows=s['rows'].get('core.company',[])
+    if not isinstance(company_rows,list) or len(company_rows)>1: raise HTTPException(422,'Un dossier partagé correspond à une seule société.')
+    if company_rows and (not isinstance(company_rows[0],dict) or company_rows[0].get('deleted')): raise HTTPException(422,'La société du dossier ne peut pas être supprimée.')
+    new_company=company_rows[0].get('id') if company_rows else None
+    if company_id and new_company!=company_id: raise HTTPException(422,'Identité de la société verrouillée.')
+    records={}
+    count=0
+    for code,items in s['rows'].items():
+        if not isinstance(code,str) or len(code)>200 or not isinstance(items,list): raise HTTPException(422,'Table invalide.')
+        for r in items:
+            count+=1
+            if count>150000: raise HTTPException(413,'Trop de lignes.')
+            if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not 1<=len(r['id'])<=128 or not isinstance(r.get('values'),dict) or r.get('status') not in STAGES:
+                raise HTTPException(422,'Enregistrement invalide.')
+            if r.get('company') not in ('',None,new_company): raise HTTPException(422,'Enregistrement hors de la société du dossier.')
+            if r['id'] in records: raise HTTPException(422,'Identifiant de ligne dupliqué.')
+            records[r['id']]=(code,r)
+    years={r['id'] for r in s['rows'].get('core.fiscal_year',[]) if r.get('company')==new_company and not r.get('deleted')}
+    for _,r in records.values():
+        if r.get('year') not in ('',None) and r['year'] not in years and not r.get('deleted'): raise HTTPException(422,'Exercice hors dossier ou supprimé.')
+    seen=set()
+    for b in s['imports']:
+        if not isinstance(b,dict) or not isinstance(b.get('id'),str) or b['id'] in seen or not new_company or b.get('company')!=new_company or b.get('year') not in years or not isinstance(b.get('lines'),list): raise HTTPException(422,'Import Sage hors dossier ou invalide.')
+        seen.add(b['id'])
+    # Presentation preferences are not shared. Client selects its own company/year on load.
+    s={k:s[k] for k in empty_state()};s['prefs']={};s['views']={}
+    # Client history is informative only; immutable server version history is authoritative.
+    s['audit']=s['audit'][:5000]
+    serialized=dumps(s)
+    if len(serialized.encode())>MAX_STATE: raise HTTPException(413,'Dossier supérieur à 24 Mio.')
+    return s,serialized,new_company,records
+
+
+def validate_transitions(old, records, last_editors, role, actor):
+    old_records={r['id']:(code,r) for code,rs in old['rows'].items() for r in rs}
+    # Never allow row removal by snapshot replacement; use soft deletion for drafts.
+    if set(old_records)-set(records): raise HTTPException(422,'Suppression physique interdite dans le pilote partagé.')
+    changes=0
+    for rid,(code,r) in records.items():
+        previous=old_records.get(rid)
+        if not previous:
+            if r['status']!='draft' or r.get('deleted'): raise HTTPException(422,'Une nouvelle ligne doit être un brouillon actif.')
+            last_editors[rid]=actor; changes+=1; continue
+        oldcode,p=previous
+        if oldcode!=code: raise HTTPException(422,'Type de ligne immuable.')
+        if r==p: continue
+        changes+=1
+        a,b=p['status'],r['status']
+        if a=='approved': raise HTTPException(422,'Ligne approuvée verrouillée.')
+        if p.get('company')!=r.get('company') or p.get('year')!=r.get('year'): raise HTTPException(422,'Contexte de ligne immuable.')
+        if a=='draft' and b in ('draft','submitted'):
+            if b=='submitted' and r.get('deleted'): raise HTTPException(422,'Brouillon supprimé non soumettable.')
+            last_editors[rid]=actor; continue
+        # Review can change status/version/time only, never financial data.
+        if role!='reviewer' or last_editors.get(rid)==actor: raise HTTPException(403,'Contrôle par un autre utilisateur habilité requis.')
+        allowed=(a,b) in [('submitted','reviewed'),('reviewed','approved'),('submitted','draft'),('reviewed','draft')]
+        immutable=lambda x:{k:v for k,v in x.items() if k not in ('status','version','updated')}
+        if not allowed or immutable(r)!=immutable(p): raise HTTPException(422,'Transition ou modification de ligne contrôlée interdite.')
+    return changes
+
+
+router=APIRouter(prefix='/api/collab',tags=['collaboration'])
+
+class Login(BaseModel):
+    login: str=Field(min_length=3,max_length=80)
+    password: str=Field(min_length=1,max_length=256)
+    otp: str=Field(default='',max_length=16)
+class Account(Login):
+    name: str=Field(min_length=1,max_length=160)
+class Space(BaseModel):
+    label: str=Field(min_length=1,max_length=160)
+class Member(BaseModel):
+    user_id: str=Field(max_length=36)
+    role: Literal['viewer','editor','reviewer','none']
+class PasswordChange(BaseModel):
+    current_password: str=Field(min_length=1,max_length=256)
+    new_password: str=Field(min_length=12,max_length=256)
+class ActiveChange(BaseModel):
+    active: bool
+class Save(BaseModel):
+    revision: int=Field(ge=0,le=2147483646)
+    state: dict
+
+@router.post('/login',dependencies=[Depends(write_guard)])
+def login(body: Login,response: Response):
+    key=clean_login(body.login); now=int(time.time())
+    with engine().begin() as c:
+        # Atomic per-login reservation, also for unknown logins. A concurrent
+        # first attempt must not produce a duplicate-key exception or lost count.
+        if c.dialect.name=='sqlite':from sqlalchemy.dialects.sqlite import insert as atomic_insert
+        else:from sqlalchemy.dialects.postgresql import insert as atomic_insert
+        expired=attempts.c.window_start<=now-900
+        reservation=atomic_insert(attempts).values(login=key,count=1,window_start=now).on_conflict_do_update(
+            index_elements=[attempts.c.login],set_={'count':case((expired,1),else_=attempts.c.count+1),'window_start':case((expired,now),else_=attempts.c.window_start)}).returning(attempts.c.count)
+        if c.execute(reservation).scalar_one()>8:raise HTTPException(429,'Trop de tentatives. Réessayer plus tard.')
+        u=c.execute(select(users).where(users.c.login==key)).mappings().first()
+    encoded=u['password'] if u else '600000$'+'00'*16+'$'+'00'*32
+    if not check_password(body.password,encoded) or not u or not u['active']: raise HTTPException(401,'Identifiant ou mot de passe invalide.')
+    token=secrets.token_urlsafe(32)
+    with engine().begin() as c:
+        # Serialize against password rotation and account deactivation.
+        checked=c.execute(update(users).where(users.c.id==u['id'],users.c.active==True,users.c.password==encoded).values(active=users.c.active))
+        if checked.rowcount!=1:raise HTTPException(401,'Identifiant ou mot de passe invalide.')
+        from .mfa import verify_login
+        verify_login(c,u['id'],body.otp,int(time.time()),settings.require_mfa)
+        c.execute(delete(attempts).where(attempts.c.login==key));c.execute(delete(sessions).where(sessions.c.expires<=now))
+        c.execute(insert(sessions).values(digest=token_digest(token),user_id=u['id'],expires=now+TTL))
+    response.set_cookie(COOKIE,token,max_age=TTL,httponly=True,samesite='strict',secure=settings.tls,path='/')
+    return {'id':u['id'],'name':u['name'],'admin':u['admin']}
+
+@router.post('/logout',dependencies=[Depends(write_guard)])
+def logout(request: Request,response: Response):
+    token=request.cookies.get(COOKIE,'')
+    with engine().begin() as c: c.execute(delete(sessions).where(sessions.c.digest==token_digest(token)))
+    response.delete_cookie(COOKIE,path='/',secure=settings.tls,httponly=True,samesite='strict');return {'ok':True}
+
+@router.get('/me')
+def me(user=Depends(require_user)): return user
+
+@router.post('/me/password',dependencies=[Depends(write_guard)])
+def change_password(body: PasswordChange,response:Response,user=Depends(require_user)):
+    with engine().begin() as c:
+        old=c.execute(select(users.c.password).where(users.c.id==user['id'])).scalar_one()
+        if not check_password(body.current_password,old): raise HTTPException(403,'Mot de passe actuel incorrect.')
+        replacement=password_hash(body.new_password)
+        result=c.execute(update(users).where(users.c.id==user['id'],users.c.password==old).values(password=replacement))
+        if result.rowcount!=1: raise HTTPException(409,'Mot de passe déjà modifié.')
+        c.execute(delete(sessions).where(sessions.c.user_id==user['id']))
+        admin_event(c,user['id'],'change_password',user['id'])
+    response.delete_cookie(COOKIE,path='/',secure=settings.tls,httponly=True,samesite='strict');return {'ok':True}
+
+@router.put('/admin/users/{uid}/active',dependencies=[Depends(write_guard)])
+def change_active(uid:str,body:ActiveChange,user=Depends(require_admin)):
+    if uid==user['id']: raise HTTPException(422,'Impossible de désactiver votre propre compte.')
+    with engine().begin() as c:
+        target=c.execute(select(users.c.id,users.c.admin).where(users.c.id==uid)).mappings().first()
+        if not target: raise HTTPException(404,'Compte inconnu.')
+        if target['admin']: raise HTTPException(403,'Administrateur protégé dans ce pilote.')
+        c.execute(update(users).where(users.c.id==uid).values(active=body.active))
+        if not body.active:c.execute(delete(sessions).where(sessions.c.user_id==uid))
+        admin_event(c,user['id'],'activate_user' if body.active else 'deactivate_user',uid)
+    return {'ok':True}
+
+@router.get('/workspaces')
+def list_workspaces(user=Depends(require_user)):
+    with engine().connect() as c:
+        q=select(spaces.c.id,spaces.c.label,spaces.c.revision,members.c.role).join(members,spaces.c.id==members.c.workspace_id).where(members.c.user_id==user['id']).order_by(spaces.c.label)
+        from .read_access import get_policy
+        rows=[dict(r) for r in c.execute(q).mappings()]
+        for r in rows:
+            r['read_mode']=get_policy(c,r['id'],user['id'])['mode']
+            if r['read_mode']!='full':
+                r['revision']=None; r['role']='viewer'
+        return rows
+
+@router.get('/admin')
+def admin_panel(user=Depends(require_admin)):
+    with engine().connect() as c:
+        enrolled=set(c.execute(select(mfa_credentials.c.user_id)).scalars())
+        return {'users':[dict(r,mfa_enabled=r['id'] in enrolled) for r in c.execute(select(users.c.id,users.c.name,users.c.login,users.c.admin,users.c.active)).mappings()],
+                'workspaces':[dict(r) for r in c.execute(select(spaces.c.id,spaces.c.label,spaces.c.revision)).mappings()],
+                'memberships':[dict(r) for r in c.execute(select(members)).mappings()]}
+
+@router.post('/admin/users',dependencies=[Depends(write_guard)])
+def add_account(body: Account,user=Depends(require_admin)):
+    uid=create_account(body.login,body.name,body.password)
+    with engine().begin() as c: admin_event(c,user['id'],'create_user',uid)
+    return {'id':uid}
+
+@router.post('/admin/workspaces',dependencies=[Depends(write_guard)])
+def add_space(body: Space,user=Depends(require_admin)):
+    label=body.label.strip()
+    if not label: raise HTTPException(422,'Libellé obligatoire.')
+    wid=str(uuid4()); initial=dumps(empty_state())
+    with engine().begin() as c:
+        c.execute(insert(spaces).values(id=wid,label=label,revision=0,state=initial,editors='{}',company_id=None))
+        c.execute(insert(members).values(workspace_id=wid,user_id=user['id'],role='reviewer'))
+        c.execute(insert(versions).values(workspace_id=wid,revision=0,actor_id=user['id'],created=int(time.time()),state=initial,summary='Création du dossier'))
+        c.execute(insert(index_checkpoints).values(workspace_id=wid,revision=0))
+        admin_event(c,user['id'],'create_workspace',wid)
+    return {'id':wid}
+
+@router.put('/admin/workspaces/{wid}/members',dependencies=[Depends(write_guard)])
+def set_member(wid: str,body: Member,user=Depends(require_admin)):
+    with engine().begin() as c:
+        if not c.execute(select(spaces.c.id).where(spaces.c.id==wid)).scalar() or not c.execute(select(users.c.id).where(users.c.id==body.user_id,users.c.active==True)).scalar(): raise HTTPException(404,'Dossier ou utilisateur inconnu.')
+        c.execute(update(spaces).where(spaces.c.id==wid).values(revision=spaces.c.revision))
+        cond=(members.c.workspace_id==wid,members.c.user_id==body.user_id)
+        if body.role=='none': c.execute(delete(members).where(*cond))
+        elif c.execute(update(members).where(*cond).values(role=body.role)).rowcount==0:
+            c.execute(insert(members).values(workspace_id=wid,user_id=body.user_id,role=body.role))
+        admin_event(c,user['id'],'membership',wid+':'+body.user_id+':'+body.role)
+    return {'ok':True}
+
+def record_map(state):
+    return {r['id']:(code,r) for code, rows in state['rows'].items() for r in rows}
+
+
+def lock_workspace(c, wid, user):
+    # Check membership before taking a write lock. A no-op UPDATE serializes
+    # all workspace writers on both SQLite and PostgreSQL. Re-read after locking.
+    access(c,wid,user)
+    c.execute(update(spaces).where(spaces.c.id==wid).values(revision=spaces.c.revision))
+    return access(c,wid,user)
+
+
+def record_columns(wid, code, row, revision):
+    return dict(workspace_id=wid,record_id=row['id'],form_code=code,
+        company_id=row.get('company') or None,fiscal_year_id=row.get('year') or None,
+        status=row['status'],deleted=bool(row.get('deleted')),revision=revision,payload=dumps(row))
+
+
+def ensure_record_index(c, space):
+    """Lazy, idempotent V0.3b -> V0.4 backfill; call with workspace write lock."""
+    wid=space['id']; revision=space['revision']
+    checkpoint=c.execute(select(index_checkpoints.c.revision).where(index_checkpoints.c.workspace_id==wid)).scalar_one_or_none()
+    if checkpoint is not None:
+        if checkpoint!=revision: raise HTTPException(503,'Index de données incohérent : contrôle administrateur requis.')
+        return
+    if c.execute(select(func.count()).select_from(record_index).where(record_index.c.workspace_id==wid)).scalar_one():
+        raise HTTPException(503,'Index sans point de migration : ne pas écraser les données.')
+    baseline=c.execute(select(versions.c.actor_id,versions.c.created).where(versions.c.workspace_id==wid,versions.c.revision==revision)).mappings().one()
+    items=record_map(json.loads(space['state']))
+    for code,row in items.values():
+        c.execute(insert(record_index).values(**record_columns(wid,code,row,revision)))
+        c.execute(insert(record_events).values(workspace_id=wid,record_id=row['id'],revision=revision,form_code=code,actor_id=baseline['actor_id'],created=baseline['created'],action='baseline',payload=dumps(row)))
+    c.execute(insert(index_checkpoints).values(workspace_id=wid,revision=revision))
+
+
+def row_revisions(c,wid):
+    return dict(c.execute(select(record_index.c.record_id,record_index.c.revision).where(record_index.c.workspace_id==wid)).all())
+
+
+def index_changes(c,wid,old_records,new_records,revision,actor):
+    now=int(time.time())
+    for rid,(code,row) in new_records.items():
+        previous=old_records.get(rid)
+        if previous and previous==(code,row):continue
+        data=record_columns(wid,code,row,revision)
+        if previous:
+            res=c.execute(update(record_index).where(record_index.c.workspace_id==wid,record_index.c.record_id==rid).values(**{k:v for k,v in data.items() if k not in ('workspace_id','record_id')}))
+            if res.rowcount!=1: raise HTTPException(503,'Index incomplet : contrôle administrateur requis.')
+            p=previous[1]
+            action=('archive' if row.get('deleted') and not p.get('deleted') else 'restore' if p.get('deleted') and not row.get('deleted') else row['status'] if row['status']!=p['status'] else 'update')
+        else:
+            c.execute(insert(record_index).values(**data));action='create'
+        c.execute(insert(record_events).values(workspace_id=wid,record_id=rid,revision=revision,form_code=code,actor_id=actor,created=now,action=action,payload=data['payload']))
+    c.execute(update(index_checkpoints).where(index_checkpoints.c.workspace_id==wid).values(revision=revision))
+
+
+PERMANENT_FORMS={'core.company','local.group','local.sector','core.fiscal_year','core.establishment','core.cost_center','core.project','core.shareholder','core.director','core.participation','accounting.account','accounting.journal','accounting.mapping_rule','operations.party','operations.item','operations.warehouse','treasury.bank_account','treasury.cash_account','operations.fixed_asset','reference.economic_observation','reference.exchange_rate','reporting.kpi_definition','reporting.dashboard_template'}
+
+
+def validate_record_scope(state, previous, records, company):
+    catalog=json.loads((ROOT/'frontend'/'catalog.json').read_text(encoding='utf-8'))
+    forms={f['code']:f for f in catalog['forms']}
+    for f in state['customForms']:
+        if not isinstance(f,dict) or not isinstance(f.get('code'),str) or f['code'] in forms:raise HTTPException(422,'Définition de formulaire personnalisée invalide.')
+        forms[f['code']]=f
+    for rid,(code,row) in records.items():
+        if previous.get(rid)==(code,row):continue
+        f=forms.get(code)
+        if not f:raise HTTPException(422,'Formulaire inconnu.')
+        if f.get('company'):
+            if not company or row.get('company')!=company:raise HTTPException(422,'Société obligatoire pour ce formulaire.')
+            if code not in PERMANENT_FORMS and not row.get('year'):raise HTTPException(422,'Exercice obligatoire pour ce formulaire.')
+        elif row.get('company') or row.get('year'):
+            raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
+
+
+def commit_workspace(c,old,role,user,state,server_report_id=None):
+    wid=old['id'];ensure_record_index(c,old)
+    if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
+    state,serialized,company,records=normalize_state(state,old['company_id'])
+    prev=json.loads(old['state']); editors=json.loads(old['editors'])
+    from .write_access import enforce_state
+    enforce_state(c,wid,user,prev,state,records)
+    if role!='reviewer' and any(state[k]!=prev[k] for k in ['customFields','customForms','customModules','formulas']): raise HTTPException(403,'Configuration réservée au contrôleur.')
+    validate_record_scope(state,record_map(prev),records,company)
+    from .entry_controls import validate_entry_controls
+    validate_entry_controls(record_map(prev),records)
+    from .reporting_controls import validate_reporting
+    validate_reporting(record_map(prev),records,role)
+    from .financial_server import validate_server_reports
+    validate_server_reports(c,wid,record_map(prev),records,server_report_id)
+    from .review_controls import validate_review
+    validate_review(record_map(prev),records)
+    changed=validate_transitions(prev,records,editors,role,user['id'])
+    if serialized==old['state']: return {'revision':old['revision'],'unchanged':True,'row_revisions':row_revisions(c,wid),'state':state}
+    if old['revision']>=2147483646:raise HTTPException(409,'Limite de révisions atteinte.')
+    revision=old['revision']+1
+    res=c.execute(update(spaces).where(spaces.c.id==wid,spaces.c.revision==old['revision']).values(revision=revision,state=serialized,company_id=company,editors=dumps(editors)))
+    if res.rowcount!=1: raise HTTPException(409,'Conflit de version : recharger le dossier.')
+    index_changes(c,wid,record_map(prev),records,revision,user['id'])
+    c.execute(insert(versions).values(workspace_id=wid,revision=revision,actor_id=user['id'],created=int(time.time()),state=serialized,summary=f'{changed} ligne(s) créée(s) ou modifiée(s); transaction V0.5'))
+    return {'revision':revision,'row_revisions':row_revisions(c,wid),'state':state}
+
+
+class RecordChange(BaseModel):
+    form_code:str=Field(min_length=1,max_length=200)
+    expected_revision:int|None=Field(default=None,ge=0,le=2147483646)
+    record:dict
+
+
+class RecordBatch(BaseModel):
+    base_revision:int=Field(ge=0,le=2147483646)
+    changes:list[RecordChange]=Field(min_length=1,max_length=500)
+
+
+def indexed_read(c,wid,user):
+    # A lock also gives a consistent multi-statement read across both engines.
+    # This is deliberately conservative: optimize and load-test before deployment.
+    space,role=lock_workspace(c,wid,user)
+    ensure_record_index(c,space)
+    return space,role
+
+
+@router.get('/workspaces/{wid}')
+def get_workspace(wid: str,user=Depends(require_user)):
+    with engine().begin() as c:
+        row,role=indexed_read(c,wid,user)
+        return {'id':wid,'label':row['label'],'revision':row['revision'],'role':role,'state':json.loads(row['state']),'row_revisions':row_revisions(c,wid)}
+
+
+@router.get('/workspaces/{wid}/review-summary')
+def saved_review_summary(wid: str,year_id: str=Query(min_length=1,max_length=128),period_id: str=Query(min_length=1,max_length=128),group_code: str=Query(default='',max_length=40),user=Depends(require_user)):
+    from .review_controls import review_summary
+    with engine().begin() as c:
+        space,_=indexed_read(c,wid,user)
+        return dict(revision=space['revision'],**review_summary(json.loads(space['state']),year_id,period_id,group_code))
+
+@router.put('/workspaces/{wid}',dependencies=[Depends(write_guard)])
+def save_workspace(wid: str,body: Save,user=Depends(require_user)):
+    with engine().begin() as c:
+        old,role=lock_workspace(c,wid,user)
+        if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
+        if old['revision']!=body.revision: raise HTTPException(409,'Conflit de version : recharger le dossier avant de poursuivre.')
+        result=commit_workspace(c,old,role,user,body.state)
+        result.pop('state',None) # keep legacy response lightweight
+        return result
+
+
+@router.patch('/workspaces/{wid}/records',dependencies=[Depends(write_guard)])
+def patch_records(wid:str,body:RecordBatch,user=Depends(require_user)):
+    with engine().begin() as c:
+        old,role=lock_workspace(c,wid,user)
+        if role not in ('editor','reviewer'):raise HTTPException(403,'Lecture seule.')
+        ensure_record_index(c,old)
+        if body.base_revision>old['revision']:raise HTTPException(409,'Version de départ inconnue.')
+        state=json.loads(old['state']);indexed=row_revisions(c,wid); current=record_map(state)
+        if body.base_revision!=old['revision']:
+            base=c.execute(select(versions.c.state).where(versions.c.workspace_id==wid,versions.c.revision==body.base_revision)).scalar_one_or_none()
+            if base is None:raise HTTPException(409,'Version de départ inconnue.')
+            base=json.loads(base)
+            # Never silently rebase a batch across configuration, source import,
+            # or accounting-context changes, even if its individual rows differ.
+            if any(state[k]!=base[k] for k in ('imports','customForms','customFields','customModules','formulas','workflow')) or any(state['rows'].get(k,[])!=base['rows'].get(k,[]) for k in ('core.company','core.fiscal_year')):
+                raise HTTPException(409,'Le contexte ou la configuration a changé : recharger le dossier.')
+        catalog=json.loads((ROOT/'frontend'/'catalog.json').read_text(encoding='utf-8'))
+        allowed={f['code'] for f in catalog['forms']}
+        allowed.update(f.get('code') for f in state['customForms'] if isinstance(f,dict))
+        seen=set(); conflicts=[]
+        for change in body.changes:
+            row=change.record;rid=row.get('id');code=change.form_code
+            if not isinstance(rid,str) or not 1<=len(rid)<=128 or rid in seen:raise HTTPException(422,'Identifiant de ligne invalide ou dupliqué dans le lot.')
+            seen.add(rid)
+            if code not in allowed:raise HTTPException(422,'Formulaire inconnu.')
+            if code in ('core.company','core.fiscal_year'):raise HTTPException(422,'Modifier le contexte par sauvegarde complète.')
+            actual=indexed.get(rid)
+            if actual!=change.expected_revision or (actual is not None and actual>body.base_revision):conflicts.append(rid)
+            if rid in current and current[rid][0]!=code:raise HTTPException(422,'Type de ligne immuable.')
+        if conflicts:
+            raise HTTPException(409,{'message':'Conflit sur une ou plusieurs lignes. Aucun changement enregistré.','record_ids':conflicts,'current_revision':old['revision']})
+        # All rows checked before changes. Cross-row checks and transitions run
+        # on the merged latest state, not on the stale client snapshot.
+        for change in body.changes:
+            row=change.record;code=change.form_code;rid=row['id'];items=state['rows'].setdefault(code,[])
+            for i,item in enumerate(items):
+                if item['id']==rid:items[i]=row;break
+            else:items.append(row)
+        # The server record audit is authoritative; preserve older informative
+        # client audit entries, add a server-generated summary for each change.
+        from datetime import datetime,timezone
+        stamp=datetime.now(timezone.utc).isoformat()
+        for change in body.changes:
+            r=change.record
+            state['audit'].insert(0,dict(time=stamp,action='transaction serveur',target=change.form_code,id=r['id'],detail='Sauvegarde différentielle',company=r.get('company',''),year=r.get('year','')))
+        return commit_workspace(c,old,role,user,state)
+
+
+@router.get('/workspaces/{wid}/records')
+def list_records(wid:str,form_code:str|None=None,year_id:str|None=None,status:str|None=None,include_deleted:bool=False,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=200),user=Depends(require_user)):
+    with engine().begin() as c:
+        space,_=indexed_read(c,wid,user)
+        cond=[record_index.c.workspace_id==wid]
+        if form_code is not None:cond.append(record_index.c.form_code==form_code)
+        if year_id is not None:cond.append(record_index.c.fiscal_year_id==year_id)
+        if status is not None:
+            if status not in STAGES:raise HTTPException(422,'Statut inconnu.')
+            cond.append(record_index.c.status==status)
+        if not include_deleted:cond.append(record_index.c.deleted==False)
+        total=c.execute(select(func.count()).select_from(record_index).where(*cond)).scalar_one()
+        result=c.execute(select(record_index).where(*cond).order_by(record_index.c.form_code,record_index.c.record_id).offset(offset).limit(limit)).mappings()
+        return {'workspace_revision':space['revision'],'total':total,'offset':offset,'limit':limit,'records':[dict(form_code=r['form_code'],revision=r['revision'],record=json.loads(r['payload'])) for r in result]}
+
+
+@router.get('/workspaces/{wid}/records/{rid}/history')
+def record_history(wid:str,rid:str,offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),user=Depends(require_user)):
+    with engine().begin() as c:
+        indexed_read(c,wid,user)
+        if not c.execute(select(record_index.c.record_id).where(record_index.c.workspace_id==wid,record_index.c.record_id==rid)).scalar_one_or_none():raise HTTPException(404,'Ligne introuvable.')
+        q=select(record_events,users.c.name.label('actor')).join(users,record_events.c.actor_id==users.c.id).where(record_events.c.workspace_id==wid,record_events.c.record_id==rid).order_by(record_events.c.revision.desc()).offset(offset).limit(limit)
+        return [{'revision':r['revision'],'created':r['created'],'action':r['action'],'actor':r['actor'],'form_code':r['form_code'],'record':json.loads(r['payload'])} for r in c.execute(q).mappings()]
+
+
+@router.get('/workspaces/{wid}/history')
+def history(wid: str,user=Depends(require_user)):
+    with engine().connect() as c:
+        access(c,wid,user)
+        q=select(versions.c.revision,versions.c.created,versions.c.summary,users.c.name.label('actor')).join(users,versions.c.actor_id==users.c.id).where(versions.c.workspace_id==wid).order_by(versions.c.revision.desc()).limit(100)
+        return [dict(r) for r in c.execute(q).mappings()]
+
+@router.get('/workspaces/{wid}/history/{revision}')
+def historical_snapshot(wid: str,revision:int,user=Depends(require_user)):
+    with engine().connect() as c:
+        access(c,wid,user)
+        result=c.execute(select(versions.c.state).where(versions.c.workspace_id==wid,versions.c.revision==revision)).scalar_one_or_none()
+        if result is None: raise HTTPException(404,'Version inconnue.')
+        return {'revision':revision,'state':json.loads(result)}
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description='Initialiser un administrateur local DIAVIFIN')
+    parser.add_argument('command',choices=['init-admin']); parser.add_argument('--login',required=True);parser.add_argument('--name',required=True)
+    args=parser.parse_args()
+    with engine().connect() as c:
+        if c.execute(select(users.c.id).where(users.c.admin==True).limit(1)).scalar(): raise SystemExit('Administrateur déjà configuré.')
+    pw=getpass('Mot de passe (12 caractères minimum) : ')
+    if pw!=getpass('Confirmer : '): raise SystemExit('Mots de passe différents.')
+    create_account(args.login,args.name,pw,admin=True)
+    print('Administrateur créé. Aucun mot de passe par défaut.')

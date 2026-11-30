@@ -1,0 +1,306 @@
+"""DIAVIFIN RC7 API. Local-only by default; optional synthetic TLS pilot behind a trusted loopback proxy.
+Run from project root: python -m backend.server. Never bind publicly.
+"""
+from pathlib import Path
+from io import BytesIO
+from datetime import date, datetime
+import shutil
+import re
+from typing import Literal
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException, Request, Depends
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, RedirectResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from pydantic import BaseModel
+
+ROOT = Path(__file__).resolve().parent.parent
+from backend.deployment import settings,BodyAdmission
+from backend.collaboration import require_user
+app = FastAPI(title='DIAVIFIN recipe tools', version='1.0.0rc7', docs_url=None if settings.tls else '/docs', openapi_url=None if settings.tls else '/openapi.json', redoc_url=None)
+app.add_middleware(BodyAdmission)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.hosts)
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # FastAPI's default errors include rejected input. Never echo passwords,
+    # OTPs, imported records or other sensitive values in a validation response.
+    return JSONResponse({'detail':'Données invalides : vérifier les champs et le format de la requête.'},status_code=422)
+
+def auxiliary_access(request: Request):
+    if settings.tls: return require_user(request)
+
+
+@app.middleware('http')
+async def local_only(request: Request, call_next):
+    # Upstream stays loopback; the configured proxy must overwrite forwarded headers.
+    if not request.client or request.client.host not in ({'127.0.0.1','::1'} if settings.tls else {'127.0.0.1','::1','testclient'}):
+        return JSONResponse({'detail':'Local upstream only.'}, status_code=403)
+    origin=request.headers.get('origin')
+    if settings.tls:
+        if request.headers.get('host','').lower()!=settings.authority or request.headers.get('x-forwarded-proto')!='https':
+            return JSONResponse({'detail':'HTTPS proxy required.'},status_code=403)
+        if (origin and origin!=settings.origin) or (request.method not in {'GET','HEAD','OPTIONS'} and origin!=settings.origin):
+            return JSONResponse({'detail':'Origin denied.'},status_code=403)
+    elif origin and not re.fullmatch(r'https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?',origin):
+        return JSONResponse({'detail':'Origin denied.'},status_code=403)
+    response=await call_next(request)
+    response.headers['Cache-Control']='no-store'
+    response.headers['X-Content-Type-Options']='nosniff'
+    response.headers['X-Frame-Options']='DENY'
+    response.headers['Referrer-Policy']='no-referrer'
+    response.headers['Permissions-Policy']='camera=(), microphone=(), geolocation=()'
+    response.headers['Content-Security-Policy']="frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+    if settings.tls:response.headers['Strict-Transport-Security']='max-age=86400'
+    return response
+
+@app.get('/')
+def index():
+    if settings.tls:return RedirectResponse('/collaboration',status_code=303)
+    return FileResponse(ROOT/'DIAVIFIN.html', media_type='text/html; charset=utf-8')
+
+@app.get('/api/health')
+def health():
+    return {'app':'DIAVIFIN','version':'1.0-rc8','scope':'tls-pilot' if settings.tls else 'local-only','tesseract':bool(shutil.which('tesseract')),'financial_server':bool(shutil.which('node'))}
+
+async def read_limited(file: UploadFile, limit: int=20*1024*1024):
+    data=await file.read(limit+1)
+    await file.close()
+    if len(data)>limit: raise HTTPException(413,'Fichier trop volumineux (20 Mo max).')
+    if not data: raise HTTPException(400,'Fichier vide.')
+    return data
+
+@app.post('/api/ocr',dependencies=[Depends(auxiliary_access)])
+async def extract(file: UploadFile=File(...),language: str=Form('fra+eng')):
+    if language not in {'fra+eng','fra+eng+ara'}: raise HTTPException(400,'Langue OCR non autorisée.')
+    data=await read_limited(file)
+    try:
+        from starlette.concurrency import run_in_threadpool
+        return await run_in_threadpool(extract_document,data,language)
+    except HTTPException: raise
+    except Exception as e: raise HTTPException(422,'Extraction impossible : '+str(e)[:300])
+
+def extract_document(data,language):
+    import pymupdf
+    import pytesseract
+    from PIL import Image, ImageOps
+    Image.MAX_IMAGE_PIXELS=30_000_000
+    pages=[]
+    def perform_ocr(image):
+        if not shutil.which('tesseract'): raise HTTPException(503,'Installer Tesseract et les langues fra, eng, ara.')
+        return pytesseract.image_to_string(ImageOps.exif_transpose(image).convert('RGB'),lang=language,timeout=25)
+    if data.startswith(b'%PDF-'):
+        with pymupdf.open(stream=data,filetype='pdf') as doc:
+            if doc.needs_pass: raise HTTPException(422,'PDF protégé par mot de passe.')
+            if len(doc)>20: raise HTTPException(413,'20 pages maximum par traitement.')
+            for idx,page in enumerate(doc):
+                text=page.get_text('text',sort=True)
+                if len(text.strip())>=30:
+                    method='text'
+                else:
+                    factor=min(2.5, (20_000_000/max(1,page.rect.width*page.rect.height))**.5)
+                    pix=page.get_pixmap(matrix=pymupdf.Matrix(factor,factor),alpha=False)
+                    text=perform_ocr(Image.frombytes('RGB',(pix.width,pix.height),pix.samples));method='ocr'
+                pages.append({'page':idx+1,'method':method,'text':text})
+    else:
+        from PIL import ImageSequence
+        with Image.open(BytesIO(data)) as image:
+            if image.format not in {'PNG','JPEG','TIFF'}: raise HTTPException(415,'Format image non pris en charge.')
+            if getattr(image,'n_frames',1)>20: raise HTTPException(413,'20 images maximum.')
+            for idx,frame in enumerate(ImageSequence.Iterator(image)):
+                if frame.width*frame.height>30_000_000: raise HTTPException(413,'Image trop grande.')
+                pages.append({'page':idx+1,'method':'ocr','text':perform_ocr(frame.copy())})
+    return {'pages':pages,'text':'\n\n'.join(f'--- Page {p["page"]} ({p["method"]}) ---\n{p["text"]}' for p in pages)}
+
+@app.post('/api/document-review',dependencies=[Depends(auxiliary_access)])
+async def document_review(file: UploadFile=File(...), language: str=Form('fra+eng')):
+    if language not in {'fra+eng','fra+eng+ara'}: raise HTTPException(400,'Langue OCR non autorisée.')
+    data=await read_limited(file)
+    from starlette.concurrency import run_in_threadpool
+    try:
+        return await run_in_threadpool(review_document,data,language)
+    except HTTPException: raise
+    except Exception as e: raise HTTPException(422,'Extraction impossible : '+str(e)[:300])
+
+def review_document(data,language):
+    import hashlib
+    import pymupdf
+    result=extract_document(data,language)
+    result['sha256']=hashlib.sha256(data).hexdigest()
+    result['tables']=[]
+    result['warnings']=[]
+    # Native ruled PDF tables only; no inferred debit/credit columns from OCR.
+    if data.startswith(b'%PDF-'):
+        with pymupdf.open(stream=data,filetype='pdf') as doc:
+            for p in result['pages']:
+                if p['method']!='text':continue
+                page=doc[p['page']-1]
+                try:
+                    for t in page.find_tables(strategy='lines_strict').tables:
+                        if len(result['tables'])>=30:
+                            result['warnings'].append('Limite de 30 tableaux atteinte.');return result
+                        if t.row_count>501 or t.col_count>30:
+                            result['warnings'].append(f'Tableau page {p["page"]} trop grand.');continue
+                        cells=t.extract()
+                        if len(cells)<2 or t.col_count<2:continue
+                        result['tables'].append({'page':p['page'],'rows':[[str(x or '')[:4000] for x in r] for r in cells]})
+                except Exception:
+                    result['warnings'].append(f'Détection de tableaux indisponible page {p["page"]}.')
+    return result
+
+@app.post('/api/xlsx',dependencies=[Depends(auxiliary_access)])
+async def xlsx(file: UploadFile=File(...)):
+    data=await read_limited(file)
+    from starlette.concurrency import run_in_threadpool
+    try: return await run_in_threadpool(read_workbook,data)
+    except HTTPException: raise
+    except Exception as e: raise HTTPException(422,'Classeur illisible : '+str(e)[:300])
+
+def read_workbook(data):
+    from zipfile import ZipFile
+    from openpyxl import load_workbook
+    with ZipFile(BytesIO(data)) as z:
+        if sum(i.file_size for i in z.infolist())>100*1024*1024: raise HTTPException(413,'Classeur décompressé trop volumineux.')
+    wb=load_workbook(BytesIO(data),read_only=True,data_only=True,keep_links=False)
+    try:
+        ws=wb.active
+        if ws.max_row>50001 or ws.max_column>200: raise HTTPException(413,'50 000 lignes et 200 colonnes maximum.')
+        def val(x):
+            if isinstance(x,datetime): return x.date().isoformat() if x.time()==datetime.min.time() else x.isoformat()
+            if isinstance(x,date): return x.isoformat()
+            return '' if x is None else str(x)
+        rows=[[val(c) for c in row] for row in ws.iter_rows(values_only=True)]
+        while rows and not any(rows[-1]): rows.pop()
+        if not rows: raise HTTPException(422,'Feuille active vide.')
+        return {'sheet':ws.title,'rows':rows}
+    finally: wb.close()
+
+class Report(BaseModel):
+    title: str
+    rows: list[list[str|float|int|None]]
+    note: str=''
+
+def protect_excel(value):
+    # Treat user-controlled text as literal, never an executable formula.
+    if isinstance(value,str) and re.match(r'^[=+@\-\t\r]',value): return "'"+value
+    return value
+
+@app.post('/api/export/{fmt}',dependencies=[Depends(auxiliary_access)])
+def export(fmt: Literal['xlsx','docx','pptx'],report:Report):
+    if not report.rows or len(report.rows)>5000 or max(map(len,report.rows))>50 or len(report.title)>250 or len(report.note)>3000:
+        raise HTTPException(400,'Dimensions du rapport non prises en charge.')
+    if any(len(r)!=len(report.rows[0]) for r in report.rows): raise HTTPException(400,'Table non rectangulaire.')
+    buf=BytesIO()
+    if fmt=='xlsx':
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment
+        from openpyxl.utils import get_column_letter
+        wb=Workbook();ws=wb.active;ws.title='Analyse indicative'
+        ws.append([protect_excel(report.title)]);ws.append([protect_excel(report.note)]);ws.append([])
+        for r in report.rows: ws.append([protect_excel(v) for v in r])
+        for c in ws[4]: c.fill=PatternFill('solid',fgColor='102B43');c.font=Font(color='FFFFFF',bold=True)
+        ws.freeze_panes='B5';ws.auto_filter.ref=f'A4:{get_column_letter(len(report.rows[0]))}{len(report.rows)+3}'
+        ws.column_dimensions['A'].width=40
+        for i in range(2,len(report.rows[0])+1): ws.column_dimensions[get_column_letter(i)].width=20
+        for row in ws.iter_rows(min_row=5):
+            for c in row[1:]:
+                if isinstance(c.value,(int,float)): c.number_format='#,##0.00;[Red]-#,##0.00'
+        wb.save(buf);mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    elif fmt=='docx':
+        from docx import Document
+        from docx.shared import Inches,Pt,RGBColor
+        doc=Document();doc.add_heading(report.title,0);doc.add_paragraph(report.note)
+        table=doc.add_table(rows=0,cols=len(report.rows[0]));table.style='Light Shading Accent 1'
+        for row in report.rows:
+            cells=table.add_row().cells
+            for c,v in zip(cells,row):c.text='' if v is None else (f'{v:,.2f}' if isinstance(v,(int,float)) else str(v))
+        doc.save(buf);mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    else:
+        from pptx import Presentation
+        from pptx.util import Inches,Pt
+        from pptx.dml.color import RGBColor
+        prs=Presentation();prs.slide_width=Inches(13.333);prs.slide_height=Inches(7.5)
+        # Paginate rows and year columns so the table stays legible.
+        width=len(report.rows[0]); column_groups=[[0]+list(range(start,min(start+5,width))) for start in range(1,width,5)] or [[0]]
+        for indices in column_groups:
+            for offset in range(1,len(report.rows),10):
+                segment=[report.rows[0]]+report.rows[offset:offset+10]
+                slide=prs.slides.add_slide(prs.slide_layouts[6]);bg=slide.background.fill;bg.solid();bg.fore_color.rgb=RGBColor(244,247,251)
+                box=slide.shapes.add_textbox(Inches(.5),Inches(.35),Inches(12.3),Inches(.8));p=box.text_frame.paragraphs[0];p.text=report.title;p.font.size=Pt(25);p.font.bold=True;p.font.color.rgb=RGBColor(16,43,67)
+                t=slide.shapes.add_table(len(segment),len(indices),Inches(.5),Inches(1.35),Inches(12.3),Inches(min(4.75,len(segment)*.43))).table
+                t.columns[0].width=Inches(4.0)
+                for j in range(1,len(indices)):t.columns[j].width=Inches(8.3/(len(indices)-1))
+                for r,row in enumerate(segment):
+                    for j,col in enumerate(indices):
+                        c=t.cell(r,j);v=row[col];c.text='' if v is None else (f'{v:,.2f}' if isinstance(v,(int,float)) else str(v));c.fill.solid();c.fill.fore_color.rgb=RGBColor(16,43,67) if r==0 else RGBColor(255,255,255) if r%2 else RGBColor(235,242,247)
+                        for p in c.text_frame.paragraphs:
+                            p.font.size=Pt(12);p.font.bold=r==0;p.font.color.rgb=RGBColor(255,255,255) if r==0 else RGBColor(16,43,67)
+                b=slide.shapes.add_textbox(Inches(.5),Inches(6.35),Inches(12.3),Inches(.75));b.text_frame.word_wrap=True;p=b.text_frame.paragraphs[0];p.text=report.note;p.font.size=Pt(11)
+        if not len(prs.slides):
+            slide=prs.slides.add_slide(prs.slide_layouts[5]);slide.shapes.title.text=report.title
+        prs.save(buf);mime='application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    buf.seek(0)
+    return StreamingResponse(buf,media_type=mime,headers={'Content-Disposition':f'attachment; filename="DIAVIFIN_analyse.{fmt}"'})
+
+# Collaborative pilot: same loopback-only boundary, separate from offline workspace.
+from backend.collaboration import router as collaboration_router
+from backend import financial_server  # Register RC3 routes before inclusion.
+app.include_router(collaboration_router)
+from backend.write_access import router as write_policy_router
+app.include_router(write_policy_router)
+from backend.read_access import router as read_policy_router
+app.include_router(read_policy_router)
+from backend.accounting_review import router as accounting_review_router
+app.include_router(accounting_review_router)
+from backend.document_vault import router as vault_router
+app.include_router(vault_router)
+
+@app.get('/collaboration')
+def collaboration_portal():
+    return FileResponse(ROOT/'frontend'/'collaboration.html', media_type='text/html; charset=utf-8')
+
+@app.get('/workspace/{workspace_id}/vault')
+def vault_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'vault.html', media_type='text/html; charset=utf-8')
+
+@app.get('/workspace/{workspace_id}')
+def shared_workspace(workspace_id: str):
+    # No data is embedded in HTML; API enforces authenticated membership.
+    return FileResponse(ROOT/'DIAVIFIN.html', media_type='text/html; charset=utf-8')
+
+from backend.operations_status import router as ops_router
+app.include_router(ops_router)
+
+@app.get('/operations')
+def operations_page():
+    return FileResponse(ROOT/'frontend'/'operations.html', media_type='text/html; charset=utf-8')
+
+
+@app.get('/permissions')
+def permissions_page():
+    return FileResponse(ROOT/'frontend'/'permissions.html', media_type='text/html; charset=utf-8')
+
+@app.get('/read-permissions')
+def read_permissions_page():
+    return FileResponse(ROOT/'frontend'/'read_permissions.html', media_type='text/html; charset=utf-8')
+
+@app.get('/workspace/{workspace_id}/read')
+def filtered_workspace_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'filtered_read.html', media_type='text/html; charset=utf-8')
+
+@app.get('/workspace/{workspace_id}/accounting-review')
+def accounting_review_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'accounting_review.html', media_type='text/html; charset=utf-8')
+
+from backend.team_work import router as team_router
+app.include_router(team_router)
+
+@app.get("/workspace/{workspace_id}/team")
+def team_page(workspace_id: str):
+    return FileResponse(ROOT / "frontend" / "team_work.html", media_type="text/html; charset=utf-8")
+
+if __name__=='__main__':
+    import os,uvicorn
+    port=int(os.environ.get('DIAVIFIN_PORT','8080'))
+    if not 1024<=port<=65535:raise SystemExit('DIAVIFIN_PORT : port compris entre 1024 et 65535.')
+    uvicorn.run(app,host='127.0.0.1',port=port,access_log=False,proxy_headers=False)
+

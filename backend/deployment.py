@@ -1,0 +1,72 @@
+"""RC4: explicit local or restricted TLS recipe profile, never a production grant."""
+import os,re,threading
+from urllib.parse import urlsplit
+from starlette.responses import JSONResponse
+
+class Settings:
+    def __init__(self):
+        self.mode=os.getenv('DIAVIFIN_DEPLOYMENT_MODE','local')
+        self.tls=self.mode=='tls-pilot'
+        def flag(name):
+            value=os.getenv(name,'0')
+            if value not in ('0','1'):raise RuntimeError(name+' must be 0 or 1')
+            return value=='1'
+        self.require_mfa=flag('DIAVIFIN_REQUIRE_MFA')
+        self.require_write_policy=flag('DIAVIFIN_REQUIRE_WRITE_POLICY')
+        self.require_read_policy=flag('DIAVIFIN_REQUIRE_READ_POLICY')
+        self.origin=None
+        self.host=None
+        if self.mode not in {'local','tls-pilot'}:
+            raise RuntimeError('Unknown deployment mode')
+        if self.tls:
+            if os.getenv('DIAVIFIN_SYNTHETIC_PILOT')!='1':
+                raise RuntimeError('TLS pilot requires explicit synthetic-only acknowledgement')
+            value=os.getenv('DIAVIFIN_PILOT_ORIGIN','')
+            u=urlsplit(value)
+            if (u.scheme!='https' or not u.hostname or not re.fullmatch(r'[a-z0-9][a-z0-9.-]*[a-z0-9]|[a-z0-9]',u.hostname) or u.username or u.password or u.path or u.query or u.fragment or value!='https://'+u.netloc or u.netloc!=u.netloc.lower()):
+                raise RuntimeError('Provide an exact lowercase HTTPS pilot origin without path')
+            if u.port is not None and not 1<=u.port<=65535:raise RuntimeError('Invalid pilot port')
+            self.origin=value;self.host=u.hostname;self.authority=u.netloc
+    @property
+    def hosts(self):
+        return [self.host] if self.tls else ['localhost','127.0.0.1','[::1]','testserver']
+
+settings=Settings()
+
+# Bounded body admission in the optional TLS pilot. Do not rely solely on
+# Content-Length, which may be absent or misleading with chunked requests.
+class BodyAdmission:
+    def __init__(self,app):
+        self.app=app;self.slots=threading.BoundedSemaphore(8)
+    async def __call__(self,scope,receive,send):
+        if not settings.tls or scope['type']!='http' or scope['method'] in {'GET','HEAD','OPTIONS'}:
+            return await self.app(scope,receive,send)
+        path=scope.get('path','')
+        limit=16*1024 if path.endswith('/login') else 32*1024*1024
+        async def reject(code,msg):
+            await JSONResponse({'detail':msg},status_code=code,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})(scope,receive,send)
+        if not self.slots.acquire(blocking=False):return await reject(503,'Serveur occupé. Réessayer plus tard.')
+        try:
+            headers=dict(scope['headers']);raw=headers.get(b'content-length')
+            if raw is not None:
+                try:size=int(raw)
+                except ValueError:return await reject(400,'Longueur invalide.')
+                if size<0:return await reject(400,'Longueur invalide.')
+                if size>limit:return await reject(413,'Requête trop volumineuse.')
+            chunks=[];size=0
+            while True:
+                m=await receive()
+                if m['type']=='http.disconnect':return
+                if m['type']!='http.request':return await reject(400,'Requête invalide.')
+                b=m.get('body',b'');size+=len(b)
+                if size>limit:return await reject(413,'Requête trop volumineuse.')
+                if b:chunks.append(b)
+                if not m.get('more_body',False):break
+            if raw is not None and int(raw)!=size:return await reject(400,'Longueur incohérente.')
+            body=b''.join(chunks);chunks.clear();sent=False
+            async def replay():
+                nonlocal sent
+                if not sent:sent=True;return {'type':'http.request','body':body,'more_body':False}
+                return await receive()
+            await self.app(scope,replay,send)
+        finally:self.slots.release()
