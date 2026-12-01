@@ -4,7 +4,7 @@ Profiles are immutable server-created configuration receipts in the existing pil
 """
 from collections import Counter, defaultdict
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
 import json, re
 from typing import Literal
@@ -240,8 +240,7 @@ def candidates(rec,cid,profile):
             v=row['values'];qty,price,disc,rate=[b.d(v.get(k)) for k in ('quantity','unit_price','discount_rate','tax_rate')]
             # Eligible business invoice already checked these. Recalculate to the same precision.
             if any(z is None for z in (qty,price,disc,rate)):fail('Incohérence source : recalculer la pièce.')
-            with localcontext() as ctx:
-                ctx.prec=50;net=(qty*price*(1-disc)).quantize(b.Q,rounding=ROUND_HALF_UP);vat=(net*rate).quantize(b.Q,rounding=ROUND_HALF_UP)
+            net,vat,_=b.invoice_amounts(qty,price,disc,rate)
             sign=-1 if x['kind']=='credit_note' else 1
             items.append({'line_id':row['id'],'invoice_id':x['id'],'number':x['number'],'date':x['date'],'direction':x['direction'],'kind':x['kind'],'label':str(v.get('label') or ''),'base':b.fmt(net*sign),'rate':b.fmt(rate),'vat':b.fmt(vat*sign)})
     if len(items)>5000:fail('Plus de 5 000 lignes : créer un profil de dates plus court.',413)

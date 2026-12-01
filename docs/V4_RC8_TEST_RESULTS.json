@@ -1,0 +1,106 @@
+{
+  "build": "4.0-rc8",
+  "test_scope": "Targeted local scripts; no PostgreSQL, Neon, Cloudinary or Power BI Desktop execution",
+  "passed": 14,
+  "total": 14,
+  "results": [
+    {
+      "command": "python tests/test_operational_bi_v4rc8.py",
+      "returncode": 0,
+      "seconds": 6.82,
+      "stdout": "PASS V4 RC8: imported journal, balance, invoices, payments, VAT, bank and receipts; approved versus pending; exact CSV, cross-dossier keys, stale/revoked denial and analytical sources.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/smoke_operational_bi_v4rc8.py",
+      "returncode": 0,
+      "seconds": 5.09,
+      "stdout": "PASS V4 RC8 Chromium: dossier selection, snapshot preview, actual ZIP download, mobile, reload invalidation.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_management_reporting_rc294.py",
+      "returncode": 0,
+      "seconds": 5.08,
+      "stdout": "PASS RC29.4: 2 dossiers, 68 indicators, 6 CSV tables, workbook typed cells, exact values, joins, no formula injection, no write, date compatibility, permissions and stale receipts.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/smoke_management_reporting_rc294.py",
+      "returncode": 0,
+      "seconds": 6.34,
+      "stdout": "PASS RC29.4 browser: select, filter, exact values, two binary downloads, mobile, stale UI and standalone link.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_bi_portfolio_rc18.py",
+      "returncode": 0,
+      "seconds": 5.98,
+      "stdout": "PASS RC18: two-company verified portfolio, scoped selection, unique fact keys, exact null/zero and negative numeric export, currency isolation, digest revalidation, stale/tampered report denial, filtered/outsider denial and no data writes.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_direction_cockpit_rc324f.py",
+      "returncode": 0,
+      "seconds": 4.96,
+      "stdout": "PASS RC32.4F: two dossiers, 22 KPIs, approved budget + actual controlled journal, 25 variance, missing side, overdue 60, coverage, five relational CSVs, stable digest, stale and access gates, no financial write.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_accounting_ledger_rc22.py",
+      "returncode": 0,
+      "seconds": 5.06,
+      "stdout": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_sage_distribution_v4.py",
+      "returncode": 0,
+      "seconds": 4.95,
+      "stdout": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_commercial_import_v4rc3.py",
+      "returncode": 0,
+      "seconds": 3.44,
+      "stdout": "PASS RC3: 2 invoices, 3 details, 2 due dates, 2 pending payments; exact totals, references, replay prevention, approval and restored exposure.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_vat_register_v4rc6.py",
+      "returncode": 0,
+      "seconds": 6.6,
+      "stdout": "PASS V4 RC6: imported invoices auto-populate documentary register; pending/approved separation, exact signed VAT, export, revision, scope, and existing ledger reconciliation.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_source_formats_v4rc7.py",
+      "returncode": 0,
+      "seconds": 3.72,
+      "stdout": "Consider using the pymupdf_layout package for a greatly improved page layout analysis.\nPASS RC7: XLSX mapping, leading zeros, formula and rights rejection, atomic encrypted original, structured PDF bank movements, receipt verification and isolated restore.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_asset_import_v4rc5.py",
+      "returncode": 0,
+      "seconds": 4.45,
+      "stdout": "PASS V4 RC5: two asset cards, one disposal movement, permanent/year grain, exact schedule, balanced depreciation draft, SQL index, receipt, rights and restoration.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_matching_v4rc4.py",
+      "returncode": 0,
+      "seconds": 3.94,
+      "stdout": "Candidate counts: {'allocation': 1, 'bank': 1, 'cheque': 1}\nPASS RC4: exact full allocation, bank ledger match, cheque date and leading zero, ambiguity, closed period, reserved capacity, role guards, atomic competing commits, approval, restoration.\n",
+      "stderr": ""
+    },
+    {
+      "command": "python tests/test_cloud7_architecture.py",
+      "returncode": 0,
+      "seconds": 5.78,
+      "stdout": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n",
+      "stderr": ""
+    }
+  ]
+}

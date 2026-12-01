@@ -1,0 +1,87 @@
+{
+  "build": "4.0-rc3",
+  "scope": "Targeted local SQLite/API/browser and static SQL; no real PostgreSQL or external cloud access.",
+  "results": [
+    {
+      "script": "test_commercial_import_v4rc3.py",
+      "returncode": 0,
+      "seconds": 4.19,
+      "stdout": "PASS RC3: 2 invoices, 3 details, 2 due dates, 2 pending payments; exact totals, references, replay prevention, approval and restored exposure.\n",
+      "stderr": ""
+    },
+    {
+      "script": "smoke_commercial_import_v4rc3.py",
+      "returncode": 0,
+      "seconds": 7.27,
+      "stdout": "PASS V4 RC3 Chromium: party, invoices, payment imports and persisted destination forms.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_import_center_v4rc2.py",
+      "returncode": 0,
+      "seconds": 4.19,
+      "stdout": "PASS V4 RC2: 3 parties, one statement, 3 bank movements persisted and indexed; exact balances, rights, duplicate/conflict protection, explicit links, receipt protection, workflow and isolated restoration.\n",
+      "stderr": ""
+    },
+    {
+      "script": "smoke_import_center_v4rc2.py",
+      "returncode": 0,
+      "seconds": 5.67,
+      "stdout": "PASS V4 RC2 Chromium: party and bank import, persisted destination forms and mobile layout.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "returncode": 0,
+      "seconds": 5.04,
+      "stdout": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "returncode": 0,
+      "seconds": 4.62,
+      "stdout": "PASS RC16: exact TTC, approved exposure, dated allocations, scheduled dues, credit notes, customer/supplier, pending payment, generic guards, concurrency, write policies, filtered access.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_business_relations_rc262.py",
+      "returncode": 0,
+      "seconds": 0.91,
+      "stdout": "PASS RC26.2: shared SQL query, 19 negative scenarios, released reservations, company isolation; static inventory 145 tables/713 FKs; no PostgreSQL runtime\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "returncode": 0,
+      "seconds": 4.49,
+      "stdout": "PASS RC27.1: approved sources, sale/purchase/credit/payment/advance, explicit TVA, exact cents, revisions, digest, duplicate prevention, immutable provenance, stale source, human review and permissions.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_commercial_projection_rc21.py",
+      "returncode": 0,
+      "seconds": 1.78,
+      "stdout": "PASS RC21: 19-table column contracts, commercial plan, exact totals, original invoice order, status provenance, 12 invalid cases, scope/pagination/staleness in SQLite query fixture\nSKIP actual PostgreSQL transfer and RLS (no disposable server configured)\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_workflow_cloud10.py",
+      "returncode": 0,
+      "seconds": 4.65,
+      "stdout": "PASS cloud10: contributors of lines/dues, locked financial content, rollback, independent child status, live routing diagnostic.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "returncode": 0,
+      "seconds": 6.09,
+      "stdout": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n",
+      "stderr": ""
+    }
+  ],
+  "passed": 11,
+  "total": 11,
+  "postgresql_executed": false,
+  "production_authorized": false
+}

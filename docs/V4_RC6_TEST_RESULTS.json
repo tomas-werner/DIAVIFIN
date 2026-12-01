@@ -1,0 +1,108 @@
+{
+  "build": "4.0-rc6",
+  "scope": "Targeted local tests; synthetic fixtures and Chromium through FastAPI; no live PostgreSQL/Neon/Cloudinary tests",
+  "passed": 14,
+  "total": 14,
+  "results": [
+    {
+      "script": "test_vat_register_v4rc6.py",
+      "returncode": 0,
+      "seconds": 8.86,
+      "stdout": "PASS V4 RC6: imported invoices auto-populate documentary register; pending/approved separation, exact signed VAT, export, revision, scope, and existing ledger reconciliation.\n",
+      "stderr": ""
+    },
+    {
+      "script": "smoke_vat_register_v4rc6.py",
+      "returncode": 0,
+      "seconds": 5.59,
+      "stdout": "PASS V4 RC6 Chromium: automatic register without fiscal profile, persisted drafts, CSV, revision invalidation and mobile.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_vat_reconciliation_rc317.py",
+      "returncode": 0,
+      "seconds": 8.42,
+      "stdout": "PASS RC31.7: documentary VAT, general CGNC, explicit source links, signed credit, purchase/sale separation, pending, manual and reversal, date cutoff, missing != zero, scope and roles, stale export, CSV safety, read-only.\n",
+      "stderr": ""
+    },
+    {
+      "script": "smoke_vat_reconciliation_rc317.py",
+      "returncode": 0,
+      "seconds": 9.64,
+      "stdout": "PASS RC31.7 browser: profile and explicit accounts, rule assignments, reconciliation, CSV, input and revision invalidation, mobile.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_vat_timing_rc319.py",
+      "returncode": 0,
+      "seconds": 10.58,
+      "stdout": "PASS RC31.9: documentary monthly/quarterly timing, receipts/debits, fully allocated payments, approved bank evidence, explicit purchase fraction, cumulative rounding, exclusions, stale export, scope and roles.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_vat_declaration_review_rc323b.py",
+      "returncode": 0,
+      "seconds": 10.37,
+      "stdout": "PASS RC32.3B: partial reconciliation, missing vs zero, documented carry credit, signed adjustments, debt/credit exclusivity, read-only, stale source and export, ACL, safe CSV.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_fiscal_reference_rc323a.py",
+      "returncode": 0,
+      "seconds": 5.64,
+      "stdout": "PASS RC32.3A: explicit tax types and codes, zero versus unknown, dates, direction, supersession without fallback, legacy receipt, no carryover, roles, stale revision, immutable receipt, restore and read-only.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_commercial_import_v4rc3.py",
+      "returncode": 0,
+      "seconds": 4.98,
+      "stdout": "PASS RC3: 2 invoices, 3 details, 2 due dates, 2 pending payments; exact totals, references, replay prevention, approval and restored exposure.\n",
+      "stderr": ""
+    },
+    {
+      "script": "smoke_commercial_import_v4rc3.py",
+      "returncode": 0,
+      "seconds": 9.5,
+      "stdout": "PASS V4 RC3 Chromium: party, invoices, payment imports and persisted destination forms.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_matching_v4rc4.py",
+      "returncode": 0,
+      "seconds": 6.04,
+      "stdout": "Candidate counts: {'allocation': 1, 'bank': 1, 'cheque': 1}\nPASS RC4: exact full allocation, bank ledger match, cheque date and leading zero, ambiguity, closed period, reserved capacity, role guards, atomic competing commits, approval, restoration.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_asset_import_v4rc5.py",
+      "returncode": 0,
+      "seconds": 6.29,
+      "stdout": "PASS V4 RC5: two asset cards, one disposal movement, permanent/year grain, exact schedule, balanced depreciation draft, SQL index, receipt, rights and restoration.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "returncode": 0,
+      "seconds": 6.31,
+      "stdout": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "returncode": 0,
+      "seconds": 6.66,
+      "stdout": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_restore_copy.py",
+      "returncode": 0,
+      "seconds": 3.27,
+      "stdout": "PASS restore: verified backup/candidate, original untouched, sessions revoked, no overwrite, logical mismatch rejected.\n",
+      "stderr": ""
+    }
+  ],
+  "postgresql_executed": false,
+  "production_authorized": false
+}

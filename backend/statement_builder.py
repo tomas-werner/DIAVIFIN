@@ -274,18 +274,53 @@ def commit(wid:str,body:Commit,user=Depends(c.require_user)):
         enforce_special(conn,wid,user,'imports');state=json.loads(space['state']);result=plan(state,body)
         if body.preview_id!=result['preview_id']:fail('Prévisualisation modifiée : recalculer.',409)
         if not result['eligible']:fail('Génération bloquée par les contrôles.')
-        proof=result['proof'];s,co,fy,p,*_=context(state,body.snapshot_id);cid,yid=co['id'],fy['id']
-        if any(m and m['proof']['source_digest']==proof['source_digest'] for r in active(state,BATCH) if (m:=receipt(r))):fail('Cette source et version de mapping ont déjà généré un état.',409)
-        rev=next_version(state,SNAP,'revision',lambda r:r['values'].get('period_id')==p['id'])
-        snapshot=new_row(cid,yid,{'period_id':p['id'],'revision':rev,'label':f'RC15 · Brouillon reconstitué · mapping {body.mapping_version}','source_type':'calculated'})
-        state['rows'].setdefault(SNAP,[]).append(snapshot);sid=snapshot['id'];hashes={sid:digest(snapshot)}
-        for x in result['statements']:
-            v={k:v for k,v in x.items() if k!='origin'};r=new_row(cid,yid,{**v,'snapshot_id':sid,'source_type':'calculated','comment':'RC15 · '+x['origin']+' · état analytique non publié'})
-            state['rows'].setdefault(LINE,[]).append(r);hashes[r['id']]=digest(r)
-        m={'engine':MARKER,'statement_snapshot_id':sid,'proof':proof,'output_hashes':hashes,'summary':result['summary'],'accounts':result['accounts'],'statements':result['statements'],'continuity':result['continuity'],'note':result['note']}
-        batch=new_row(cid,yid,{'period_id':p['id'],'format':'other','target_code':SNAP,'row_count':len(result['statements']),'error_count':0,'state':'completed','mapping':c.dumps(m),'source_type':'calculated'})
-        state['rows'].setdefault(BATCH,[]).append(batch)
-        saved=c.commit_workspace(conn,space,role,user,state,server_statement_batch_id=batch['id']);return {'snapshot_id':sid,'batch_id':batch['id'],'revision':saved['revision'],'lines':len(result['statements'])}
+        sid,batch_id=materialize(state,result)
+        saved=c.commit_workspace(conn,space,role,user,state,server_statement_batch_id=batch_id)
+        return {'snapshot_id':sid,'batch_id':batch_id,'revision':saved['revision'],'lines':len(result['statements'])}
+
+
+def materialize(state,result):
+    """Persist the same checked draft rows for manual and automatic generation."""
+    proof=result['proof'];s,co,fy,p,*_=context(state,proof['balance_snapshot_id']);cid,yid=co['id'],fy['id']
+    if not result['eligible']:fail('Génération bloquée par les contrôles.')
+    if any(m and m['proof']['source_digest']==proof['source_digest'] for r in active(state,BATCH) if (m:=receipt(r))):fail('Cette source et version de mapping ont déjà généré un état.',409)
+    rev=next_version(state,SNAP,'revision',lambda r:r['values'].get('period_id')==p['id'])
+    snapshot=new_row(cid,yid,{'period_id':p['id'],'revision':rev,'label':f'RC15 · Brouillon reconstitué · mapping {proof["mapping_version"]}','source_type':'calculated'})
+    state['rows'].setdefault(SNAP,[]).append(snapshot);sid=snapshot['id'];hashes={sid:digest(snapshot)}
+    for x in result['statements']:
+        v={k:v for k,v in x.items() if k!='origin'};r=new_row(cid,yid,{**v,'snapshot_id':sid,'source_type':'calculated','comment':'RC15 · '+x['origin']+' · état analytique non publié'})
+        state['rows'].setdefault(LINE,[]).append(r);hashes[r['id']]=digest(r)
+    m={'engine':MARKER,'statement_snapshot_id':sid,'proof':proof,'output_hashes':hashes,'summary':result['summary'],'accounts':result['accounts'],'statements':result['statements'],'continuity':result['continuity'],'note':result['note']}
+    batch=new_row(cid,yid,{'period_id':p['id'],'format':'other','target_code':SNAP,'row_count':len(result['statements']),'error_count':0,'state':'completed','mapping':c.dumps(m),'source_type':'calculated'})
+    state['rows'].setdefault(BATCH,[]).append(batch)
+    return sid,batch['id']
+
+
+def auto_materialize(state,snapshot_id,revision):
+    """Reuse the newest fully approved compatible mapping; never guess a mapping.
+    A missing mapping or a business blocker is returned visibly, not as invented data.
+    """
+    s,co,fy,p,start,end,ys,ye,currency,lines,accounts=context(state,snapshot_id)
+    for r in active(state,BATCH):
+        m=receipt(r)
+        if m and m['proof']['balance_snapshot_id']==snapshot_id:
+            if source_current(state,m):return {'status':'already_generated','snapshot_id':m['statement_snapshot_id'],'receipt_id':r['id']},None
+            return {'status':'blocked','reason':'Etat analytique existant obsolete : recalculer via le constructeur.'},None
+    versions=sorted({i for r in active(state,RULE) if r.get('company')==co['id'] and (i:=integer(r['values'].get('mapping_version'))) is not None},reverse=True)
+    reason='Aucune version de mapping intégralement approuvée pour les comptes et la période.'
+    for version in versions:
+        rules=version_rules(state,co['id'],version)
+        if not rules or any(r.get('status')!='approved' for r in rules):continue
+        try:
+            result=plan(state,Preview(revision=revision,snapshot_id=snapshot_id,mapping_version=version,confirm_complete=True,confirm_preclosing=True))
+        except HTTPException as e:
+            if e.status_code not in (409,422):raise
+            reason=str(e.detail);continue
+        if not result['eligible']:
+            reason='; '.join(str(x['code']) for x in result['issues'][:8]);continue
+        sid,bid=materialize(state,result)
+        return {'status':'created','snapshot_id':sid,'receipt_id':bid,'lines':len(result['statements']),'mapping_version':version},bid
+    return {'status':'blocked','reason':reason},None
 
 @router.get('/workspaces/{wid}/statement-builder/receipts/{rid}')
 def get_receipt(wid:str,rid:str,user=Depends(c.require_user)):

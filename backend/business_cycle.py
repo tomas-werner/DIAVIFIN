@@ -41,6 +41,15 @@ def fail(msg,status=422):raise HTTPException(status,msg)
 def valid_text(v):return isinstance(v,str) and bool(v.strip())
 def truth(v):return v is True or v in ('true','1')
 def approved(r):return r and r['status']=='approved'
+def invoice_amounts(quantity, price, discount, rate):
+    """Shared documentary arithmetic; callers validate the operands and bounds."""
+    with localcontext() as ctx:
+        ctx.prec = 50
+        net = (quantity * price * (1 - discount)).quantize(Q, rounding=ROUND_HALF_UP)
+        vat = (net * rate).quantize(Q, rounding=ROUND_HALF_UP)
+        return net, vat, net + vat
+
+
 def analyze(records,cutoff=None):
     # All active allocations reserve capacity, irrespective of date or workflow.
     # Only valid approved allocations dated <= cutoff reduce exposure.
@@ -89,8 +98,7 @@ def analyze(records,cutoff=None):
             if bad[l['id']] or not num or num in seen or not valid_text(lv.get('label')) or qty is None or qty<=0 or price is None or price<0 or disc is None or not ZERO<=disc<=1 or tax is None or not ZERO<=tax<=1:
                 issue('INVOICE_LINE',rid,'Ligne de facture invalide, incomplète ou dupliquée.',[l['id']]);valid_lines=False;continue
             seen.add(num)
-            with localcontext() as ctx:
-                ctx.prec=50;net=(qty*price*(1-disc)).quantize(Q,rounding=ROUND_HALF_UP);vat=(net*tax).quantize(Q,rounding=ROUND_HALF_UP);gross=net+vat
+            net,vat,gross=invoice_amounts(qty,price,disc,tax)
             if gross>MAX or any(lv.get(k) not in (None,'') and d(lv[k])!=val for k,val in zip(('net_amount','tax_amount','gross_amount'),(net,vat,gross))):issue('LINE_TOTAL',rid,'Montant déclaré différent du calcul ou hors limite.',[l['id']]);valid_lines=False;continue
             total=[a+b for a,b in zip(total,(net,vat,gross))]
         if valid_lines and (total[2]>MAX or total[2]<=0):issue('INVOICE_TOTAL',rid,'Total TTC nul ou hors limite.');valid_lines=False

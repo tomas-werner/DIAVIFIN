@@ -8,39 +8,115 @@ from sqlalchemy.schema import CreateTable, CreateIndex
 from sqlalchemy.dialects import postgresql
 
 
+def _column_type(column_type, dialect):
+    return ' '.join(column_type.compile(dialect=dialect).upper().split())
+
+
+def _referenced_schema(schema, dialect):
+    # PostgreSQL inspector may omit the default schema. Never equate a
+    # different schema containing a same-named table with public.
+    return schema or ('public' if dialect.name == 'postgresql' else None)
+
+
+def _fk_action(action):
+    return (action or 'NO ACTION').upper()
+
+
+def _actual_fk(fk, dialect):
+    options = fk.get('options') or {}
+    return (tuple(fk['constrained_columns']),
+            _referenced_schema(fk.get('referred_schema'), dialect),
+            fk['referred_table'], tuple(fk['referred_columns']),
+            _fk_action(options.get('ondelete')), _fk_action(options.get('onupdate')))
+
+
+def _expected_fk(fk, dialect):
+    return (tuple(e.parent.name for e in fk.elements),
+            _referenced_schema(fk.referred_table.schema, dialect),
+            fk.referred_table.name, tuple(e.column.name for e in fk.elements),
+            _fk_action(fk.ondelete), _fk_action(fk.onupdate))
+
+
+def _full_index(index):
+    return not any('where' in key for key in (index.get('dialect_options') or {}))
+
+
+def _physical_foreign_keys(connection, inspector, name, schema):
+    dialect = connection.dialect
+    if dialect.name == 'sqlite':
+        # PRAGMA is authoritative for actions on inline REFERENCES; the SQLite
+        # SQLAlchemy reflector can omit those actions when parsing DDL text.
+        groups = {}
+        rows = connection.exec_driver_sql(
+            'SELECT id, seq, "table", "from", "to", on_update, on_delete '
+            'FROM pragma_foreign_key_list(?) ORDER BY id, seq', (name,)
+        )
+        for identifier, _, table, source, target, update, delete in rows:
+            fk = groups.setdefault(identifier, {
+                'constrained_columns': [], 'referred_table': table,
+                'referred_columns': [], 'options': {'onupdate': update, 'ondelete': delete},
+            })
+            fk['constrained_columns'].append(source)
+            fk['referred_columns'].append(target)
+        return {_actual_fk(fk, dialect) for fk in groups.values()}
+    fk_options = {'postgresql_ignore_search_path': True} if schema else {}
+    return {_actual_fk(fk, dialect) for fk in inspector.get_foreign_keys(name, schema=schema, **fk_options)}
+
+
 def check_schema(connection, metadata, allow_missing_tables=False):
-    i=inspect(connection);present=set(i.get_table_names());errors=[]
-    dialect=connection.dialect
-    def typ(t):return ' '.join(t.compile(dialect=dialect).upper().split())
+    inspector = inspect(connection)
+    dialect = connection.dialect
+    schema = 'public' if dialect.name == 'postgresql' else None
+    present = set(inspector.get_table_names(schema=schema))
+    errors = []
     for table in metadata.sorted_tables:
-        n=table.name
-        if n not in present:
-            if not allow_missing_tables:errors.append(n+': missing table')
+        name = table.name
+        if name not in present:
+            if not allow_missing_tables:
+                errors.append(name + ': missing table')
             continue
-        actual={c['name']:c for c in i.get_columns(n)}
-        for col in table.columns:
-            c=actual.get(col.name)
-            if c is None:errors.append(n+'.'+col.name+': missing column');continue
-            if typ(col.type)!=typ(c['type']):errors.append(n+'.'+col.name+': incompatible type')
-            if not col.nullable and c['nullable']:errors.append(n+'.'+col.name+': nullable instead of required')
-        if tuple(i.get_pk_constraint(n).get('constrained_columns') or ())!=tuple(x.name for x in table.primary_key.columns):errors.append(n+': primary key mismatch')
-        fks={(tuple(x['constrained_columns']),x['referred_table'],tuple(x['referred_columns']),str((x.get('options') or {}).get('ondelete') or 'NO ACTION').upper()) for x in i.get_foreign_keys(n)}
+        actual = {c['name']: c for c in inspector.get_columns(name, schema=schema)}
+        for column in table.columns:
+            found = actual.get(column.name)
+            qualified = name + '.' + column.name
+            if found is None:
+                errors.append(qualified + ': missing column')
+                continue
+            if _column_type(column.type, dialect) != _column_type(found['type'], dialect):
+                errors.append(qualified + ': incompatible type')
+            if not column.nullable and found['nullable']:
+                errors.append(qualified + ': nullable instead of required')
+            if column.nullable and not found['nullable']:
+                errors.append(qualified + ': required instead of nullable')
+        pk = inspector.get_pk_constraint(name, schema=schema)
+        if tuple(pk.get('constrained_columns') or ()) != tuple(c.name for c in table.primary_key.columns):
+            errors.append(name + ': primary key mismatch')
+        foreign_keys = _physical_foreign_keys(connection, inspector, name, schema)
         for fk in table.foreign_key_constraints:
-            key=(tuple(e.parent.name for e in fk.elements),fk.referred_table.name,tuple(e.column.name for e in fk.elements),str(fk.ondelete or 'NO ACTION').upper())
-            if key not in fks:errors.append(n+': missing foreign key '+','.join(key[0]))
-        indexes=i.get_indexes(n)
-        uniques={frozenset(u['column_names']) for u in i.get_unique_constraints(n)}|{frozenset(u['column_names']) for u in indexes if u['unique'] and not any('where' in k for k in (u.get('dialect_options') or {}))}
-        for uq in table.constraints:
-            if isinstance(uq,UniqueConstraint) and frozenset(x.name for x in uq.columns) not in uniques:errors.append(n+': missing unique key '+','.join(x.name for x in uq.columns))
+            key = _expected_fk(fk, dialect)
+            if key not in foreign_keys:
+                errors.append(name + ': missing or incompatible foreign key ' + ','.join(key[0]))
+        indexes = [idx for idx in inspector.get_indexes(name, schema=schema) if _full_index(idx)]
+        uniques = {frozenset(u['column_names']) for u in inspector.get_unique_constraints(name, schema=schema)}
+        uniques.update(frozenset(idx['column_names']) for idx in indexes if idx['unique'])
+        for constraint in table.constraints:
+            if isinstance(constraint, UniqueConstraint):
+                key = frozenset(c.name for c in constraint.columns)
+                if key not in uniques:
+                    errors.append(name + ': missing unique key ' + ','.join(c.name for c in constraint.columns))
         # Additional columns are tolerated only if they cannot require unprovided values.
-        for k in set(actual)-set(table.columns.keys()):
-            col=actual[k]
-            if not col['nullable'] and col.get('default') is None and not col.get('computed') and not col.get('identity'):errors.append(n+'.'+k+': unexpected required column')
-        actual_indexes={tuple(x['column_names']) for x in indexes if not any('where' in k for k in (x.get('dialect_options') or {}))}
-        for idx in table.indexes:
-            if tuple(x.name for x in idx.columns) not in actual_indexes:errors.append(n+': missing index '+idx.name)
-    if errors:raise RuntimeError('Pilot schema incompatible; use an isolated backup and a migration. '+ '; '.join(errors[:20]))
-    return {'tables_checked':len(set(metadata.tables)&present),'tables_expected':len(metadata.tables),'compatible':True}
+        for extra in set(actual) - set(table.columns.keys()):
+            column = actual[extra]
+            if not column['nullable'] and column.get('default') is None and not column.get('computed') and not column.get('identity'):
+                errors.append(name + '.' + extra + ': unexpected required column')
+        actual_indexes = {tuple(idx['column_names']) for idx in indexes}
+        for index in table.indexes:
+            if tuple(c.name for c in index.columns) not in actual_indexes:
+                errors.append(name + ': missing index ' + index.name)
+    if errors:
+        raise RuntimeError('Pilot schema incompatible; use an isolated backup and a migration. ' + '; '.join(errors[:20]))
+    return {'tables_checked': len(set(metadata.tables) & present),
+            'tables_expected': len(metadata.tables), 'compatible': True}
 
 
 def bootstrap(engine,metadata):

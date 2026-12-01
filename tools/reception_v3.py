@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 import argparse, json, shutil, subprocess, sys, tempfile, os
 from tools.package_release import ROOT, safe_files, private_files
 from tools.verify_release import verify_manifest
-from tools.recipe_postgres_rc301 import VERSION, PROFILES, clean_environment
+from tools.recipe_postgres_rc301 import VERSION, PROFILES, clean_environment, steps_complete
+from backend.release import RELEASE
 from run_recipe import PY, JS, UI, PRIVATE_PY, PRIVATE_UI
 
 
@@ -16,20 +17,23 @@ def expected_scripts(private=False,browser=True,network=False):
     return JS+PY+(PRIVATE_PY if private else [])+(UI if browser else [])+(PRIVATE_UI if browser and private else [])+(['smoke_shared_browser.py'] if network else [])
 
 
-def local_complete(report, expected):
+def local_complete(report, expected, manifest_sha256=None):
     rows=report.get('results',[])
     if not isinstance(rows,list) or any(not isinstance(x,dict) for x in rows):return False
     names=[r.get('script') for r in rows]
-    return (report.get('version')==VERSION and report.get('scope')=='isolated_local_recipe' and report.get('production_authorized') is False
+    return (report.get('version')==VERSION and report.get('build')==RELEASE
+            and (manifest_sha256 is None or report.get('manifest_sha256')==manifest_sha256)
+            and report.get('scope')=='isolated_local_recipe' and report.get('production_authorized') is False
             and len(names)==len(expected) and set(names)==set(expected) and len(names)==len(set(names))
             and report.get('passed')==report.get('total')==len(expected) and all(r.get('status')=='passed' for r in rows))
 
 
 def postgres_complete(report):
-    return (report.get('version')==VERSION and report.get('scope')=='synthetic_disposable_postgresql'
+    return (report.get('version')==VERSION and report.get('build')==RELEASE and report.get('scope')=='synthetic_disposable_postgresql'
             and report.get('profiles_requested')==list(PROFILES) and report.get('profiles_passed')==list(PROFILES)
             and report.get('postgresql_attempted') is True and report.get('postgresql_connected') is True and report.get('cleanup_passed') is True
-            and report.get('all_profiles_passed') is True and report.get('status')=='passed' and report.get('production_authorized') is False)
+            and report.get('all_profiles_passed') is True and report.get('status')=='passed' and report.get('production_authorized') is False
+            and report.get('production_cutover') is False and steps_complete(report,list(PROFILES)))
 
 
 def launch(cmd,root,env,report_path):
@@ -49,7 +53,7 @@ def run(execute=False,private=False,browser=True,network=False,timeout=120):
     assets=safe_files()+(private_files() if private else [])
     integrity=verify_manifest(ROOT,{p.as_posix() for p in assets})
     expected=expected_scripts(private,browser,network)
-    out={'version':VERSION,'scope':'isolated_acceptance_not_production','created_utc':datetime.now(timezone.utc).isoformat(),'integrity':integrity,'expected_local_scripts':expected,'expected_postgres_profiles':list(PROFILES),'private_mpi':private,'browser_requested':browser,'network_browser_requested':network,'status':'plan_only','production_authorized':False,'production_cutover':False,'external_acceptance_required':['complete_normalized_cutover','accounting_and_tax_validation','sage_and_avialux_native','security_audit','powerbi_desktop_validation','target_infrastructure_and_recovery','business_acceptance_and_written_authorization']}
+    out={'version':VERSION,'build':RELEASE,'scope':'isolated_acceptance_not_production','created_utc':datetime.now(timezone.utc).isoformat(),'integrity':integrity,'expected_local_scripts':expected,'expected_postgres_profiles':list(PROFILES),'private_mpi':private,'browser_requested':browser,'network_browser_requested':network,'status':'plan_only','production_authorized':False,'production_cutover':False,'external_acceptance_required':['complete_normalized_cutover','accounting_and_tax_validation','sage_and_avialux_native','security_audit','powerbi_desktop_validation','target_infrastructure_and_recovery','business_acceptance_and_written_authorization']}
     if not execute:return out
     # Tests write screenshot files; use a private temp copy, not the verified source.
     # Copy only the allowlisted assets and manifest, never databases, environment files or keys.
@@ -66,10 +70,10 @@ def run(execute=False,private=False,browser=True,network=False,timeout=120):
         if browser:argv.append('--browser')
         if network:argv.append('--network-browser')
         local=launch(argv,stage,env,local_path)
-        audit=launch([sys.executable,'tools/audit_rc312.py','--output',str(audit_path)]+(['--private-mpi'] if private else []),stage,env,audit_path)
+        audit=launch([sys.executable,'tools/audit_cloud7.py','--output',str(audit_path)]+(['--private-mpi'] if private else []),stage,env,audit_path)
         pg=launch([sys.executable,'tools/recipe_postgres_rc301.py','--execute','--report',str(pg_path)],stage,env,pg_path)
         out.update(local=local,architecture=audit,postgresql=pg)
-        checks={'local_complete':local['returncode']==0 and local_complete(local['report'],expected),'architecture_static_passed':audit['returncode']==0 and audit['report'].get('structural_checks_passed') is True,'postgresql_complete':pg['returncode']==0 and postgres_complete(pg['report'])}
+        checks={'local_complete':local['returncode']==0 and local_complete(local['report'],expected,integrity['manifest_sha256']),'architecture_static_passed':audit['returncode']==0 and audit['report'].get('static_checks_passed') is True and audit['report'].get('build')==RELEASE,'postgresql_complete':pg['returncode']==0 and postgres_complete(pg['report'])}
         out['checks']=checks;out['status']='technical_recipe_passed_external_acceptance_required' if all(checks.values()) else 'blocked_or_incomplete'
         out['explicit_local_skips']=local['report'].get('explicit_skip_count')
     # The original archive should still verify after tests.

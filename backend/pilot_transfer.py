@@ -18,24 +18,23 @@ from .server import app  # register every pilot table, including vault and proof
 from .collaboration import meta
 from .schema_guard import check_schema
 from .restore_copy import restore_copy
+from .pg_recipe_url import recipe_url
 
 EXPECTED = 19
 BATCH_ROWS = 64
 BATCH_BYTES = 8 * 1024 * 1024
 
 
-from .pg_recipe_url import recipe_url
-
-
 def exact_schema(conn):
     if len(meta.tables) != EXPECTED:
         raise ValueError('Version du modele pilote inattendue.')
     inspector = inspect(conn)
-    if set(inspector.get_table_names()) != set(meta.tables):
+    schema = 'public' if conn.dialect.name == 'postgresql' else None
+    if set(inspector.get_table_names(schema=schema)) != set(meta.tables):
         raise ValueError('Tables pilotes manquantes ou supplementaires.')
     check_schema(conn, meta)
     for t in meta.sorted_tables:
-        if {c['name'] for c in inspector.get_columns(t.name)} != set(t.c.keys()):
+        if {c['name'] for c in inspector.get_columns(t.name, schema=schema)} != set(t.c.keys()):
             raise ValueError('Colonnes non couvertes dans ' + t.name)
 
 

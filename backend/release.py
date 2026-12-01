@@ -1,2 +1,3 @@
-"""Build identity separate from the backward-compatible API contract."""
-RELEASE = '3.0-rc32.5a-cloud6'
+"""Build identity and stable recipe report contract (not the API version)."""
+RELEASE = '4.0-rc8'
+RECIPE_VERSION = '3.0 RC32.5A'

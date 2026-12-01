@@ -1,0 +1,104 @@
+{
+  "build": "3.0-rc32.5a-cloud9",
+  "tests": [
+    {
+      "script": "test_ledger_bridge_rc26.py",
+      "status": "passed",
+      "seconds": 4.64,
+      "explicit_skips": [],
+      "output": "PASS Cloud9: 8 corruptions refused; exact readback, duplicate publication check, pinned API pagination, access and revision recheck.\nPASS RC26: actual pilot API, approved-only projection, exact totals, reversal, idempotency, missing reference rollback, stale revisions, access restrictions; target sqlite\n"
+    },
+    {
+      "script": "smoke_ledger_projection_rc26.py",
+      "status": "passed",
+      "seconds": 2.74,
+      "explicit_skips": [],
+      "output": "PASS Cloud9 browser: proof required, pinned pagination, changed/stale and incomplete proof refused, mobile display; mocked HTTP only.\n"
+    },
+    {
+      "script": "test_projection_rc13.py",
+      "status": "passed",
+      "seconds": 3.55,
+      "explicit_skips": [
+        "SKIP PostgreSQL apply/RLS: no disposable server configured; actual SQLite query fixture only"
+      ],
+      "output": "PASS 12-table bridge: banking references, exact amounts, leading zeros, rejected invalid input, discrepancy manifest\nPASS combined projection not exposed via historical reader\nSKIP PostgreSQL apply/RLS: no disposable server configured; actual SQLite query fixture only\nPASS RC13 API membership, filtered denial, pagination, allowlist, stale rejection, disabled default, no write\n"
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 4.19,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ],
+      "output": "PASS eight invalid analytic source cases rejected\nPASS injected corruptions rejected with atomic rollback: 12\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL combined transaction: run isolated unified profile\nPASS RC31.2 API, single source revision, exact proposal provenance, exclusion of draft, no duplicate IDs, stale and authorization controls\n"
+    },
+    {
+      "script": "test_unified_read_rc321g.py",
+      "status": "passed",
+      "seconds": 4.83,
+      "explicit_skips": [],
+      "output": "PASS injected corruptions rejected with atomic rollback: 21\nPASS read-only SQL reconciliation; 4 invalid requests rejected; post-commit corruptions rejected: 15\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS frozen source, journal pagination, analytic axes, six SQL budget slices, no official posting\n"
+    },
+    {
+      "script": "test_journal_analytic_rc321d.py",
+      "status": "passed",
+      "seconds": 4.17,
+      "explicit_skips": [],
+      "output": "PASS RC32.1D analytic API, invalid references, immutability, approved-only grouped results, exact reversal, CSV, explicit legacy refusal\nPASS injected corruptions rejected with atomic rollback: 15\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\n"
+    },
+    {
+      "script": "test_cloud_projection_rc325a.py",
+      "status": "passed",
+      "seconds": 4.65,
+      "explicit_skips": [
+        "SKIP PostgreSQL: isolated cloud-projection profile required"
+      ],
+      "output": "PASS injected corruptions rejected with atomic rollback: 12\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL: isolated cloud-projection profile required\nPASS authenticated archive, controlled journal and Sage partition, incoming receipt, privacy, stale digest, damaged archive, distinct target, no source writes\n"
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 4.91,
+      "explicit_skips": [],
+      "output": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n"
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "status": "passed",
+      "seconds": 6.49,
+      "explicit_skips": [],
+      "output": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n"
+    },
+    {
+      "script": "test_cloud8_recipe.py",
+      "status": "passed",
+      "seconds": 1.99,
+      "explicit_skips": [],
+      "output": "PASS Cloud8: 49 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.\n"
+    },
+    {
+      "script": "test_cutover_readiness_rc321h.py",
+      "status": "passed",
+      "seconds": 4.77,
+      "explicit_skips": [],
+      "output": "PASS injected corruptions rejected with atomic rollback: 21\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS RC32.1H: coverage and exclusions, real isolated restore, all non-session tables, source unchanged, no overwrite, blocked invalid source, simulated target binding; PostgreSQL NOT executed.\nSynthetic inventory: {'projection_candidate': 68, 'unmapped_preserve': 4, 'ledger_excluded_preserve': 6} tables compared: 18 rows compared: 265\n"
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 3.23,
+      "explicit_skips": [],
+      "output": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n"
+    }
+  ],
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "local_scripts_passed": 12,
+  "local_scripts_total": 12,
+  "scripts_with_explicit_skips": 3,
+  "postgresql_profiles_executed": 0,
+  "source_of_truth": "pilot_register",
+  "sql_migrations_added": 0,
+  "cloud_connections_executed": false
+}

@@ -39,10 +39,14 @@ class BodyAdmission:
     def __init__(self,app):
         self.app=app;self.slots=threading.BoundedSemaphore(8)
     async def __call__(self,scope,receive,send):
-        if not settings.tls or scope['type']!='http' or scope['method'] in {'GET','HEAD','OPTIONS'}:
+        if scope['type']!='http' or scope['method'] in {'GET','HEAD','OPTIONS'}:
             return await self.app(scope,receive,send)
         path=scope.get('path','')
-        limit=16*1024 if path.endswith('/login') else 32*1024*1024
+        # The original import document is bounded in BOTH local and TLS modes.
+        source_path='/import-center/' in path and path.rsplit('/',1)[-1] in {'inspect','convert','preview','commit'}
+        if not settings.tls and not source_path:
+            return await self.app(scope,receive,send)
+        limit=4*1024*1024 if source_path else (16*1024 if path.endswith('/login') else 32*1024*1024)
         async def reject(code,msg):
             await JSONResponse({'detail':msg},status_code=code,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})(scope,receive,send)
         if not self.slots.acquire(blocking=False):return await reject(503,'Serveur occupé. Réessayer plus tard.')

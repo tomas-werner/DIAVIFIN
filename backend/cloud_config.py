@@ -12,8 +12,13 @@ class ConfigError(ValueError):
 
 def load_project_env(path=None):
     from dotenv import load_dotenv
+    selected = Path(path or ROOT / '.env')
+    # A synthetic test launcher must never load a real project's secrets.
+    # Explicit temporary dotenv fixtures remain available for unit tests.
+    if os.getenv('DIAVIFIN_RECIPE_NO_DOTENV') == '1' and selected.resolve() == (ROOT / '.env').resolve():
+        return False
     # OS/hosting secrets take precedence, and $ in passwords is literal.
-    return load_dotenv(path or ROOT / '.env', override=False, interpolate=False)
+    return load_dotenv(selected, override=False, interpolate=False)
 
 
 def database_url(env=None):

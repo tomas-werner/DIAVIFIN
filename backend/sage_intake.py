@@ -1,5 +1,5 @@
 """Strict, versioned intake for nine-column Sage i7 TSV exports (RC11).
-No posting, no CGNC mapping, no inferred journal grouping, no raw-file persistence.
+No automatic posting or inferred grouping. V4 optionally creates controlled journal drafts and mapped analytical drafts.
 The server recomputes the plan from the original bytes on commit.
 """
 from collections import defaultdict, Counter
@@ -43,7 +43,7 @@ def amount(s, blank=False, signed=False):
 def dec(v):
     return format(Decimal(v)/10000,'.4f')
 
-def parse(raw,encoding,start,end,opening_code='RAN'):
+def parse(raw,encoding,start,end,opening_code='RAN',detail=None):
     if not raw or len(raw)>MAX_BYTES:fail('Fichier vide ou supérieur à 8 Mio.',413 if len(raw)>MAX_BYTES else 422)
     if encoding not in ENCODINGS:fail('Encodage non pris en charge.')
     if not re.fullmatch(r'[A-Za-z0-9 _.-]{1,20}',opening_code):fail('Code du journal d’ouverture invalide.')
@@ -77,6 +77,7 @@ def parse(raw,encoding,start,end,opening_code='RAN'):
         except ValueError as e:
             code=str(e)
             issue(code if code in {'FIELD','DATE_FORMAT','DATE_SCOPE','MISSING_BOTH_AMOUNTS','TWO_SIDES'} else 'INVALID_DATE_OR_AMOUNT',n);continue
+        if detail is not None:detail.append({'source_line':n,'account_code':ac,'date':day.isoformat(),'journal':j,'piece':p,'label':label,'matching_code':letter,'debit':dr,'credit':cc})
         key=(ac,day.isoformat(),j,p,label,letter,dr,cc,cum)
         if key in seen:dups+=1;issue('POTENTIAL_DUPLICATE',n)
         seen.add(key)
@@ -132,6 +133,46 @@ def receipt(row):
         return m if isinstance(m,dict) and m.get('engine')==MARKER else None
     except (ValueError,TypeError,KeyError):return None
 
+def verify_journal_receipts(records):
+    """Verify the links across batch, journal and lines (including retired drafts).
+    Original balance receipts are not altered; journal lifecycle may advance.
+    """
+    from .accounting_ledger import ENTRY, LINE, managed
+    from .sage_distribution import journal_digest
+    children=defaultdict(list)
+    for lid,(code,line) in records.items():
+        if code==LINE and isinstance(line['values'].get('entry_id'),str):children[line['values']['entry_id']].append((lid,line))
+    marked=set()
+    for bid,(code,batch) in records.items():
+        m=receipt(batch) if code=='imports.batch' else None
+        if not m or 'journal_manifest' not in m:continue
+        if batch.get('deleted') or not isinstance(m['journal_manifest'],list) or not m['journal_manifest']:fail('Reçu de journal Sage incohérent.')
+        seen=[]; amounts=defaultdict(lambda:[Decimal(0)]*4)
+        if m.get('parent_batch_id'):
+            p=records.get(m['parent_batch_id']);prior=receipt(p[1]) if p and p[0]=='imports.batch' else None
+            if not prior or prior.get('journal_manifest') or any(prior.get(k)!=m.get(k) for k in ('snapshot_id','sha256','lines_manifest','period_id')):fail('Reprise Sage sans reçu de balance initiale correspondant.')
+        for item in m['journal_manifest']:
+            eid=item['entry_id'];pair=records.get(eid)
+            if not pair or pair[0]!=ENTRY or eid in marked:fail('Écriture Sage absente ou dupliquée dans les reçus.')
+            e=pair[1];v=e['values'];ids=item['line_ids'];src=item['source_lines'];ls=children[eid]
+            if (not managed(e) or e['company']!=batch['company'] or e['year']!=batch['year'] or v.get('source_type')!='import' or v.get('period_id')!=m['period_id'] or v.get('piece_reference')!=item['piece'] or v.get('accounting_date')!=item['date'] or e.get('sage_source')!={'batch_id':bid,'sha256':m['sha256'],'source_lines':src} or len(ids)!=len(src) or len(ids)!=len(set(ids)) or set(ids)!={lid for lid,_ in ls}):fail('Relations du journal Sage incohérentes.')
+            if any(not managed(line) or line['company']!=e['company'] or line['year']!=e['year'] or line['values'].get('source_type')!='import' or line['status']!=e['status'] or bool(line.get('deleted'))!=bool(e.get('deleted')) for _,line in ls):fail('Lignes Sage hors contexte ou statut incohérent.')
+            journal=records.get(v['journal_id']);opening=item['journal'].upper()==m['opening_code']
+            if (not journal or journal[0]!='accounting.journal' or journal[1]['company']!=e['company'] or journal[1]['values'].get('code')!=item['journal'] or journal_digest(e,[line for _,line in ls])!=item.get('integrity_sha256')):fail('Empreinte ou journal source Sage incohérent.')
+            for _,line in ls:
+                a=line['values']['account_id'];n=amounts[a];i=0 if opening else 2
+                n[i]+=Decimal(line['values']['debit']);n[i+1]+=Decimal(line['values']['credit'])
+            seen.extend(src);marked.add(eid)
+        expected=[n for x in m['lines_manifest'] for n in x['source_lines']]
+        if len(seen)!=len(set(seen)) or sorted(seen)!=sorted(expected):fail('Couverture des lignes source Sage incohérente.')
+        if set(amounts)!={x['account_id'] for x in m['lines_manifest']}:fail('Comptes de la balance et du journal Sage divergents.')
+        for x in m['lines_manifest']:
+            od,oc,md,mc=amounts[x['account_id']];net=od-oc;ending=net+md-mc
+            actual=(max(net,0),max(-net,0),md,mc,max(ending,0),max(-ending,0))
+            if actual!=tuple(Decimal(x[k]) for k in FIELDS):fail('Montants du journal Sage et de la balance source divergents.')
+    if marked!={rid for rid,(code,row) in records.items() if 'sage_source' in row}:fail('Provenance Sage sans reçu lié.')
+
+
 def validate_receipts(previous,records,server_batch_id=None):
     """Server-origin receipts are immutable; old ordinary import batches unchanged."""
     for rid,(code,r) in records.items():
@@ -140,6 +181,7 @@ def validate_receipts(previous,records,server_batch_id=None):
         new_receipt=receipt(r)
         if old_receipt and (r['values']!=old[1]['values'] or r.get('deleted')!=old[1].get('deleted')):fail('Reçu Sage serveur immuable.')
         if new_receipt and not old_receipt and rid!=server_batch_id:fail('Reçu Sage serveur : utiliser le connecteur contrôlé.',403)
+    verify_journal_receipts(records)
 
 def permissions(conn,wid,user,role,need_accounts=False):
     if role not in ('editor','reviewer'):fail('Lecture seule.',403)
@@ -149,9 +191,9 @@ def permissions(conn,wid,user,role,need_accounts=False):
     codes=['imports.batch','accounting.balance_snapshot','accounting.balance_line']+(['accounting.account'] if need_accounts else [])
     if 'imports' not in policy['special'] or any('create' not in policy['families'].get(fam[x],[]) for x in codes):fail('Import hors habilitation.',403)
 
-def plan(state,revision,raw,encoding,period_id,opening_code):
+def plan(state,revision,raw,encoding,period_id,opening_code,detail=None):
     co,yr,p,currency,start,end=context(state,period_id)
-    summary,rows=parse(raw,encoding,start,end,opening_code)
+    summary,rows=parse(raw,encoding,start,end,opening_code,detail)
     bycode=defaultdict(list)
     for r in active(state,'accounting.account'):
         if r.get('company')==co['id'] and isinstance(r['values'].get('code'),str):bycode[r['values']['code']].append(r)
@@ -176,7 +218,7 @@ def plan(state,revision,raw,encoding,period_id,opening_code):
 def new_row(co,yr,values):
     now=datetime.now(timezone.utc).isoformat();return {'id':str(uuid4()),'company':co,'year':yr,'values':values,'status':'draft','created':now,'updated':now,'version':1}
 
-def make_rows(state,summary,rows,provisional):
+def make_rows(state,summary,rows,provisional,detailed=False):
     if not summary['eligible']:fail('Import bloqué : corriger les anomalies, le contexte ou le doublon.')
     if summary['missing_accounts'] and not provisional:fail('Comptes manquants : créer le plan ou autoriser les comptes provisoires.')
     co,yr,p,currency,*_=context(state,summary['period_id']);co,yr=co['id'],yr['id'];p=p['id']
@@ -186,7 +228,7 @@ def make_rows(state,summary,rows,provisional):
     lines=[]
     for x in rows:
         aid=x.get('account_id')
-        if not aid:aid=add('accounting.account','',{'code':x['account_code'],'name':'Compte provisoire '+x['account_code'],'account_class':'non_classe','nature':'other','active':True,'source_type':'import'})
+        if not aid:aid=add('accounting.account','',{'code':x['account_code'],'name':'Compte provisoire '+x['account_code'],'account_class':x['account_code'][0] if detailed else 'non_classe','nature':'other','active':True,'source_type':'import'})
         bid=add('accounting.balance_line',yr,{'snapshot_id':sid,'account_id':aid,**{k:x[k] for k in FIELDS},'comment':'Import contrôlé Sage '+summary['sha256'][:12]+' ; voir reçu de collecte.','source_type':'import'})
         lines.append({'record_id':bid,'account_id':aid,'account_code':x['account_code'],'source_lines':x['source_lines'],**{k:x[k] for k in FIELDS}})
     manifest={k:v for k,v in summary.items() if k not in ('issues','missing_accounts','invalid_accounts','eligible','preview_id','company')}
@@ -205,7 +247,7 @@ def options(wid:str,user=Depends(c.require_user)):
         history=[]
         for r in active(state,'imports.batch'):
             m=receipt(r)
-            if m:history.append({'id':r['id'],'snapshot_id':m['snapshot_id'],'sha256':m['sha256'],'lines':m['lines'],'period_end':m['period_end'],'first_date':m['first_date'],'last_date':m['last_date']})
+            if m:history.append({'id':r['id'],'snapshot_id':m['snapshot_id'],'sha256':m['sha256'],'lines':m['lines'],'period_end':m['period_end'],'first_date':m['first_date'],'last_date':m['last_date'],'journal_entries':len(m.get('journal_manifest',[])),'parent_batch_id':m.get('parent_batch_id')})
         return {'label':space['label'],'revision':space['revision'],'role':role,'periods':periods,'receipts':history}
 
 @router.post('/workspaces/{wid}/sage-intake/preview',dependencies=[Depends(c.write_guard)])
@@ -213,22 +255,50 @@ def preview(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=
     raw=file.file.read(MAX_BYTES+1)
     with c.engine().begin() as conn:
         space,role=c.indexed_read(conn,wid,user);permissions(conn,wid,user,role)
-        summary,rows=plan(json.loads(space['state']),space['revision'],raw,encoding,period_id,opening_code)
-        return {'summary':summary,'balance':rows}
+        state=json.loads(space['state']);detail=[]
+        summary,rows=plan(state,space['revision'],raw,encoding,period_id,opening_code,detail)
+        from .sage_distribution import plan as distribution_plan
+        distribution,_=distribution_plan(state,summary,rows,detail)
+        return {'summary':summary,'balance':rows,'distribution':distribution}
 
 @router.post('/workspaces/{wid}/sage-intake/commit',dependencies=[Depends(c.write_guard)])
-def commit(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),opening_code:str=Form('RAN'),preview_id:str=Form(...,max_length=64),revision:int=Form(...,ge=0),confirm_coverage:bool=Form(False),confirm_opening:bool=Form(False),provisional:bool=Form(False),user=Depends(c.require_user)):
+def commit(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),opening_code:str=Form('RAN'),preview_id:str=Form(...,max_length=64),revision:int=Form(...,ge=0),confirm_coverage:bool=Form(False),confirm_opening:bool=Form(False),provisional:bool=Form(False),detailed:bool=Form(False),confirm_groups:bool=Form(False),auto_statements:bool=Form(False),confirm_preclosing:bool=Form(False),user=Depends(c.require_user)):
     if not confirm_coverage or not confirm_opening:fail('Confirmer la couverture de la période et le journal de reports à nouveau.')
     raw=file.file.read(MAX_BYTES+1)
     with c.engine().begin() as conn:
         space,role=c.lock_workspace(conn,wid,user);permissions(conn,wid,user,role)
         if revision!=space['revision']:fail('Dossier modifié : refaire la prévisualisation.',409)
-        state=json.loads(space['state']);summary,rows=plan(state,revision,raw,encoding,period_id,opening_code)
+        state=json.loads(space['state']);detail=[]
+        summary,rows=plan(state,revision,raw,encoding,period_id,opening_code,detail)
         if preview_id!=summary['preview_id']:fail('Fichier ou paramètres modifiés : refaire la prévisualisation.',409)
         permissions(conn,wid,user,role,bool(summary['missing_accounts']))
-        sid,bid=make_rows(state,summary,rows,provisional)
-        result=c.commit_workspace(conn,space,role,user,state,server_sage_batch_id=bid)
-        return {'snapshot_id':sid,'batch_id':bid,'revision':result['revision'],'accounts':summary['accounts'],'lines':summary['lines'],'sha256':summary['sha256']}
+        from .sage_distribution import plan as distribution_plan, materialize
+        distribution,groups=distribution_plan(state,summary,rows,detail)
+        if detailed and (not confirm_groups or not distribution['eligible']):fail('Reprise détaillée bloquée : confirmer les groupes et corriger les anomalies du journal.')
+        if detailed and distribution['provisional_classes'] and not provisional:fail('Confirmer le classement des anciens comptes provisoires.')
+        if auto_statements and not confirm_preclosing:fail('Confirmer une balance avant clôture pour générer les états.')
+        recovery=distribution['recovery_batch_id'] if detailed else None
+        if recovery:
+            old=c.record_map(state)[recovery][1];m=receipt(old);sid=m['snapshot_id']
+            r=new_row(old['company'],old['year'],{**old['values'],'target_code':'accounting.journal_entry'})
+            state['rows']['imports.batch'].append(r);bid=r['id']
+            manifest={**m,'parent_batch_id':recovery}
+        else:
+            sid,bid=make_rows(state,summary,rows,provisional,detailed)
+            r=c.record_map(state)[bid][1];manifest=receipt(r)
+        entries=[]
+        if detailed:
+            entries=materialize(state,summary,distribution,groups,bid)
+            manifest['journal_manifest']=entries
+            r['values']['mapping']=c.dumps(manifest)
+        statement={'status':'not_requested'};statement_batch=None
+        if auto_statements:
+            from .statement_builder import auto_materialize
+            statement,statement_batch=auto_materialize(state,sid,revision)
+        result=c.commit_workspace(conn,space,role,user,state,server_sage_batch_id=bid,server_statement_batch_id=statement_batch,
+            ledger_operation=(frozenset(x['entry_id'] for x in entries),'sage_import') if entries else None)
+        return {'snapshot_id':sid,'batch_id':bid,'revision':result['revision'],'accounts':summary['accounts'],'lines':summary['lines'],'sha256':summary['sha256'],
+            'balance_created':not bool(recovery),'journal_entries':len(entries),'journal_lines':sum(len(x['line_ids']) for x in entries),'statements':statement}
 
 @router.get('/workspaces/{wid}/sage-intake/receipts/{rid}')
 def get_receipt(wid:str,rid:str,user=Depends(c.require_user)):
@@ -253,4 +323,9 @@ def get_receipt(wid:str,rid:str,user=Depends(c.require_user)):
         except HTTPException:
             # A normally closed period is not necessarily altered, but cannot be verified by this open-period intake.
             changes.append({'record_id':m['period_id'],'reason':'period_context_unavailable_or_closed'})
-        return {'receipt':m,'current_revision':space['revision'],'matches_original':not changes,'changes':changes}
+        journal=[]
+        for entry in m.get('journal_manifest',[]):
+            pair=records.get(entry['entry_id']);e=pair[1] if pair else None
+            if not e or e.get('deleted'):changes.append({'record_id':entry['entry_id'],'reason':'journal_retired_or_absent'})
+            journal.append({**entry,'status':e['status'] if e else 'absent','retired':bool(e and e.get('deleted'))})
+        return {'receipt':m,'current_revision':space['revision'],'matches_original':not changes,'changes':changes,'journal':journal}

@@ -399,12 +399,26 @@ app.include_router(sage_intake_router)
 def sage_intake_page(workspace_id: str):
     return FileResponse(ROOT/'frontend'/'sage_intake.html', media_type='text/html; charset=utf-8')
 
+from backend.import_center import router as import_center_router
+app.include_router(import_center_router)
+
+@app.get('/workspace/{workspace_id}/import-center')
+def import_center_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'import_center.html', media_type='text/html; charset=utf-8')
+
 from backend.normalized_read import router as normalized_router
 app.include_router(normalized_router)
 
 @app.get('/workspace/{workspace_id}/normalized')
 def normalized_page(workspace_id: str):
     return FileResponse(ROOT/'frontend'/'normalized.html', media_type='text/html; charset=utf-8')
+
+from backend.matching import router as matching_router
+app.include_router(matching_router)
+
+@app.get('/workspace/{workspace_id}/matching')
+def matching_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'matching.html', media_type='text/html; charset=utf-8')
 
 from backend.business_cycle import router as business_cycle_router
 app.include_router(business_cycle_router)
@@ -466,6 +480,8 @@ from backend.accounting_reference import router as accounting_reference_router
 app.include_router(accounting_reference_router)
 from backend.vat_reconciliation import router as vat_reconciliation_router
 app.include_router(vat_reconciliation_router)
+from backend.vat_register import router as vat_register_router
+app.include_router(vat_register_router)
 from backend.vat_timing import router as vat_timing_router
 app.include_router(vat_timing_router)
 from backend.vat_declaration_review import router as vat_declaration_review_router
@@ -545,6 +561,14 @@ app.include_router(direction_cockpit_router)
 @app.get("/direction-cockpit",include_in_schema=False)
 def direction_cockpit_page():
     return FileResponse(ROOT/"frontend"/"direction_cockpit.html",media_type="text/html; charset=utf-8")
+
+
+from backend.operational_bi import router as operational_bi_router
+app.include_router(operational_bi_router)
+
+@app.get("/operational-bi",include_in_schema=False)
+def operational_bi_page():
+    return FileResponse(ROOT/"frontend"/"operational_bi.html",media_type="text/html; charset=utf-8")
 
 
 from backend.management_reporting import router as management_reporting_router

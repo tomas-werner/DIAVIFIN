@@ -2,7 +2,8 @@
 This detects damage and accidental omissions, not a maliciously re-signed release.
 """
 from pathlib import Path, PurePosixPath
-import argparse, hashlib, json, re
+import argparse, hashlib, json, re, sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.package_release import ROOT, safe_files, private_files
 
 

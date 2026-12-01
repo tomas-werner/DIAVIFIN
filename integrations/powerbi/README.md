@@ -1,3 +1,7 @@
+## V4.0 RC8 — extraction opérationnelle
+
+`Operational_Dataset.pq` : importer ensemble les 13 CSV exportés depuis `/operational-bi`. Paramètre `Operational_Folder`, requête `Operational_Dataset`. Les montants exacts restent en texte, colonnes numériques conservatrices suffixées `_number`. Voir `LISEZ_MOI_V4_RC8.md` pour les grains, relations et limites. Aucun accès direct à Neon ni actualisation Power BI Service validée.
+
 # Connexion BI par fichiers — DIAVIFIN V0.9
 
 1. Dans Reporting & BI > Export BI (ou Rapports figés), choisir les versions financières.

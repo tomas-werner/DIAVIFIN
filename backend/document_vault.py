@@ -82,6 +82,40 @@ def find(conn,wid,did,role,include_withdrawn=False):
 
 def public(row):return {k:row[k] for k in PUBLIC_FIELDS}
 
+def store_document(conn,space,role,user,data,name,category,scope,reference,year_id,record_id,media,did=None):
+    """Caller holds the workspace lock and transaction; media already validated.
+    Never contacts the cloud before the database transaction is committed.
+    """
+    wid=space['id']
+    if not 1<=len(media)<=64:
+        raise HTTPException(422,'Type documentaire hors limite SQL.')
+    if role not in ('editor','reviewer') or (scope=='reviewers' and role!='reviewer'):
+        raise HTTPException(403,'Droit de depot insuffisant.')
+    from .write_access import enforce_special
+    enforce_special(conn,wid,user,'vault_deposit')
+    key=get_key();digest=sha256(data).hexdigest();did=did or str(uuid4());nonce=secrets.token_bytes(12)
+    state=json.loads(space['state'])
+    if year_id and not any(r['id']==year_id and not r.get('deleted') and r.get('company')==space['company_id'] for r in state['rows'].get('core.fiscal_year',[])):
+        raise HTTPException(422,'Exercice hors dossier.')
+    if record_id:
+        linked=c.record_map(state).get(record_id)
+        if not linked or linked[1].get('deleted') or linked[1].get('company')!=space['company_id'] or (year_id and linked[1].get('year')!=year_id):
+            raise HTTPException(422,'Enregistrement lie hors dossier, hors exercice ou supprime.')
+    count,total=conn.execute(select(func.count(),func.coalesce(func.sum(documents.c.size),0)).where(documents.c.workspace_id==wid)).one()
+    if count>=MAX_DOCS or total+len(data)>MAX_TOTAL:
+        raise HTTPException(413,'Quota du coffre atteint (500 documents / 250 Mio).')
+    keys=set(conn.execute(select(documents.c.key_id).distinct()).scalars())
+    key_id=sha256(key).hexdigest()
+    if keys and keys!={key_id}:
+        raise HTTPException(503,'La cle ne correspond pas au coffre existant.')
+    existing=conn.execute(select(documents.c.id).where(documents.c.workspace_id==wid,documents.c.scope==scope,documents.c.sha256==digest)).scalar_one_or_none()
+    if existing:
+        raise HTTPException(409,'Depot refuse : doublon ou document non disponible.')
+    row=dict(workspace_id=wid,id=did,name=safe_name(name),category=category,scope=scope,reference=reference.strip(),record_id=record_id,year_id=year_id,sha256=digest,size=len(data),media_type=media,key_id=key_id,created=int(time.time()),actor_id=user['id'],withdrawn=False)
+    ciphertext=AESGCM(key).encrypt(nonce,data,aad(row))
+    conn.execute(insert(documents).values(**row,nonce=nonce,ciphertext=ciphertext));event(conn,wid,did,user,'deposit')
+    return row,nonce,ciphertext
+
 @router.get('/{wid}/vault')
 def listing(wid:str,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=100),include_withdrawn:bool=False,user=Depends(c.require_user)):
     with c.engine().connect() as conn:
@@ -119,27 +153,10 @@ async def upload(wid:str,request:Request,user=Depends(c.require_user)):
         raw.extend(chunk)
     if not raw:raise HTTPException(422,'Fichier vide.')
     data=bytes(raw)
-    media=detect_format(data,name);key=get_key();digest=sha256(data).hexdigest();did=str(uuid4());nonce=secrets.token_bytes(12)
-    row=dict(workspace_id=wid,id=did,name=name,category=category,scope=scope,reference=reference.strip(),record_id=record_id,year_id=year_id,sha256=digest,size=len(data),media_type=media,key_id=sha256(key).hexdigest(),created=int(time.time()),actor_id=user['id'],withdrawn=False)
-    ciphertext=AESGCM(key).encrypt(nonce,data,aad(row))
+    media=detect_format(data,name)
     with c.engine().begin() as conn:
         space,role=c.lock_workspace(conn,wid,user)
-        if role=='viewer' or (scope=='reviewers' and role!='reviewer'):raise HTTPException(403,'Droit de depot insuffisant.')
-        from .write_access import enforce_special
-        enforce_special(conn,wid,user,'vault_deposit')
-        state=json.loads(space['state'])
-        if year_id and not any(r['id']==year_id and not r.get('deleted') and r.get('company')==space['company_id'] for r in state['rows'].get('core.fiscal_year',[])):raise HTTPException(422,'Exercice hors dossier.')
-        if record_id:
-            linked=c.record_map(state).get(record_id)
-            if not linked or linked[1].get('deleted') or linked[1].get('company')!=space['company_id'] or (year_id and linked[1].get('year')!=year_id):raise HTTPException(422,'Enregistrement lie hors dossier, hors exercice ou supprime.')
-        count,total=conn.execute(select(func.count(),func.coalesce(func.sum(documents.c.size),0)).where(documents.c.workspace_id==wid)).one()
-        if count>=MAX_DOCS or total+len(data)>MAX_TOTAL:raise HTTPException(413,'Quota du coffre atteint (500 documents / 250 Mio).')
-        # Do not silently mix keys; rotation is a separate, not yet implemented process.
-        keys=set(conn.execute(select(documents.c.key_id).distinct()).scalars())
-        if keys and keys!={row['key_id']}:raise HTTPException(503,'La cle ne correspond pas au coffre existant.')
-        existing=conn.execute(select(documents.c.id).where(documents.c.workspace_id==wid,documents.c.scope==scope,documents.c.sha256==digest)).scalar_one_or_none()
-        if existing:raise HTTPException(409,'Depot refuse : doublon ou document non disponible.')
-        conn.execute(insert(documents).values(**row,nonce=nonce,ciphertext=ciphertext));event(conn,wid,did,user,'deposit')
+        row,nonce,ciphertext=store_document(conn,space,role,user,data,name,category,scope,reference,year_id,record_id,media)
     # SQL already committed. A failed external copy must not roll back or obscure the deposit.
     from starlette.concurrency import run_in_threadpool
     from .cloudinary_storage import mirror_document

@@ -172,6 +172,7 @@ def plan(rec,cid,p,actor):
     chosen=[l.row(l.ENTRY,rec,eid,cid,p.year_id) for eid in ids]
     for e in sorted(chosen,key=lambda x:(l.val(x,'accounting_date') or '',bool(x.get('ledger_reversal_of')),x['id'])):
         eid=e['id']
+        if e.get('sage_source'):fail('Ecriture issue de Sage : reexport interdit pour eviter un doublon.',409)
         if eid not in es or e['status']!='approved' or l.val(e,'posting_state')!='posted':fail('Seules les ecritures controlees et approuvees sont exportables.')
         if (cid,eid) in reserved:fail('Ecriture deja reservee : retrouver le lot existant.',409)
         if e.get('ledger_reversal_of') and e['ledger_reversal_of'] not in ids|acknowledged:fail('Rapprocher le lot original ou inclure original et contrepassation ensemble.',409)
@@ -203,7 +204,7 @@ def options(wid:str,user=Depends(c.require_user)):
         sp,role=c.indexed_read(conn,wid,user);rec=c.record_map(json.loads(sp['state']));cid=sp['company_id'];packages,acks,reserved,targets,_=verify_receipts(rec);es,ls=l.group(rec)
         candidates=[]
         for eid,e in es.items():
-            if e['company']!=cid or e['status']!='approved' or (cid,eid) in reserved:continue
+            if e['company']!=cid or e.get('sage_source') or e['status']!='approved' or (cid,eid) in reserved:continue
             j,_,total=l.validate_entry(rec,e,ls[eid]);candidates.append({'id':eid,'year_id':e['year'],'date':l.val(e,'accounting_date'),'number':l.val(e,'entry_number'),'piece':l.val(e,'piece_reference'),'total':l.fmt(total),'journal_id':j['id'],'journal_code':l.val(j,'code'),'accounts':[{ 'id':aid,'code':code} for aid,code in sorted({(l.val(x,'account_id'),x['ledger_account_code']) for x in ls[eid]})]})
         candidates.sort(key=lambda x:(x['date'],x['number'],x['id']))
         return {'revision':sp['revision'],'role':role,'actor_id':user['id'],'target_dossier':targets.get(cid),'mapped_accounts':{k:v for r,m in packages.values() if r['company']==cid for k,v in m['accounts']},'mapped_journals':{k:v for r,m in packages.values() if r['company']==cid for k,v in m['journals']},'candidates':candidates[:1000],'candidate_count':len(candidates),'packages':[{'id':i,'sha256':p['sha256'],'actor_id':p['actor_id'],'target_dossier':p['target_dossier'],'source_revision':p['source_revision'],'entries':len(p['entry_hashes']),'lines':len(p['lines']),'state':'reconciled_attested' if i in acks else 'prepared','ack_id':acks[i][0]['id'] if i in acks else None} for i,(r,p) in packages.items() if r['company']==cid], 'note':'Format neutre ; aucun envoi ni comptabilisation Sage.'}

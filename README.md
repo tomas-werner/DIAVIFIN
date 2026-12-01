@@ -1,3 +1,45 @@
+# DIAVIFIN V4.0 RC8 — données BI opérationnelles
+
+**Build `4.0-rc8` — NO-GO production.** Extraction cohérente de 13 tables par dossier et exercice, contrôles des clés et révisions, export CSV/ZIP, requête Power Query. Voir [LISEZ_MOI_V4_RC8.md](LISEZ_MOI_V4_RC8.md). Aucun changement DDL ni paramètre `.env`. Power BI Desktop et PostgreSQL réel restent à recetter.
+
+# DIAVIFIN V4.0 RC7 — Imports XLSX et PDF structurés
+
+**Build `4.0-rc7` — NO-GO production.** Conversion XLSX pour les six lots du centre d'importation et PDF bancaire structuré sur une page/un tableau. Mapping explicite, contrôle du fichier à la confirmation et archivage chiffré optionnel lié au reçu. Voir [LISEZ_MOI_V4_RC7.md](LISEZ_MOI_V4_RC7.md). 14 contrôles locaux ciblés réussis. Aucune migration ni variable `.env` nouvelle. Les sections suivantes sont historiques.
+
+# DIAVIFIN V4.0 RC6 — Registre documentaire TVA
+
+**Build `4.0-rc6` — NO-GO production.** Les factures enregistrées alimentent directement un registre TVA par date de pièce, séparant les brouillons des pièces approuvées. Le rapprochement comptable, les règles documentées et la simulation d'exigibilité existants restent des contrôles distincts. Aucun montant fiscal légal ni dépôt automatique. Voir [LISEZ_MOI_V4_RC6.md](LISEZ_MOI_V4_RC6.md). Aucune migration ou variable d'environnement nouvelle. Historique des versions ci-dessous.
+
+# DIAVIFIN V4.0 RC5 — Immobilisations et mouvements
+
+**Build `4.0-rc5` — NO-GO production.** Le centre d’import intègre les fiches permanentes d’immobilisations amortissables et les mouvements documentaires en brouillon. Les échéanciers et propositions de dotation restent contrôlés par le registre existant. Voir [LISEZ_MOI_V4_RC5.md](LISEZ_MOI_V4_RC5.md). Aucune migration ni variable `.env` supplémentaire. Les sections suivantes sont historiques.
+
+# DIAVIFIN V4.0 RC3 — Import commercial
+
+**Build `4.0-rc3` — NO-GO production.** Import CSV des factures ordinaires, lignes, échéances uniques et règlements en attente. Contrôles des relations, montants, références et périodes. Voir [LISEZ_MOI_V4_RC3.md](LISEZ_MOI_V4_RC3.md). Onze scripts ciblés réussis ; aucune migration ni variable `.env` supplémentaire. Les sections suivantes sont historiques.
+
+# DIAVIFIN V4.0 RC2 — Centre des importations multisource
+
+**Build `4.0-rc2` — NO-GO production.** Import CSV des tiers et des relevés/mouvements bancaires, aperçu contrôlé, transaction unique, reçus immuables et liens vers les formulaires réellement alimentés. Import Sage RC1 conservé. Voir [LISEZ_MOI_V4_RC2.md](LISEZ_MOI_V4_RC2.md). 14 scripts ciblés réussis ; aucune migration ni variable `.env` supplémentaire. Les sections suivantes sont historiques.
+
+# DIAVIFIN V4.0 RC1 — Import Sage et distribution automatique
+
+**Build `4.0-rc1` — NO-GO production.** Le nouveau flux distribue les lignes Sage vers la balance et les écritures brouillons, et produit les états analytiques si le mapping est approuvé. Voir [LISEZ_MOI_V4.md](LISEZ_MOI_V4.md). Les versions précédentes ci-dessous sont historiques.
+
+# Cloud10 - circuits de validation par dossier et operation
+
+**Build : 3.0-rc32.5a-cloud10 - NO-GO production.** Voir [LISEZ_MOI_CLOUD10.md](LISEZ_MOI_CLOUD10.md). Protection des lignes et echeances de facture sous circuit actif, controle des contributeurs, diagnostic des habilitations, 50 profils PostgreSQL prevus. Aucun nouveau parametre `.env` ni migration. Les sections suivantes sont historiques.
+
+# Cloud8 - recette globale et consolidation PostgreSQL
+
+**Build : 3.0-rc32.5a-cloud9 - NO-GO production.** Voir [LISEZ_MOI_CLOUD9.md](LISEZ_MOI_CLOUD9.md). Rapprochement du journal projete ligne par ligne, pagination fixee a une revision, refus de divergence et lecture SQL en recette uniquement. Aucune nouvelle migration ni variable `.env`. Les sections suivantes sont historiques.
+
+**Build : 3.0-rc32.5a-cloud8 - NO-GO production.** Voir [LISEZ_MOI_CLOUD8.md](LISEZ_MOI_CLOUD8.md). Corrections de version et de reception, recette locale actualisee, isolation des secrets et 49 profils PostgreSQL repartis en sept lots CI. Les tests reels restent a executer. Aucun nouveau parametre `.env`. Les sections suivantes sont historiques.
+
+# Cloud7 - audit architecture, relations SQL et nettoyage cible
+
+**Build : 3.0-rc32.5a-cloud7 · NO-GO production.** Voir [LISEZ_MOI_CLOUD7.md](LISEZ_MOI_CLOUD7.md) pour le bilan, les 36 index de recette, les controles de schema et les ecarts restants. Aucun changement obligatoire dans `.env`. Les sections suivantes sont historiques.
+
 # Cloud6 — préparation de l'hébergement privé (recette)
 
 **Build : 3.0-rc32.5a-cloud6 · NO-GO production.** Le guide [LISEZ_MOI_CLOUD6.md](LISEZ_MOI_CLOUD6.md) décrit le nouveau conteneur HTTPS de recette SQLite (port hôte limité à localhost, MFA et droits explicites), le diagnostic Neon en lecture seule, et la recette GitHub Actions. Aucune autorisation distante PostgreSQL n'est accordée. Les paramètres existants restent valables.

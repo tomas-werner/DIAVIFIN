@@ -11,7 +11,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.pool import NullPool
 from sqlalchemy.engine import make_url
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from . import collaboration as c
 from . import accounting_ledger as ledger
 from .normalized_bridge import state_digest
@@ -85,6 +85,8 @@ def publish(conn,wid,source_company,revision,digest,plan,*,dry_run=False,dimensi
     if previous and previous['revision']==revision:
         if conn.execute(text('SELECT count(*) FROM ledger_projection.seal WHERE workspace_id=:workspace_id AND company_id=:company_id AND revision=:revision'),scope).scalar_one()!=1: raise ValueError('Projection non scellée.')
         if previous['source_sha256']!=digest or any(Decimal(str(previous[k]))!=Decimal(str(v)) for k,v in counts.items()): raise ValueError('Révision identique avec contenu différent.')
+        if dimension_ids is None:
+            verify_snapshot_rows(conn, {'wid':wid,'cid':cid,'rev':revision}, previous, plan)
         return {'status':'already_published','revision':revision,**counts}
     e_rows=[];l_rows=[];journal_ids={};period_ids={};account_ids={}
     for entry in plan['entries']:
@@ -137,36 +139,115 @@ def check_reader(conn,wid):
     return only_one(conn,'SELECT workspace_id,company_id FROM ledger_projection.reader_scope WHERE role_name=session_user AND workspace_id=:wid',{'wid':wid})['company_id']
 
 
-def read_snapshot(conn,wid,revision,digest,company_id,offset,limit):
+# Keep the proof scoped to the historical journal reader. Analytical axes and
+# domain reference IDs are verified by the separate unified-read recipe.
+ENTRY_PROOF_FIELDS = ('source_entry_id','journal_code','fiscal_year_label',
+                      'accounting_date','entry_number','piece_reference','label','reversal_of')
+LINE_PROOF_FIELDS = ('source_line_id','source_entry_id','line_number','account_code',
+                     'account_name','label','debit','credit','auxiliary_code',
+                     'cheque_number','matching_code')
+
+
+def proof_value(field, value):
+    if field in ('debit', 'credit'):
+        amount = Decimal(str(value))
+        if not amount.is_finite():
+            raise ValueError('Montant SQL non fini.')
+        return amount
+    if field == 'accounting_date':
+        return str(value)
+    return value
+
+
+def verify_snapshot_rows(conn, scope, manifest, plan):
+    """Compare every projected entry and line against the approved pilot plan.
+
+    Called inside the same target read transaction as the paginated query.
+    Counts, amounts and the manifest alone cannot detect swapped accounts,
+    changed labels or changed source identities with unchanged totals.
+    """
+    for key in ('entry_count','line_count','total_debit','total_credit'):
+        if Decimal(str(manifest[key])) != Decimal(str(plan[key])):
+            raise ValueError('Manifeste SQL divergent.')
+    verified = {}
+    for table, fields, source_rows in (
+        ('entry', ENTRY_PROOF_FIELDS, plan['entries']),
+        ('line', LINE_PROOF_FIELDS, plan['lines']),
+    ):
+        identity = fields[0]
+        expected = {r[identity]: r for r in source_rows}
+        if len(expected) != len(source_rows):
+            raise ValueError('Identite source dupliquee.')
+        sql = (f"SELECT {','.join(fields)} FROM ledger_projection.{table} "
+               "WHERE workspace_id=:wid AND company_id=:cid AND revision=:rev")
+        # Only fixed internal field/table constants are interpolated; scope is bound.
+        result = conn.execute(text(sql), scope).mappings()
+        try:
+            for actual in result:
+                row = expected.pop(actual[identity], None)
+                if row is None or any(proof_value(k, actual[k]) != proof_value(k, row[k]) for k in fields):
+                    raise ValueError('Contenu du journal SQL divergent.')
+        finally:
+            result.close()
+        if expected:
+            raise ValueError('Lignes ou ecritures SQL manquantes.')
+        verified[table + '_rows_verified'] = len(source_rows)
+    return {'status':'verified', 'coverage':'historical_approved_journal_fields', **verified}
+
+
+def read_snapshot(conn,wid,revision,digest,company_id,offset,limit,*,plan):
     scope={'wid':wid,'cid':company_id,'rev':revision}
     row=conn.execute(text('SELECT revision,source_sha256,entry_count,line_count,total_debit,total_credit,created_at FROM ledger_projection.snapshot s WHERE workspace_id=:wid AND company_id=:cid AND revision=:rev AND EXISTS (SELECT 1 FROM ledger_projection.seal z WHERE (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision))'),scope).mappings().first()
     if row is None or row['source_sha256']!=digest: raise HTTPException(409,'Projection absente ou obsolète : publier la révision actuelle.')
+    try:
+        evidence = verify_snapshot_rows(conn, scope, row, plan)
+    except (ValueError, ArithmeticError, KeyError, TypeError):
+        raise HTTPException(409,'Projection SQL divergente : aucune ligne ne peut etre affichee. Republier une recette verifiee.') from None
     items=conn.execute(text('''SELECT e.accounting_date,e.fiscal_year_label,e.journal_code,e.entry_number,e.piece_reference,e.reversal_of,l.source_entry_id,l.line_number,l.account_code,l.account_name,l.label,l.debit,l.credit
     FROM ledger_projection.line l JOIN ledger_projection.entry e ON (e.workspace_id,e.company_id,e.revision,e.source_entry_id)=(l.workspace_id,l.company_id,l.revision,l.source_entry_id)
     WHERE l.workspace_id=:wid AND l.company_id=:cid AND l.revision=:rev ORDER BY e.accounting_date,e.source_entry_id,l.line_number LIMIT :limit OFFSET :offset'''),{**scope,'limit':limit,'offset':offset}).mappings().all()
     clean=lambda r:{k:serial(v) for k,v in r.items()}
-    return {'source':'pilot_approved_projection','official_posting':False,'snapshot':clean(row),'items':[clean(r) for r in items],'offset':offset,'limit':limit}
+    return {'source':'pilot_approved_projection','source_of_truth':'pilot_register','production_authorized':False,'official_posting':False,'reconciliation':evidence,'snapshot':clean(row),'items':[clean(r) for r in items],'offset':offset,'limit':limit}
 
 
-@router.get('/workspaces/{wid}/ledger-projection')
-def projection(wid:str,offset:int=Query(0,ge=0,le=150000),limit:int=Query(50,ge=1,le=100),user=Depends(c.require_user)):
-    cid,revision,state=source(wid,user);digest=state_digest(state);engine=None
-    entries,lines=ledger.group(c.record_map(state))
-    if any(ln['values'].get(k) for eid,e in entries.items() if e['status']=='approved' for ln in lines[eid] for k in ledger.AXES):
-        raise HTTPException(409,'Lecteur SQL historique non compatible avec les axes analytiques. Consulter le journal analytique du pilote.')
+def read_target(wid, revision, digest, plan, offset, limit):
+    """Only a private, role-scoped recipe connection can supply the readback."""
+    engine=None
     try:
-        engine=create_engine(reader_url(wid),poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':4})
+        url=reader_url(wid)
+        engine=create_engine(url,poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':4})
         with engine.begin() as conn:
             conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
             conn.execute(text("SET LOCAL statement_timeout='5s'"))
+            conn.execute(text("SET LOCAL lock_timeout='2s'"))
+            info=conn.execute(text("SELECT current_database(),current_setting('server_version_num')::int,session_user,current_user,to_regclass('public.pilot_records') IS NOT NULL")).one()
+            if info[0]!=url.database or info[1]<150000 or info[2]!=url.username or info[2]!=info[3] or info[4]:
+                raise ValueError('Cible de recette distincte requise.')
             target=check_reader(conn,wid)
-            result=read_snapshot(conn,wid,revision,digest,target,offset,limit)
+            return read_snapshot(conn,wid,revision,digest,target,offset,limit,plan=plan)
     except HTTPException:raise
     except Exception:raise HTTPException(503,'Projection SQL de recette non disponible ou non configurée.') from None
     finally:
         if engine is not None:engine.dispose()
+
+
+@router.get('/workspaces/{wid}/ledger-projection')
+def projection(wid:str,response:Response,offset:int=Query(0,ge=0,le=150000),limit:int=Query(50,ge=1,le=100),expected_revision:int|None=Query(None,ge=0,le=2147483647),expected_sha256:str|None=Query(None,pattern=r'^[0-9a-f]{64}$'),user=Depends(c.require_user)):
+    cid,revision,state=source(wid,user);digest=state_digest(state)
+    if (expected_revision is None)!=(expected_sha256 is None):
+        raise HTTPException(422,'Revision et empreinte attendues doivent etre fournies ensemble.')
+    if expected_revision is not None and (expected_revision,expected_sha256)!=(revision,digest):
+        raise HTTPException(409,'Source modifiee depuis la page precedente. Actualiser.')
+    try:
+        plan=approved_plan(state,cid)
+    except (ValueError, HTTPException, KeyError, TypeError, ArithmeticError):
+        raise HTTPException(409,'Journal pilote non projectable. Verifier les references et les ecritures.') from None
+    if any(line.get(k) for line in plan['lines'] for k in ledger.AXES):
+        raise HTTPException(409,'Lecteur SQL historique non compatible avec les axes analytiques. Consulter le journal analytique du pilote.')
+    result=read_target(wid,revision,digest,plan,offset,limit)
     cid2,rev2,state2=source(wid,user)
     if (cid2,rev2,state_digest(state2))!=(cid,revision,digest):raise HTTPException(409,'Source modifiée pendant la lecture. Actualiser.')
+    response.headers['Cache-Control']='no-store'
     return result
 
 

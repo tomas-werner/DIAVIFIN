@@ -18,12 +18,23 @@ import time
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '3.0 RC32.5A'
+sys.path.insert(0, str(ROOT))
+from backend.release import RELEASE, RECIPE_VERSION
+VERSION = RECIPE_VERSION
 ADMIN_DB = 'diavifin_test_rc301_admin'
 USER = 'diavifin_test'
 # An explicit URL goes only to tests that expect a PG destination/runtime.
 # The ledger bridge creates its source in SQLite. Giving it the normalized
 # target via DIAVIFIN_TEST_DATABASE_URL would incorrectly use it as the pilot.
+# Shared ordered migrations for normalized projection and journal profiles.
+NORMALIZED_UPGRADES = (
+        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
+        ('psql','database/migrations/020_integrity_RC261.sql'),
+        ('psql','database/migrations/021_business_relations_RC262.sql'),
+        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
+        ('psql','database/migrations/023_journal_analytic_RC321D.sql'),
+        ('psql','database/migrations/024_budget_grain_RC321E.sql'),
+)
 PROFILES = {
     'normalized': (False, (('bash', 'database/recipe_sage_rc25.sh'),
         ('psql', 'database/migrations/019_ledger_bridge_RC26.sql'),
@@ -41,46 +52,28 @@ PROFILES = {
         ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
         ('python','tests/test_legacy_normalization_rc311.py'))),
     'unified': (False, (('bash', 'database/recipe_normalized.sh'),
-        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
-        ('psql','database/migrations/020_integrity_RC261.sql'),
-        ('psql','database/migrations/021_business_relations_RC262.sql'),
-        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
-        ('psql','database/migrations/023_journal_analytic_RC321D.sql'),
-        ('psql','database/migrations/024_budget_grain_RC321E.sql'), ('psql','database/RC321E_budget_grain_test.sql'),
+        *NORMALIZED_UPGRADES, ('psql','database/RC321E_budget_grain_test.sql'),
         ('python','tests/test_unified_projection_rc312.py','--postgres'),
         ('psql','database/RC312_unified_audit.sql'),
         ('psql','database/RC321_reconciliation_audit.sql'),
         ('psql','database/RC321C_analytic_audit.sql'),('psql','database/RC321D_journal_analytic_audit.sql'))),
     'budget-unified': (False, (('bash','database/recipe_normalized.sh'),
-        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
-        ('psql','database/migrations/020_integrity_RC261.sql'),
-        ('psql','database/migrations/021_business_relations_RC262.sql'),
-        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
-        ('psql','database/migrations/023_journal_analytic_RC321D.sql'),
-        ('psql','database/migrations/024_budget_grain_RC321E.sql'),
+        *NORMALIZED_UPGRADES,
         ('python','tests/test_budget_projection_rc321f.py','--postgres'),
         ('psql','database/RC312_unified_audit.sql'),
         ('psql','database/RC321_reconciliation_audit.sql'),
         ('psql','database/RC321F_budget_projection_audit.sql'))),
     'cloud-projection': (False, (('bash','database/recipe_normalized.sh'),
-        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
-        ('psql','database/migrations/020_integrity_RC261.sql'),
-        ('psql','database/migrations/021_business_relations_RC262.sql'),
-        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
-        ('psql','database/migrations/023_journal_analytic_RC321D.sql'),
-        ('psql','database/migrations/024_budget_grain_RC321E.sql'),
+        *NORMALIZED_UPGRADES,
         ('psql','database/RC321E_budget_grain_test.sql'),
         ('python','tests/test_cloud_projection_rc325a.py','--postgres'),
         ('psql','database/RC312_unified_audit.sql'),
         ('psql','database/RC321_reconciliation_audit.sql'))),
     'cloud-journal': (False, (('bash','database/recipe_normalized.sh'),
-        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
-        ('psql','database/migrations/020_integrity_RC261.sql'),
-        ('psql','database/migrations/021_business_relations_RC262.sql'),
-        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
-        ('psql','database/migrations/023_journal_analytic_RC321D.sql'),
-        ('psql','database/migrations/024_budget_grain_RC321E.sql'),
+        *NORMALIZED_UPGRADES,
         ('psql','database/migrations/025_cloud4_transaction_recipe.sql'),
+        ('psql','database/migrations/026_cloud7_relation_indexes.sql'),
+        ('psql','database/RC_CLOUD7_relation_test.sql'),
         ('python','tests/test_cloud_journal_rc325a.py','--postgres'))),
     'bridge': (True, (('bash', 'database/recipe_normalized.sh'), ('python', 'tests/test_normalized_bridge.py'))),
     'projection': (True, (('bash', 'database/recipe_projection_rc13.sh'),)),
@@ -93,6 +86,7 @@ PROFILES = {
     'transfer': (True, (('bash', 'database/recipe_pilot_transfer_rc14.sh'),)),
     'proposals': (True, (('python', 'tests/test_accounting_proposals_rc271.py'),)),
     'workflow': (True, (('python', 'tests/test_workflow_builder_rc302.py'),)),
+    'workflow-cloud10': (True, (('python','tests/test_workflow_cloud10.py'),)),
     'reporting': (True, (('python', 'tests/test_management_reporting_rc294.py'),)),
     'annual': (True, (('python', 'tests/test_annual_close_rc313.py'),)),
     'etic-review': (True, (('python','tests/test_etic_review_rc322c.py'),)),
@@ -128,8 +122,28 @@ PROFILES = {
 }
 
 
+def expected_steps(profiles):
+    """Exact steps of a successful isolated recipe, shared by evidence gates."""
+    result = ['compose-version', 'start-isolated-postgres', 'confirm-server-identity']
+    for name in profiles:
+        result.extend([name + ':create-empty-db', name + ':verify-db'])
+        result.extend(name + ':' + ('runtime-catalog' if cmd == ('catalog',) else cmd[1])
+                      for cmd in PROFILES[name][1])
+        result.append(name + ':physical-readback')
+    result.append('remove-own-project-and-volume')
+    return result
+
+
+def steps_complete(report, profiles):
+    steps = report.get('steps')
+    return (isinstance(steps, list)
+            and all(isinstance(s, dict) and s.get('status') == 'passed'
+                    and type(s.get('returncode')) is int and s['returncode'] == 0 for s in steps)
+            and [s.get('step') for s in steps] == expected_steps(profiles))
+
+
 def clean_environment(source):
-    prefixes = ('DIAVIFIN_', 'PG', 'POSTGRES_', 'COMPOSE_', 'DOCKER_')
+    prefixes = ('DIAVIFIN_', 'PG', 'POSTGRES_', 'COMPOSE_', 'DOCKER_', 'CLOUDINARY_', 'NEON_')
     return {k: v for k, v in source.items() if not k.upper().startswith(prefixes) and k.upper() not in {'DATABASE_URL', 'SQLALCHEMY_DATABASE_URI', 'PYTHONOPTIMIZE', 'PYTHONPATH', 'PYTHONHOME', 'BASH_ENV', 'ENV'}}
 
 
@@ -144,6 +158,7 @@ def env_for(base, profile, port, password, tempdir):
     env = dict(base, PGHOST='127.0.0.1', PGPORT=str(port), PGUSER=USER,
                PGPASSWORD=password, PGDATABASE=db, PGCONNECT_TIMEOUT='5',
                DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST='1',
+               DIAVIFIN_RECIPE_NO_DOTENV='1', DIAVIFIN_CLOUD_MIRROR='0',
                DIAVIFIN_DATABASE_URL='sqlite:///' + (Path(tempdir) / 'fallback.sqlite3').as_posix(),
                DIAVIFIN_ARCHIVE_KEY_FILE=str(Path(tempdir) / 'archive.key'),
                DIAVIFIN_BACKUP_KEY_FILE=str(Path(tempdir) / 'backup.key'))
@@ -293,7 +308,7 @@ def run(profiles, do_execute=False, timeout=600):
         raise ValueError('Unknown or repeated profile')
     if do_execute and not __debug__:
         raise RuntimeError('Run without Python optimization: test assertions are required')
-    report = {'version': VERSION, 'scope': 'synthetic_disposable_postgresql',
+    report = {'version': VERSION, 'build': RELEASE, 'scope': 'synthetic_disposable_postgresql',
               'created_utc': datetime.now(timezone.utc).isoformat(), 'profiles_requested': list(profiles),
               'profiles_passed': [], 'steps': [], 'prerequisites': prerequisites(),
               'postgresql_attempted': False, 'postgresql_connected': False, 'cleanup_passed': None,

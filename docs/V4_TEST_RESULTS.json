@@ -1,0 +1,121 @@
+{
+  "build": "4.0-rc1",
+  "scope": "Targeted local regression; SQLite pilot and Chromium. PostgreSQL, Neon, Cloudinary and native Sage not executed. A successful script may contain skipped PostgreSQL sections.",
+  "executed": 14,
+  "passed": 14,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_sage_intake_rc11.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.38,
+      "stdout": "PASS RC11: strict source format, exact decimals, net RAN, atomic balance draft, permissions, duplicate/replay, immutable receipts, provenance and changed draft detection.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.14,
+      "stdout": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.07,
+      "stdout": "PASS RC15: complete mapping, exact balance/CPC/ESG, zero attestation, missing/duplicate/range controls, role and write policies, CAS, immutable receipt/output, FI integration, stale dependency, filtered access and restore.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.53,
+      "stdout": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.58,
+      "stdout": "PASS RC28.1: controlled mapping, duplicate reservation, stale revision, exact reconciliation, distinct reviewer, immutable receipt, external ID uniqueness, restore, permissions.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_sage_supervision_cloud5.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.91,
+      "stdout": "PASS Cloud5: supervision, historical mappings, exact balance, absent/extra accounts, stale revisions, independent return diagnostics, existing receipt, access, no business writes.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_ledger_bridge_rc26.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.01,
+      "stdout": "PASS Cloud9: 8 corruptions refused; exact readback, duplicate publication check, pinned API pagination, access and revision recheck.\nPASS RC26: actual pilot API, approved-only projection, exact totals, reversal, idempotency, missing reference rollback, stale revisions, access restrictions; target sqlite\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_workflow_cloud10.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.01,
+      "stdout": "PASS cloud10: contributors of lines/dues, locked financial content, rollback, independent child status, live routing diagnostic.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 6.58,
+      "stdout": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.8,
+      "stdout": "PASS RC29.1: verified RC15, 30 indicators + 43 vertical lines, exact ratios, comparative periods, mapping drift, null denominators, CSV trace, revision, stale source, read access.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.13,
+      "stdout": "PASS RC5 ACL: whole snapshot, atomic batch, value edits on submission, review separation, role changes, generated reports, imports/configuration, vault, strict defaults, revoked membership, restore and audit.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.38,
+      "stdout": "PASS restore: verified backup/candidate, original untouched, sessions revoked, no overwrite, logical mismatch rejected.\n",
+      "stderr": ""
+    },
+    {
+      "script": "test_cloud8_recipe.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 1.93,
+      "stdout": "PASS Cloud10: 50 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.\n",
+      "stderr": ""
+    },
+    {
+      "script": "smoke_sage_distribution_v4.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.12,
+      "stdout": "PASS V4 Chromium: detailed import, explicit grouping, 3 drafts and 6 persisted lines, destinations.\n",
+      "stderr": ""
+    }
+  ]
+}

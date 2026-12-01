@@ -15,6 +15,7 @@ import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from backend.cloud6_host import nginx_config, validate_profile, tls_health
 from backend.cloud6_preflight import assess_postgres
+from backend.release import RELEASE
 
 ROOT=Path(__file__).resolve().parents[1]
 PW='Synthetic-cloud6-only!'
@@ -95,7 +96,7 @@ def real_tls(td):
             else:raise AssertionError('Trusted TLS not ready')
             import httpx
             with httpx.Client(base_url=origin,verify=ssl.create_default_context(cafile=str(cert)),trust_env=False,timeout=10) as t:
-                assert t.get('/api/health').json()['release'].endswith('cloud6')
+                assert t.get('/api/health').json()['release'] == RELEASE
                 assert t.get('/api/health',headers={'Host':'evil.test'}).status_code==421
                 assert t.get('/api/health',headers={'Origin':'https://evil.test'}).status_code==403
                 assert t.get('/api/health',headers={'X-Forwarded-Proto':'http','X-Forwarded-For':'192.0.2.1'}).status_code==200

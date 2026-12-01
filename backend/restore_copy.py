@@ -41,6 +41,8 @@ def verify(conn):
                 if isinstance(m,dict) and m.get('schema')=='diavifin.server-calculation.v1':marked.add((wid,rid))
         from .accounting_ledger import validate_guard
         validate_guard(expected,expected)
+        from .sage_intake import verify_journal_receipts
+        verify_journal_receipts(expected)
         from .statement_builder import verify_receipts, receipt as statement_receipt
         verify_receipts(expected)
         from .accounting_reference import verify_profiles, marker as reference_marker, receipt as reference_receipt
@@ -95,6 +97,26 @@ def verify(conn):
                 after_map={r['id']:(code,r) for code,rs in json.loads(after[0])['rows'].items() for r in rs}
                 from .statement_builder import digest
                 if not check['eligible'] or check['preview_sha256']!=m['preview_sha256'] or after_map.get(row['id'])!=(code,row) or len(m['created_hashes'])!=check['counts']['create'] or any(i not in after_map or after_map[i][0]!='accounting.account' or digest(after_map[i][1])!=h for i,h in m['created_hashes'].items()):raise ValueError('Preuve import plan incoherente')
+        from .import_center import verify_receipts as verify_import_center
+        from .statement_builder import digest as import_digest
+        for rid,m in verify_import_center(expected).items():
+            before,after=(conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,i)).fetchone() for i in (m['source_revision'],m['source_revision']+1))
+            if not before or not after:raise ValueError('Revision historique import RC2 absente')
+            source=external_record_map(json.loads(before[0]));result=external_record_map(json.loads(after[0]))
+            if rid in source or result.get(rid)!=expected[rid] or any(i in source or i not in result or result[i][0]!=item['form'] or import_digest(result[i][1])!=item['sha256'] for i,item in m['created'].items()):raise ValueError('Manifest historique import RC2 incoherent')
+            src=m.get('source_file')
+            if src and src.get('archive'):
+                if 'pilot_vault_documents' not in tables:raise ValueError('Original import archive absent')
+                doc=conn.execute('SELECT * FROM pilot_vault_documents WHERE workspace_id=? AND id=?',(wid,src['vault_document_id'])).fetchone()
+                if not doc or doc['record_id']!=rid or doc['year_id']!=m['year_id'] or doc['sha256']!=src['raw_sha256'] or doc['name']!=src['filename']:raise ValueError('Lien document import incoherent')
+                from .document_vault import decrypt
+                from .archive_key import load_key
+                from .source_formats import SourceFile,prepare
+                import base64,hashlib
+                spec={k:src[k] for k in ('filename','sheet','page','table','header_row','last_row','mapping','archive')}
+                spec['content_b64']=base64.b64encode(decrypt(doc,load_key())).decode('ascii')
+                converted,_=prepare(SourceFile(**spec),m['kind'],True)
+                if hashlib.sha256(converted['csv_text'].encode('utf-8')).hexdigest()!=m['source_sha256']:raise ValueError('Source archive et conversion historique divergentes')
         count+=len(expected)
     financial_proofs=0;verified=set()
     if 'pilot_financial_proofs' in tables:

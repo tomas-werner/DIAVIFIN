@@ -113,6 +113,14 @@ def validate_guard(previous,records,operation=None):
     if not controlled and not any(code in (ENTRY,LINE) and managed(r) for code,r in records.values()):return
     changed={rid for rid,p in records.items() if previous.get(rid)!=p}
     target,action=operation or (None,None)
+    imported = target if action=='sage_import' and isinstance(target,frozenset) else frozenset()
+    if action=='sage_import' and (not imported or not imported<=set(entries) or imported & set(old_e)):
+        fail('Lot Sage controle invalide.')
+    for rid,(code,r) in records.items():
+        prior=previous.get(rid); old_mark=prior[1].get('sage_source') if prior else None; mark=r.get('sage_source')
+        if old_mark is not None and (mark!=old_mark or (rid==target and action=='edit')):fail('Provenance Sage immuable : retirer plutot que modifier.')
+        if mark is not None and (code!=ENTRY or not managed(r) or not isinstance(mark,dict) or (old_mark is None and rid not in imported)):
+            fail('Provenance Sage reservee au serveur.')
     for rid in changed:
         code,r=records[rid];old=previous.get(rid)
         if code not in (ENTRY,LINE):continue
@@ -120,7 +128,7 @@ def validate_guard(previous,records,operation=None):
         old_eid=rid if code==ENTRY else sid(val(old[1],'entry_id')) if old else ''
         protected=managed(r) or (old and managed(old[1])) or eid in controlled or old_eid in controlled
         if not protected and controlled:fail('Les anciennes écritures non contrôlées restent en consultation; utiliser le journal contrôlé pour les nouvelles opérations.')
-        if protected and (not operation or eid!=target or not managed(r) or (old and not managed(old[1]))):fail('Utiliser le volet de saisie comptable contrôlée pour cette écriture.')
+        if protected and (not operation or (eid!=target and eid not in imported) or not managed(r) or (old and (not managed(old[1]) or eid in imported))):fail('Utiliser le volet de saisie comptable contrôlée pour cette écriture.')
     for rid,(code,r) in previous.items():
         if managed(r) and code in (ENTRY,LINE) and rid not in records:fail('Suppression physique d’une écriture contrôlée interdite.')
     # Freeze identifiers/date ranges of referenced entities, but permit period closing and account deactivation.
@@ -148,7 +156,7 @@ def validate_guard(previous,records,operation=None):
     for eid,e in entries.items():
         key=(e['company'],e['year'],val(e,'journal_id'),val(e,'entry_number').strip().casefold())
         if seen[key]>1:fail('Numéro d’écriture en double dans ce journal et cet exercice.')
-        validate_entry(records,e,lines[eid],eid==target and action not in ('retire','return'))
+        validate_entry(records,e,lines[eid],(eid==target or eid in imported) and action not in ('retire','return'))
         orig=e.get('ledger_reversal_of')
         if orig:
             reversals[orig]+=1
@@ -187,7 +195,7 @@ def commit(conn,space,role,user,state,eid,action):return c.commit_workspace(conn
 def build_entry(state,rec,cid,b,old=None,orig=None):
     v={k:getattr(b,k) for k in ('period_id','journal_id','accounting_date','piece_reference','entry_number','label','piece_date')};v.update(posting_state='draft',source_type='manual')
     if old:
-        if old['year']!=b.year_id or old['status']!='draft' or old.get('ledger_reversal_of') or old.get('rc27_proposal') or old.get('rc273_asset_proposal') or old.get('rc275_closing_proposal') or old.get('rc318_year_end_proposal'):fail('Seul un brouillon ordinaire du même exercice est modifiable.')
+        if old['year']!=b.year_id or old['status']!='draft' or old.get('ledger_reversal_of') or old.get('rc27_proposal') or old.get('rc273_asset_proposal') or old.get('rc275_closing_proposal') or old.get('rc318_year_end_proposal') or old.get('sage_source'):fail('Seul un brouillon ordinaire du même exercice est modifiable.')
         for l in state['rows'].get(LINE,[]):
             if active(l) and val(l,'entry_id')==old['id']:l['deleted']=True;touch(l)
         e=old;e['values']=v;touch(e)
@@ -263,7 +271,7 @@ def reverse(wid:str,eid:str,b:Reversal,user=Depends(c.require_user)):
         body=EntryInput(**b.model_dump(),lines=[EntryLine(account_id=val(l,'account_id'),label='Contrepassation : '+sid(val(l,'label'))[:230],debit=val(l,'credit'),credit=val(l,'debit'),auxiliary_code=val(l,'auxiliary_code') or '',cheque_number=val(l,'cheque_number') or '',matching_code=val(l,'matching_code') or '',**{k:val(l,k) or '' for k in AXES}) for l in sorted(ls[eid],key=lambda r:val(r,'line_number'))]);e=build_entry(state,rec,space['company_id'],body,orig=eid)
         return {'id':e['id'],'revision':commit(conn,space,role,user,state,e['id'],'reverse')}
 
-def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='journal'):
+def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='journal',include_balance=False):
     es,ls=group(rec);by=lambda code:[r for k,r in rec.values() if k==code and active(r) and r.get('company')==cid]
     years=sorted(by(FY),key=lambda r:sid(val(r,'start_date')),reverse=True);y=y or (years[0]['id'] if years else '')
     if y and not any(r['id']==y for r in years):fail('Exercice indisponible.')
@@ -284,7 +292,7 @@ def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='jour
                     bucket=analytic[key];bucket[0]+=de;bucket[1]+=cr;bucket[2]+=1
                 bal=balances[aid];i=0 if opening else 2;bal[i]+=de;bal[i+1]+=cr;running[aid]+=de-cr
                 if (not account or aid==account) and (not journal or j['id']==journal) and (not q or q.casefold() in (' '.join([sid(val(e,'entry_number')),sid(val(e,'piece_reference')),sid(v.get('label')),sid(v.get('cheque_number')),item['account_code']])).casefold()):book.append(dict(item,entry_number=val(e,'entry_number'),date=val(e,'accounting_date'),piece=val(e,'piece_reference'),journal=val(j,'code'),running=fmt(running[aid]),opening=opening))
-        if (not journal or j['id']==journal) and (not account or any(l['account_id']==account for l in lines)) and (not q or q.casefold() in json.dumps([e['values'],lines],ensure_ascii=False).casefold()):data.append(dict(id=e['id'],status=e['status'],reversal_of=e.get('ledger_reversal_of'),proposal=e.get('rc27_proposal'),asset_proposal=e.get('rc273_asset_proposal'),closing_proposal=e.get('rc275_closing_proposal'),year_end_proposal=e.get('rc318_year_end_proposal'),journal=val(j,'code'),**e['values'],total=fmt(total),lines=lines))
+        if (not journal or j['id']==journal) and (not account or any(l['account_id']==account for l in lines)) and (not q or q.casefold() in json.dumps([e['values'],lines],ensure_ascii=False).casefold()):data.append(dict(id=e['id'],status=e['status'],reversal_of=e.get('ledger_reversal_of'),sage_source=e.get('sage_source'),proposal=e.get('rc27_proposal'),asset_proposal=e.get('rc273_asset_proposal'),closing_proposal=e.get('rc275_closing_proposal'),year_end_proposal=e.get('rc318_year_end_proposal'),journal=val(j,'code'),**e['values'],total=fmt(total),lines=lines))
     balance=[]
     for a in accounts:
         aid=a['id']
@@ -299,7 +307,7 @@ def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='jour
             'net_product':fmt(cr-de) if ac[0]=='7' else fmt(ZERO),'line_count':n})
     dimensions={k:[ref(r) for r in sorted(by(form),key=lambda r:(sid(val(r,'code')),r['id'])) if r.get('year') in (None,'')] for k,form in AXES.items()}
     selected={'journal':data,'ledger':book,'balance':balance,'analytic':analytic_rows}[view]
-    return dict(year_id=y,years=list(map(ref,years)),periods=list(map(ref,periods)),accounts=list(map(ref,accounts)),journals=list(map(ref,journals)),dimensions=dimensions,legacy_count=legacy,posted_count=posted_count,opening_count=opening_count,total_debit=fmt(total_de),total_credit=fmt(total_cr),view=view,total=len(selected),items=selected[offset:offset+limit],note='Classes 6 et 7 des écritures contrôlées approuvées, regroupement par compte et combinaison d’axes ; filtres journal, compte et recherche non appliqués. Périmètre partiel.' if view=='analytic' else 'Périmètre des seules écritures contrôlées et approuvées. Balance partielle tant que reprise et exhaustivité non validées. Les contreparties listées sont les comptes de sens opposé, pas une ventilation individuelle.')
+    return dict(**({'balance_items':balance} if include_balance else {}),year_id=y,years=list(map(ref,years)),periods=list(map(ref,periods)),accounts=list(map(ref,accounts)),journals=list(map(ref,journals)),dimensions=dimensions,legacy_count=legacy,posted_count=posted_count,opening_count=opening_count,total_debit=fmt(total_de),total_credit=fmt(total_cr),view=view,total=len(selected),items=selected[offset:offset+limit],note='Classes 6 et 7 des écritures contrôlées approuvées, regroupement par compte et combinaison d’axes ; filtres journal, compte et recherche non appliqués. Périmètre partiel.' if view=='analytic' else 'Périmètre des seules écritures contrôlées et approuvées. Balance partielle tant que reprise et exhaustivité non validées. Les contreparties listées sont les comptes de sens opposé, pas une ventilation individuelle.')
 
 @router.get('/workspaces/{wid}/accounting-ledger')
 def get(wid:str,year_id:str='',journal_id:str='',account_id:str='',q:str=Query(default='',max_length=120),offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100),view:Literal['journal','ledger','balance','analytic']='journal',user=Depends(c.require_user)):

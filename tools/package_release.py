@@ -140,6 +140,30 @@ ROOT_NAMES.add('LISEZ_MOI_CLOUD5.md')
 REQUIRED.update({'LISEZ_MOI_CLOUD5.md','backend/sage_supervision.py','tests/test_sage_supervision_cloud5.py','tests/smoke_sage_supervision_cloud5.py','docs/CLOUD5_TEST_RESULTS.json'})
 ROOT_NAMES.update({'LISEZ_MOI_CLOUD6.md','Dockerfile.cloud6','.dockerignore','compose.cloud6.yaml'})
 REQUIRED.update({'LISEZ_MOI_CLOUD6.md','Dockerfile.cloud6','.dockerignore','compose.cloud6.yaml','backend/cloud6_host.py','backend/cloud6_preflight.py','tests/test_cloud6_deployment.py','tests/test_cloud6_postgres.py','docs/CLOUD6_TEST_RESULTS.json','.github/workflows/cloud6-recipe.yml'})
+ROOT_NAMES.add('LISEZ_MOI_CLOUD7.md')
+REQUIRED.update({'LISEZ_MOI_CLOUD7.md','tools/audit_cloud7.py','tests/test_cloud7_architecture.py','database/migrations/026_cloud7_relation_indexes.sql','database/RC_CLOUD7_relation_test.sql','docs/CLOUD7_AUDIT.json','docs/CLOUD7_TEST_RESULTS.json','docs/CLOUD7_RELATIONS.json'})
+ROOT_NAMES.add('LISEZ_MOI_CLOUD8.md')
+REQUIRED.update({'LISEZ_MOI_CLOUD8.md','tools/cloud8_recipe.py','tests/test_cloud8_recipe.py','docs/CLOUD8_TEST_RESULTS.json','.github/workflows/postgres-rc301.yml'})
+ROOT_NAMES.add('LISEZ_MOI_CLOUD9.md')
+REQUIRED.update({'LISEZ_MOI_CLOUD9.md','docs/CLOUD9_TEST_RESULTS.json','backend/ledger_bridge.py','frontend/ledger_projection.html','tests/test_ledger_bridge_rc26.py','tests/smoke_ledger_projection_rc26.py'})
+ROOT_NAMES.add('LISEZ_MOI_CLOUD10.md')
+REQUIRED.update({'LISEZ_MOI_CLOUD10.md','docs/CLOUD10_TEST_RESULTS.json','tests/test_workflow_cloud10.py'})
+ROOT_NAMES.add('LISEZ_MOI_V4.md')
+REQUIRED.update({'LISEZ_MOI_V4.md','backend/sage_distribution.py','tests/test_sage_distribution_v4.py','tests/smoke_sage_distribution_v4.py','docs/V4_TEST_RESULTS.json','docs/V4_AUDIT.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC2.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC2.md','backend/import_center.py','frontend/import_center.html','tests/test_import_center_v4rc2.py','tests/smoke_import_center_v4rc2.py','docs/V4_RC2_AUDIT.json','docs/V4_RC2_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC3.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC3.md','backend/commercial_import.py','tests/test_commercial_import_v4rc3.py','tests/smoke_commercial_import_v4rc3.py','docs/V4_RC3_AUDIT.json','docs/V4_RC3_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC4.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC4.md','backend/matching.py','frontend/matching.html','tests/test_matching_v4rc4.py','tests/smoke_matching_v4rc4.py','docs/V4_RC4_AUDIT.json','docs/V4_RC4_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC5.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC5.md','backend/asset_import.py','tests/test_asset_import_v4rc5.py','tests/smoke_asset_import_v4rc5.py','docs/V4_RC5_AUDIT.json','docs/V4_RC5_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC6.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC6.md','backend/vat_register.py','tests/test_vat_register_v4rc6.py','tests/smoke_vat_register_v4rc6.py','docs/V4_RC6_AUDIT.json','docs/V4_RC6_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC7.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC7.md','backend/source_formats.py','tests/test_source_formats_v4rc7.py','tests/smoke_source_formats_v4rc7.py','docs/V4_RC7_AUDIT.json','docs/V4_RC7_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC8.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC8.md','backend/operational_bi.py','frontend/operational_bi.html','integrations/powerbi/Operational_Dataset.pq','tests/test_operational_bi_v4rc8.py','tests/smoke_operational_bi_v4rc8.py','docs/V4_RC8_AUDIT.json','docs/V4_RC8_TEST_RESULTS.json'})
 def safe_files():
     files=[]
     for p in ROOT.rglob('*'):
@@ -161,7 +185,7 @@ def private_files():
         if not f.is_file() or any(q.is_symlink() for q in [f,*f.parents] if q==ROOT or ROOT in q.parents):raise RuntimeError('Missing or linked private asset: '+str(p))
     return paths
 def package(output,include_private=False):
-    files=sorted(safe_files()+(private_files() if include_private else []),key=lambda p:p.as_posix());prefix=ROOT.name
+    files=sorted(safe_files()+(private_files() if include_private else []),key=lambda p:p.as_posix());prefix='DIAVIFIN_V4_RC8'
     manifest=''.join(hashlib.sha256((ROOT/p).read_bytes()).hexdigest()+'  '+p.as_posix()+'\n' for p in files)
     with ZipFile(output,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
         for p in files:z.write(ROOT/p,prefix+'/'+p.as_posix())

@@ -6,7 +6,7 @@ import json, os, re
 from pathlib import Path
 from datetime import date,datetime
 from decimal import Decimal
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import create_engine,text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
@@ -127,14 +127,15 @@ def read_projection(wid,revision,digest,table,after,limit):
 
 def authorized_source(wid,user):
     with c.engine().begin() as conn:
-        row,_=c.access(conn,wid,user)
+        row,_=c.indexed_read(conn,wid,user)
         return row['revision'],state_digest(json.loads(row['state']))
 
 @router.get('/workspaces/{wid}/normalized')
-def normalized(wid:str,table:str|None=None,after:int=Query(0,ge=0,le=9223372036854775807),limit:int=Query(50,ge=1,le=100),user=Depends(c.require_user)):
+def normalized(wid:str,response:Response,table:str|None=None,after:int=Query(0,ge=0,le=9223372036854775807),limit:int=Query(50,ge=1,le=100),user=Depends(c.require_user)):
     revision,digest=authorized_source(wid,user)
     if table is not None and table not in COLUMNS:raise HTTPException(404,'Registre non disponible.')
     result=read_projection(wid,revision,digest,table,after,limit)
     # Recheck access after the external read, before returning the response.
     if authorized_source(wid,user)!=(revision,digest):raise HTTPException(409,'Source modifiée pendant la lecture. Actualiser.')
+    response.headers['Cache-Control']='no-store'
     return result

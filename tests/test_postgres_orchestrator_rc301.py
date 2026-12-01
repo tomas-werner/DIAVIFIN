@@ -17,6 +17,8 @@ assert r.catalog_ok(GOOD)
 assert ('psql','database/RC321_reconciliation_audit.sql') in r.PROFILES['unified'][1]
 assert ('python','tests/test_cloud_projection_rc325a.py','--postgres') in r.PROFILES['cloud-projection'][1]
 assert ('psql','database/migrations/025_cloud4_transaction_recipe.sql') in r.PROFILES['cloud-journal'][1]
+assert ('psql','database/migrations/026_cloud7_relation_indexes.sql') in r.PROFILES['cloud-journal'][1]
+assert ('psql','database/RC_CLOUD7_relation_test.sql') in r.PROFILES['cloud-journal'][1]
 assert ('python','tests/test_cloud_journal_rc325a.py','--postgres') in r.PROFILES['cloud-journal'][1]
 for key,value in [('database_is_disposable',False),('server_version_num',150005),('encoding','LATIN1'),('schemas',18),('tables',146),('foreign_keys',719),('rls_expected',11),('rls_missing',1),('sage_views_missing_protection',1),('invalid_indexes',1),('pilot_tables_in_normalized',1),('production_authorized',True)]:
     assert not r.catalog_ok({**GOOD,key:value}),key
@@ -74,6 +76,7 @@ def scenario(fake,profiles):
     assert report['production_authorized'] is False
     return report
 fake=Fake();report=scenario(fake,list(r.PROFILES));assert report['all_profiles_passed'] and report['cleanup_passed']
+assert r.steps_complete(report,list(r.PROFILES))
 assert fake.calls[-1][0][-3:]==['down','--volumes','--remove-orphans']
 assert len({env['PGDATABASE'] for cmd,env in fake.calls if cmd[0]=='psql'})==len(r.PROFILES)+1
 assert len([cmd for cmd,env in fake.calls if cmd[0]=='psql' and cmd[-1].startswith('CREATE DATABASE ')])==len(r.PROFILES)

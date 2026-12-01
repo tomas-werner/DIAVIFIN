@@ -522,44 +522,47 @@ def validate_record_scope(state, previous, records, company):
             raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
 
 
-def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None):
+def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None):
     wid=old['id']
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
     verified_revisions=ensure_record_index(c,old)
     state,serialized,company,records=normalize_state(state,old['company_id'])
     prev=json.loads(old['state']); editors=json.loads(old['editors'])
+    previous_records=record_map(prev)
     from .write_access import enforce_state
     enforce_state(c,wid,user,prev,state,records,ledger_operation)
     if role!='reviewer' and any(state[k]!=prev[k] for k in ['customFields','customForms','customModules','formulas']): raise HTTPException(403,'Configuration réservée au contrôleur.')
     from .customization_controls import validate_configuration
-    validate_configuration(prev,state,record_map(prev),records)
-    validate_record_scope(state,record_map(prev),records,company)
+    validate_configuration(prev,state,previous_records,records)
+    validate_record_scope(state,previous_records,records,company)
     from .accounting_ledger import validate_guard
-    validate_guard(record_map(prev),records,ledger_operation)
+    validate_guard(previous_records,records,ledger_operation)
     from .sage_intake import validate_receipts
-    validate_receipts(record_map(prev),records,server_sage_batch_id)
+    validate_receipts(previous_records,records,server_sage_batch_id)
     from .statement_builder import validate_receipts as validate_statement_receipts
-    validate_statement_receipts(record_map(prev),records,server_statement_batch_id)
+    validate_statement_receipts(previous_records,records,server_statement_batch_id)
     from .accounting_reference import validate_receipts as validate_reference_receipts
-    validate_reference_receipts(record_map(prev),records,server_reference_batch_id)
+    validate_reference_receipts(previous_records,records,server_reference_batch_id)
     from .closing_review import validate_receipts as validate_closing_receipts
-    validate_closing_receipts(record_map(prev),records,server_closing_batch_id)
+    validate_closing_receipts(previous_records,records,server_closing_batch_id)
     from .sage_exchange import validate_receipts as validate_exchange_receipts
-    validate_exchange_receipts(record_map(prev),records,server_exchange_batch_id)
+    validate_exchange_receipts(previous_records,records,server_exchange_batch_id)
     from .external_adapter import validate_receipts as validate_external_receipts
-    validate_external_receipts(record_map(prev),records,server_external_batch_id)
+    validate_external_receipts(previous_records,records,server_external_batch_id)
     from .annual_close import validate_receipts as validate_annual_receipts
-    validate_annual_receipts(record_map(prev),records,server_annual_batch_id)
+    validate_annual_receipts(previous_records,records,server_annual_batch_id)
     from .chart_import import validate_receipts as validate_chart_receipts
-    validate_chart_receipts(record_map(prev),records,server_chart_batch_id)
+    validate_chart_receipts(previous_records,records,server_chart_batch_id)
+    from .import_center import validate_receipts as validate_import_center_receipts
+    validate_import_center_receipts(previous_records,records,server_import_center_batch_id)
     from .entry_controls import validate_entry_controls
-    validate_entry_controls(record_map(prev),records)
+    validate_entry_controls(previous_records,records)
     from .reporting_controls import validate_reporting
-    validate_reporting(record_map(prev),records,role)
+    validate_reporting(previous_records,records,role)
     from .financial_server import validate_server_reports
-    validate_server_reports(c,wid,record_map(prev),records,server_report_id)
+    validate_server_reports(c,wid,previous_records,records,server_report_id)
     from .review_controls import validate_review
-    validate_review(record_map(prev),records)
+    validate_review(previous_records,records)
     changed=validate_transitions(prev,records,editors,role,user['id'],ledger_operation)
     from .workflow_builder import enforce as enforce_workflow
     workflow_at=int(time.time())
@@ -569,7 +572,7 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     revision=old['revision']+1
     res=c.execute(update(spaces).where(spaces.c.id==wid,spaces.c.revision==old['revision']).values(revision=revision,state=serialized,company_id=company,editors=dumps(editors)))
     if res.rowcount!=1: raise HTTPException(409,'Conflit de version : recharger le dossier.')
-    index_changes(c,wid,record_map(prev),records,revision,user['id'],now=workflow_at,previous_revisions=verified_revisions)
+    index_changes(c,wid,previous_records,records,revision,user['id'],now=workflow_at,previous_revisions=verified_revisions)
     c.execute(insert(versions).values(workspace_id=wid,revision=revision,actor_id=user['id'],created=int(time.time()),state=serialized,summary=f'{changed} ligne(s) créée(s) ou modifiée(s); '+('configuration RC9 modifiée' if any(state[k]!=prev[k] for k in ('customFields','customForms','customModules','formulas')) else 'transaction registre')))
     from .pilot_repository import verify_head
     persisted=c.execute(select(spaces).where(spaces.c.id==wid)).mappings().one()

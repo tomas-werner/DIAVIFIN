@@ -1,0 +1,129 @@
+"""V4 controlled distribution of Sage source groups into existing journal drafts.
+No inferred invoices, bank statement lines, fiscal declarations or official postings.
+"""
+from collections import defaultdict
+import re
+from hashlib import sha256
+from . import accounting_ledger as ledger
+from . import collaboration as c
+
+MAX_DETAIL_LINES = 5000
+MAX_ENTRIES = 1000
+
+
+def journal_digest(entry, lines):
+    """Freeze source fields, not workflow timestamps, status or retirement flags."""
+    header={k:v for k,v in entry['values'].items() if k!='posting_state'}
+    return sha256(c.dumps({'entry':header,'source':entry['sage_source'],
+        'lines':[{'id':r['id'],'values':r['values'],'account_code':r['ledger_account_code'],'account_name':r['ledger_account_name']} for r in sorted(lines,key=lambda r:r['values']['line_number'])]}).encode()).hexdigest()
+
+
+def plan(state, summary, balance, source):
+    from .sage_intake import active, receipt, FIELDS
+    co = active(state, 'core.company')[0]
+    cid, year = co['id'], summary['year_id']
+    issues = []
+    def issue(code, detail):
+        if len(issues) < 100:
+            issues.append({'code': code, 'detail': detail})
+    same = [(r, m) for r in active(state, 'imports.batch') if (m:=receipt(r)) and m.get('sha256') == summary['sha256'] and r.get('year') == year]
+    recovery = None
+    if same:
+        if len(same) != 1 or same[0][1].get('journal_manifest'):
+            issue('DUPLICATE_JOURNAL', 'Ce fichier a deja fait l’objet d’une reprise detaillee.')
+        else:
+            r, m = same[0]
+            keys = ('period_id', 'period_start', 'period_end', 'currency', 'encoding', 'opening_code')
+            if any(m.get(k) != summary.get(k) for k in keys):
+                issue('RECEIPT_CONTEXT', 'Le contexte differe du premier import.')
+            else:
+                rec = c.record_map(state)
+                sid = m['snapshot_id']; parent = rec.get(sid)
+                old = {x['record_id']: x for x in m['lines_manifest']}
+                current = {x['id']: x for x in active(state, 'accounting.balance_line') if x['values'].get('snapshot_id') == sid}
+                if (not parent or parent[0] != 'accounting.balance_snapshot' or parent[1].get('deleted')
+                    or parent[1]['values'].get('period_id') != summary['period_id'] or parent[1]['values'].get('revision') != m['new_version']
+                    or set(old) != set(current)):
+                    issue('RECEIPT_CHANGED', 'La balance initiale a change.')
+                elif any(current[rid]['values'].get('account_id') != x['account_id'] or any(str(current[rid]['values'].get(k)) != x[k] for k in FIELDS)
+                         or not rec.get(x['account_id']) or rec[x['account_id']][0] != 'accounting.account'
+                         or rec[x['account_id']][1].get('deleted') or rec[x['account_id']][1]['values'].get('code') != x['account_code'] for rid,x in old.items()):
+                    issue('RECEIPT_CHANGED', 'Les lignes ou comptes de la balance initiale ont change.')
+                else:
+                    recovery = r['id']
+    if summary['blocking_counts'] or summary['invalid_accounts']:
+        issue('SOURCE_INVALID', 'Corriger les anomalies de la source ou du plan.')
+    if summary['currency'] != 'MAD':
+        issue('CURRENCY', 'Journal controle disponible en MAD uniquement.')
+    if len(source) > MAX_DETAIL_LINES:
+        issue('DETAIL_LIMIT', f'La reprise detaillee accepte au maximum {MAX_DETAIL_LINES} lignes; balance seule possible.')
+    for e in state['rows'].get(ledger.ENTRY, []):
+        day = e['values'].get('accounting_date')
+        if e.get('company') == cid and e.get('year') == year and not e.get('deleted') and isinstance(day,str) and summary['period_start'] <= day <= summary['period_end']:
+            issue('OVERLAPPING_JOURNAL', 'Un journal existe deja dans ce perimetre; rapprocher avant toute reprise.'); break
+    accounts = {r['values']['code']: r for r in active(state,ledger.ACCOUNT) if r.get('company') == cid and isinstance(r['values'].get('code'),str)}
+    codes = set(accounts) | {x['account_code'] for x in balance}
+    provisional_classes = []
+    for x in balance:
+        ac = x['account_code']; a = accounts.get(ac)
+        if not re.fullmatch(r'[1-8][0-9]{3,15}',ac):
+            issue('ACCOUNT_CODE', f'Compte incompatible avec le journal CGNC : {ac}'); continue
+        if a and a['values'].get('account_class') not in (None,'',ac[0]):
+            v=a['values']
+            if a['status']=='draft' and v.get('source_type')=='import' and v.get('account_class')=='non_classe' and v.get('name')=='Compte provisoire '+ac and v.get('nature')=='other':
+                provisional_classes.append(ac)
+            else:issue('ACCOUNT_CLASS', f'Classe du compte {ac} a confirmer dans le plan comptable.')
+        if any(isinstance(child,str) and child != ac and child.startswith(ac) for child in codes) or (a and any(r['values'].get('parent_id') == a['id'] for r in accounts.values())):
+            issue('COLLECTIVE_ACCOUNT', f'Compte collectif non mouvementable : {ac}')
+    existing = defaultdict(list)
+    for j in active(state,ledger.JOURNAL):
+        if j.get('company') == cid and isinstance(j['values'].get('code'),str):
+            existing[j['values']['code']].append(j)
+    missing = {}; groups = defaultdict(list)
+    for line in source:
+        key = (line['date'],line['journal'],line['piece'])
+        groups[key].append(line)
+        code=line['journal']; opening=code.upper()==summary['opening_code']
+        if not re.fullmatch(r'[A-Z0-9_-]{1,16}',code) or not ledger.text(line['piece'],120) or not ledger.text(line['label']) or len(line['matching_code'])>80:
+            issue('GROUP_FIELDS',f'Champs incompatibles avec le journal controle, ligne {line["source_line"]}.')
+        if line['debit'] % 100 or line['credit'] % 100 or (line['debit']>0)==(line['credit']>0):
+            issue('JOURNAL_PRECISION',f'Ligne {line["source_line"]} : deux decimales exactes et un seul sens positif requis.')
+        js=existing.get(code,[])
+        if len(js)>1 or (js and (js[0]['values'].get('journal_type')=='opening' or code=='AN')!=opening):
+            issue('JOURNAL_REFERENCE',f'Journal {code} ambigu ou incompatible avec le report a nouveau.')
+        if not js:
+            if code=='AN' and not opening:issue('JOURNAL_REFERENCE','AN est reserve aux reports a nouveau.')
+            missing[code]='opening' if opening else 'general'
+        if opening and line['account_code'][0] not in '12345':
+            issue('OPENING_ACCOUNT',f'Compte de resultat dans les a-nouveaux : {line["account_code"]}')
+    if len(groups)>MAX_ENTRIES:issue('ENTRY_LIMIT',f'Plus de {MAX_ENTRIES} groupes; reprise detaillee bloquee.')
+    for (day,j,piece),ls in groups.items():
+        if not 2<=len(ls)<=200 or len({x['account_code'] for x in ls})<2 or sum(x['debit']-x['credit'] for x in ls)!=0:
+            issue('UNBALANCED_GROUP',f'Groupe {day} / {j} / {piece or "sans piece"} non equilibrable ou incomplet.')
+    return {'eligible':bool(groups) and not issues, 'issues':issues,'entries':len(groups),'lines':len(source),'missing_journals':sorted(missing),'journal_types':missing,'recovery_batch_id':recovery,'provisional_classes':provisional_classes}, groups
+
+
+def materialize(state, summary, distribution, groups, batch_id):
+    from .sage_intake import active, new_row, dec
+    cid=active(state,'core.company')[0]['id']; y=summary['year_id']; p=summary['period_id']
+    journals={r['values']['code']:r['id'] for r in active(state,ledger.JOURNAL) if isinstance(r['values'].get('code'),str)}
+    # Only exact legacy provisional draft accounts, explicitly authorized by caller.
+    for r in active(state,ledger.ACCOUNT):
+        code=r['values'].get('code')
+        if code in distribution['provisional_classes']:
+            r['values']['account_class']=code[0];ledger.touch(r)
+    for code,kind in distribution['journal_types'].items():
+        r=new_row(cid,'',{'code':code,'name':'Sage - '+code,'journal_type':kind,'source_type':'import'})
+        state['rows'].setdefault(ledger.JOURNAL,[]).append(r);journals[code]=r['id']
+    accounts={r['values']['code']:r['id'] for r in active(state,ledger.ACCOUNT) if isinstance(r['values'].get('code'),str)}
+    rec=c.record_map(state); manifests=[]
+    for i,((day,j,piece),lines) in enumerate(sorted(groups.items()),1):
+        body=ledger.EntryInput(revision=summary['workspace_revision'],year_id=y,period_id=p,journal_id=journals[j],accounting_date=day,
+            piece_reference=piece,entry_number=f'SAGE-{summary["sha256"][:16]}-{i:05d}',label=lines[0]['label'],
+            lines=[ledger.EntryLine(account_id=accounts[x['account_code']],label=x['label'],debit=dec(x['debit']),credit=dec(x['credit']),matching_code=x['matching_code']) for x in lines])
+        entry=ledger.build_entry(state,rec,cid,body);entry['values']['source_type']='import'
+        entry['sage_source']={'batch_id':batch_id,'sha256':summary['sha256'],'source_lines':[x['source_line'] for x in lines]}
+        children=state['rows'][ledger.LINE][-len(lines):]
+        for row in children:row['values']['source_type']='import'
+        manifests.append({'entry_id':entry['id'],'line_ids':[r['id'] for r in children],'source_lines':[x['source_line'] for x in lines],'date':day,'journal':j,'piece':piece,'integrity_sha256':journal_digest(entry,children)})
+    return manifests

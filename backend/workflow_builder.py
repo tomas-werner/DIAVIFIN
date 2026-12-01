@@ -1,6 +1,7 @@
 """RC30.2: versioned, opt-in approval routing for selected pilot records.
 Never grants an action; the existing role, ACL and business gates remain mandatory.
 RC31.4 adds time-bounded routing delegation without granting ACL rights.
+Cloud10 protects invoice details and checks contribution history across linked rows.
 """
 import hashlib,json,time
 from decimal import Decimal
@@ -20,6 +21,14 @@ def reject(message,status=422):raise HTTPException(status,message)
 
 SLOTS={'reviewers':'review','approvers':'approve','senior_approvers':'approve'}
 MAX_DELEGATION_SECONDS=90*86400
+# Dossiers have exactly one locked company identity (collaboration.normalize_state).
+DETAILS={
+    'accounting.journal_line':('accounting.journal_entry','entry_id'),
+    'operations.invoice_line':('operations.invoice','invoice_id'),
+    'operations.invoice_due':('operations.invoice','invoice_id'),
+}
+PREPARATION_ACTIONS=('create','update','submitted','baseline','archive','restore')
+LOCKED_STATES={'submitted','reviewed','approved'}
 
 class Delegation(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -120,6 +129,92 @@ def routing_principal(conn,wid,uid,code,r,slot,at):
             if eligible(conn,wid,g['principal_id'],code,act):return g['principal_id']
     return None
 
+def routing_readiness(conn,wid,rules,at):
+    """Assess saved routing availability, not permission for a specific record."""
+    result={}
+    for code,r in rules.items():
+        routes={}
+        for slot in SLOTS:
+            candidates=set(r[slot])|{g['delegate_id'] for g in r.get('delegations',[]) if g['slot']==slot}
+            routes[slot]=[(uid,principal) for uid in sorted(candidates)
+                          if (principal:=routing_principal(conn,wid,uid,code,r,slot,at)) is not None]
+        reviewers=routes['reviewers']
+        def path(slot):
+            return any(not r['distinct'] or not set(rev).intersection(app)
+                       for rev in reviewers for app in routes[slot])
+        result[code]={
+            'eligible_reviewers':len(reviewers),
+            'eligible_approvers':len(routes['approvers']),
+            'eligible_senior_approvers':len(routes['senior_approvers']),
+            'ordinary_route_available':path('approvers'),
+            'senior_route_available':path('senior_approvers') if r['threshold_mad'] is not None else None,
+        }
+    return result
+
+
+def detail_parent(pair):
+    if not pair or pair[0] not in DETAILS:return None
+    code,key=DETAILS[pair[0]]
+    parent=pair[1]['values'].get(key)
+    return (code,parent) if isinstance(parent,str) and parent else None
+
+
+def material(row):
+    # Status/version/timestamps may change through the independent row workflow.
+    return {k:v for k,v in row.items() if k not in ('status','version','updated')}
+
+
+def guard_invoice_details(prior,records):
+    """Freeze financial content under a configured invoice, in either direction.
+
+    A return to draft must precede editing in a separate transaction. Child
+    status-only transitions remain independent (not an invoice certification).
+    """
+    for rid in prior.keys()|records.keys():
+        old,new=prior.get(rid),records.get(rid)
+        if not any(p and p[0] in ('operations.invoice_line','operations.invoice_due') for p in (old,new)):continue
+        if old and new and material(old[1])==material(new[1]):continue
+        if new and not new[1].get('deleted'):
+            ref=detail_parent(new)
+            parent=records.get(ref[1]) if ref else None
+            if (not parent or parent[0]!='operations.invoice' or parent[1].get('deleted')
+                    or any(parent[1].get(k)!=new[1].get(k) for k in ('company','year'))):
+                reject('Ligne ou echeance de facture sans en-tete actif du meme exercice.')
+        for ref in {detail_parent(old),detail_parent(new)}-{None}:
+            parent_code,parent_id=ref
+            if parent_code!='operations.invoice':continue
+            for source in (prior,records):
+                parent=source.get(parent_id)
+                if parent and parent[0]==parent_code and (parent[1]['status'] in LOCKED_STATES or parent[1].get('deleted')):
+                    reject('Facture sous circuit configure : retourner son en-tete en brouillon avant de modifier ses lignes ou echeances.',409)
+
+
+def linked_details(prior,records):
+    """Index linked details once per transaction, including archived rows."""
+    links={}
+    for source in (prior,records):
+        for child_id,pair in source.items():
+            ref=detail_parent(pair)
+            if ref:links.setdefault(ref,set()).add(child_id)
+    return links
+
+
+def contributors_for(conn,wid,prior,records,code,rid,uid,links):
+    ids=sorted({rid}|links.get((code,rid),set()))
+    events=c.record_events.c
+    contributors=set()
+    # Bound SQL parameters even with large journals and SQLite test databases.
+    for start in range(0,len(ids),400):
+        contributors.update(conn.execute(select(events.actor_id).where(events.workspace_id==wid,
+            events.record_id.in_(ids[start:start+400]),events.action.in_(PREPARATION_ACTIONS)).distinct()).scalars())
+    for child_id in ids:
+        old,new=prior.get(child_id),records.get(child_id)
+        if child_id==rid or old==new:continue
+        if not old or not new or material(old[1])!=material(new[1]) or (new[1]['status']=='submitted' and old[1]['status']!='submitted'):
+            contributors.add(uid)
+    return contributors
+
+
 def roster(conn,wid):
     return [dict(r) for r in conn.execute(select(c.users.c.id,c.users.c.name,c.users.c.active,c.members.c.role).join(c.members,c.members.c.user_id==c.users.c.id).where(c.members.c.workspace_id==wid).order_by(c.users.c.name)).mappings()]
 
@@ -133,7 +228,9 @@ def get_admin(wid:str,user=Depends(c.require_admin)):
     with c.engine().begin() as conn:
         space=admin_lock(conn,wid,user);p=current(conn,wid)
         hist=[dict(x) for x in conn.execute(select(c.workflow_policies.c.version,c.workflow_policies.c.base_revision,c.workflow_policies.c.actor_id,c.workflow_policies.c.created,c.workflow_policies.c.reason).where(c.workflow_policies.c.workspace_id==wid).order_by(c.workflow_policies.c.version.desc()).limit(50)).mappings()]
-        return {'policy':p,'forms':FORMS,'threshold_forms':sorted(THRESHOLD_FORMS),'members':roster(conn,wid),'history':hist,'label':space['label']}
+        return {'policy':p,'forms':FORMS,'threshold_forms':sorted(THRESHOLD_FORMS),'members':roster(conn,wid),
+                'history':hist,'label':space['label'],'company_id':space['company_id'],
+                'readiness':routing_readiness(conn,wid,p['rules'],int(time.time()))}
 
 @router.put('/admin/workspaces/{wid}/workflow-policy',dependencies=[Depends(c.write_guard)])
 def set_admin(wid:str,b:Change,user=Depends(c.require_admin)):
@@ -205,6 +302,8 @@ def enforce(conn,wid,user,prev,records,at=None):
     p=current(conn,wid);rules=p['rules']
     if not rules:return
     prior=c.record_map(prev);uid=user['id'];now=int(time.time()) if at is None else at
+    if 'operations.invoice' in rules:guard_invoice_details(prior,records)
+    links=linked_details(prior,records)
     for rid,(code,row) in records.items():
         r=rules.get(code);old=prior.get(rid)
         if not r or not old or old[1]['status']==row['status']:continue
@@ -223,7 +322,7 @@ def enforce(conn,wid,user,prev,records,at=None):
         principal=routing_principal(conn,wid,uid,code,r,slot,now)
         if principal is None:reject('Action hors circuit de validation configure ou delegation inactive.',403)
         # Do not let a preparer become a reviewer just because another user submitted.
-        contributors=set(conn.execute(select(c.record_events.c.actor_id).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==rid,c.record_events.c.action.in_(['create','update','submitted','baseline']))).scalars())
+        contributors=contributors_for(conn,wid,prior,records,code,rid,uid,links)
         if {uid,principal}&contributors:reject('Un preparateur ne peut ni controler ni approuver cette operation.',403)
         if after=='approved':
             hist=conn.execute(select(c.record_events.c.actor_id,c.record_events.c.revision,c.record_events.c.created).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==rid,c.record_events.c.action=='reviewed').order_by(c.record_events.c.revision.desc()).limit(1)).first()

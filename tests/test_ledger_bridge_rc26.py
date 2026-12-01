@@ -7,14 +7,17 @@ from pathlib import Path
 from decimal import Decimal
 from sqlalchemy import create_engine,text
 from sqlalchemy.engine import URL
+from sqlalchemy.pool import StaticPool
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from backend import ledger_bridge as bridge
 from tests.test_business_integration_rc7 import setup,H,grant
 from backend.ledger_bridge import approved_plan,source,publish,read_snapshot,state_digest
 from fastapi import HTTPException
 
 
 def sqlite_target():
-    engine=create_engine('sqlite://')
+    engine=create_engine('sqlite://',poolclass=StaticPool,connect_args={'check_same_thread':False})
     with engine.begin() as conn:
         for schema in ['core','accounting','ledger_projection']: conn.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
         ddl=[
@@ -68,8 +71,10 @@ def main():
         with engine.begin() as t:assert publish(t,wid,sc,rev,digest,p)['status']=='published'
         with engine.begin() as t:
             assert publish(t,wid,sc,rev,digest,p)['status']=='already_published'
-            data=read_snapshot(t,wid,rev,digest,target,0,2);assert len(data['items'])==2 and data['snapshot']['line_count']==3 and data['official_posting'] is False
-            try:read_snapshot(t,wid,rev+1,digest,target,0,2);raise AssertionError('Expected stale rejection')
+            data=read_snapshot(t,wid,rev,digest,target,0,2,plan=p);assert len(data['items'])==2 and data['snapshot']['line_count']==3 and data['official_posting'] is False
+            assert data['reconciliation']=={'status':'verified','coverage':'historical_approved_journal_fields','entry_rows_verified':1,'line_rows_verified':3}
+            assert data['source_of_truth']=='pilot_register' and not data['production_authorized']
+            try:read_snapshot(t,wid,rev+1,digest,target,0,2,plan=p);raise AssertionError('Expected stale rejection')
             except HTTPException as exc:assert exc.status_code==409
         broken=copy.deepcopy(p);broken['lines'][0]['account_code']='9999'
         try:
@@ -91,11 +96,56 @@ def main():
             # Deliberately corrupt a throwaway target to prove API and idempotence fail closed.
             with engine.begin() as t:
                 t.execute(text('DELETE FROM ledger_projection.seal WHERE revision=:r'),dict(r=rev2))
-                try:read_snapshot(t,wid,rev2,dg2,target,0,2);raise AssertionError('Unsealed snapshot exposed')
+                try:read_snapshot(t,wid,rev2,dg2,target,0,2,plan=p2);raise AssertionError('Unsealed snapshot exposed')
                 except HTTPException as exc:assert exc.status_code==409
                 try:publish(t,wid,sc,rev2,dg2,p2);raise AssertionError('Unsealed snapshot accepted as already published')
                 except ValueError:pass
                 t.execute(text('INSERT INTO ledger_projection.seal VALUES(:w,:c,:r)'),dict(w=wid,c=target,r=rev2))
+        if not pg:
+            # The manifest and global totals can stay correct despite corrupt content.
+            # Each mutation is isolated and rolled back on the disposable SQLite adapter.
+            mutations=[
+                "UPDATE ledger_projection.entry SET label='ALTERED' WHERE revision=:r",
+                "UPDATE ledger_projection.entry SET journal_code='OD' WHERE revision=:r AND journal_code='VT'",
+                "UPDATE ledger_projection.line SET account_code='9999' WHERE revision=:r",
+                "UPDATE ledger_projection.line SET source_line_id=source_line_id||'-wrong' WHERE revision=:r",
+                "UPDATE ledger_projection.line SET label='ALTERED' WHERE revision=:r",
+                "UPDATE ledger_projection.line SET credit=CASE WHEN account_code='7111' THEN 200 WHEN account_code='4455' THEN 1000.25 ELSE credit END WHERE revision=:r AND source_entry_id=:eid",
+                "DELETE FROM ledger_projection.line WHERE revision=:r AND source_entry_id=:eid AND line_number=1",
+                "UPDATE ledger_projection.snapshot SET line_count=line_count+1 WHERE revision=:r",
+            ]
+            for stmt in mutations:
+                with engine.begin() as t:
+                    tx=t.begin_nested()
+                    try:
+                        changed=t.execute(text(stmt),dict(r=rev2,eid=eid));assert changed.rowcount>0,stmt
+                        try:read_snapshot(t,wid,rev2,dg2,target,0,2,plan=p2);raise AssertionError('Divergent content exposed')
+                        except HTTPException as exc:assert exc.status_code==409
+                        try:publish(t,wid,sc,rev2,dg2,p2);raise AssertionError('Divergent content accepted as published')
+                        except ValueError:pass
+                    finally:tx.rollback()
+            # Actual pilot API with a mocked PostgreSQL transport to the same checked
+            # SQLite target. SQL role checks and RLS remain real-PG recipe obligations.
+            def local_target(w,r,d,plan,off,lim):
+                with engine.begin() as t:return read_snapshot(t,w,r,d,target,off,lim,plan=plan)
+            endpoint=url+'/ledger-projection'
+            with patch.object(bridge,'read_target',side_effect=local_target) as reader:
+                first=a.get(endpoint,params={'limit':2});first.raise_for_status()
+                assert first.headers['cache-control']=='no-store' and first.json()['reconciliation']['line_rows_verified']==6
+                pin={'expected_revision':rev2,'expected_sha256':dg2,'limit':2,'offset':2}
+                second=a.get(endpoint,params=pin);second.raise_for_status();assert len(second.json()['items'])==2
+                calls=reader.call_count
+                for bad in ({'expected_revision':rev2},{'expected_sha256':dg2},{**pin,'expected_revision':rev2-1},{**pin,'expected_sha256':'0'*64}):
+                    assert a.get(endpoint,params=bad).status_code in (409,422)
+                assert o.get(endpoint).status_code==404 and reader.call_count==calls
+                # Fail closed if source access is revoked or revision changes during read.
+                with patch.object(bridge,'source',side_effect=[(sc,rev2,st2),(sc,rev2+1,st2)]):
+                    assert a.get(endpoint).status_code==409
+                with patch.object(bridge,'source',side_effect=[(sc,rev2,st2),HTTPException(403,'Revoked')]):
+                    assert a.get(endpoint).status_code==403
+                grant(a,adm,ids['editor']);calls=reader.call_count
+                assert e.get(endpoint).status_code==403 and reader.call_count==calls
+            print('PASS Cloud9: 8 corruptions refused; exact readback, duplicate publication check, pinned API pagination, access and revision recheck.')
         # API fail closed without configuration; authorized source required before reader.
         assert o.get(url+'/ledger-projection').status_code==404
         assert a.get(url+'/ledger-projection').status_code==503
