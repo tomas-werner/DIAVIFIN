@@ -1,0 +1,51 @@
+"""Measured synthetic SQLite HTTP concurrency; not production capacity or SLO."""
+import concurrent.futures,copy,json,math,os,statistics,sys,tempfile,threading,time
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from backend.server import app
+from backend import collaboration as c
+from fastapi.testclient import TestClient
+from tests.test_records import row
+from backend.migrate_records import verify_all
+
+H={'X-DIAVIFIN-Request':'workspace'};N=8;LINES=500;ROUNDS=2;BASE='/api/collab'
+
+def latency(values):
+    return {'median_ms':round(statistics.median(values),1),'p95_ms':round(sorted(values)[math.ceil(.95*len(values))-1],1),'max_ms':round(max(values),1)}
+
+def main():
+ with tempfile.TemporaryDirectory() as td:
+    os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'load.sqlite3')
+    c.create_account('rc303-admin','Synthetic admin','Synthetic-test-1!',True)
+    def login(n,p):
+        t=TestClient(app);t.post(BASE+'/login',headers=H,json={'login':n,'password':p}).raise_for_status();return t
+    a=login('rc303-admin','Synthetic-test-1!');wid=a.post(BASE+'/admin/workspaces',headers=H,json={'label':'Synthetic load RC30.3'}).json()['id'];url=BASE+'/workspaces/'+wid;clients=[]
+    for i in range(N):
+        name=f'rc303-user-{i}';pw=f'Synthetic-test-{i+10}!';uid=c.create_account(name,f'Editor {i}',pw);a.put(BASE+'/admin/workspaces/'+wid+'/members',headers=H,json={'user_id':uid,'role':'editor'}).raise_for_status();clients.append(login(name,pw))
+    s=c.empty_state();s['rows']={'core.company':[row('co',dict(code='LOAD',legal_name='Synthetic'))],'core.establishment':[row(f'e{i}',dict(code=f'E{i}',name=f'Synthetic {i}'),'co') for i in range(LINES)]}
+    a.put(url,headers=H,json={'revision':0,'state':s}).raise_for_status();lat=[];started=time.perf_counter()
+    def roundtrip(ids,tag):
+        base=a.get(url).json();rows={r['id']:r for r in base['state']['rows']['core.establishment']};bar=threading.Barrier(N)
+        def write(i):
+            rid=ids[i];r=copy.deepcopy(rows[rid]);r['values']['name']=f'{tag}-{i}';r['version']+=1
+            body={'base_revision':base['revision'],'changes':[{'form_code':'core.establishment','record':r,'expected_revision':base['row_revisions'][rid]}]}
+            bar.wait(timeout=15);t=time.perf_counter();resp=clients[i].patch(url+'/records',headers=H,json=body);return i,resp.status_code,(time.perf_counter()-t)*1000
+        with concurrent.futures.ThreadPoolExecutor(max_workers=N) as pool:return list(pool.map(write,range(N)))
+    expected={}
+    for rd in range(ROUNDS):
+        ids=[f'e{rd*N+i}' for i in range(N)];out=roundtrip(ids,f'round{rd}');assert all(code==200 for _,code,_ in out),out
+        lat.extend(t for _,_,t in out);expected.update({rid:f'round{rd}-{i}' for i,rid in enumerate(ids)})
+    collision=roundtrip(['e499']*N,'collision');assert sorted(code for _,code,_ in collision)==[200]+[409]*(N-1),collision
+    winner=next(i for i,code,_ in collision if code==200);expected['e499']=f'collision-{winner}'
+    reads=[]
+    def read(i):
+        t=time.perf_counter();r=clients[i].get(url+'/records?form_code=core.establishment&limit=50');r.raise_for_status();assert r.json()['total']==LINES and len(r.json()['records'])==50;return (time.perf_counter()-t)*1000
+    with concurrent.futures.ThreadPoolExecutor(max_workers=N) as pool:reads=list(pool.map(read,range(N)))
+    final=a.get(url).json();actual={r['id']:r['values']['name'] for r in final['state']['rows']['core.establishment']};assert len(actual)==LINES and all(actual[k]==v for k,v in expected.items()) and final['revision']==1+N*ROUNDS+1
+    assert verify_all()['records']==LINES+1
+    with c.engine().connect() as db:
+        plan=db.exec_driver_sql('EXPLAIN QUERY PLAN SELECT record_id FROM pilot_records WHERE workspace_id=? AND form_code=? AND fiscal_year_id IS NULL AND deleted=0 AND status=?',(wid,'core.establishment','draft')).fetchall()
+        assert any('ix_pilot_records_scope' in str(x) for x in plan),plan
+    print('PASS RC30.3 benchmark '+json.dumps({'concurrent_editors':N,'synthetic_records':LINES+1,'disjoint_writes':len(lat),'collision_successes':1,'collision_rejections':N-1,'lost_updates':0,'scope_index_used_for_sample_query':True,'write_latency':latency(lat),'collision_latency':latency([t for _,_,t in collision]),'paginated_read_latency':latency(reads),'elapsed_s':round(time.perf_counter()-started,2),'scope':'SQLite; in-process HTTP API; synthetic, no TLS network or actual business load'},sort_keys=True))
+
+if __name__=='__main__':main()

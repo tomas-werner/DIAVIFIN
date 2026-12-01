@@ -25,7 +25,11 @@ def inspect_runtime(conn, expected_database):
     except (RuntimeError,ValueError):result['schema_compatible']=False
     result['dml_access']=False;result['not_table_owner']=False;result['no_truncate_trigger']=False
     if result['schema_compatible']:
-        result['dml_access']=all(all(conn.execute(text("SELECT has_table_privilege(current_user,:t,'SELECT'),has_table_privilege(current_user,:t,'INSERT'),has_table_privilege(current_user,:t,'UPDATE'),has_table_privilege(current_user,:t,'DELETE')"),{'t':'public.'+t.name}).one()) for t in meta.sorted_tables)
+        result['dml_access']=True
+        for t in meta.sorted_tables:
+            actual=tuple(conn.execute(text("SELECT has_table_privilege(current_user,:t,'SELECT'),has_table_privilege(current_user,:t,'INSERT'),has_table_privilege(current_user,:t,'UPDATE'),has_table_privilege(current_user,:t,'DELETE')"),{'t':'public.'+t.name}).one())
+            expected=(True,True,False,False) if t.name=='pilot_workflow_policies' else (True,True,True,True)
+            result['dml_access']=result['dml_access'] and actual==expected
         result['not_table_owner']=not conn.execute(text("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND pg_has_role(current_user,c.relowner,'MEMBER'))")).scalar_one()
         result['no_truncate_trigger']=not any(any(conn.execute(text("SELECT has_table_privilege(current_user,:t,'TRUNCATE'),has_table_privilege(current_user,:t,'TRIGGER')"),{'t':'public.'+t.name}).one()) for t in meta.sorted_tables)
     checks=[v for k,v in result.items() if k!='server_version_num']

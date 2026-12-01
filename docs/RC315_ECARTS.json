@@ -1,0 +1,146 @@
+{
+  "version": "3.0 RC31.5",
+  "production_authorized": false,
+  "gaps": [
+    {
+      "id": "SQL-01",
+      "priority": "P0",
+      "gap": "PostgreSQL réel non exécuté",
+      "suggested_owner": "IT/DBA",
+      "acceptance": "17 profils de recette reussis sur PostgreSQL 16 jetable ; contraintes, RLS, concurrence, projection et restauration reelle",
+      "status": "open",
+      "progress": "Profil external-batches ajouté. 0/17 exécutés ; prérequis absents."
+    },
+    {
+      "id": "SQL-02",
+      "priority": "P0",
+      "gap": "Pilote et modèle normalisé distincts",
+      "suggested_owner": "Architecture/DBA",
+      "acceptance": "Mapping intégral, réconciliation des projections, stratégie source maître, tests de bascule/repli",
+      "status": "open",
+      "progress": "Publication commune préparée sur 26 tables métier/référentiels candidates + journal projeté RC26, même révision et empreinte, rollback local sur adaptateur SQLite testé. Unification complète et lecteurs SQL étendus restent à réaliser."
+    },
+    {
+      "id": "SQL-03",
+      "priority": "P1",
+      "gap": "5 formulaires locaux et 1 champ sans mapping",
+      "suggested_owner": "Architecture/métiers",
+      "acceptance": "Relations explicites, migrations testées, couverture vérifiée",
+      "status": "open",
+      "progress": "5 alias et relation workflow.task.collaborator_id déclarés ; audit 115/115 cibles. Migration 022 auditée statiquement et simulation locale testée ; exécution PostgreSQL et validation métier restantes."
+    },
+    {
+      "id": "SQL-04",
+      "priority": "P1",
+      "gap": "528 FK candidates à la revue d’indexation, 5 clauses ALTER non interprétées",
+      "suggested_owner": "DBA",
+      "acceptance": "Catalogue réel et plans d'exécution ; validation des index retenus",
+      "status": "open",
+      "progress": "Inventaire RC31.2 ; pas de création d’index sans plan réel."
+    },
+    {
+      "id": "ACC-01",
+      "priority": "P0",
+      "gap": "Référentiel et balances officielles MPI non validés",
+      "suggested_owner": "Comptabilité",
+      "acceptance": "Plans et mappings officiels par societe/exercice, verification du referentiel applicable, rapprochement aux balances et etats approuves; MPI uniquement dossier de test",
+      "status": "open",
+      "progress": "Catalogue 17 options; CGNC general par defaut; import CSV additif documente; mappings obsoletes refuses; modeles sectoriels non implementes bloques; plan officiel exhaustif non fourni."
+    },
+    {
+      "id": "ACC-02",
+      "priority": "P1",
+      "gap": "Clôture, affectation résultat, cessions, ETIC/tableau de financement incomplets",
+      "suggested_owner": "Comptabilité",
+      "acceptance": "Recette metier annuelle, affectation resultat, cessions, ETIC/tableau de financement, rapprochement et cloture reglementaire",
+      "status": "open",
+      "progress": "Verrou du journal annuel, comparaison de six colonnes, controle comptes de resultat soldes, RAN de la balance attestee et restauration verifies localement. Pas de cloture legale ni verrou global de tous modules."
+    },
+    {
+      "id": "TAX-01",
+      "priority": "P1",
+      "gap": "TVA exigible et déclarations complètes",
+      "suggested_owner": "Fiscalité",
+      "acceptance": "Règles datées et cas de recette documentés, rapprochement aux déclarations",
+      "status": "open"
+    },
+    {
+      "id": "EXT-01",
+      "priority": "P0",
+      "gap": "Sage natif non connecté",
+      "suggested_owner": "IT/comptabilité",
+      "acceptance": "Édition/version, adaptateur autorisé, idempotence, preuve de retour et non-double comptabilisation",
+      "status": "open",
+      "progress": "Précontrôle par lot, reçu atomique, rejeu strict, restauration et revue indépendante testés localement. Édition/API Sage et recette native indisponibles."
+    },
+    {
+      "id": "EXT-02",
+      "priority": "P0",
+      "gap": "Avialux non fusionné",
+      "suggested_owner": "IT/juridique",
+      "acceptance": "Code autorisé, commit/licence, mapping, tests et intégration complète",
+      "status": "open",
+      "progress": "Même contrat neutre de réception par lot testé pour Avialux ; aucun connecteur ni code source Avialux incorporé, intégration complète reste ouverte."
+    },
+    {
+      "id": "SEC-01",
+      "priority": "P0",
+      "gap": "Sécurité réseau, isolation et audit indépendant",
+      "suggested_owner": "IT/sécurité",
+      "acceptance": "TLS, MFA, ACL, RLS, segmentation, tests de sécurité et révocation",
+      "status": "open",
+      "progress": "Contrôles des habilitations du titulaire/délégué et de la séparation des responsabilités renforcés en RC31.4. Audit indépendant et sécurité réseau restent ouverts."
+    },
+    {
+      "id": "WF-01",
+      "priority": "P1",
+      "gap": "Workflows partiels",
+      "suggested_owner": "Finance/IT",
+      "acceptance": "Délégations, seuils factures, étapes additionnelles, tous modules demandés",
+      "status": "open",
+      "progress": "Délégations nominatives, UTC, niveau de validation, retrait et contrôle de séparation des responsabilités testés localement sur les trois circuits existants. Seuils TTC factures, étapes supplémentaires et extension aux autres opérations restent ouverts ; recette PostgreSQL et validation métier requises."
+    },
+    {
+      "id": "FIN-01",
+      "priority": "P1",
+      "gap": "Indicateurs et consolidation réglementaire incomplets",
+      "suggested_owner": "Finance",
+      "acceptance": "CAF, DSCR, ROIC, titres, minoritaires, marges internes, conversion ; jeux d'essai validés",
+      "status": "open"
+    },
+    {
+      "id": "BI-01",
+      "priority": "P1",
+      "gap": "Power Query/Power BI réel non exécuté",
+      "suggested_owner": "Finance/BI",
+      "acceptance": "Import M et contrôles relationnels, actualisation, droits et réconciliation",
+      "status": "open"
+    },
+    {
+      "id": "OPS-01",
+      "priority": "P0",
+      "gap": "Dimensionnement et PRA/PCA réels non validés",
+      "suggested_owner": "IT/direction",
+      "acceptance": "Volumes, charge cible, RPO/RTO, rétention, récupération hors site et PostgreSQL",
+      "status": "open"
+    },
+    {
+      "id": "UX-01",
+      "priority": "P1",
+      "gap": "Recette navigateur réseau sur site",
+      "suggested_owner": "IT/utilisateurs",
+      "acceptance": "Recette sur navigateur et postes cibles, controle des parcours dynamiques, utilisateurs et reseau reel",
+      "status": "open",
+      "progress": "10 parcours Chromium cibles reussis (API en processus), nouveau referentiel/import/verrou mobile; pas de recette reseau sur site."
+    },
+    {
+      "id": "UAT-01",
+      "priority": "P0",
+      "gap": "Réception métier et décision finale",
+      "suggested_owner": "Finance/IT/direction",
+      "acceptance": "Recette sur dossiers representatifs par secteur, validation comptable, PV signe, formation/support et decision GO",
+      "status": "open",
+      "progress": "Dossier de finalisation RC31.3, responsable et criteres de reception par blocage. Aucun GO automatique."
+    }
+  ]
+}

@@ -36,7 +36,7 @@ def fixture(tag):
 
 inv=Inventory();inv.feed(ROOT/'database/DIAVIFIN_database.sql')
 for t,columns in n.COLUMNS.items():assert set(columns)<=set(inv.table(t)['columns']),t
-assert set(n.COLUMNS)==set(TABLES) and len(TABLES)==12
+assert set(n.COLUMNS)==set(TABLES) and len(TABLES)==19
 s=fixture('A');p=prepare(s,'WA',1);assert len(p['rows'])==9 and p['summary']['bank_review']['inconsistent_statements']==0
 assert p['summary']['excluded_forms']=={'core.establishment':1}
 assert p['source_state_sha256']==state_digest(s)
@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory() as td:
             except HTTPException as ex:assert ex.status_code==404
         print('SKIP PostgreSQL apply/RLS: no disposable server configured; actual SQLite query fixture only')
     try:
-        q=v.get(ep);q.raise_for_status();assert q.json()['stale'] is False and len(q.json()['tables'])==12
+        q=v.get(ep);q.raise_for_status();assert q.json()['stale'] is False and len(q.json()['tables'])==19
         q=v.get(ep,params={'table':'treasury.bank_transaction','limit':1});q.raise_for_status();first=q.json();assert len(first['rows'])==1 and first['rows'][0]['cheque_number']=='000123' and first['next_after'] and first['rows'][0]['source_id']=='tx1' and len(first['rows'][0]['source_sha256'])==64
         q=v.get(ep,params={'table':'treasury.bank_transaction','after':first['next_after'],'limit':1});q.raise_for_status();assert q.json()['rows'][0]['original_label']=='Credit A' and q.json()['next_after'] is None
         assert v.get(ep,params={'table':'documents.document'}).status_code==404

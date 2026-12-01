@@ -26,3 +26,9 @@ data/
 *.key
 *.pem
 *.env
+
+# RC23: real company data must never be published
+DIAVIFIN_MPI.html
+private/
+
+DIAVIFIN_MPI.html

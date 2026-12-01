@@ -1,0 +1,3 @@
+# DIAVIFIN V3.0 — RC29.2
+
+Ouvrir `DIAVIFIN.html` (démonstration) ou `DIAVIFIN_MPI.html` (confidentiel). Dans FP&A et simulations > Financial Planning Center, la revue FP&A serveur utilise les scénarios et hypothèses natifs, avec chocs explicites, flux de trésorerie et écarts budget/réalisé RC15 par compte. Le HTML autonome conserve le studio FP&A local. L'analyse serveur nécessite un dossier collaboratif et des hypothèses enregistrées. Aucun chiffre MPI nouveau, aucune écriture ni connexion externe. Voir `docs/V30_RC292_RELEASE.md` et `docs/TEST_RESULTS_RC292.json`. Candidat de recette, NO-GO production.

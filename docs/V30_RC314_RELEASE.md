@@ -1,0 +1,20 @@
+# RC31.4 — Workflows et délégations temporaires
+
+## Périmètre livré
+
+- Règles par dossier/société et opération dans les trois circuits déjà couverts : écriture contrôlée RC22, règlement, en-tête de facture/avoir.
+- Délégations nominatives, temporelles, motivées et versionnées. Titulaire direct et délégué doivent rester habilités pour le niveau concerné. Ni transmission d'ACL ni délégation en chaîne. Sélection du niveau renforcé inchangée.
+- Séparation des responsabilités : vérification des acteurs réels ET des titulaires des droits de routage ; refus de la validation par un préparateur ou son délégué et, si la distinction est requise, refus de deux acteurs représentant un même titulaire. Le contrôle précédent doit encore être valide au moment de l'approbation.
+- Retrait pur d'une délégation possible en cours de traitement, sans ouvrir de nouvelles routes. Changement de titulaire, de seuil ou ajout d'une délégation interdit lorsqu'une opération du circuit est soumise ou contrôlée.
+- Historique des politiques conservé avec empreinte vérifiée, versions antérieures compatibles. La modification du registre se fait sous le verrou du dossier, avec un instant UTC serveur partagé entre contrôle du routage et journal d'événements. Les droits ne sont pas figés par une délégation.
+- Interface d'administration dans `frontend/workflow_builder.html`, avec sélection des personnes et horaires UTC ; ajout, rechargement et retrait testés sur ordinateur et mobile. Les décisions restent vérifiées côté serveur ; le navigateur n'est pas une autorité de sécurité.
+
+## Architecture
+
+`backend/workflow_builder.py` étend le JSON canonique versionné de `pilot_workflow_policies`, sans ajouter de table ni de colonne. Les listes de délégation vides sont omises pour préserver les empreintes des anciennes versions. L'action effective est inscrite dans le journal historique par `backend/collaboration.py`. Le lecteur membre n'expose que les propres délégations du membre, et non le roster administratif. Les anciennes règles, reçus comptables, sauvegardes et contrôles généraux RC31.3 restent en place. Aucune nouvelle route API : extension des contrats existants GET/PUT de politique et GET membre. Le stockage normalisé n'est pas encore la source applicative ; les délégations sont implémentées dans le pilote de 19 tables.
+
+## Recette et limites
+
+30 scripts ciblés réussis sur 30 : 24 serveur/contrôle, dont 2 privés MPI, et 6 parcours navigateur. Une branche PostgreSQL de publication commune est explicitement non exécutée. Le test nouveau vérifie le début inclusif, la fin exclusive, les habilitations, l'accès hors dossier, les conflits de titulaire, le seuil renforcé, le retrait pur, les refus pendant validation et l'intégrité de restauration. Le test navigateur vérifie la création, le rechargement et le retrait. Le test d'exploitation contenait une assertion ancienne sur 13 profils, actualisée pour comparer au catalogue réel du lanceur. Audit statique SQL/API/frontend/backend : 147 tables normalisées, 717 FK, 19 tables pilote, 115 formulaires avec cible déclarée, 156 routes, 33 routes UI, 59 contrôles de syntaxe JavaScript, 57 fichiers Python ; aucune erreur structurelle dans le périmètre contrôlé. Pas de preuve d'exécution SQL réelle. Le lanceur comporte 16 profils dont `delegation`, 0/16 exécutés faute de Docker, psql et psycopg. Les anciens parcours navigateur non sélectionnés n'ont pas tous été rejoués. Les seuils TTC des factures, étapes supplémentaires, délégations hors des trois circuits, revue exhaustive de sécurité et réception métier restent ouverts. La durée maximale de 90 jours, le plafond de 50 et la tolérance de cinq minutes sont des choix de conception à faire valider par la direction. La règle de révocation vérifie l'éligibilité courante ; une réattribution ultérieure d'ACL n'est pas un blocage définitif. Pas de production ni d'intégration native.
+
+Voir `RC314_ECARTS.json`, `AUDIT_RC314.json`, `TEST_RESULTS_RC314.json`, `POSTGRES_STATUS_RC314.json`, `RC314_FINALISATION.md`.

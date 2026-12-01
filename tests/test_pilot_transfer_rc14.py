@@ -15,6 +15,7 @@ from backend.backup import backup
 from backend.restore_copy import verify
 from backend.pilot_transfer import plan,verified_source,copy_into,recipe_url,transfer
 from tests.test_records import row
+from backend.pilot_reconciliation import reconcile
 
 H={'X-DIAVIFIN-Request':'workspace'};BASE='/api/collab';PW='Synthetic-transfer-1!'
 
@@ -54,18 +55,19 @@ def main():
     r=a.post(url+'/team',headers=H,json=dict(title='Synthetic task',mission='Review',description='Check',assignee=editor,due_on=date.today().isoformat(),priority='normal'));r.raise_for_status();tid=r.json()['id']
     a.put(adm+'/members/'+reader+'/read-policy',headers=H,json={'mode':'filtered','approved_only':False,'forms':{'accounting.statement_line':['amount']}}).raise_for_status()
     a.put(adm+'/members/'+reader+'/write-policy',headers=H,json={'restricted':True,'families':{}}).raise_for_status()
+    a.put(adm+'/workflow-policy',headers=H,json={'expected_version':0,'rules':{'accounting.journal_entry':{'reviewers':[admin],'approvers':[admin],'distinct':False}},'reason':'Synthetic transfer policy'}).raise_for_status()
     secret=secrets.token_bytes(20);old=int(time.time())-60
     mfa.enroll('transfer-admin',PW,secret,mfa.code_at(secret,old//30),old)
     a=login('transfer-admin',mfa.code_at(secret,int(time.time())//30));current=a.get(url).json();revision=current['revision']
     assert TestClient(app).post(BASE+'/login',headers=H,json={'login':'transfer-outsider','password':'Incorrect-synthetic-password'}).status_code==401
-    # One source data copy contains all 18 physical tables, incl. proof, vault,
+    # One source data copy contains all 19 physical tables, incl. proof, vault,
     # MFA and ACL data. Original sessions remain usable after a dry run.
-    report=plan(source);assert len(report['tables'])==18 and report['tables']['pilot_sessions']==0 and report['sessions_revoked_in_candidate']>=4
-    assert report['source_integrity']['financial_proofs_verified']==1 and report['source_integrity']['documents_verified']==1 and report['source_integrity']['mfa_credentials_verified']==1
+    report=plan(source);assert len(report['tables'])==19 and report['tables']['pilot_sessions']==0 and report['sessions_revoked_in_candidate']>=4
+    assert report['source_integrity']['workflow_versions_verified']==1 and report['source_integrity']['financial_proofs_verified']==1 and report['source_integrity']['documents_verified']==1 and report['source_integrity']['mfa_credentials_verified']==1
     assert e.get(url).status_code==200
     for name,n in report['tables'].items():
         if name!='pilot_sessions':assert n>0,name
-    print('PASS: full 18-table source inspection, source untouched, proof, vault, MFA and ACL verified',flush=True)
+    print('PASS: full 19-table source inspection, source untouched, proof, vault, MFA and ACL verified',flush=True)
     for bad in ['postgresql+psycopg://u:p@localhost/production','postgresql+psycopg://u:p@server/diavifin_test_x','postgresql+psycopg://u:p@localhost/diavifin_test_x?host=evil','postgresql+psycopg://u:p@localhost/diavifin_test_x?options=-csearch_path=evil','sqlite:///test.db']:
         refuse(lambda:recipe_url(bad))
     assert recipe_url('postgresql+psycopg://u:p@127.0.0.1/diavifin_test_x').database=='diavifin_test_x'
@@ -87,6 +89,8 @@ def main():
         with broken.connect() as con:assert inspect(con).get_table_names()==[]
         broken.dispose()
     with sqlite3.connect(root/'target.sqlite3') as con:assert verify(con)['financial_proofs_verified']==1
+    parity=reconcile(source,db);assert parity['content_parity'] and parity['tables_matched']==19 and parity['sessions_empty']
+    print('PASS: independent post-transfer parity of all 19 tables on local target',flush=True)
     # Reject source corruption, unexpected columns and SQLite invalid booleans.
     bad=root/'bad.sqlite3';backup(source,bad)
     with sqlite3.connect(bad) as con:con.execute('UPDATE pilot_vault_documents SET ciphertext=?',(b'tamper',));con.commit()
@@ -120,10 +124,14 @@ def main():
         target=create_engine(u.set(username=role,password=pw),hide_parameters=True,pool_pre_ping=True)
         with target.begin() as conn:
             diag=inspect_runtime(conn,u.database);assert diag['recipe_runtime_ready'],diag
+        parity=reconcile(source,target,u.database);assert parity['content_parity'] and parity['tables_matched']==19 and parity['target_dialect']=='postgresql'
+        print('PASS: independent read-only PostgreSQL post-transfer parity',flush=True)
         # Explicitly verify denial of schema mutation under real runtime login.
         from sqlalchemy.exc import DBAPIError
         with target.begin() as conn:
             refuse(lambda:conn.execute(text('CREATE TABLE public.rc14_forbidden(id integer)')),DBAPIError)
+        with target.begin() as conn:
+            refuse(lambda:conn.execute(text('DELETE FROM public.pilot_workflow_policies WHERE false')),DBAPIError)
         # Startup must not use CREATE privileges if the full schema already exists.
         from backend.schema_guard import bootstrap
         assert bootstrap(target,c.meta)['compatible']
@@ -138,6 +146,7 @@ def main():
     with target.connect() as con:counter=con.execute(select(c.mfa_credentials.c.last_counter)).scalar_one()
     stale=TestClient(app).post(BASE+'/login',headers=H,json={'login':'transfer-admin','password':PW,'otp':mfa.code_at(secret,counter)});assert stale.status_code==401
     a2=login('transfer-admin',mfa.code_at(secret,max(counter+1,int(time.time())//30)));assert a2.get(url).json()['revision']==revision
+    assert a2.get(adm+'/workflow-policy').json()['policy']['version']==1
     assert e2.get(url+'/vault/'+did+'/download').content==raw
     assert e2.get(url+'/financial-reports/'+rid+'/dependency').json()['state']=='current'
     assert e2.get(url+'/team?view=mine').json()['items'][0]['id']==tid

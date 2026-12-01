@@ -32,6 +32,18 @@ jobs:
       - run: python tests/smoke_team_work_rc8.py
       - run: python tests/smoke_customization_rc9.py
       - run: python tests/smoke_business_integration_rc7.py
+      - run: python tests/smoke_business_cycle_rc16.py
+      - run: python tests/smoke_financial_automation_rc17.py
+      - run: python tests/smoke_bi_portfolio_rc18.py
+      - run: python tests/smoke_real_estate_rc19.py
+      - run: python tests/smoke_accounting_ledger_rc22.py
+      - run: python tests/smoke_release_rc26.py
+      - run: python tests/smoke_ledger_projection_rc26.py
+      - run: python tools/package_release.py --output /tmp/diavifin-ci.zip
+      - run: |
+          unzip -q /tmp/diavifin-ci.zip -d /tmp/diavifin-ci
+          cd /tmp/diavifin-ci/*
+          python -m tools.verify_release
   postgres-pilot-recipe:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -99,10 +111,27 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r backend/requirements-postgres.txt httpx
+      - run: python tests/test_sage_security_rc25.py
+        env:
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+      - run: psql -X -v ON_ERROR_STOP=1 -f database/migrations/019_ledger_bridge_RC26.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f database/migrations/020_integrity_RC261.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f database/RC261_integrity_test.sql
+      - run: python tests/test_integrity_concurrency_rc261.py
+        env:
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+      - run: python tests/test_ledger_bridge_rc26.py --postgres
+        env:
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
       - run: python tests/test_normalized_bridge.py
         env:
           DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_normalized
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1' 
+
+      - run: psql -X -v ON_ERROR_STOP=1 -f database/migrations/021_business_relations_RC262.sql
+      - run: python tests/test_business_relations_postgres_rc262.py
+        env:
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
 
   postgres-read-recipe:
     runs-on: ubuntu-latest
@@ -193,6 +222,40 @@ jobs:
       - run: python -m pip install -r backend/requirements-postgres.txt httpx
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - run: bash database/recipe_projection_rc13.sh
+
+  postgres-commercial-rc21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: diavifin_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: diavifin_test_commercial
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U diavifin_test -d diavifin_test_commercial"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: diavifin_test
+      PGPASSWORD: synthetic-ci-only
+      PGDATABASE: diavifin_test_commercial
+      DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_commercial
+      DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements-postgres.txt httpx
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: bash database/recipe_commercial_rc21.sh
 
   postgres-pilot-transfer-rc14:
     runs-on: ubuntu-latest

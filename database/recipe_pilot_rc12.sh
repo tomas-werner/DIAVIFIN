@@ -7,8 +7,8 @@ count="$(psql -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schem
 [ "$count" = '0' ] || { echo 'Public schema is not empty.' >&2; exit 3; }
 count="$(psql -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_namespace WHERE nspname IN ('core','accounting','pilot_bridge')")"
 [ "$count" = '0' ] || { echo 'Use a separate pilot database.' >&2; exit 3; }
-psql -X -v ON_ERROR_STOP=1 -f pilot_schema_RC12.sql
-psql -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND left(table_name,6)='pilot_'" | grep -x 18
+psql -X -v ON_ERROR_STOP=1 -f pilot_schema_RC302.sql
+psql -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND left(table_name,6)='pilot_'" | grep -x 19
 # Then run tests/test_records.py from the project root with a separate explicit
 # DIAVIFIN_TEST_DATABASE_URL + DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST=1.
 echo 'Canonical pilot DDL installed; API recipe remains to run.'

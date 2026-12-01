@@ -1,0 +1,166 @@
+{
+  "version": "3.0 RC30.3",
+  "scope": "targeted_local_recipe_linux",
+  "finished_utc": "2026-11-30T22:48:41.386955+00:00",
+  "passed": 22,
+  "total": 22,
+  "postgresql_executed": false,
+  "postgres_profiles_passed": 0,
+  "postgres_orchestrator_simulation_only": true,
+  "production_authorized": false,
+  "historical_rc1_browser_retested": false,
+  "initial_regressions": [
+    {
+      "script": "test_backup_job_rc303.py",
+      "status": "failed",
+      "cause": "test attempted to save an unchanged empty workflow policy, correctly rejected by RC30.2",
+      "retest": "passed with a nonempty synthetic policy"
+    }
+  ],
+  "backup_measurement": {
+    "backup_ms": 9.8,
+    "bytes": 311344,
+    "elapsed_ms": 33.3,
+    "restore_and_verify_ms": 23.0,
+    "revoked_sessions": 5,
+    "tables_checked": 19
+  },
+  "load_measurement": {
+    "collision_latency": {
+      "max_ms": 411.1,
+      "median_ms": 133.6,
+      "p95_ms": 411.1
+    },
+    "collision_rejections": 7,
+    "collision_successes": 1,
+    "concurrent_editors": 8,
+    "disjoint_writes": 16,
+    "elapsed_s": 1.33,
+    "lost_updates": 0,
+    "paginated_read_latency": {
+      "max_ms": 78.0,
+      "median_ms": 47.6,
+      "p95_ms": 78.0
+    },
+    "scope": "SQLite; in-process HTTP API; synthetic, no TLS network or actual business load",
+    "scope_index_used_for_sample_query": true,
+    "synthetic_records": 501,
+    "write_latency": {
+      "max_ms": 399.8,
+      "median_ms": 162.3,
+      "p95_ms": 399.8
+    }
+  },
+  "results": [
+    {
+      "script": "test_backup_job_rc303.py",
+      "status": "passed",
+      "seconds": 3.6
+    },
+    {
+      "script": "test_load_rc303.py",
+      "status": "passed",
+      "seconds": 5.79
+    },
+    {
+      "script": "test_encrypted_backup.py",
+      "status": "passed",
+      "seconds": 2.09
+    },
+    {
+      "script": "test_recovery_drill_rc20.py",
+      "status": "passed",
+      "seconds": 2.83
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 1.88
+    },
+    {
+      "script": "test_load_rc4.py",
+      "status": "passed",
+      "seconds": 4.73
+    },
+    {
+      "script": "test_records.py",
+      "status": "passed",
+      "seconds": 3.24
+    },
+    {
+      "script": "test_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 3.93
+    },
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "status": "passed",
+      "seconds": 4.7
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "seconds": 2.99
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.28
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "seconds": 6.31
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.71
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 3.68
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "status": "passed",
+      "seconds": 2.4
+    },
+    {
+      "script": "test_integrity_rc261_static.py",
+      "status": "passed",
+      "seconds": 0.94
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.24
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.32
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 3.45
+    },
+    {
+      "script": "test_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 3.34
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 3.27
+    },
+    {
+      "script": "smoke_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 4.36
+    }
+  ]
+}

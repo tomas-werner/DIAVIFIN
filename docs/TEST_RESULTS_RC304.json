@@ -1,0 +1,913 @@
+{
+  "version": "3.0 RC30.4",
+  "scope": "local scripts; independent working copies; no PG; no production",
+  "total_planned": 110,
+  "results": [
+    {
+      "script": "test_bank_engine.js",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 0.05,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_financial_engine.js",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 0.05,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_planning_engine.js",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 0.09,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_mpi_rc23.py",
+      "scope": "private_MPI",
+      "status": "passed",
+      "seconds": 5.22,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_records.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 5.46,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_collaboration.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 5.62,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_entry_controls.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.2,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_bank_transactions.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.43,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_relations_rc24.py",
+      "scope": "private_MPI",
+      "status": "passed",
+      "seconds": 4.95,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_planning_transactions.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.3,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_release_rc25.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 3.32,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_reporting_transactions.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.07,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_restore_copy.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.31,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_review_transactions.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.59,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_shared_browser.py",
+      "scope": "browser",
+      "status": "failed",
+      "seconds": 4.8,
+      "explicit_skips": [],
+      "detail": "Chromium Page.goto net::ERR_BLOCKED_BY_ADMINISTRATOR on loopback HTTP; target-host test required. The in-process collaborative browser test and actual loopback HTTP API entrypoint test passed."
+    },
+    {
+      "script": "test_login_limits.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.67,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_document_vault.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.62,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_document_review.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.19,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_financial_server.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.77,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_api.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.11,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.7,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_encrypted_backup.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.61,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_normalized_bridge.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.26,
+      "explicit_skips": [
+        "SKIP PostgreSQL apply: no disposable server configured"
+      ]
+    },
+    {
+      "script": "test_load_rc4.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 5.53,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mfa_rc5.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.84,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_migration_rc5.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.33,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_browser.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 17.76,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.8,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.24,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_business_integration_rc7.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.33,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_team_work_rc8.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.23,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_review.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 43.01,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_customization_rc9.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.43,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_io_rc10.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.61,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_sage_intake_rc11.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.2,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.31,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_projection_rc13.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 2.68,
+      "explicit_skips": [
+        "SKIP PostgreSQL apply/RLS: no disposable server configured; actual SQLite query fixture only"
+      ]
+    },
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.17,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.25,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.72,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_financial_automation_rc17.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.23,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_server_entrypoint_rc17.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.11,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_studio.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 14.72,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_bi_portfolio_rc18.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.52,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_real_estate_rc19.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.07,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_recovery_drill_rc20.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.82,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_commercial_projection_rc21.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 1.34,
+      "explicit_skips": [
+        "SKIP actual PostgreSQL transfer and RLS (no disposable server configured)"
+      ]
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 6.75,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.97,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_ledger_bridge_rc26.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.49,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_missions.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 35.21,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_integrity_rc261_static.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 1.36,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_business_relations_rc262.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 1.13,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 5.22,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_studio_shared.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 21.42,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_reference_rc272.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 7.36,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_shared_browser_inprocess.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 9.74,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_asset_register_rc273.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 5.34,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_closing_review_rc274.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 5.56,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_financial.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.5,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_closing_operations_rc275.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 6.05,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 5.18,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_bank.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.16,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.73,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.65,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_external_adapter_rc283.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 7.39,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_records_browser.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 21.31,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.42,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.71,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 1.07,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_management_reporting_rc294.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.35,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_reporting.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.54,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_workflow_builder_rc302.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 4.32,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_vault.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.38,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_planning.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 18.08,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_backup_job_rc303.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 3.56,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_load_rc303.py",
+      "scope": "local",
+      "status": "passed",
+      "seconds": 6.3,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "scope": "private_MPI",
+      "status": "passed",
+      "seconds": 1.29,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_operations.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 3.95,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "scope": "private_MPI",
+      "status": "passed",
+      "seconds": 2.57,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_permissions.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.76,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_financial_server.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 9.75,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_read_access_rc6.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.33,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_business_integration_rc7.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.25,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_team_work_rc8.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.23,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_sage_intake_rc11.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.16,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_statement_builder_rc15.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.41,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_business_cycle_rc16.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.65,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_financial_automation_rc17.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 4.78,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_bi_portfolio_rc18.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.21,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_customization_rc9.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 29.72,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_real_estate_rc19.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.37,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 3.3,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_accounting_ledger_rc22.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.96,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_ledger_projection_rc26.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 2.08,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_accounting_proposals_rc271.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 7.33,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_accounting_reference_rc272.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 7.43,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_asset_register_rc273.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.64,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_closing_review_rc274.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.55,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_closing_operations_rc275.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.78,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_sage_exchange_rc281.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.16,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_cycle_trace_rc282.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.45,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_external_adapter_rc283.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.06,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_financial_analysis_rc291.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.67,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_fpa_review_rc292.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 6.06,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_group_review_rc293.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.94,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_management_reporting_rc294.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 5.74,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_workflow_builder_rc302.py",
+      "scope": "browser",
+      "status": "passed",
+      "seconds": 3.75,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_audit_rc304.py",
+      "status": "passed",
+      "seconds": 2.13,
+      "explicit_skips": [],
+      "scope": "local"
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "seconds": 3.53,
+      "explicit_skips": [],
+      "scope": "local"
+    }
+  ],
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "finished_utc": "2026-11-30T22:56:01.388058+00:00",
+  "total": 110,
+  "passed": 109,
+  "failed": 1,
+  "timeouts": 0,
+  "explicit_skip_count": 3,
+  "historical_rc1_browser_retested": true,
+  "private_mpi_source_files_unchanged": 6,
+  "private_mpi_lines_checked": 10380,
+  "sage_posted_entries_created": 0,
+  "postgres_profiles_passed": 0,
+  "postgres_profiles_planned": 11,
+  "runtime_recipe": "SQLite and in-process/browser synthetic; private MPI tested on isolated copies; one loopback browser blocked; no actual PostgreSQL, TLS, native connectors or production",
+  "changes_after_historical_suite": "RC30.4 audit, run_recipe CLI isolation and documentation/packaging; both new test scripts rerun using final run_recipe.run_one. Runtime app/frontend code identical to tested working copies.",
+  "local_runtime_sha256": {
+    "backend/accounting_ledger.py": "7dd0b71dc47855a4a5de0b212d5c38cc70192de567a73cc0899161285e2d6bf6",
+    "backend/accounting_proposals.py": "c7123cd3da6d1c919ed7fae67dd5bfb2736a6c28cc7481bae9a23c71cdf8c09e",
+    "backend/accounting_reference.py": "be606da9702918a697dd37aa8534fdf7b72b571aed6cd4c31953b5d49700816c",
+    "backend/accounting_review.py": "cbb1585b570a210906201ff87e6323da09355ca5f37bdc22ad89331a8836f80d",
+    "backend/archive_key.py": "64c9d113567fffa6a151b37e04221ca64172b3b42b25329894a2fbdf6dca2f71",
+    "backend/asset_register.py": "22f1d2841ef0884d1739bc3fae6d63e41f6f6110319b6221dbff12f97157e1ad",
+    "backend/backup.py": "448fddfe00c8420e38b7d2aa87743aca41cfb90e5621b374d69e387ab52c7338",
+    "backend/backup_job.py": "d03eec224e0e11c20250479c5929fa86b7b12019b9c7fb5aa13eb9bf1526248a",
+    "backend/bank_controls.py": "b66c02d0450571148d6a18da849ad7525d67247fa419d86b17eaabed3b2a8d0c",
+    "backend/bi_portfolio.py": "9bd75e882ba623b75eef471071256ac43882cffde230223087d6ff267b3dfb24",
+    "backend/business_cycle.py": "615de74beefb332fe84f2ce5cde58bc7d381488d40415d29b8236de48c9892f7",
+    "backend/closing_operations.py": "7b4198c6cf8d30cdb4d03f3e49761a5e94da463d9c15d39bafa1382d1dec4792",
+    "backend/closing_review.py": "1ed4d45b5a626c9c83d3214ee7535b1d5bfad44c61e121e2a658c660446d3c54",
+    "backend/collaboration.py": "541ab12fff8c476188c6424c5ee81f65a9d199e3f94658c39c81e6478fc8a4d5",
+    "backend/commissioning.py": "154c2f3503a6fa6f5aeba2c0c4cde201a4668b9d0628df4f560d28d76a2abdf2",
+    "backend/customization_controls.py": "d7e5bae8036725246cd46cd71acdfa967ee0d7eae1fd578ef4181b171228bd7d",
+    "backend/cycle_trace.py": "409fc3b53174aeee4e13ad41e47009b2e689eb4e465e65047dd0e0ed2def4222",
+    "backend/deployment.py": "7a4e77fb59d1de25fd686092255a3e3c6338aa3ef7675cd384bdb12ee9486b79",
+    "backend/document_vault.py": "f1e0fd43c2eb9d9dd3107b059e3dddb5ac3e51a2aff2a1fd18fb423a3b1ef66b",
+    "backend/encrypted_backup.py": "25853d187deafb9a690622401f932741fd36835286e55f2e061f4aa02c4c0709",
+    "backend/entry_controls.py": "0e818c74be934ffc19688dac42e178848afbc06159bac4985a9bb7929e369a15",
+    "backend/external_adapter.py": "ac5e9ee0493550f6a2b8b34086f0cf69d3d063a887802e54fa30a7598ae07981",
+    "backend/financial_analysis.py": "2604bdcac60552d8dc453709099a36b28c2d1aec4cfe39d54249b11b80a7d0b8",
+    "backend/financial_automation.py": "52b99a4115a87747f959aec7d707964448aab2f8ea31824b36a87f75c1361b25",
+    "backend/financial_server.py": "8eb37c0a878e9a9e57dc8b6fd74cb77545b6e4476b006e50b19725b009727e47",
+    "backend/fpa_review.py": "fba70e26e0e81ef63e14146f4d2159fcafd625ba14e29ef05c791394d911b7fb",
+    "backend/group_review.py": "43387fc8d9355111b9e4d25c8c90a1ba8bc549d4cfb82e09459848fc25935bba",
+    "backend/ledger_bridge.py": "9508015e7bef3795ab81300afe0139b8dc2cd4fa2d18b21a6e01c9d7af052434",
+    "backend/management_reporting.py": "7c6753a995984f54418692cf55533daa1e97ee55f28c113d0de1f10ac90d9bf6",
+    "backend/mfa.py": "af4063df1172cd4d36b1b8e7b53c88dd865cc8dbd1a47d80aacea10d15ca1577",
+    "backend/migrate_records.py": "8edd501b7a9c2b2f3f2061dd1e232f93496f1cfa59c2fe00c5ac65f7f5139d81",
+    "backend/normalized_bridge.py": "76b8f8abf1719797a30354fad8c05055ba9d7af8b64ba80e26eea18aa3e04831",
+    "backend/normalized_read.py": "edcce9ec71ab36aca0e6ed7a671c592f7e67356568eb5bad95f411e2822252c6",
+    "backend/operations_status.py": "1152c50afdbed3ad9c6f44a5806e49074899fa7d19c98d437d4331ae79f340ef",
+    "backend/pilot_transfer.py": "870dbc3246731d3c9109eeb217ab9a5a786857b160a93372fc356c129a74e9e1",
+    "backend/planning_controls.py": "4b36e456f61e45e4fb921729b3887d675ab1e7ae1445da260084a8a9b5a81355",
+    "backend/postgres_readiness.py": "dd480013e92040da2c1bb3cb209f2573a02304d38a5ca6cdce50315de00e0027",
+    "backend/preflight.py": "12f5b81fc0020176441bb4b12d44fa50512f6c77c44832fe1d04e027b37d9441",
+    "backend/read_access.py": "b97f0bf8829a31ce761043772d2152f3256d6159e235c06060dda3cd836265aa",
+    "backend/real_estate.py": "a1985252aff51c9b30c285f53b516d91680e60e19c277dfaaea93f28339301a4",
+    "backend/recovery_drill.py": "9a88971f1b293819c9eeb5011d75bc3acb37095b6ed18e662dcbc15c0ed62a55",
+    "backend/reporting_controls.py": "fc0258458325f2c8162feb75ee701d52cfa0d9b1360bf3b60f1206c65a3a145a",
+    "backend/restore_copy.py": "f56772ad9e42da32ff53370fb9b28227c78f6c3a0fc919621f885e7346e05a99",
+    "backend/review_controls.py": "c252ee978a809b883d8205255e8e05bb4a6f1dfbbfc25d9c8520bc4622bc7d1a",
+    "backend/sage_exchange.py": "fb2d365b31bfac31b3d8c15c8f8a1dbe0bf4bc725167356e4725e5f46e058816",
+    "backend/sage_intake.py": "9ddf2503d47e8adf5f00a2bdc7fec1162fbccc8d1b880054a1a547779918324a",
+    "backend/schema_guard.py": "c642ece390ef00eccbd6a7125f53b7d1857503d6ab28bb5ffe1b4ee528bd0e0c",
+    "backend/server.py": "f72a70b8771dadf0b993a0b38c08cc1c7d4d2ca1194d273bd1d752e7d02f20a7",
+    "backend/statement_builder.py": "46ca4474866d3be2a33df0974792e7ce1d0eae6d903fc9481fee262a4125572d",
+    "backend/team_work.py": "e9bf735fe73858edaf73f280f9fe419d53947a0005f8880828432a0205409613",
+    "backend/workflow_builder.py": "7b8e91405d35afe9c431493e2cabc6c636cb81fe6fdcfbfc403e09591489f447",
+    "backend/write_access.py": "f57cf2b7ed537ffe7d3203d1028c8e366861193c99a72957f8bf00698835b507",
+    "frontend/accounting_ledger.html": "f8c153a0840d015bcead0daa15c0509c5dc98790aff591e64d21270909f95689",
+    "frontend/accounting_proposals.html": "2495adfa9669f34a4bd671437eb40ce4ef53678b314bc454096e98febe98fa2c",
+    "frontend/accounting_reference.html": "26175fe25b52cb35b6048b89841037c26132824cf3fcf235f9d45bf0c35a4097",
+    "frontend/accounting_review.html": "856b29dce1637482c5112e6e2a7960b48ff8ed5572ef53afe91d5508eaec45c9",
+    "frontend/app.js": "57eb05a42dd753bff026e1175420b9c3d2d50095ef4455712d9013bc4148eab1",
+    "frontend/asset_register.html": "6b05e64bb5746d1b7cec8b53a3b5328880b1895b56a4dce40612c06e116a256c",
+    "frontend/bank_engine.js": "cb2f73bbee4f4e5d366b74c8822df2c6a664ddd4199ab27a2b0822236c0411a5",
+    "frontend/bank_studio.js": "19b2df65ad5f12d3390e53ab6a2ee689d67c4794b46d96e5896ec6dc5becdd66",
+    "frontend/bi_portfolio.html": "89aec33b94bbd956d582710a6b98a22dfac89d2758df0f1c2df2a0d98e894ea0",
+    "frontend/business_cycle.html": "9606e97b2a5a236fa31a6e79cb8216a0d22b5c231658a3c22bb560f0bca3ccb1",
+    "frontend/catalog.json": "6ac14bfeb655bc0784b11737ff386449f94088b08cc3eb0faadaacbc451c97de",
+    "frontend/closing_operations.html": "9b23d5c2184dfe541fef286ae2730ae9d90d16ffc43ad2db9968499063b0a3e1",
+    "frontend/closing_review.html": "84722c58853c686b531f1d6dac754043f851bd73a03267408c95874b8867c7f7",
+    "frontend/collaboration.html": "e442ac06ba21521b792d8a3d99771a84a9f1edd301a7b6e96ac726d61a057a21",
+    "frontend/customization.js": "5a670ffd2ec03167bb27e96a47da7a09ce9b33bba3257e14226d465154ce9e7e",
+    "frontend/cycle_trace.html": "28011176cf6497196189fd80b0f641bb3544171063fd278d7e51cb103f4b0cb2",
+    "frontend/external_adapter.html": "b8534333ec3b8684ba60ab1e0b103e505b98de19eb76e4728f98d85207eb8e5f",
+    "frontend/filtered_read.html": "29bf141b45ddbd185e15e5a2d0dbb6ca9d5ac5518df92ec01f0b8c49e984db48",
+    "frontend/financial_analysis.html": "f2abbcdcb89a11a8f676316717865d4f5622981f7e627bc0946e63877f49bcb0",
+    "frontend/financial_automation.html": "b94202af0c8932d8f70cc4472ec6abfee060ea37f99259b3f6815b4c19602116",
+    "frontend/financial_engine.js": "d07391cd1e8a49d7e1d3a80097242547f9bc9fa0a5da4635094418a378120af5",
+    "frontend/financial_studio.js": "27b7b297ea69f291755ac0d55f6e434ca0c95183a218b47e89e2d157a53a811d",
+    "frontend/formula_engine.js": "719acd3c39686101e37107d15a57a9eda668efb47ade3d98cbd0e83522bd21cc",
+    "frontend/fpa_review.html": "e1ed92261e85ca3df4bb4c3af01c812720e2c0f64648198303e0fcd3fcbe16a7",
+    "frontend/group_review.html": "eac117248d1146bd83c419bfe42f235c1eb094b3a930dd5863e5b307e91ad954",
+    "frontend/index.template.html": "8f9a5a944434233c1fbf4a61f71e56879e45df748b9ee6e4a4c969ff373edd00",
+    "frontend/ledger_projection.html": "2ab665a978c67483abe6c0d40916d8a9e676a05b0aa225865f9ad19921e80aad",
+    "frontend/management_reporting.html": "d77b95c202eb898c34e47c6e52c9b52792cbd2dea033e76246d6fe518f918380",
+    "frontend/missions.js": "9a56e88d0c48822514a8f289e0dbdbc26e6982ebd123d627ff5329d7379a1680",
+    "frontend/normalized.html": "2fa6c52ff71165aff1c01551644f4e0e10d5ae5bb2595c06e7dd08c3a8441237",
+    "frontend/operations.html": "0b53335ce4d8452213127645d0462f44a1bcfaf72dd32745d1765821751ad5ba",
+    "frontend/permissions.html": "2a5a2fbdc89e1bfcc13397c457d7ed2137a5158efe8352e6d79e6167af503404",
+    "frontend/planning_engine.js": "2ad7c6b00e706576bede1c7ba29f564382fe8118bb456c9d0c6126984cf6c32e",
+    "frontend/planning_studio.js": "f37a3baa301c68bb164a22205370e036a263895620a6992d2f0dcbd4e58535d5",
+    "frontend/rc23_accounting.js": "324af81153242a937069df98a75bc3483978cfb0cde8e271f0aba9c20327fa22",
+    "frontend/rc271_proposals.js": "9b0511dd4b1db443f051a4d4e085776c716563f871899c0ae7844ceabd633c4f",
+    "frontend/rc272_reference.js": "a2ab25f05c698b0d456b389c12d55076d12b29e73c281550a7b2cc489a644349",
+    "frontend/rc273_assets.js": "3bbdc1bf5c016afa1b728900fbe27909afcbd732528f65c672a1347f68a39f18",
+    "frontend/rc274_closing.js": "7d31277883020772bbbfd9b8d01b97266ceeeecbb4b6a6b7c73c6f04b9efd60b",
+    "frontend/rc275_closing_ops.js": "6b5142acd9f145d41d33d6106be18859d457e3fe5963a216b33868fb7e42034a",
+    "frontend/rc281_exchange.js": "04193c671c794b342f33bf1fe1f8fe93291ee313b714ffadbb84e7cccea3b5a0",
+    "frontend/rc282_cycle.js": "ccf54418b86e09b9fca6b021238616cab67977df1091ebf073f45bd3a3b3c1d6",
+    "frontend/rc283_adapter.js": "aa1a7b9f5f67f0d9e9e80640261af0cd38f826d6b67b71a639f6a3957f7ec946",
+    "frontend/rc291_analysis.js": "9898b2f2ae98e09ee2fb98b8915b18baf07720b28a83635fc57208305579c0ba",
+    "frontend/read_permissions.html": "6f7afc451f0b5148733180532091fa76ec5c216643d09f91fc61581f3d90e948",
+    "frontend/real_estate.html": "ad50b68b28f245fa7b8a23f5cda8f483e616039abc987438a759270061f0eb18",
+    "frontend/reporting_engine.js": "e1cc79676ea8413aa55a94c65185ab6088ce51e69da12327b50fc22e0590e476",
+    "frontend/reporting_studio.js": "f474f340a36f3f3c5d6b958afa96390f4e1ddfbb02b1d35a9b809717f371e57a",
+    "frontend/review_engine.js": "e2af330a2cfb4fe0143a70e16698558ecaa8691b1048c50f5860ef313927395a",
+    "frontend/review_studio.js": "0f8bb48051196af74daa6377916fd1ba2ff74293728802da41488c2717debef2",
+    "frontend/sage_exchange.html": "e7936892835a39eae147c14d69d025eb198ef7a9090d17b56e3e07b48b0c3fbf",
+    "frontend/sage_intake.html": "8c8185b309bdd32c76a29d7b9487ef63aada735066aaecfb5b473e7f3260c7dd",
+    "frontend/shared.js": "9b70d615ac1fe9c9711e6cabbe9a19a2c265451cd8db929a40a0945f008a00ca",
+    "frontend/statement_builder.html": "294241fcda5fd9c1bf35dfa48f8498475a46e2c8c025bfaf9042e14bb43b369c",
+    "frontend/studio.js": "868c711992d4305639211234e019fd1cb48f82038a2d4c58922c5b241f75e1d5",
+    "frontend/styles.css": "08b83589a16d8c1b80303a9d1d4ccfa587b6cb25eeb6be839d3878f40c566a72",
+    "frontend/team_work.html": "6e9fb0798119c2c033e85e13a80faa5bae4cabbb0d0a1c808b9d5b5e135a6708",
+    "frontend/vault.html": "79b3c86c1d418cd24f6c7efd378c67b0cf8391ab09e24bb600ca39dd157fe7fa",
+    "frontend/workflow_builder.html": "2d2a9e4d53c56c0532e01e22fccf1daffb0a00adfd9a46bc32b41ce1a7ac5439"
+  }
+}

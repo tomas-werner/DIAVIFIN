@@ -1,3 +1,25 @@
+# DIAVIFIN V3.0 RC30.4 — NO-GO production
+
+Le dossier courant est [RC304_RECEPTION.md](RC304_RECEPTION.md). Les portes antérieures ci-dessous sont des archives historiques ; elles ne constituent pas une autorisation. La recette PostgreSQL, les connecteurs natifs, la normalisation, la réception comptable et la sécurité réelle restent des conditions de passage.
+
+---
+
+# Mise à jour RC20 — Cible définitive DIAVIFIN V2.0
+
+Les mentions historiques de V1.0 sont archivées ; la version définitive est V2.0. La décision actuelle est **NON AUTORISÉ**. Le précontrôle RC20 et l’exercice de reprise sont des recettes SQLite synthétiques. Consulter [le dossier de réception V2.0](RECETTE_V2.md) pour les 12 portes, dont PostgreSQL, architecture normalisée, sécurité indépendante, CGNC/fiscalité, MPI, BI et validation IT/métier. Aucune modification du schéma, aucun passage à la production.
+
+# Conditions de production V2.0 — actualisation RC19
+
+**NON AUTORISÉ POUR LA PRODUCTION.** Faire valider les conventions de calcul des avances, les fonds détenus et reversés par les notaires, les aides au logement, les paiements groupés, les rapprochements indépendants, les titres et contrats, le stock et les révisions/annulations de ventes. La RC19 réutilise les 18 tables collaboratives ; la passerelle normalisée reste limitée à 12 tables. PostgreSQL, RLS, migration relationnelle, sécurité indépendante, CGNC/fiscalité, Power BI réel, sauvegardes et restauration isolée, recette MPI et infrastructure restent des conditions bloquantes.
+
+---
+
+# Conditions de production V2.0 — actualisation RC16
+
+**NON AUTORISÉ POUR LA PRODUCTION.** Recette métier obligatoire pour les factures, échéances, paiements et avoirs, y compris les règles de TVA, arrondis, statuts, pièces officielles et contrôles bancaires. Valider les écritures de correction/contrepassation et les cas multidevises avant généralisation. Pas de rapprochement officiel avec Sage, pas de transfert relationnel de ces nouveaux cycles. Les 18 tables pilotes et la projection de 12 tables restent inchangées. Les contrôles RC16 ne remplacent pas PostgreSQL réel, l'audit indépendant, la validation CGNC/fiscale et les essais de charge.
+
+---
+
 # Conditions de production V2.0 — actualisation RC15
 
 **NON AUTORISÉ POUR LA PRODUCTION.** Le générateur RC15 produit des états analytiques figés au stade brouillon. Exiger une recette sur balances et états officiels, un mapping CGNC approuvé, la couverture des retraitements, la gestion des clôtures et la promotion indépendante des résultats. Les comptes absents ne sont supposés nuls qu'après attestation de couverture complète et affectation intégrale des comptes de balance. Les états de la RC15 ne remplacent pas les comptes publiés. PostgreSQL réel, migration relationnelle complète, sécurité, charge et validation métier restent des conditions bloquantes. La RC15 ne modifie pas les 18 tables du pilote.
@@ -149,3 +171,19 @@ La cible normalisée proposée compte 132 tables avec la migration 016 (non exé
 ## RC13 — Projection relationnelle
 
 La passerelle couvre douze tables, en copie de recette uniquement. Registre API en lecture seule avec provenance, droits dossier et refus des copies obsolètes. Politiques RLS et recette réelle deux sociétés / deux comptes SQL préparées, non exécutées. Le compte de lecture doit être dédié et non privilégié. Ne pas utiliser les données réelles avant recette PostgreSQL, validation métier, audit indépendant et contrôle des accès. Aucun passage de source canonique, aucune écriture normalisée opérationnelle. Voir `V10_RC13_RELEASE.md`.
+
+## RC17 — Financial Automation
+Calendrier contractuel et registre de dépendances en lecture seule. Pas de nouveau schéma. Les données et simulations réelles, PostgreSQL, RLS et la sécurité indépendante restent non validés. Le calendrier ne constitue pas une prévision de trésorerie exhaustive.
+
+
+## RC18 — Portefeuille multisociétés
+
+Consultation de rapports approuvés avec preuves serveur et dépendances actuelles, six dossiers maximum, contrôle des droits et empreinte revalidés pour chaque export. Aucun agrégat consolidé. Recette synthétique API et Chromium réussie ; Power BI Desktop/Service, requête M/DAX, RLS BI, passerelle et diffusion réelle à tester. Ne pas réutiliser les CSV hors périmètre ; la révocation des droits n’efface pas les fichiers déjà exportés. Schéma et intégration normalisée inchangés. Les portes PostgreSQL, CGNC/fiscalité, sécurité, charge et recette métier restent ouvertes. Production non autorisée.
+
+## RC21 — Extension commerciale
+
+Sept tables commerciales ajoutées à la passerelle et au registre de recette ; 19/132 au total. La base collaborative demeure canonique, aucun transfert d’approbation ni de données réelles. Les validations PostgreSQL et métier, les autres intégrations relationnelles et l’autorisation de production restent ouvertes. Voir [guide RC21](V20_RC21_RELEASE.md).
+
+
+## RC22 — volet comptable contrôlé
+Saisie en partie double, journal, grand livre, balance et contrepassation intégrés au pilote. Avant V2.0 : plan CGNC/PCSI réel, reprise des écritures et soldes, raccordement Sage et RC15, transfert relationnel des journaux, recette PostgreSQL et validation comptable officielle. Les anciennes écritures restent séparées du journal contrôlé.

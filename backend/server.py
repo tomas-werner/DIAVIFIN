@@ -1,7 +1,8 @@
-"""DIAVIFIN RC15 API. Local-only by default; optional synthetic TLS pilot behind a trusted loopback proxy.
+"""DIAVIFIN V3.0 RC27.1 API. Local-only by default; optional synthetic TLS pilot behind a trusted loopback proxy.
 Run from project root: python -m backend.server. Never bind publicly.
 """
 from pathlib import Path
+from contextlib import asynccontextmanager
 from io import BytesIO
 from datetime import date, datetime
 import shutil
@@ -16,7 +17,17 @@ from pydantic import BaseModel
 ROOT = Path(__file__).resolve().parent.parent
 from backend.deployment import settings,BodyAdmission
 from backend.collaboration import require_user
-app = FastAPI(title='DIAVIFIN recipe tools', version='2.0.0rc15', docs_url=None if settings.tls else '/docs', openapi_url=None if settings.tls else '/openapi.json', redoc_url=None)
+@asynccontextmanager
+async def recipe_lifespan(app):
+    if settings.tls:
+        from backend.commissioning import assess
+        from starlette.concurrency import run_in_threadpool
+        report=await run_in_threadpool(assess,require_configured=True)
+        if not report['tls_recipe_precheck_passed']:
+            raise RuntimeError('Recette TLS refusee. Executer python -m backend.commissioning --require-ready sur la base SQLite existante.')
+    yield
+
+app = FastAPI(lifespan=recipe_lifespan, title='DIAVIFIN recipe tools', version='3.0.0rc32.0', docs_url=None if settings.tls else '/docs', openapi_url=None if settings.tls else '/openapi.json', redoc_url=None)
 app.add_middleware(BodyAdmission)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.hosts)
 
@@ -60,7 +71,7 @@ def index():
 
 @app.get('/api/health')
 def health():
-    return {'app':'DIAVIFIN','version':'2.0-rc15','scope':'tls-pilot' if settings.tls else 'local-only','tesseract':bool(shutil.which('tesseract')),'financial_server':bool(shutil.which('node'))}
+    return {'app':'DIAVIFIN','version':'3.0-rc32.0','scope':'tls-pilot' if settings.tls else 'local-only','tesseract':bool(shutil.which('tesseract')),'financial_server':bool(shutil.which('node'))}
 
 async def read_limited(file: UploadFile, limit: int=20*1024*1024):
     data=await file.read(limit+1)
@@ -388,12 +399,12 @@ app.include_router(normalized_router)
 def normalized_page(workspace_id: str):
     return FileResponse(ROOT/'frontend'/'normalized.html', media_type='text/html; charset=utf-8')
 
-if __name__=='__main__':
-    import os,uvicorn
-    port=int(os.environ.get('DIAVIFIN_PORT','8080'))
-    if not 1024<=port<=65535:raise SystemExit('DIAVIFIN_PORT : port compris entre 1024 et 65535.')
-    uvicorn.run(app,host='127.0.0.1',port=port,access_log=False,proxy_headers=False)
+from backend.business_cycle import router as business_cycle_router
+app.include_router(business_cycle_router)
 
+@app.get('/workspace/{workspace_id}/business-cycle')
+def business_cycle_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'business_cycle.html', media_type='text/html; charset=utf-8')
 
 from backend.statement_builder import router as statement_builder_router
 app.include_router(statement_builder_router)
@@ -401,3 +412,171 @@ app.include_router(statement_builder_router)
 @app.get('/workspace/{workspace_id}/statement-builder')
 def statement_builder_page(workspace_id: str):
     return FileResponse(ROOT/'frontend'/'statement_builder.html', media_type='text/html; charset=utf-8')
+
+from backend.financial_automation import router as financial_automation_router
+app.include_router(financial_automation_router)
+
+@app.get('/workspace/{workspace_id}/financial-automation')
+def financial_automation_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'financial_automation.html', media_type='text/html; charset=utf-8')
+
+from backend.bi_portfolio import router as bi_router
+app.include_router(bi_router)
+
+@app.get('/bi')
+def bi_page():
+    return FileResponse(ROOT/'frontend'/'bi_portfolio.html', media_type='text/html; charset=utf-8')
+
+from backend.real_estate import router as estate_router
+app.include_router(estate_router)
+
+@app.get('/workspace/{workspace_id}/real-estate')
+def real_estate_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'real_estate.html', media_type='text/html; charset=utf-8')
+
+from backend.accounting_ledger import router as ledger_router
+app.include_router(ledger_router)
+
+@app.get('/workspace/{workspace_id}/accounting-ledger')
+def ledger_page(workspace_id:str):
+    return FileResponse(ROOT/'frontend'/'accounting_ledger.html', media_type='text/html; charset=utf-8')
+
+from backend.ledger_bridge import router as ledger_projection_router
+app.include_router(ledger_projection_router)
+
+@app.get('/workspace/{workspace_id}/ledger-projection')
+def ledger_projection_page(workspace_id:str):
+    return FileResponse(ROOT/'frontend'/'ledger_projection.html', media_type='text/html; charset=utf-8')
+
+from backend.accounting_proposals import router as proposal_router
+app.include_router(proposal_router)
+
+@app.get('/workspace/{workspace_id}/accounting-proposals')
+def proposals_page(workspace_id:str):
+    return FileResponse(ROOT/'frontend'/'accounting_proposals.html', media_type='text/html; charset=utf-8')
+
+from backend.accounting_reference import router as accounting_reference_router
+app.include_router(accounting_reference_router)
+from backend.vat_reconciliation import router as vat_reconciliation_router
+app.include_router(vat_reconciliation_router)
+from backend.vat_timing import router as vat_timing_router
+app.include_router(vat_timing_router)
+
+@app.get('/workspace/{workspace_id}/accounting-reference')
+def reference_page(workspace_id:str):
+    return FileResponse(ROOT/'frontend'/'accounting_reference.html',media_type='text/html; charset=utf-8')
+
+from backend.asset_register import router as asset_register_router
+app.include_router(asset_register_router)
+
+@app.get('/workspace/{workspace_id}/asset-register')
+def asset_register_page(workspace_id:str):
+    return FileResponse(ROOT/'frontend'/'asset_register.html',media_type='text/html; charset=utf-8')
+
+from backend.closing_review import router as closing_review_router
+app.include_router(closing_review_router)
+
+@app.get('/workspace/{workspace_id}/closing-review')
+def closing_review_page(workspace_id:str):
+    return FileResponse(ROOT/'frontend'/'closing_review.html',media_type='text/html; charset=utf-8')
+
+from backend.annual_close import router as annual_close_router
+app.include_router(annual_close_router)
+from backend.chart_import import router as chart_import_router
+app.include_router(chart_import_router)
+
+@app.get("/workspace/{workspace_id}/annual-close",include_in_schema=False)
+def annual_close_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"annual_close.html",media_type="text/html; charset=utf-8")
+
+from backend.year_end_operations import router as year_end_operations_router
+app.include_router(year_end_operations_router)
+
+@app.get('/workspace/{workspace_id}/year-end-operations',include_in_schema=False)
+def year_end_operations_page(workspace_id:str):
+    return FileResponse(ROOT/'frontend'/'year_end_operations.html',media_type='text/html; charset=utf-8')
+
+from backend.closing_operations import router as closing_operations_router
+app.include_router(closing_operations_router)
+
+@app.get("/workspace/{workspace_id}/closing-operations",include_in_schema=False)
+def closing_operations_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"closing_operations.html",media_type="text/html; charset=utf-8")
+
+
+from backend.sage_exchange import router as sage_exchange_router
+app.include_router(sage_exchange_router)
+
+@app.get("/workspace/{workspace_id}/sage-exchange",include_in_schema=False)
+def sage_exchange_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"sage_exchange.html",media_type="text/html; charset=utf-8")
+
+
+from backend.fpa_review import router as fpa_review_router
+app.include_router(fpa_review_router)
+
+@app.get("/workspace/{workspace_id}/fpa-review",include_in_schema=False)
+def fpa_review_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"fpa_review.html",media_type="text/html; charset=utf-8")
+
+
+from backend.management_reporting import router as management_reporting_router
+app.include_router(management_reporting_router)
+
+@app.get("/management-reporting",include_in_schema=False)
+def management_reporting_page():
+    return FileResponse(ROOT/"frontend"/"management_reporting.html",media_type="text/html; charset=utf-8")
+
+
+from backend.group_review import router as group_review_router
+app.include_router(group_review_router)
+
+@app.get("/group-review",include_in_schema=False)
+def group_review_page():
+    return FileResponse(ROOT/"frontend"/"group_review.html",media_type="text/html; charset=utf-8")
+
+
+from backend.financial_analysis import router as financial_analysis_router
+app.include_router(financial_analysis_router)
+from backend.advanced_finance import router as advanced_finance_router
+app.include_router(advanced_finance_router)
+
+@app.get("/workspace/{workspace_id}/financial-analysis",include_in_schema=False)
+def financial_analysis_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"financial_analysis.html",media_type="text/html; charset=utf-8")
+
+
+from backend.external_adapter import router as external_adapter_router
+app.include_router(external_adapter_router)
+
+@app.get("/workspace/{workspace_id}/external-adapter",include_in_schema=False)
+def external_adapter_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"external_adapter.html",media_type="text/html; charset=utf-8")
+
+
+from backend.cycle_trace import router as cycle_trace_router
+app.include_router(cycle_trace_router)
+
+@app.get("/workspace/{workspace_id}/cycle-trace",include_in_schema=False)
+def cycle_trace_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"cycle_trace.html",media_type="text/html; charset=utf-8")
+
+from backend.workflow_builder import router as workflow_router
+app.include_router(workflow_router)
+
+@app.get('/workflow-builder')
+def workflow_builder_page():
+    return FileResponse(ROOT/'frontend'/'workflow_builder.html', media_type='text/html; charset=utf-8')
+
+from backend.legacy_normalization import router as migration_readiness_router
+app.include_router(migration_readiness_router)
+
+from backend.unified_projection import router as unified_projection_router
+app.include_router(unified_projection_router)
+
+if __name__=='__main__':
+    import os,uvicorn
+    port=int(os.environ.get('DIAVIFIN_PORT','8080'))
+    if not 1024<=port<=65535:raise SystemExit('DIAVIFIN_PORT : port compris entre 1024 et 65535.')
+    uvicorn.run(app,host='127.0.0.1',port=port,access_log=False,proxy_headers=False)
+

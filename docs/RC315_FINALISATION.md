@@ -1,0 +1,57 @@
+# DIAVIFIN V3.0 — Dossier de finalisation RC31.5
+
+## Décision de réception
+
+Candidat de recette technique consolidé. **NO-GO production** : le taux de réussite des tests locaux n'est pas un taux d'achèvement de l'ERP. L'architecture normalisée n'est pas la source de vérité opérationnelle actuelle ; PostgreSQL réel, intégrations natives et validation métier restent ouverts. Aucune mise en production ni changement de données réelles.
+
+## Périmètre confirmé
+
+- ERP financier, comptable, analytique, administratif, multisociété et multisectoriel. CGNC général proposé par défaut, plans sectoriels et modules métier activés sur décision documentée. MPI est un exemple privé d'essai, pas une contrainte imposée à toutes les sociétés.
+- Écritures proposées puis validées, autorisations société/module/action, workflows paramétrables, architecture hybride, échanges Sage et Avialux souhaités, exports Excel/CSV Power BI, sans IA.
+- Choix technique proposé pour la transition : conserver le registre pilote comme source applicative jusqu'à une bascule réconciliée et approuvée. Définir conjointement l'autorité comptable et les responsabilités de synchronisation Sage avant tout échange natif. Aucun logiciel déclaré maître définitif sans décision.
+
+## 1. Corrections à terminer dans le code (avant réception)
+
+| Lot | Travaux restants | Critère de clôture | Responsable proposé |
+|---|---|---|---|
+| A — SQL | Couvrir les relations et lectures restantes, préparer migrations et reprise idempotente, choisir source maître, définir bascule/repli et règles de concurrence | Réconciliation à la ligne et aux totaux, sans pertes ni doublons ; lecture/écriture et contrôle des accès sur PostgreSQL réel | Architecture/DBA |
+| B — CGNC et secteurs | Charger plans complets validés, lier classifications et mappings par version ; moteur d'états par modèle applicable, règles sectorielles spécifiques et couverture multi-exercices | Jeux de recette général et secteurs retenus, états comparés et approuvés ; aucune utilisation du PCSI hors choix documenté | Comptabilité/métiers |
+| C — Comptabilité/fiscalité | Affectation du résultat, cessions, états de synthèse réglementaires, ETIC/tableau de financement ; fait générateur TVA, déductibilité, déclarations, contrôles et clôture globale | Scénarios datés et réconciliés, validation comptable/fiscale ; clôture et report à nouveau contrôlés | Comptabilité/fiscalité |
+| D — Workflows et sécurité | Étendre les circuits aux opérations restantes ; seuils TTC factures et étapes supplémentaires (délégations temporaires livrées sur trois circuits, extension à valider) ; audit de sécurité indépendant et correction des défauts | Tests de refus, séparation des responsabilités, révocation, délégation et isolation intersociété ; validation sécurité | Finance/IT |
+| E — Analyse/BI | CAF/DSCR/ROIC avec sources, consolidation réglementaire (titres, minoritaires, marges internes, devises), rolling forecast ; validation des exports M dans Power Query/Power BI | Jeux métiers approuvés, calculs reproductibles et rapprochement des exports | Finance/BI |
+| F — Intégrations | Adaptateur Sage natif et intégration Avialux selon interfaces et droits réels (réception neutre par lots atomiques et contrôle des reprises livrés en RC31.5) | Tests sandbox, réconciliation des retours, idempotence, gestion conflits, aucune double comptabilisation | IT/comptabilité |
+
+## 2. Conditions externes indispensables
+
+| Condition | Donnée ou action attendue | Décision d'acceptation |
+|---|---|---|
+| PostgreSQL | Poste/VM de recette isolé, Docker local, psql, psycopg, Node et droits de recette | 16/17 profils réels, contraintes et RLS, revue des index avec EXPLAIN, test de bascule/repli |
+| Référentiels | Sources comptables officielles et plans validés par les responsables des sociétés ; balances et états approuvés des dossiers tests | Validation CGNC et plans sectoriels, rapprochement des exercices, aucun taux ou mapping supposé |
+| Sage | Édition/version exacte, interfaces d'échange et droit d'accès ; environnement de test, pas de mot de passe en conversation | Adaptateur natif validé et système maître défini |
+| Avialux | Sources autorisées, commit ou version, licence, documentation et accès de recette | Intégration fonctionnelle complète et tests de non-régression |
+| Infrastructure | Nombre de sociétés, collaborateurs simultanés, volumétrie, réseau, hébergement, règles de sécurité et continuité | TLS, MFA, segmentation, restauration hors site, RPO/RTO, rétention, capacité validée |
+| Réception | Référents Finance/IT/direction, jeux d'essai représentatifs, utilisateurs et poste cible | PV signé, formation et support, décision GO après traitement des blocages |
+
+## 3. Ordre de finalisation recommandé
+
+1. Figer les exigences et le périmètre général/sectoriel, compléter les référentiels avec les métiers. Conserver une base de test fictive indépendante de MPI.
+2. Installer PostgreSQL de recette et exécuter le lanceur. Corriger chaque échec réel avant migration ; comparer les plans de requêtes et valider les index nécessaires. Étendre les lecteurs/écritures normalisés, prévoir la bascule avec sauvegarde vérifiée et retour arrière.
+3. Valider les traitements comptables, fiscaux, de consolidation et workflows par société et exercice. Tester les secteurs représentatifs séparément. Tout état non validé reste indicatif.
+4. Effectuer les intégrations Sage et Avialux sur environnements autorisés. Définir les responsabilités par type de données, contrôler doublons, conflits et retours. Valider Power BI Desktop sur les exports, sans publier de données privées.
+5. Recetter l'infrastructure cible et la sécurité : réseau, accès, charge, sauvegardes chiffrées, restauration isolée et hors site, supervision. Aucun accès public direct à la base.
+6. Réception métier et déploiement : dossiers de recette, PV, formation, procédures d'exploitation, support et décision écrite de mise en service. Une version officielle V3.0 ne doit être publiée qu'après cette décision.
+
+## 4. Vérifications disponibles dans la livraison
+
+- 30 scripts locaux réussis sur 30 exécutés, dont six parcours navigateur. Une branche PostgreSQL ignorée explicitement. Les autres anciens tests ne sont pas tous rejoués ; réseau réel à recetter.
+- 115/115 formulaires ont une cible SQL déclarée, pas une migration complète. 147 tables normalisées, 717 clés étrangères, 19 tables pilote. 156 routes inventoriées, 33 routes UI, 59 vérifications JavaScript, 57 fichiers Python, zéro erreur structurelle détectée dans le périmètre statique.
+- 17 profils PostgreSQL prévus, aucun exécuté réellement ici. L'audit statique ne prouve ni l'exécution des migrations ni la sécurité de production.
+- Le registre détaillé `RC315_ECARTS.json` conserve les 16 écarts (8 P0, 8 P1), leurs critères et responsables proposés. Aucun écart n'est fermé sans preuve métier/technique suffisante.
+
+## 5. Règle de mise en production
+
+**NO-GO** tant que les P0 ne sont pas tous clôturés avec preuve, que les P1 nécessaires au périmètre contractuel ne sont pas validés, ou que la décision de réception n'est pas signée. Les limites des modules spécialisés, de l'architecture et des données doivent être visibles et acceptées. Le dossier MPI reste strictement confidentiel. Ne jamais utiliser un environnement de recette pour envoyer des écritures réelles.
+
+## Incrément RC31.5
+
+Réception neutre par lots, précontrôle, identités stables et anti-doublon inspirés de projets GitHub documentés, sans copie de code tiers. Les connecteurs natifs ne sont pas livrés. Les 16 écarts restent ouverts ; consulter `RC315_ECARTS.json` et la recette RC31.5.

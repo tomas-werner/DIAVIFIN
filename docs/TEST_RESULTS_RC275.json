@@ -1,0 +1,130 @@
+{
+  "version": "3.0 RC27.5",
+  "scope": "targeted_local_recipe",
+  "total": 24,
+  "passed": 24,
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 4.07
+    },
+    {
+      "script": "test_closing_review_rc274.py",
+      "status": "passed",
+      "seconds": 3.96
+    },
+    {
+      "script": "test_asset_register_rc273.py",
+      "status": "passed",
+      "seconds": 4.22
+    },
+    {
+      "script": "test_accounting_reference_rc272.py",
+      "status": "passed",
+      "seconds": 4.89
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "status": "passed",
+      "seconds": 3.77
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 3.54
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 3.58
+    },
+    {
+      "script": "test_ledger_bridge_rc26.py",
+      "status": "passed",
+      "seconds": 3.18
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "status": "passed",
+      "seconds": 3.77
+    },
+    {
+      "script": "test_records.py",
+      "status": "passed",
+      "seconds": 3.48
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 2.06
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 3.01
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "seconds": 3.09
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 1.88
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "seconds": 6.03
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.27
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.26
+    },
+    {
+      "script": "smoke_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 5.34
+    },
+    {
+      "script": "smoke_closing_review_rc274.py",
+      "status": "passed",
+      "seconds": 5.37
+    },
+    {
+      "script": "smoke_asset_register_rc273.py",
+      "status": "passed",
+      "seconds": 5.55
+    },
+    {
+      "script": "smoke_accounting_reference_rc272.py",
+      "status": "passed",
+      "seconds": 5.79
+    },
+    {
+      "script": "smoke_accounting_proposals_rc271.py",
+      "status": "passed",
+      "seconds": 6.02
+    },
+    {
+      "script": "smoke_mpi_rc23.py",
+      "status": "passed",
+      "seconds": 3.74
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 2.74
+    }
+  ]
+}

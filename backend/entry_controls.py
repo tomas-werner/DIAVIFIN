@@ -77,3 +77,14 @@ def validate_entry_controls(previous,records):
     validate_bank_controls(previous,records)
     from .planning_controls import validate_planning_controls
     validate_planning_controls(previous,records)
+
+    from .business_cycle import validate_business_cycle, allocation_open, ALLOC, CREDIT
+    for rid,(code,r) in records.items():
+        if code in (ALLOC,CREDIT) and previous.get(rid)!=(code,r):
+            old=previous.get(rid)
+            if not r.get("deleted") or (old and not old[1].get("deleted")):
+                allocation_open(records,old[1] if r.get("deleted") and old else r)
+    validate_business_cycle(previous,records)
+
+    from .real_estate import validate_real_estate
+    validate_real_estate(previous,records)

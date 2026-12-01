@@ -14,8 +14,8 @@ assert not any(r[k]['errors'] for k in ['foundation','normalized_target_before_r
 assert r['foundation']['tables']==126 and r['normalized_target_after_rc12']['tables']==132
 assert r['normalized_target_after_rc12']['foreign_keys']==688
 assert r['catalog']['unmatched_fields']==[{'form':'workflow.task','field':'collaborator_id'}]
-assert len(meta.tables)==18
-assert (ROOT/'database/pilot_schema_RC12.sql').read_text()==postgres_ddl(meta)
+assert len(meta.tables)==19
+assert (ROOT/'database/pilot_schema_RC302.sql').read_text()==postgres_ddl(meta)
 print('PASS static DDL inventory and PostgreSQL pilot compilation; NOT PostgreSQL execution')
 inv=Inventory();inv.feed(ROOT/'database/DIAVIFIN_database.sql')
 for table,values in VALUE_COLUMNS.items():
@@ -23,7 +23,7 @@ for table,values in VALUE_COLUMNS.items():
 assert {'organization_id'}<=set(inv.table('core.company')['columns'])
 with tempfile.TemporaryDirectory() as td:
     db=create_engine('sqlite:///'+str(Path(td)/'pilot.sqlite3'))
-    assert bootstrap(db,meta)['tables_checked']==18
+    assert bootstrap(db,meta)['tables_checked']==19
     with db.begin() as c:
         assert check_schema(c,meta)['compatible'];assert c.execute(text('PRAGMA integrity_check')).scalar_one()=='ok'
         c.execute(text('DROP INDEX ix_pilot_records_scope'))

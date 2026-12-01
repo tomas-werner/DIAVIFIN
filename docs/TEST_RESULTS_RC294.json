@@ -1,0 +1,134 @@
+{
+  "version": "3.0 RC29.4",
+  "scope": "targeted_local_recipe",
+  "total": 24,
+  "passed": 24,
+  "postgresql_executed": false,
+  "power_query_executed": false,
+  "sage_connected": false,
+  "avialux_connected": false,
+  "production_authorized": false,
+  "historical_rc1_browser_retested": false,
+  "results": [
+    {
+      "script": "test_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 4.53
+    },
+    {
+      "script": "test_bi_portfolio_rc18.py",
+      "status": "passed",
+      "seconds": 5.12
+    },
+    {
+      "script": "test_reporting_transactions.py",
+      "status": "passed",
+      "seconds": 3.42
+    },
+    {
+      "script": "test_financial_server.py",
+      "status": "passed",
+      "seconds": 4.86
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 3.65
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 4.12
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 3.9
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 4.06
+    },
+    {
+      "script": "test_review_transactions.py",
+      "status": "passed",
+      "seconds": 3.53
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.52
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 3.79
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "seconds": 4.07
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.41
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.22
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "status": "passed",
+      "seconds": 3.75
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 4.16
+    },
+    {
+      "script": "test_external_adapter_rc283.py",
+      "status": "passed",
+      "seconds": 6.36
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 1.9
+    },
+    {
+      "script": "smoke_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 6.23
+    },
+    {
+      "script": "smoke_bi_portfolio_rc18.py",
+      "status": "passed",
+      "seconds": 6.45
+    },
+    {
+      "script": "smoke_reporting.py",
+      "status": "passed",
+      "seconds": 4.97
+    },
+    {
+      "script": "smoke_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 6.13
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 3.43
+    },
+    {
+      "script": "smoke_mpi_rc23.py",
+      "status": "passed",
+      "seconds": 4.19
+    }
+  ]
+}

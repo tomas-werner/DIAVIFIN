@@ -83,7 +83,7 @@ def analyze(state,snapshot_id):
         if isinstance(eid,str) and eid in entries:by_entry[eid].append(r)
         elif r.get('company')==company and r.get('year')==year and (not isinstance(eid,str) or eid not in all_entries):
             orphan_count+=1;issue('JOURNAL_ORPHAN',r['id'],'Ligne sans ecriture active dans cet exercice; periode inconnue.')
-    journal=[];j_groups=defaultdict(lambda:[ZERO,ZERO]);posted=0;excluded=0;j_complete=not orphan_count
+    journal=[];j_groups=defaultdict(lambda:[ZERO,ZERO]);posted=0;excluded=0;opening_entries=0;j_complete=not orphan_count
     for eid,e in entries.items():
         v=e['values'];state_flag=v.get('posting_state');posted_flag=state_flag=='posted';posted+=int(posted_flag);excluded+=int(not posted_flag)
         d=iso(v.get('accounting_date'));j=get(v.get('journal_id'),'accounting.journal');valid=bool(d and start<=d<=end and e.get('company')==company and e.get('year')==year and j and j.get('company')==company)
@@ -101,12 +101,14 @@ def analyze(state,snapshot_id):
             if num_valid:seen.add(line_no)
         gap=dt-ct if valid else None
         if gap:issue('JOURNAL_UNBALANCED',eid,'Ecriture non equilibree.')
+        opening_flag=bool(e.get('ledger_version')==1 and j and (j['values'].get('journal_type')=='opening' or j['values'].get('code')=='AN'))
         if posted_flag:
             if not valid or gap!=ZERO:j_complete=False
+            elif opening_flag:opening_entries+=1
             else:
                 for aid,de,cr in local:j_groups[aid][0]+=de;j_groups[aid][1]+=cr
-        journal.append({'record_id':eid,'number':v.get('entry_number'),'date':v.get('accounting_date'),'posting_state':state_flag,'status':e['status'],'line_count':len(ls),'debit':dec(dt if valid else None),'credit':dec(ct if valid else None),'gap':dec(gap)})
-    j_complete=j_complete and posted>0
+        journal.append({'record_id':eid,'number':v.get('entry_number'),'date':v.get('accounting_date'),'posting_state':state_flag,'opening':opening_flag,'status':e['status'],'line_count':len(ls),'debit':dec(dt if valid else None),'credit':dec(ct if valid else None),'gap':dec(gap)})
+    j_complete=j_complete and posted-opening_entries>0
     # Compare only recorded posted journal movements for the exact same period.
     # Never assume a missing account in either source is zero or the journal exhaustive.
     compare=[]
@@ -116,7 +118,7 @@ def analyze(state,snapshot_id):
         result='non_comparable' if gap is None else ('ecart' if any(gap) else 'concordant')
         if result=='ecart':issue('CROSS_MOVEMENTS',aid,'Mouvements balance differents des ecritures comptabilisees disponibles.')
         compare.append({'account_id':aid,'account':account_label(aid),'balance_line_ids':[x[0] for x in bl],'balance_debit':dec(bv[0]) if bv else None,'balance_credit':dec(bv[1]) if bv else None,'journal_debit':dec(jv[0]) if jv else None,'journal_credit':dec(jv[1]) if jv else None,'debit_gap':dec(gap[0]) if gap else None,'credit_gap':dec(gap[1]) if gap else None,'result':result})
-    return {'snapshot_id':snapshot_id,'snapshot_label':snap['values'].get('label'),'snapshot_status':snap['status'],'period_id':period['id'],'period_start':str(start),'period_end':str(end),'currency':currency,'balance_complete':b_complete,'journal_comparable':j_complete,'balance_totals':{k:dec(v) if b_complete else None for k,v in zip(KEYS,totals)},'balance_gaps':dict(zip(('opening','movements','closing'),map(dec,gaps))),'posted_entries':posted,'excluded_entries':excluded,'orphan_lines':orphan_count,'balance':b_output,'journal':journal,'comparison':compare,'issues':issues,'note':'Controle indicatif des donnees structurees sauvegardees, pas un rapprochement avec Sage ni une certification comptable. Les lignes absentes ne sont pas supposees nulles; les ecritures non comptabilisees sont exclues de la comparaison.'}
+    return {'snapshot_id':snapshot_id,'snapshot_label':snap['values'].get('label'),'snapshot_status':snap['status'],'period_id':period['id'],'period_start':str(start),'period_end':str(end),'currency':currency,'balance_complete':b_complete,'journal_comparable':j_complete,'balance_totals':{k:dec(v) if b_complete else None for k,v in zip(KEYS,totals)},'balance_gaps':dict(zip(('opening','movements','closing'),map(dec,gaps))),'posted_entries':posted,'controlled_opening_entries_excluded_from_movements':opening_entries,'excluded_entries':excluded,'orphan_lines':orphan_count,'balance':b_output,'journal':journal,'comparison':compare,'issues':issues,'note':'Controle indicatif des donnees structurees sauvegardees, pas un rapprochement avec Sage ni une certification comptable. Les lignes absentes ne sont pas supposees nulles; les ecritures non comptabilisees sont exclues de la comparaison.'}
 
 @router.get('/workspaces/{wid}/accounting-review')
 def review(wid:str,snapshot_id:str|None=Query(default=None,max_length=128),user=Depends(c.require_user)):

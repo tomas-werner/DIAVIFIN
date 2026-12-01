@@ -1,0 +1,172 @@
+{
+  "version": "3.0 RC30.2",
+  "scope": "targeted_local_recipe",
+  "finished_utc": "2026-11-30T22:42:47.594531+00:00",
+  "total": 30,
+  "passed": 30,
+  "postgresql_executed": false,
+  "postgres_profiles_passed": 0,
+  "postgres_orchestrator_simulation_only": true,
+  "production_authorized": false,
+  "historical_rc1_browser_retested": false,
+  "initial_regressions": [
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "status": "failed",
+      "cause": "fixture had no workflow policy row for the new table; test fixture extended and readback asserted",
+      "retest": "passed"
+    }
+  ],
+  "results": [
+    {
+      "script": "test_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 4.54
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "status": "passed",
+      "seconds": 2.61
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 1.18
+    },
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "status": "passed",
+      "seconds": 4.73
+    },
+    {
+      "script": "test_migration_rc5.py",
+      "status": "passed",
+      "seconds": 2.17
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 1.92
+    },
+    {
+      "script": "test_recovery_drill_rc20.py",
+      "status": "passed",
+      "seconds": 3.52
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "seconds": 6.55
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "seconds": 3.16
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 2.98
+    },
+    {
+      "script": "test_collaboration.py",
+      "status": "passed",
+      "seconds": 3.28
+    },
+    {
+      "script": "test_records.py",
+      "status": "passed",
+      "seconds": 3.58
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 3.94
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "status": "passed",
+      "seconds": 3.8
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "status": "passed",
+      "seconds": 3.97
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 3.82
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.15
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.77
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 4.12
+    },
+    {
+      "script": "test_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 4.24
+    },
+    {
+      "script": "test_server_entrypoint_rc17.py",
+      "status": "passed",
+      "seconds": 2.89
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "seconds": 2.53
+    },
+    {
+      "script": "test_team_work_rc8.py",
+      "status": "passed",
+      "seconds": 3.64
+    },
+    {
+      "script": "test_mfa_rc5.py",
+      "status": "passed",
+      "seconds": 3.96
+    },
+    {
+      "script": "test_integrity_rc261_static.py",
+      "status": "passed",
+      "seconds": 0.92
+    },
+    {
+      "script": "test_business_relations_rc262.py",
+      "status": "passed",
+      "seconds": 1.2
+    },
+    {
+      "script": "smoke_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 4.81
+    },
+    {
+      "script": "smoke_permissions.py",
+      "status": "passed",
+      "seconds": 6.14
+    },
+    {
+      "script": "smoke_operations.py",
+      "status": "passed",
+      "seconds": 4.03
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 2.79
+    }
+  ]
+}

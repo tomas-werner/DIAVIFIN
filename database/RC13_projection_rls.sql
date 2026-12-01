@@ -1,4 +1,4 @@
--- INSTALL AFTER successful RC13 bridge into a disposable database.
+-- RC21 extension of RC13 policy: INSTALL AFTER successful bridge into a disposable database.
 -- Executed by a migration administrator, never the application login.
 -- No write access, no client-settable tenant GUC, no privilege for PUBLIC.
 BEGIN;
@@ -40,7 +40,7 @@ DO $$ DECLARE ns text; t text; sch text; tab text; key_col text; BEGIN
  END LOOP;
  GRANT USAGE ON SCHEMA core,accounting,operations,treasury,pilot_bridge TO diavifin_projection_reader;
  GRANT SELECT ON pilot_bridge.reader_scope,pilot_bridge.projection_manifest,pilot_bridge.source_map TO diavifin_projection_reader;
- FOREACH t IN ARRAY ARRAY['core.company','core.fiscal_year','core.period','accounting.statement_snapshot','accounting.statement_line','accounting.account','accounting.balance_snapshot','accounting.balance_line','operations.party','treasury.bank_account','treasury.bank_statement','treasury.bank_transaction'] LOOP
+ FOREACH t IN ARRAY ARRAY['core.company','core.fiscal_year','core.period','accounting.statement_snapshot','accounting.statement_line','accounting.account','accounting.balance_snapshot','accounting.balance_line','operations.party','treasury.bank_account','treasury.bank_statement','treasury.bank_transaction','treasury.cash_account','operations.invoice','operations.invoice_line','operations.invoice_due','treasury.payment','operations.payment_allocation','operations.credit_allocation'] LOOP
   sch:=split_part(t,'.',1);tab:=split_part(t,'.',2);key_col:=CASE WHEN t='core.company' THEN 'id' ELSE 'company_id' END;
   EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY',sch,tab);
   EXECUTE format('ALTER TABLE %I.%I FORCE ROW LEVEL SECURITY',sch,tab);

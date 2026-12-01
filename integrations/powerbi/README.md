@@ -15,3 +15,24 @@ IF(HASONEVALUE(KPI_Facts[Fait_ID]), SELECTEDVALUE(KPI_Facts[Valeur]), BLANK())
 ```
 
 Les requêtes M sont des modèles non exécutés dans Power BI Desktop dans cet environnement. Ce n'est pas un connecteur direct, une publication Power BI Service ni une actualisation automatique : droits de fichier, passerelle, authentification et gouvernance des données restent à organiser. Ne pas publier de données confidentielles dans un espace public.
+
+## Portefeuille multisociétés RC18
+
+Le centre `/bi` permet de choisir au maximum six dossiers auxquels le compte a un accès complet. Dans chaque dossier, sélectionner explicitement un rapport serveur approuvé et une de ses périodes. Les rapports brouillons, anciens sans preuve, devenus obsolètes ou dont les sources ne sont pas approuvées ne sont pas exportés. L'export revalide les droits, les reçus et l'empreinte du jeu : si un dossier change, recalculer d'abord le portefeuille.
+
+Créer le paramètre texte `Portfolio_KPI_Path` pointant vers `DIAVIFIN_Portefeuille_KPI.csv` et une requête `Portfolio_KPI` avec le fichier `Portfolio_KPI.pq`. Ce fichier contient une ligne par dossier / rapport / version financière / KPI. `fact_id` est un identifiant global de fait, distinct de `original_fact_id` (référence dans le rapport source). `workspace_id` doit rester dans le grain, car deux dossiers peuvent partager un identifiant société local. `dataset_digest` identifie l'export entier. Le rapport Power BI doit filtrer par dossier, période, devise, unité et version. Les KPI non calculables restent nuls ; les zéros restent numériques. Les montants et ratios sont restitués sans conversion et sans arrondi supplémentaire. Les champs textuels commençant par une formule potentielle sont échappés pour Excel. Les textes de réserves et les lignes comptables détaillées ne sont pas exportés : `report_partial`, `has_reserves`, `source_count` et les références permettent de revenir au rapport source.
+
+Exemple DAX (table nommée `Portfolio_KPI`) :
+
+```dax
+Valeur KPI unique =
+IF(HASONEVALUE(Portfolio_KPI[fact_id]), SELECTEDVALUE(Portfolio_KPI[value]), BLANK())
+```
+
+Pour comparer, utiliser un tableau ou une matrice avec la société/dossier en ligne, le KPI en colonne et cette mesure dans les valeurs. `candidate_comparison_key` est identique uniquement pour les KPI standards de même définition, moteur, unité, devise et période exacte (couverture identique). Ce n'est pas une certification de comparabilité comptable. Les KPI personnalisés n'ont pas de clé de comparaison commune. Désactiver les totaux et sous-totaux, ne pas additionner des captures ou devises. Contrôler les réserves, les dates et les méthodes comptables. Les rapports partiels ne sont pas des états certifiés.
+
+Actualisation manuelle par remplacement du CSV complet. Les requêtes M et DAX sont des modèles non exécutés dans Power BI Desktop/Service ici. Aucun connecteur OAuth, passerelle, actualisation programmée ou RLS Power BI ne sont fournis. Les CSV déjà exportés ne sont pas révoqués si les droits changent ; contrôler l'accès et le partage des fichiers dans votre infrastructure. Ne jamais utiliser Publier sur le web pour les données confidentielles.
+
+## Reporting de direction RC29.4
+
+Utiliser le ZIP CSV de `/management-reporting`, extraire ensemble les six tables et le manifeste dans un répertoire privé. Voir `Management_Dataset.pq` et `docs/V30_RC294_RELEASE.md` pour le paramètre `Management_Folder`, les types, les relations et les limites. Aucun total automatique ni connecteur direct. Le modèle M n’a pas été exécuté dans Power BI Desktop.

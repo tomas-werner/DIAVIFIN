@@ -1,0 +1,84 @@
+"""RC30.1: local orchestration tests only; fake command responses never prove PG."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from tools import recipe_postgres_rc301 as r
+
+GOOD = {'database_is_disposable':True,'server_version_num':160005,'encoding':'UTF8','schemas':19,'tables':147,'foreign_keys':717,'rls_expected':12,'sage_views_expected':6,'production_authorized':False,'fk_without_complete_btree_prefix':525}
+GOOD.update({k:0 for k in ('unvalidated_constraints','unvalidated_domain_constraints','disabled_triggers','invalid_indexes','rls_missing','sage_views_missing_protection','pilot_tables_in_normalized')})
+assert r.catalog_ok(GOOD)
+for key,value in [('database_is_disposable',False),('server_version_num',150005),('encoding','LATIN1'),('schemas',18),('tables',146),('foreign_keys',716),('rls_expected',11),('rls_missing',1),('sage_views_missing_protection',1),('invalid_indexes',1),('pilot_tables_in_normalized',1),('production_authorized',True)]:
+    assert not r.catalog_ok({**GOOD,key:value}),key
+assert not r.catalog_ok({})
+assert r.catalog_ok({**GOOD,'fk_without_complete_btree_prefix':1000})
+raw={'DIAVIFIN_DATABASE_URL':'real-secret','DIAVIFIN_TEST_DATABASE_URL':'real-secret','PGHOST':'remote','PGSERVICE':'live','PGOPTIONS':'-c search_path=bad','POSTGRES_PASSWORD':'secret','COMPOSE_FILE':'evil','DOCKER_HOST':'tcp://remote','DATABASE_URL':'secret','PYTHONOPTIMIZE':'1','BASH_ENV':'evil','PATH':'/usr/bin'}
+assert r.clean_environment(raw)=={'PATH':'/usr/bin'}
+with tempfile.TemporaryDirectory() as td:
+    env=r.env_for(r.clean_environment(raw),'normalized',55439,'a'*48,td)
+    assert 'DIAVIFIN_TEST_DATABASE_URL' not in env and env['PGHOST']=='127.0.0.1' and env['PGDATABASE']=='diavifin_test_rc301_normalized'
+    assert env['DIAVIFIN_DATABASE_URL'].startswith('sqlite:///')
+    env2=r.env_for({},'reporting',55439,'a'*48,td)
+    assert env2['DIAVIFIN_TEST_DATABASE_URL'].endswith('/diavifin_test_rc301_reporting')
+    import re
+    for profile in r.PROFILES:
+        generated=r.env_for({},profile,55439,'a'*48,td)
+        assert re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}',generated['PGDATABASE'])
+        if 'DIAVIFIN_TEST_DATABASE_URL' in generated:
+            assert generated['DIAVIFIN_TEST_DATABASE_URL'].endswith('/'+generated['PGDATABASE'])
+    assert r.env_for({},'external-batches',55439,'a'*48,td)['PGDATABASE'].endswith('_external_batches')
+    for name in ['production','../../x']:
+        try:r.env_for({},name,55439,'a'*48,td);raise AssertionError('unsafe profile')
+        except ValueError:pass
+    for port in [0,80,65536]:
+        try:r.env_for({},'pilot',port,'a'*48,td);raise AssertionError('unsafe port')
+        except ValueError:pass
+
+CHECKS={'programs':{'docker':True,'psql':True,'bash':True,'node':True},'modules':{'psycopg':True},'local_docker_socket':True}
+class Fake:
+    def __init__(self,fail=None,bad_identity=False,empty_readback=False):self.calls=[];self.fail=fail;self.bad_identity=bad_identity;self.empty_readback=empty_readback
+    def __call__(self,cmd,env,timeout):
+        self.calls.append((cmd.copy(),env.copy()))
+        if self.fail and self.fail in cmd:return subprocess.CompletedProcess(cmd,1,'LEAK '+env.get('PGPASSWORD','secret'),'SECRET')
+        if cmd[0]=='psql' and '-c' in cmd:
+            query=cmd[-1]
+            if 'server_version_num' in query:stdout='other|diavifin_test|160005|UTF8' if self.bad_identity else 'diavifin_test_rc301_admin|diavifin_test|160005|UTF8'
+            elif query=='SELECT current_database()':stdout=env['PGDATABASE']
+            elif query.startswith('SELECT count(*)'):stdout='0' if self.empty_readback else '2'
+            else:stdout=''
+        elif cmd[0]=='psql' and cmd[-1].endswith('RC301_catalog_audit.sql'):stdout=json.dumps(GOOD)
+        else:stdout='PASS simulated command, not actual PG'
+        return subprocess.CompletedProcess(cmd,0,stdout,'')
+
+with patch.object(r,'prerequisites',return_value=CHECKS),patch.object(r,'execute',side_effect=AssertionError('plan must not execute')):
+    plan=r.run(list(r.PROFILES));assert plan['status']=='plan_only' and not plan['postgresql_connected'] and not plan['all_profiles_passed']
+with patch.object(r,'prerequisites',return_value={**CHECKS,'local_docker_socket':False}),patch.object(r,'execute',side_effect=AssertionError('blocked must not execute')):
+    report=r.run(['normalized'],True);assert report['status']=='blocked_missing_prerequisites' and report['steps']==[]
+
+# Simulate the complete workflow, including explicit isolated databases and cleanup.
+# No process, socket, SQL server or Docker is used for these fake responses.
+def scenario(fake,profiles):
+    with patch.object(r,'prerequisites',return_value=CHECKS),patch.object(r,'free_loopback_port',return_value=55439),patch.object(r,'launch',side_effect=fake),patch.dict(os.environ,raw),contextlib.redirect_stdout(io.StringIO()) as output:
+        report=r.run(profiles,True)
+    assert 'SECRET' not in output.getvalue() and 'real-secret' not in json.dumps(report)
+    assert report['production_authorized'] is False
+    return report
+fake=Fake();report=scenario(fake,list(r.PROFILES));assert report['all_profiles_passed'] and report['cleanup_passed']
+assert fake.calls[-1][0][-3:]==['down','--volumes','--remove-orphans']
+assert len({env['PGDATABASE'] for cmd,env in fake.calls if cmd[0]=='psql'})==len(r.PROFILES)+1
+assert len([cmd for cmd,env in fake.calls if cmd[0]=='psql' and cmd[-1].startswith('CREATE DATABASE ')])==len(r.PROFILES)
+assert all(env.get('PGHOST','127.0.0.1')=='127.0.0.1' for cmd,env in fake.calls)
+assert all('real-secret' not in str(env) and 'PYTHONOPTIMIZE' not in env for cmd,env in fake.calls)
+assert not any('DIAVIFIN_TEST_DATABASE_URL' in env for cmd,env in fake.calls if env.get('PGDATABASE')=='diavifin_test_rc301_normalized')
+assert all('unix:///var/run/docker.sock' in cmd for cmd,env in fake.calls if cmd[0]=='docker')
+fake=Fake(fail='database/migrations/020_integrity_RC261.sql');report=scenario(fake,['normalized','pilot']);assert report['status']=='incomplete_or_failed' and report['profiles_passed']==['pilot'] and report['cleanup_passed']
+fake=Fake(bad_identity=True);report=scenario(fake,['pilot']);assert not report['postgresql_connected'] and report['cleanup_passed'] and not any('CREATE DATABASE' in str(cmd) for cmd,env in fake.calls)
+fake=Fake(empty_readback=True);report=scenario(fake,['pilot']);assert report['profiles_passed']==[] and report['status']=='incomplete_or_failed'
+fake=Fake(fail='down');report=scenario(fake,['pilot']);assert report['profiles_passed']==['pilot'] and not report['cleanup_passed'] and report['status']=='incomplete_or_failed'
+print('PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.')

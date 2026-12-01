@@ -35,11 +35,21 @@ Périmètre des équipes, effectifs et nombre de sociétés, choix d'hébergemen
 |---|---|---|
 | RC14 | Transfert du pilote, transactions, droits SQL, recette PostgreSQL | Pilote local testé ; recette PostgreSQL bloquée |
 | RC15 | Mapping explicite, balances et états financiers analytiques | Pilote local développé ; mapping CGNC officiel et recette métier à valider |
-| RC16 | Interconnexion des processus et données métiers | À réaliser |
-| RC17 | Automatisation financière et dépendances | À réaliser |
-| RC18 | Power BI, reporting et multisociétés | À réaliser |
-| RC19 | Immobilier et adaptation sectorielle | À réaliser |
-| RC20 | Recette réelle, audit, infrastructure et formation | À réaliser |
+| RC16 | Encours clients/fournisseurs, échéances et lettrage | Premier pilote développé ; transfert relationnel, immobilisations, fiscalité et recette métier restent à réaliser |
+| RC17 | Automatisation financière et dépendances | Pilote livré : calendrier contractuel et dépendances ; automatisation persistante à poursuivre |
+| RC18 | Power BI, reporting et multisociétés | Pilote local livré : portefeuille et export CSV ; intégration Power BI réelle non validée |
+| RC19 | Immobilier et adaptation sectorielle | Pilote local livré : biens, avances, règlements et notaire ; recette MPI nécessaire |
+| RC20 | Recette qualité, audit et dossier de réception | Candidat local livré ; validation sur infrastructure cible, sécurité et formation non réalisées |
 | V2.0 | Mise en production définitive | Soumise à toutes les validations |
 
 Le changement de nom ne constitue pas une validation de la production. La RC14 ne transforme pas encore les 18 tables du pilote en un moteur relationnel métier de 132 tables.
+
+**RC17 :** premier moteur de projection contractuelle des encours, 13 semaines, export CSV et registre des dépendances livré en recette. Prévisions complètes, BFR, immobilisations, jobs, validation réelle et PostgreSQL restent ouverts. La prochaine étape RC18 concerne la BI sécurisée ; le déploiement définitif portera le nom V2.0.
+
+**RC20 :** 12 portes de réception explicites, précontrôle et exercice de reprise SQLite. Le passage à V2.0 demeure bloqué par les validations externes et métiers. Ne pas renommer le candidat en version définitive.
+
+**RC21 (complément post-RC20) :** passerelle commerciale 19/132 tables ; recette PostgreSQL réelle et les autres portes de réception restent bloquantes.
+
+
+## RC22 — volet comptable contrôlé
+Saisie en partie double, journal, grand livre, balance et contrepassation intégrés au pilote. Avant V2.0 : plan CGNC/PCSI réel, reprise des écritures et soldes, raccordement Sage et RC15, transfert relationnel des journaux, recette PostgreSQL et validation comptable officielle. Les anciennes écritures restent séparées du journal contrôlé.

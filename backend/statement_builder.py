@@ -137,6 +137,11 @@ def continuity(state,current,previous_id):
 
 def plan(state,body):
     ctx=context(state,body.snapshot_id);s,co,fy,p,start,end,ys,ye,currency,lines,accounts=ctx
+    from .accounting_reference import require_current_handoff, require_general_model
+    require_general_model(c.record_map(state),co['id'],fy['id'],start,end)
+    reference_handoff=require_current_handoff(state,co['id'],body.mapping_version,body.snapshot_id)
+    from .closing_review import require_current
+    closing_handoff=require_current(state,body.snapshot_id)
     amounts,issues=check_balance(lines); rules=version_rules(state,co['id'],body.mapping_version);by=defaultdict(list);mapped=[];sums={k:Decimal(0) for k in BUCKETS};counts=Counter();used=[]
     def issue(code,rid,text):issues.append({'code':code,'record_id':rid,'detail':text})
     if start!=ys:issue('NOT_YTD',p['id'],'Le CPC/ESG exige une période commençant au début de l’exercice.')
@@ -181,6 +186,8 @@ def plan(state,body):
     eligible=not issues
     prior=continuity(state,ctx,body.previous_snapshot_id)
     proof={'previous_snapshot_id':body.previous_snapshot_id,'continuity_digest':digest(prior),'source_digest':source_digest,'source_revision':body.revision,'balance_snapshot_id':s['id'],'mapping_version':body.mapping_version,'period_id':p['id'],'currency':currency,'confirm_complete':body.confirm_complete,'confirm_preclosing':body.confirm_preclosing}
+    if reference_handoff:proof['reference_handoff_sha256']=reference_handoff
+    if closing_handoff:proof['closing_handoff_sha256']=closing_handoff
     preview_id=digest({'proof':proof,'output':output,'issues':issues,'previous_snapshot_id':body.previous_snapshot_id})
     return {'eligible':eligible,'issues':issues,'proof':proof,'preview_id':preview_id,'accounts':mapped,'summary':summary if eligible else {},'statements':output if eligible else [],'source_approved':s['status']=='approved' and all(r['status']=='approved' for r in lines+used),'continuity':prior,'note':'États analytiques brouillons, mapping manuel non certifié CGNC. Aucune valeur publiée ni écriture de clôture créée.'}
 
@@ -245,6 +252,8 @@ def create_mapping(wid:str,body:MappingCreate,user=Depends(c.require_user)):
         space,role=c.lock_workspace(conn,wid,user);ensure_revision(space,body)
         if role!='reviewer':fail('Création de mapping réservée au contrôleur.',403)
         enforce_special(conn,wid,user,'configuration');state=json.loads(space['state']);s,co,fy,p,start,end,ys,ye,currency,lines,accounts=context(state,body.snapshot_id)
+        from .accounting_reference import require_general_model
+        if require_general_model(c.record_map(state),co['id'],fy['id'],start,end):fail('Un profil existe : creer le mapping depuis le referentiel comptable.',409)
         ids=[a.account_id for a in body.assignments]
         if len(set(ids))!=len(ids) or set(ids)!=set(accounts) or any(a.bucket not in BUCKETS for a in body.assignments):fail('Affecter chacun des comptes exactement une fois à une rubrique proposée.')
         version=next_version(state,RULE,'mapping_version',lambda r:r.get('company')==co['id'])

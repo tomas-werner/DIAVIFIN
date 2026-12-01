@@ -1,0 +1,9 @@
+# Example nightly schedule, local server time. No timer is installed by DIAVIFIN.
+[Unit]
+Description=DIAVIFIN recipe backup schedule
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=diavifin-backup.recipe.service
+[Install]
+WantedBy=timers.target

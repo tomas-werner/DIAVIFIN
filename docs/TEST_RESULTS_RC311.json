@@ -1,0 +1,174 @@
+{
+  "version": "3.0 RC31.1",
+  "scope": "targeted_local_regression",
+  "passed": 25,
+  "total": 26,
+  "not_completed": 1,
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_legacy_normalization_rc311.py",
+      "status": "passed",
+      "seconds": 3.08,
+      "explicit_skips": [
+        "SKIP PostgreSQL legacy extension: disposable target unavailable"
+      ]
+    },
+    {
+      "script": "test_audit_rc311.py",
+      "status": "passed",
+      "seconds": 2.5,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_audit_rc304.py",
+      "status": "passed",
+      "seconds": 2.32,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "seconds": 4.46,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_normalized_bridge.py",
+      "status": "passed",
+      "seconds": 2.45,
+      "explicit_skips": [
+        "SKIP PostgreSQL apply: no disposable server configured"
+      ]
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "status": "passed",
+      "seconds": 2.91,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_projection_rc13.py",
+      "status": "passed",
+      "seconds": 3.32,
+      "explicit_skips": [
+        "SKIP PostgreSQL apply/RLS: no disposable server configured; actual SQLite query fixture only"
+      ]
+    },
+    {
+      "script": "test_commercial_projection_rc21.py",
+      "status": "passed",
+      "seconds": 1.65,
+      "explicit_skips": [
+        "SKIP actual PostgreSQL transfer and RLS (no disposable server configured)"
+      ]
+    },
+    {
+      "script": "test_ledger_bridge_rc26.py",
+      "status": "passed",
+      "seconds": 3.07,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 1.01,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_review_transactions.py",
+      "status": "passed",
+      "seconds": 3.32,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 4.11,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_records.py",
+      "status": "passed",
+      "seconds": 3.5,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 2.96,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 4.79,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 2.27,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "status": "passed",
+      "seconds": 4.44,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.54,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "seconds": 6.4,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "seconds": 2.73,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.16,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.45,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_migration_rc311.py",
+      "status": "passed",
+      "seconds": 3.38,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_release_rc25.py",
+      "status": "passed",
+      "seconds": 2.65,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 2.4,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_review.py",
+      "status": "not_completed",
+      "reason": "outer execution time limit; no completed result"
+    }
+  ]
+}

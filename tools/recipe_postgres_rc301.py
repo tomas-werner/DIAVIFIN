@@ -1,0 +1,271 @@
+"""RC30.1: explicit, synthetic PostgreSQL 16 recipe in a private local Docker project.
+No external DSN, no production data, no production permission. Plan is default.
+"""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = '3.0 RC32.0'
+ADMIN_DB = 'diavifin_test_rc301_admin'
+USER = 'diavifin_test'
+# An explicit URL goes only to tests that expect a PG destination/runtime.
+# The ledger bridge creates its source in SQLite. Giving it the normalized
+# target via DIAVIFIN_TEST_DATABASE_URL would incorrectly use it as the pilot.
+PROFILES = {
+    'normalized': (False, (('bash', 'database/recipe_sage_rc25.sh'),
+        ('psql', 'database/migrations/019_ledger_bridge_RC26.sql'),
+        ('psql', 'database/migrations/020_integrity_RC261.sql'),
+        ('python', 'tests/test_ledger_bridge_rc26.py', '--postgres'),
+        ('psql', 'database/RC261_integrity_test.sql'),
+        ('python', 'tests/test_integrity_concurrency_rc261.py'),
+        ('psql', 'database/migrations/021_business_relations_RC262.sql'),
+        ('python', 'tests/test_business_relations_postgres_rc262.py'),
+        ('psql', 'database/migrations/022_legacy_normalization_RC311.sql'), ('catalog',))),
+    'legacy': (True, (('bash', 'database/recipe_normalized.sh'),
+        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
+        ('psql','database/migrations/020_integrity_RC261.sql'),
+        ('psql','database/migrations/021_business_relations_RC262.sql'),
+        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
+        ('python','tests/test_legacy_normalization_rc311.py'))),
+    'unified': (False, (('bash', 'database/recipe_normalized.sh'),
+        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
+        ('psql','database/migrations/020_integrity_RC261.sql'),
+        ('psql','database/migrations/021_business_relations_RC262.sql'),
+        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
+        ('python','tests/test_unified_projection_rc312.py','--postgres'),
+        ('psql','database/RC312_unified_audit.sql'))),
+    'bridge': (True, (('bash', 'database/recipe_normalized.sh'), ('python', 'tests/test_normalized_bridge.py'))),
+    'projection': (True, (('bash', 'database/recipe_projection_rc13.sh'),)),
+    'commercial': (True, (('bash', 'database/recipe_commercial_rc21.sh'),)),
+    'pilot': (True, (('bash', 'database/recipe_pilot_rc12.sh'), ('python', 'tests/test_records.py'))),
+    'acl': (True, (('python', 'tests/test_read_access_rc6.py'),)),
+    'team': (True, (('python', 'tests/test_team_work_rc8.py'),)),
+    'transfer': (True, (('bash', 'database/recipe_pilot_transfer_rc14.sh'),)),
+    'proposals': (True, (('python', 'tests/test_accounting_proposals_rc271.py'),)),
+    'workflow': (True, (('python', 'tests/test_workflow_builder_rc302.py'),)),
+    'reporting': (True, (('python', 'tests/test_management_reporting_rc294.py'),)),
+    'annual': (True, (('python', 'tests/test_annual_close_rc313.py'),)),
+    'chart': (True, (('python', 'tests/test_chart_import_rc313.py'),)),
+    'delegation': (True, (('python', 'tests/test_delegations_rc314.py'),)),
+    'external-batches': (True, (('python', 'tests/test_external_batches_rc315.py'),)),
+    'year-end': (True, (('python', 'tests/test_year_end_operations_rc318.py'),)),
+    'year-end-loss': (True, (('python', 'tests/test_year_end_operations_rc318.py', '--loss'),)),
+    'vat-timing': (True, (('python', 'tests/test_vat_timing_rc319.py'),)),
+    'advanced-finance': (True, (('python','tests/test_advanced_finance_rc320.py'),)),
+    'vat-review': (True, (('python', 'tests/test_vat_reconciliation_rc317.py'),)),
+}
+
+
+def clean_environment(source):
+    prefixes = ('DIAVIFIN_', 'PG', 'POSTGRES_', 'COMPOSE_', 'DOCKER_')
+    return {k: v for k, v in source.items() if not k.upper().startswith(prefixes) and k.upper() not in {'DATABASE_URL', 'SQLALCHEMY_DATABASE_URI', 'PYTHONOPTIMIZE', 'PYTHONPATH', 'PYTHONHOME', 'BASH_ENV', 'ENV'}}
+
+
+def env_for(base, profile, port, password, tempdir):
+    if profile != 'admin' and profile not in PROFILES:
+        raise ValueError('Unknown profile')
+    db = 'diavifin_test_rc301_' + profile.replace('-', '_')
+    if not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', db):
+        raise ValueError('Invalid generated database identifier')
+    if not 1024 <= port <= 65535 or not re.fullmatch(r'[0-9a-f]{48}', password):
+        raise ValueError('Invalid generated connection parameters')
+    env = dict(base, PGHOST='127.0.0.1', PGPORT=str(port), PGUSER=USER,
+               PGPASSWORD=password, PGDATABASE=db, PGCONNECT_TIMEOUT='5',
+               DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST='1',
+               DIAVIFIN_DATABASE_URL='sqlite:///' + (Path(tempdir) / 'fallback.sqlite3').as_posix(),
+               DIAVIFIN_ARCHIVE_KEY_FILE=str(Path(tempdir) / 'archive.key'),
+               DIAVIFIN_BACKUP_KEY_FILE=str(Path(tempdir) / 'backup.key'))
+    if profile in PROFILES and PROFILES[profile][0]:
+        env['DIAVIFIN_TEST_DATABASE_URL'] = f'postgresql+psycopg://{USER}:{password}@127.0.0.1:{port}/{db}'
+    return env
+
+
+def prerequisites():
+    programs = {x: bool(shutil.which(x)) for x in ('docker', 'psql', 'bash', 'node')}
+    modules = {x: importlib.util.find_spec(x) is not None for x in ('psycopg', 'sqlalchemy', 'fastapi', 'httpx', 'openpyxl')}
+    # Linux/WSL local daemon only. No inherited remote Docker context.
+    return {'programs': programs, 'modules': modules, 'local_docker_socket': Path('/var/run/docker.sock').is_socket()}
+
+
+def readiness(checks):
+    return all(checks['programs'].values()) and all(checks['modules'].values()) and checks['local_docker_socket']
+
+
+def catalog_ok(report):
+    # Lower bounds match the previously inventoried normalized contract; do not
+    # mistake counts for completeness. Index candidates are informational.
+    zeros = ('unvalidated_constraints', 'unvalidated_domain_constraints', 'disabled_triggers', 'invalid_indexes', 'rls_missing', 'sage_views_missing_protection', 'pilot_tables_in_normalized')
+    try:
+        return (report['database_is_disposable'] is True and report['production_authorized'] is False
+                and 160000 <= report['server_version_num'] < 170000 and report['encoding'] == 'UTF8'
+                and report['schemas'] == 19 and report['tables'] >= 147 and report['foreign_keys'] >= 717
+                and report['rls_expected'] == 12 and report['sage_views_expected'] == 6
+                and all(report[x] == 0 for x in zeros))
+    except (KeyError, TypeError):
+        return False
+
+
+def launch(cmd, env, timeout):
+    # Linux/WSL: terminate the whole child process group, including shell descendants.
+    with subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True) as proc:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.communicate()
+            raise
+        return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
+def task(report, label, cmd, env, timeout, check=None):
+    start = time.monotonic()
+    entry = {'step': label}
+    try:
+        r = launch(cmd, env, timeout)
+        entry['returncode'] = r.returncode
+        entry['status'] = 'passed' if r.returncode == 0 and (check is None or check(r.stdout)) else 'failed'
+    except subprocess.TimeoutExpired:
+        entry['status'] = 'timeout'
+    except (OSError, ValueError, TypeError, KeyError):
+        entry['status'] = 'failed'
+    entry['seconds'] = round(time.monotonic() - start, 2)
+    report['steps'].append(entry)
+    # Never echo child stdout/stderr (may include DSNs even on synthetic tests).
+    print(entry['status'].upper(), label, flush=True)
+    return entry['status'] == 'passed'
+
+
+def free_loopback_port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def execute(report, profiles, timeout):
+    base = clean_environment(os.environ)
+    port = free_loopback_port()
+    password = secrets.token_hex(24)
+    project = 'diavifinrc301' + secrets.token_hex(8)
+    report['docker_project'] = project
+    report['loopback_port'] = port
+    docker_env = dict(base, DIAVIFIN_RC301_PASSWORD=password, DIAVIFIN_RC301_PORT=str(port))
+    compose = ['docker', '--host', 'unix:///var/run/docker.sock', 'compose', '--project-name', project,
+               '--project-directory', str(ROOT), '--env-file', '/dev/null', '-f', str(ROOT / 'compose.rc301.yaml')]
+    # Explicit -p and -f, unique project, no bind mount, never use arbitrary DSNs.
+    if not task(report, 'compose-version', compose + ['version'], docker_env, 20):
+        return
+    report['postgresql_attempted'] = True
+    try:
+        if not task(report, 'start-isolated-postgres', compose + ['up', '-d', '--wait', '--wait-timeout', '90'], docker_env, 240):
+            return
+        with tempfile.TemporaryDirectory(prefix='diavifin-rc301-') as td:
+            admin = env_for(base, 'admin', port, password, td)
+            psql = ['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At']
+            # Authentication with unique per-run credentials and explicit identity.
+            if not task(report, 'confirm-server-identity', psql + ['-c', "SELECT current_database()||'|'||current_user||'|'||current_setting('server_version_num')||'|'||current_setting('server_encoding')"], admin, 20,
+                        lambda s: bool(re.fullmatch(r'diavifin_test_rc301_admin\|diavifin_test\|16[0-9]{4}\|UTF8', s.strip()))):
+                return
+            report['postgresql_connected'] = True
+            for profile in profiles:
+                profile_dir = Path(td) / profile
+                profile_dir.mkdir()
+                env = env_for(base, profile, port, password, profile_dir)
+                db = env['PGDATABASE']
+                if not task(report, profile + ':create-empty-db', psql + ['-c', 'CREATE DATABASE ' + db], admin, 30):
+                    continue
+                if not task(report, profile + ':verify-db', psql + ['-c', "SELECT current_database()"], env, 15, lambda s: s.strip() == db):
+                    continue
+                for cmd in PROFILES[profile][1]:
+                    if cmd == ('catalog',):
+                        def check_catalog(stdout):
+                            data = json.loads(stdout.strip())
+                            report['catalog'] = data
+                            return catalog_ok(data)
+                        passed = task(report, profile + ':runtime-catalog', psql + ['-f', 'database/RC301_catalog_audit.sql'], env, timeout, check_catalog)
+                    else:
+                        actual = psql + ['-f', cmd[1]] if cmd[0] == 'psql' else [sys.executable if cmd[0] == 'python' else cmd[0], *cmd[1:]]
+                        # Existing shell scripts invoke `python`; explicitly resolve to the
+                        # current interpreter's directory (venv invocation recommended).
+                        env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env.get('PATH', '')
+                        passed = task(report, profile + ':' + cmd[1], actual, env, timeout)
+                    if not passed:
+                        break
+                else:
+                    # Confirm the target actually received rows, even if an old
+                    # test were to silently fall back to SQLite.
+                    if profile == 'normalized':
+                        sql = 'SELECT count(*) FROM ledger_projection.snapshot'
+                    elif profile == 'unified':
+                        sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON m.workspace_id=s.workspace_id AND m.company_id=s.company_id AND m.source_revision=s.revision AND m.source_state_sha256=s.source_sha256 JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
+                    elif profile in {'bridge', 'projection', 'commercial', 'legacy'}:
+                        sql = 'SELECT count(*) FROM pilot_bridge.source_map'
+                    else:
+                        sql = 'SELECT count(*) FROM public.pilot_workspaces'
+                    if task(report, profile + ':physical-readback', psql + ['-c', sql], env, 20,
+                            lambda v: v.strip().isdigit() and int(v.strip()) > 0):
+                        report['profiles_passed'].append(profile)
+    finally:
+        # Only the project created with the unpredictable local name above.
+        report['cleanup_passed'] = task(report, 'remove-own-project-and-volume', compose + ['down', '--volumes', '--remove-orphans'], docker_env, 120)
+
+
+def run(profiles, do_execute=False, timeout=600):
+    if not profiles or len(set(profiles)) != len(profiles) or not set(profiles) <= set(PROFILES):
+        raise ValueError('Unknown or repeated profile')
+    if do_execute and not __debug__:
+        raise RuntimeError('Run without Python optimization: test assertions are required')
+    report = {'version': VERSION, 'scope': 'synthetic_disposable_postgresql',
+              'created_utc': datetime.now(timezone.utc).isoformat(), 'profiles_requested': list(profiles),
+              'profiles_passed': [], 'steps': [], 'prerequisites': prerequisites(),
+              'postgresql_attempted': False, 'postgresql_connected': False, 'cleanup_passed': None,
+              'production_authorized': False, 'production_cutover': False}
+    if not do_execute:
+        report['status'] = 'plan_only'
+    elif not readiness(report['prerequisites']):
+        report['status'] = 'blocked_missing_prerequisites'
+    else:
+        execute(report, profiles, timeout)
+        report['status'] = 'passed' if report['profiles_passed'] == list(profiles) and report['cleanup_passed'] is True else 'incomplete_or_failed'
+    report['all_profiles_passed'] = report['status'] == 'passed' and list(profiles) == list(PROFILES)
+    return report
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--execute', action='store_true', help='Create and remove isolated synthetic local Docker cluster')
+    p.add_argument('--profile', action='append', choices=tuple(PROFILES), help='Repeat for a subset; default all')
+    p.add_argument('--timeout', type=int, default=600, help='Per test/script, seconds (60..1800)')
+    p.add_argument('--report', type=Path, help='New JSON file only; never overwrite')
+    a = p.parse_args()
+    profiles = a.profile or list(PROFILES)
+    if len(set(profiles)) != len(profiles) or not 60 <= a.timeout <= 1800:
+        p.error('Unique profiles and a timeout of 60..1800 seconds required')
+    if a.report and a.report.exists():
+        p.error('Report already exists')
+    report = run(profiles, a.execute, a.timeout)
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    if a.report:
+        with a.report.open('x', encoding='utf-8') as f:
+            f.write(text + '\n')
+    print(text)
+    return 0 if report['status'] in {'passed', 'plan_only'} else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -64,11 +64,16 @@ def bootstrap(engine,metadata):
             if not present:
                 if conn.execute(text("SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")).scalar_one():
                     raise RuntimeError('Public schema is not empty.')
-                if len(metadata.tables)!=18:raise RuntimeError('Incomplete pilot model.')
+                if len(metadata.tables)!=19:raise RuntimeError('Incomplete pilot model.')
                 metadata.create_all(conn)
             elif present!=set(metadata.tables):
                 raise RuntimeError('PostgreSQL pilot has missing or unexpected tables; no automatic repair.')
             return check_schema(conn,metadata)
+        # A configured workflow must never silently disappear through additive bootstrap.
+        present=set(inspect(conn).get_table_names())
+        if 'pilot_workflow_policies' not in present and 'pilot_admin_events' in present:
+            if conn.execute(text("SELECT count(*) FROM pilot_admin_events WHERE action='workflow_policy_set'")).scalar_one():
+                raise RuntimeError('Workflow policy table missing; restore verified backup.')
         # SQLite retains backward-compatible additive bootstrap for earlier pilots.
         check_schema(conn,metadata,allow_missing_tables=True)
         metadata.create_all(conn)

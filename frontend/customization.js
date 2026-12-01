@@ -1,7 +1,7 @@
 /* RC9 - no-code workspace controls and personal navigation.
  * Preferences contain presentation-only data and are never written to a shared snapshot.
  */
-const UX_BUILTINS=['home','studio','catalog','matrix','financial','planning','reportingcenter','reviewcenter','qualityreview','corporate360','dictionary','sage','ocr','docreview','invoicecontrol','bankstudio','missions','worklog','quality','calculator','custom','settings','audit','trash','backup'];
+const UX_BUILTINS=['home','accountingledger','studio','catalog','matrix','financial','planning','reportingcenter','reviewcenter','qualityreview','corporate360','dictionary','sage','ocr','docreview','invoicecontrol','bankstudio','missions','worklog','quality','calculator','custom','settings','audit','trash','backup'];
 const UX_DEFAULT=['studio','financial','planning','reportingcenter','bankstudio','qualityreview'];
 const UX_PREFS={theme:['light','dark'],density:['comfortable','compact'],mode:['essential','detail'],window:['drawer','center'],nav:['tabs','page']};
 let uxQuery='',uxCategory='',uxOnlyFav=false;

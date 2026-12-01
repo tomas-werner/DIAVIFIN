@@ -2,21 +2,55 @@
 A timeout, nonzero exit, or missing dependency is a failure, not a pass.
 """
 from pathlib import Path
-import argparse, os, subprocess, sys, time
+import argparse, os, subprocess, sys, time, json, tempfile, hashlib, signal
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parent
 JS=['test_financial_engine.js','test_bank_engine.js','test_planning_engine.js']
-PY=['test_collaboration.py','test_records.py','test_entry_controls.py','test_bank_transactions.py','test_planning_transactions.py','test_reporting_transactions.py','test_review_transactions.py','test_restore_copy.py','test_document_vault.py','test_login_limits.py','test_financial_server.py','test_document_review.py','smoke_api.py','test_deployment_rc4.py','test_encrypted_backup.py','test_normalized_bridge.py','test_load_rc4.py','test_mfa_rc5.py','test_write_access_rc5.py','test_migration_rc5.py','test_read_access_rc6.py','test_business_integration_rc7.py','test_team_work_rc8.py','test_customization_rc9.py','test_io_rc10.py','test_sage_intake_rc11.py','test_schema_rc12.py','test_projection_rc13.py','test_pilot_transfer_rc14.py','test_statement_builder_rc15.py']
-UI=['smoke_browser.py','smoke_missions.py','smoke_studio.py','smoke_studio_shared.py','smoke_shared_browser_inprocess.py','smoke_records_browser.py','smoke_financial.py','smoke_bank.py','smoke_planning.py','smoke_reporting.py','smoke_review.py','smoke_vault.py','smoke_financial_server.py','smoke_operations.py','smoke_permissions.py','smoke_read_access_rc6.py','smoke_business_integration_rc7.py','smoke_team_work_rc8.py','smoke_customization_rc9.py','smoke_sage_intake_rc11.py','smoke_statement_builder_rc15.py']
+PY=['test_collaboration.py','test_records.py','test_entry_controls.py','test_bank_transactions.py','test_planning_transactions.py','test_reporting_transactions.py','test_review_transactions.py','test_restore_copy.py','test_document_vault.py','test_login_limits.py','test_financial_server.py','test_document_review.py','smoke_api.py','test_deployment_rc4.py','test_encrypted_backup.py','test_normalized_bridge.py','test_load_rc4.py','test_mfa_rc5.py','test_write_access_rc5.py','test_migration_rc5.py','test_read_access_rc6.py','test_business_integration_rc7.py','test_team_work_rc8.py','test_customization_rc9.py','test_io_rc10.py','test_sage_intake_rc11.py','test_schema_rc12.py','test_projection_rc13.py','test_pilot_transfer_rc14.py','test_statement_builder_rc15.py','test_business_cycle_rc16.py','test_financial_automation_rc17.py','test_server_entrypoint_rc17.py','test_bi_portfolio_rc18.py','test_real_estate_rc19.py','test_commissioning_rc20.py','test_recovery_drill_rc20.py','test_commercial_projection_rc21.py','test_accounting_ledger_rc22.py','test_ledger_bridge_rc26.py','test_integrity_rc261_static.py','test_business_relations_rc262.py','test_accounting_proposals_rc271.py','test_accounting_reference_rc272.py','test_asset_register_rc273.py','test_closing_review_rc274.py','test_closing_operations_rc275.py','test_sage_exchange_rc281.py','test_cycle_trace_rc282.py','test_external_adapter_rc283.py','test_financial_analysis_rc291.py','test_fpa_review_rc292.py','test_group_review_rc293.py','test_management_reporting_rc294.py','test_postgres_orchestrator_rc301.py','test_workflow_builder_rc302.py','test_load_rc303.py']
+PY.extend(['test_audit_rc304.py','test_recipe_runner_rc304.py','test_legacy_normalization_rc311.py','test_audit_rc311.py','test_unified_projection_rc312.py','test_audit_rc312.py'])
+PY.extend(['test_annual_close_rc313.py','test_chart_import_rc313.py','test_delegations_rc314.py','test_external_batches_rc315.py','test_pilot_reconciliation_rc316.py','test_vat_reconciliation_rc317.py','test_year_end_operations_rc318.py','test_vat_timing_rc319.py','test_reception_v3_rc319.py'])
+PY.append('test_advanced_finance_rc320.py')
+PRIVATE_PY=['test_mpi_relations_rc24.py','test_mpi_server_rc23.py']
+PRIVATE_UI=['smoke_mpi_rc23.py','smoke_relations_rc24.py']
+if sys.platform.startswith('linux'):PY.append('test_backup_job_rc303.py') # Linux-only recipe; report platform scope below
+UI=['smoke_browser.py','smoke_missions.py','smoke_studio.py','smoke_studio_shared.py','smoke_shared_browser_inprocess.py','smoke_records_browser.py','smoke_financial.py','smoke_bank.py','smoke_planning.py','smoke_reporting.py','smoke_review.py','smoke_vault.py','smoke_financial_server.py','smoke_operations.py','smoke_permissions.py','smoke_read_access_rc6.py','smoke_business_integration_rc7.py','smoke_team_work_rc8.py','smoke_customization_rc9.py','smoke_sage_intake_rc11.py','smoke_statement_builder_rc15.py','smoke_business_cycle_rc16.py','smoke_financial_automation_rc17.py','smoke_bi_portfolio_rc18.py','smoke_real_estate_rc19.py','smoke_accounting_ledger_rc22.py','smoke_release_rc25.py','smoke_release_rc26.py','smoke_ledger_projection_rc26.py','smoke_accounting_proposals_rc271.py','smoke_accounting_reference_rc272.py','smoke_asset_register_rc273.py','smoke_closing_review_rc274.py','smoke_closing_operations_rc275.py','smoke_sage_exchange_rc281.py','smoke_cycle_trace_rc282.py','smoke_external_adapter_rc283.py','smoke_financial_analysis_rc291.py','smoke_fpa_review_rc292.py','smoke_group_review_rc293.py','smoke_management_reporting_rc294.py','smoke_workflow_builder_rc302.py','smoke_migration_rc311.py','smoke_unified_projection_rc312.py']
+UI.extend(['smoke_accounting_general_rc313.py','smoke_delegations_rc314.py','smoke_external_batches_rc315.py','smoke_vat_reconciliation_rc317.py','smoke_year_end_operations_rc318.py','smoke_vat_timing_rc319.py'])
+UI.append('smoke_advanced_finance_rc320.py')
+def run_one(item,timeout):
+ cmd,f=item;start=time.monotonic()
+ # Fail safely even if a script accidentally falls back to configured storage.
+ env={k:v for k,v in os.environ.items() if not k.upper().startswith(('DIAVIFIN_','PG','POSTGRES_','COMPOSE_','DOCKER_')) and k.upper() not in {'DATABASE_URL','SQLALCHEMY_DATABASE_URI','PYTHONOPTIMIZE','PYTHONPATH','PYTHONHOME','BASH_ENV','ENV'}}
+ with tempfile.TemporaryDirectory(prefix='diavifin-recipe-') as td:
+  d=Path(td);env.update(DIAVIFIN_DATABASE_URL='sqlite:///'+(d/'synthetic.sqlite3').as_posix(),DIAVIFIN_ARCHIVE_KEY_FILE=str(d/'archive.key'),DIAVIFIN_BACKUP_KEY_FILE=str(d/'backup.key'))
+  try:
+   proc=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,start_new_session=(os.name=='posix'))
+   try:
+    log,_=proc.communicate(timeout=timeout);status='passed' if proc.returncode==0 else 'failed'
+   except subprocess.TimeoutExpired:
+    if os.name=='posix':os.killpg(proc.pid,signal.SIGKILL)
+    else:proc.kill()
+    log,_=proc.communicate();status='timeout'
+  except OSError as e:status='unavailable';log=type(e).__name__
+ return {'script':f,'status':status,'seconds':round(time.monotonic()-start,2),'explicit_skips':[x[:240] for x in log.splitlines() if x.startswith('SKIP')]},log
+
 def main():
- p=argparse.ArgumentParser();p.add_argument('--browser',action='store_true');p.add_argument('--timeout',type=int,default=120);a=p.parse_args();env=os.environ.copy();env.pop('DIAVIFIN_DATABASE_URL',None);env.pop('DIAVIFIN_TEST_DATABASE_URL',None);env.pop('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST',None);env.pop('DIAVIFIN_ARCHIVE_KEY_FILE',None)
- for k in ('DIAVIFIN_DEPLOYMENT_MODE','DIAVIFIN_PILOT_ORIGIN','DIAVIFIN_SYNTHETIC_PILOT','DIAVIFIN_BACKUP_KEY_FILE','DIAVIFIN_REQUIRE_MFA','DIAVIFIN_REQUIRE_WRITE_POLICY','DIAVIFIN_REQUIRE_READ_POLICY','DIAVIFIN_ENABLE_NORMALIZED_RECIPE','DIAVIFIN_NORMALIZED_READER_CONFIG','DIAVIFIN_MIGRATION_TARGET_URL'):env.pop(k,None)
- tests=[(['node','tests/'+f],f) for f in JS]+[([sys.executable,'tests/'+f],f) for f in PY+(UI if a.browser else [])];failed=[]
- for cmd,f in tests:
-  print('\n--- '+f,flush=True);start=time.monotonic()
-  try:r=subprocess.run(cmd,cwd=ROOT,env=env,timeout=a.timeout);ok=r.returncode==0
-  except (subprocess.TimeoutExpired,OSError) as e:print(str(e),flush=True);ok=False
-  print(('PASS' if ok else 'FAIL')+' '+f+' '+str(round(time.monotonic()-start,1))+' s',flush=True)
-  if not ok:failed.append(f)
- print(f'\n{len(tests)-len(failed)}/{len(tests)} scripts completed successfully.');print('Failed:',failed)
- return bool(failed)
+ if not __debug__:raise RuntimeError('Run without Python optimization: test assertions are required')
+ p=argparse.ArgumentParser();p.add_argument('--browser',action='store_true');p.add_argument('--network-browser',action='store_true',help='Also run real loopback Chromium navigation; requires a permitted target host');p.add_argument('--private-mpi',action='store_true',help='Explicit opt-in to isolated private MPI fixture tests; never use public CI');p.add_argument('--timeout',type=int,default=120);p.add_argument('--jobs',type=int,default=1);p.add_argument('--report',type=Path);a=p.parse_args()
+ if not 1<=a.jobs<=4 or not 10<=a.timeout<=600:p.error('jobs 1..4, timeout 10..600 seconds')
+ if a.browser and a.jobs!=1:p.error('Browser suite writes screenshots; use --jobs 1')
+ if a.network_browser and not a.browser:p.error('--network-browser requires --browser')
+ if a.private_mpi and not (ROOT/'private'/'mpi_workspace.json').is_file():p.error('Private MPI fixture unavailable')
+ if a.report and a.report.exists():p.error('Report already exists; choose a new file')
+ tests=[(['node','tests/'+f],f) for f in JS]+[([sys.executable,'tests/'+f],f) for f in PY+(PRIVATE_PY if a.private_mpi else [])+(UI if a.browser else [])+(PRIVATE_UI if a.browser and a.private_mpi else [])+(['smoke_shared_browser.py'] if a.network_browser else [])];results=[]
+ with ThreadPoolExecutor(max_workers=a.jobs) as pool:
+  for item,log in pool.map(lambda t:run_one(t,a.timeout),tests):
+   results.append(item);print(item['status'].upper(),item['script'],item['seconds'],'s',flush=True)
+   if item['status']!='passed':print(log[-8000:],flush=True)
+ manifest=ROOT/'SHA256SUMS.txt'
+ report={'scope':'isolated_local_recipe','private_mpi_included':a.private_mpi,'browser_included':a.browser,'network_browser_included':a.network_browser,'explicit_skip_count':sum(len(r['explicit_skips']) for r in results),'linux_backup_recipe_included':sys.platform.startswith('linux'),'version':'3.0 RC32.0','finished_utc':datetime.now(timezone.utc).isoformat(),'manifest_sha256':hashlib.sha256(manifest.read_bytes()).hexdigest() if manifest.is_file() else None,'passed':sum(r['status']=='passed' for r in results),'total':len(results),'results':results,'postgresql_executed':False,'production_authorized':False}
+ print(f"\n{report['passed']}/{report['total']} scripts completed successfully.",flush=True)
+ if a.report:
+  with a.report.open('x',encoding='utf-8') as f:json.dump(report,f,ensure_ascii=False,indent=2);f.write('\n')
+ return report['passed']!=report['total']
 if __name__=='__main__':raise SystemExit(main())

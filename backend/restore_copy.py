@@ -37,11 +37,62 @@ def verify(conn):
                 except (ValueError,TypeError):p=None
                 m=p.get('server_calculation') if isinstance(p,dict) else None
                 if isinstance(m,dict) and m.get('schema')=='diavifin.server-calculation.v1':marked.add((wid,rid))
+        from .accounting_ledger import validate_guard
+        validate_guard(expected,expected)
         from .statement_builder import verify_receipts, receipt as statement_receipt
         verify_receipts(expected)
+        from .accounting_reference import verify_profiles, marker as reference_marker, receipt as reference_receipt
+        verify_profiles(expected)
+        from .closing_review import verify_receipts as verify_closing, receipt as closing_receipt
+        verify_closing(expected)
+        from .sage_exchange import verify_receipts as verify_exchange, items as exchange_items
+        verify_exchange(expected)
+        from .external_adapter import receipts as external_receipts, snapshot as external_snapshot
+        from .collaboration import record_map as external_record_map
+        from .sage_exchange import digest as exchange_digest
+        external_events,external_decisions,*_=external_receipts(expected)
+        for rid,m in external_events.items():
+            # Replay the exact local field comparison against the historical source.
+            before,after=(conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,i)).fetchone() for i in (m['source_revision'],m['source_revision']+1))
+            if not before or not after:raise ValueError('Revision source ou resultat externe absent')
+            source=external_record_map(json.loads(before[0]));result=external_record_map(json.loads(after[0]))
+            if external_snapshot(source,m['company_id'],m['event'])!=m['local'] or result.get(rid)!=expected[rid] or rid in source:raise ValueError('Preuve de reception externe incoherente')
+        for rid,m in external_decisions.items():
+            before,after=(conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,i)).fetchone() for i in (m['source_revision'],m['source_revision']+1))
+            if not before or not after:raise ValueError('Revision du controle externe absente')
+            source=external_record_map(json.loads(before[0]));e=external_events[rid]['event'];r=source.get(e['local_id'])
+            current=exchange_digest(r[1]) if r and not r[1].get('deleted') else None
+            result=external_record_map(json.loads(after[0]));decision_ids=[i for i,(code,r) in expected.items() if code=='imports.batch' and r['values'].get('target_code')=='integration.external_review.rc283' and json.loads(r['values']['mapping'])==m]
+            if current!=m['reviewed_record_sha256'] or source.get(rid)!=expected[rid] or len(decision_ids)!=1 or decision_ids[0] in source or result.get(decision_ids[0])!=expected[decision_ids[0]]:raise ValueError('Preuve du controle externe incoherente')
+        for row,m in exchange_items(expected):
+            if not conn.execute("SELECT 1 FROM pilot_versions WHERE workspace_id=? AND revision=?",(wid,m["source_revision"])).fetchone():raise ValueError("Revision source RC28.1 absente")
+        for code,row in expected.values():
+            m=closing_receipt(row) if code=='imports.batch' else None
+            if m and not conn.execute('SELECT 1 FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,m['proof']['source_revision'])).fetchone():raise ValueError('Revision source RC27.4 absente')
+        for code,row in expected.values():
+            if code=='imports.batch' and reference_marker(row) and not conn.execute('SELECT 1 FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,reference_receipt(row)['source_revision'])).fetchone():raise ValueError('Revision source RC27.2 absente')
         for code,row in expected.values():
             m=statement_receipt(row) if code=='imports.batch' else None
             if m and not conn.execute('SELECT 1 FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,m['proof']['source_revision'])).fetchone():raise ValueError('Révision source RC15 absente')
+        from .annual_close import verify_receipts as verify_annual, receipt as annual_receipt, TARGET as annual_target, plan as annual_plan, Preview as AnnualPreview
+        verify_annual(expected)
+        for code,row in expected.values():
+            if code=='imports.batch' and row['values'].get('target_code')==annual_target:
+                m=annual_receipt(row)
+                source=conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,m['source_revision'])).fetchone()
+                if not source:raise ValueError('Revision source RC31.3 absente')
+                check=annual_plan(json.loads(source[0]),row['company'],AnnualPreview(revision=m['source_revision'],**m['request']))
+                if not check['eligible'] or check['preview_sha256']!=m['preview_sha256'] or check['source_sha256']!=m['source_sha256']:raise ValueError('Preuve annuelle RC31.3 incoherente')
+        from .chart_import import verify_receipts as verify_chart, receipt as chart_receipt, marker as chart_marker, plan as chart_plan, Preview as ChartPreview
+        verify_chart(expected)
+        for code,row in expected.values():
+            if code=='imports.batch' and chart_marker(row):
+                m=chart_receipt(row);before,after=(conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,i)).fetchone() for i in (m['source_revision'],m['source_revision']+1))
+                if not before or not after:raise ValueError('Revision source ou resultat import plan absent')
+                check=chart_plan(json.loads(before[0]),row['company'],ChartPreview(**m['request']))
+                after_map={r['id']:(code,r) for code,rs in json.loads(after[0])['rows'].items() for r in rs}
+                from .statement_builder import digest
+                if not check['eligible'] or check['preview_sha256']!=m['preview_sha256'] or after_map.get(row['id'])!=(code,row) or len(m['created_hashes'])!=check['counts']['create'] or any(i not in after_map or after_map[i][0]!='accounting.account' or digest(after_map[i][1])!=h for i,h in m['created_hashes'].items()):raise ValueError('Preuve import plan incoherente')
         count+=len(expected)
     financial_proofs=0;verified=set()
     if 'pilot_financial_proofs' in tables:
@@ -92,7 +143,19 @@ def verify(conn):
             if not history or len(history)!=task['revision'] or any(e['revision']!=i+1 for i,e in enumerate(history)) or history[0]['action']!='create' or task['status'] not in STATES:raise ValueError('Historique des tâches incomplet')
             if json.loads(history[-1]['snapshot'])!=dict(task) or sum(e['minutes'] for e in history)!=task['minutes']:raise ValueError('Historique des tâches incoherent')
             team_count+=1
-    return {'team_tasks_verified':team_count,'read_policies_verified':read_count,'mfa_credentials_verified':mfa_count,'write_policies_verified':policies,'financial_proofs_verified':financial_proofs,'documents_verified':documents,'workspaces':spaces,'records':count,'users':conn.execute('SELECT count(*) FROM pilot_users').fetchone()[0]}
+    workflow_count=0
+    markers=[dict(x) for x in conn.execute("SELECT target,actor_id FROM pilot_admin_events WHERE action='workflow_policy_set'")]
+    if 'pilot_workflow_policies' not in tables:
+        if markers:raise ValueError('Historique workflow absent')
+    else:
+        from .workflow_builder import verify_history
+        seen=set()
+        for w in conn.execute('SELECT id,revision FROM pilot_workspaces'):
+            wid=w['id'];rows=[dict(x) for x in conn.execute('SELECT * FROM pilot_workflow_policies WHERE workspace_id=? ORDER BY version',(wid,))]
+            events=[x for x in markers if x['target'].startswith(wid+':')]
+            verify_history(wid,rows,events,w['revision']);workflow_count+=len(rows);seen.update(x['target'] for x in events)
+        if seen!={x['target'] for x in markers}:raise ValueError('Journal workflow orphelin')
+    return {'workflow_versions_verified':workflow_count,'team_tasks_verified':team_count,'read_policies_verified':read_count,'mfa_credentials_verified':mfa_count,'write_policies_verified':policies,'financial_proofs_verified':financial_proofs,'documents_verified':documents,'workspaces':spaces,'records':count,'users':conn.execute('SELECT count(*) FROM pilot_users').fetchone()[0]}
 
 def restore_copy(source:Path,destination:Path):
     backup(source,destination) # exclusive destination; never overwrites

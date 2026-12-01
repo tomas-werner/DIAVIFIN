@@ -1,0 +1,196 @@
+{
+  "version": "3.0 RC31.4",
+  "scope": "targeted_local_recipe",
+  "finished_utc": "2026-11-30T23:41:10.819056+00:00",
+  "passed": 30,
+  "total": 30,
+  "server_and_controls": 24,
+  "browser": 6,
+  "explicit_skip_count": 1,
+  "results": [
+    {
+      "script": "smoke_accounting_general_rc313.py",
+      "status": "passed",
+      "seconds": 4.85,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_delegations_rc314.py",
+      "status": "passed",
+      "seconds": 4.45,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_operations.py",
+      "status": "passed",
+      "seconds": 3.35,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_permissions.py",
+      "status": "passed",
+      "seconds": 4.42,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 2.39,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 4.16,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 3.64,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "status": "passed",
+      "seconds": 3.32,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_annual_close_rc313.py",
+      "status": "passed",
+      "seconds": 3.47,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 3.99,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_backup_job_rc303.py",
+      "status": "passed",
+      "seconds": 2.74,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "status": "passed",
+      "seconds": 3.72,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_chart_import_rc313.py",
+      "status": "passed",
+      "seconds": 3.0,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_collaboration.py",
+      "status": "passed",
+      "seconds": 3.29,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_delegations_rc314.py",
+      "status": "passed",
+      "seconds": 5.13,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "seconds": 2.37,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.22,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mfa_rc5.py",
+      "status": "passed",
+      "seconds": 3.07,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.19,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.21,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "status": "passed",
+      "seconds": 3.62,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.82,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 2.49,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "seconds": 3.35,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_records.py",
+      "status": "passed",
+      "seconds": 3.03,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 1.84,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_team_work_rc8.py",
+      "status": "passed",
+      "seconds": 3.26,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 2.63,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ]
+    },
+    {
+      "script": "test_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 4.35,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "seconds": 3.06,
+      "explicit_skips": []
+    }
+  ],
+  "postgresql_executed": false,
+  "production_authorized": false
+}

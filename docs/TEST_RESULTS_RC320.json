@@ -1,0 +1,349 @@
+{
+  "version": "3.0 RC32.0",
+  "scope": "targeted_local_regression_not_full_acceptance",
+  "finished_utc": "2026-12-01T08:24:00.847716+00:00",
+  "passed": 47,
+  "total": 47,
+  "distinct_scripts": 41,
+  "server_and_static": 28,
+  "browser_cases": 19,
+  "public_no_mpi_browser_cases": 6,
+  "explicit_skips_count": 1,
+  "full_private_local_planned": 132,
+  "full_public_local_planned": 128,
+  "results": [
+    {
+      "script": "test_advanced_finance_rc320.py",
+      "status": "passed",
+      "seconds": 3.81,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 3.88,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 3.8,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 3.56,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 3.62,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 3.3,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_financial_server.py",
+      "status": "passed",
+      "seconds": 4.55,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_financial_automation_rc17.py",
+      "status": "passed",
+      "seconds": 3.56,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_bi_portfolio_rc18.py",
+      "status": "passed",
+      "seconds": 4.36,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 2.43,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 4.06,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_annual_close_rc313.py",
+      "status": "passed",
+      "seconds": 4.07,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_year_end_operations_rc318.py",
+      "status": "passed",
+      "seconds": 7.5,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_vat_timing_rc319.py",
+      "status": "passed",
+      "seconds": 5.2,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_pilot_reconciliation_rc316.py",
+      "status": "passed",
+      "seconds": 2.36,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_backup_job_rc303.py",
+      "status": "passed",
+      "seconds": 3.29,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_delegations_rc314.py",
+      "status": "passed",
+      "seconds": 5.15,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_external_batches_rc315.py",
+      "status": "passed",
+      "seconds": 3.43,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_reception_v3_rc319.py",
+      "status": "passed",
+      "seconds": 0.7,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.77,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.27,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 1.93,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 4.49,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "seconds": 2.82,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.6,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "seconds": 5.95,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "status": "passed",
+      "seconds": 2.29,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 2.81,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_advanced_finance_rc320.py",
+      "status": "passed",
+      "seconds": 4.99,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 4.67,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 4.47,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 5.34,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 5.2,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_release_rc25.py",
+      "status": "passed",
+      "seconds": 2.98,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 2.37,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_operations.py",
+      "status": "passed",
+      "seconds": 2.96,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_closing_review_rc274.py",
+      "status": "passed",
+      "seconds": 5.45,
+      "explicit_skips": [],
+      "scope_variant": "public_tree_no_mpi"
+    },
+    {
+      "script": "smoke_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 4.95,
+      "explicit_skips": [],
+      "scope_variant": "public_tree_no_mpi"
+    },
+    {
+      "script": "smoke_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 4.69,
+      "explicit_skips": [],
+      "scope_variant": "public_tree_no_mpi"
+    },
+    {
+      "script": "smoke_cycle_trace_rc282.py",
+      "status": "passed",
+      "seconds": 5.03,
+      "explicit_skips": [],
+      "scope_variant": "public_tree_no_mpi"
+    },
+    {
+      "script": "smoke_external_adapter_rc283.py",
+      "status": "passed",
+      "seconds": 4.29,
+      "explicit_skips": [],
+      "scope_variant": "public_tree_no_mpi"
+    },
+    {
+      "script": "smoke_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 4.47,
+      "explicit_skips": [],
+      "scope_variant": "public_tree_no_mpi"
+    },
+    {
+      "script": "smoke_closing_review_rc274.py",
+      "status": "passed",
+      "seconds": 5.04,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 4.77,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 5.19,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_cycle_trace_rc282.py",
+      "status": "passed",
+      "seconds": 5.07,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    },
+    {
+      "script": "smoke_external_adapter_rc283.py",
+      "status": "passed",
+      "seconds": 4.4,
+      "explicit_skips": [],
+      "scope_variant": "private_release_tree"
+    }
+  ],
+  "postgresql_executed": false,
+  "production_authorized": false
+}

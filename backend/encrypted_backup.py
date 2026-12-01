@@ -35,12 +35,12 @@ def provision(path=None):
     if p.resolve()==key_path().resolve():raise ValueError('Utiliser une clé distincte du coffre.')
     return init_key(p)
 
-def seal(source:Path,destination:Path,key_file=None):
+def seal(source:Path,destination:Path,key_file=None,*,scratch=None):
     source=Path(source);destination=Path(destination)
     if source.resolve()==destination.resolve():raise ValueError('Destination identique.')
     key=read_key(key_file)
     if destination.exists():raise FileExistsError(destination)
-    with tempfile.TemporaryDirectory(prefix='diavifin-seal-') as td:
+    with tempfile.TemporaryDirectory(prefix='diavifin-seal-',dir=scratch) as td:
         plain=Path(td)/'snapshot.sqlite3';backup(source,plain)
         with closing(sqlite3.connect(plain)) as c:report=verify(c)
         nonce=secrets.token_bytes(12);header=MAGIC+nonce
@@ -56,11 +56,11 @@ def seal(source:Path,destination:Path,key_file=None):
             destination.unlink(missing_ok=True);raise
     return {'status':'encrypted_backup','bytes':destination.stat().st_size,**report}
 
-def open_backup(source:Path,destination:Path,key_file=None):
+def open_backup(source:Path,destination:Path,key_file=None,*,scratch=None):
     source=Path(source);destination=Path(destination)
     if destination.exists():raise FileExistsError(destination)
     key=read_key(key_file)
-    with tempfile.TemporaryDirectory(prefix='diavifin-unseal-') as td:
+    with tempfile.TemporaryDirectory(prefix='diavifin-unseal-',dir=scratch) as td:
         plain=Path(td)/'snapshot.sqlite3'
         with source.open('rb') as src:
             header=src.read(len(MAGIC)+12)

@@ -1,0 +1,24 @@
+[
+  {
+    "system": "sage",
+    "dossier": "DEMO-EXTERNE",
+    "event_id": "EV-001",
+    "entity": "accounting.account",
+    "external_id": "ACC-001",
+    "external_version": 1,
+    "local_id": "IDENTIFIANT_LOCAL_A_REMPLACER",
+    "fields": {"code": "5141", "name": "Banque"},
+    "evidence": "Reference de preuve a remplacer"
+  },
+  {
+    "system": "sage",
+    "dossier": "DEMO-EXTERNE",
+    "event_id": "EV-002",
+    "entity": "accounting.journal",
+    "external_id": "JOURNAL-001",
+    "external_version": 1,
+    "local_id": "AUTRE_IDENTIFIANT_LOCAL_A_REMPLACER",
+    "fields": {"code": "BQ", "name": "Banque"},
+    "evidence": "Reference de preuve a remplacer"
+  }
+]

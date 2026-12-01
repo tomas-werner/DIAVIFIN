@@ -48,7 +48,7 @@ def enforce_special(conn,wid,user,action):
     if p is not None and action not in p['special']:raise HTTPException(403,'Action hors habilitation : '+action)
 
 
-def enforce_state(conn,wid,user,prev,state,records):
+def enforce_state(conn,wid,user,prev,state,records,ledger_operation=None):
     p=get_policy(conn,wid,user['id'])
     if p is None:return
     previous=c.record_map(prev);families,_=catalog()
@@ -67,7 +67,10 @@ def enforce_state(conn,wid,user,prev,state,records):
         if bool(prior.get('deleted'))!=bool(row.get('deleted')):require(oldcode,'delete' if row.get('deleted') else 'restore')
         # Submission cannot smuggle value edits without the edit permission.
         content=lambda r:{k:v for k,v in r.items() if k not in ('status','version','updated','deleted')}
-        if content(prior)!=content(row) or (prior.get('status')==row.get('status') and bool(prior.get('deleted'))==bool(row.get('deleted'))):require(oldcode,'edit')
+        before,after=content(prior),content(row)
+        if ledger_operation==(rid,'approve') and code=='accounting.journal_entry' and prior['status']=='reviewed' and row['status']=='approved' and prior['values'].get('posting_state')=='draft' and row['values'].get('posting_state')=='posted':
+            after['values']={**after['values'],'posting_state':'draft'}
+        if before!=after or (prior.get('status')==row.get('status') and bool(prior.get('deleted'))==bool(row.get('deleted'))):require(oldcode,'edit')
     for k in ('imports','customForms','customModules','customFields','formulas'):
         if prev[k]!=state[k]:
             action='imports' if k=='imports' else 'configuration'

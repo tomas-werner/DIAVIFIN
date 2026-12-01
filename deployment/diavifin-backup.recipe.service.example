@@ -1,0 +1,18 @@
+# Example only. Adapt paths and install under a dedicated Linux recipe account.
+[Unit]
+Description=DIAVIFIN RC30.3 isolated SQLite backup and recovery verification
+[Service]
+Type=oneshot
+User=diavifin-recipe
+Group=diavifin-recipe
+WorkingDirectory=/opt/diavifin-recipe
+Environment=DIAVIFIN_ARCHIVE_KEY_FILE=/etc/diavifin-recipe/keys/archive.key
+Environment=DIAVIFIN_BACKUP_KEY_FILE=/etc/diavifin-recipe/keys/backup.key
+ExecStart=/opt/diavifin-recipe/.venv/bin/python -m backend.backup_job create --recipe-only --source /srv/diavifin-recipe/source/pilot.sqlite3 --repository /srv/diavifin-recipe/backups --scratch /srv/diavifin-recipe/scratch
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/diavifin-recipe/backups /srv/diavifin-recipe/scratch
+TimeoutStartSec=15min

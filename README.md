@@ -1,3 +1,195 @@
+# DIAVIFIN V3.0 — Candidat de réception RC32.0
+
+Commencer par [le guide unique](LISEZ_MOI_RC320.md), [le dossier de réception](docs/RC320_FINALISATION.md) et [la note technique](docs/V30_RC320_RELEASE.md). CAF, DSCR et ROIC documentés en lecture analytique ; correction de la recette sans MPI. **NO-GO production.**
+
+---
+
+# DIAVIFIN V3.0 — Candidat de reception RC31.9
+
+Commencer par [le guide unique](LISEZ_MOI_RC319.md), [le dossier de reception](docs/RC319_FINALISATION.md) et [la note technique](docs/V30_RC319_RELEASE.md). Simulation fiscale partielle et lanceur de recette isolee. 91 scripts acheves et reussis, 1 interrompu, 38 non rejoues ; 0/21 profils PostgreSQL. **NO-GO production.** Les sections ci-dessous sont historiques.
+
+# RC31.8 — Affectation du résultat et sorties d’actifs
+
+Consulter [le guide](LISEZ_MOI_RC318.md), [le dossier de finalisation](docs/RC318_FINALISATION.md) et [la note technique](docs/V30_RC318_RELEASE.md). NO-GO production.
+
+# RC31.7 — Rapprochement TVA documentaire
+
+Commencer par [LISEZ_MOI_RC317.md](LISEZ_MOI_RC317.md), [note de version](docs/V30_RC317_RELEASE.md) et [dossier de finalisation](docs/RC317_FINALISATION.md). Rapprochement factures/avoirs avec journal contrôlé, choix des comptes et règles datées, exports réévalués. Pas de TVA exigible, déductibilité ou déclaration. Recette ciblée 26/26, PostgreSQL 0/18. CGNC général, MPI uniquement essai privé. **NO-GO production.** Les sections suivantes sont historiques.
+
+# RC31.6 — Livraison consolidée de recette
+
+Commencer par [LISEZ_MOI_RC316.md](LISEZ_MOI_RC316.md), [note de version](docs/V30_RC316_RELEASE.md) et [dossier de finalisation](docs/RC316_FINALISATION.md). Vérification post-transfert des 19 tables, recette locale 84/84, recette PostgreSQL réelle 0/17. CGNC général par défaut, MPI uniquement fixture privée. **NO-GO production.** Les sections suivantes sont historiques.
+
+# RC31.5 — Import externe contrôlé
+
+Voir [LISEZ_MOI_RC315.md](LISEZ_MOI_RC315.md), [note de version](docs/V30_RC315_RELEASE.md) et [benchmark GitHub](docs/RC315_BENCHMARK_GITHUB.md). Candidat de recette, production non autorisée.
+
+# RC31.4 — Délégations temporaires et contrôle des habilitations
+
+Voir [LISEZ_MOI_RC314.md](LISEZ_MOI_RC314.md), [note technique](docs/V30_RC314_RELEASE.md) et [dossier de finalisation](docs/RC314_FINALISATION.md). Délégations testées localement dans les trois circuits du pilote. CGNC général par défaut, MPI uniquement dossier de test. **NO-GO production.** Les sections suivantes sont historiques.
+
+# RC31.3 — Candidat de finalisation, socle CGNC général
+
+Voir [LISEZ_MOI_RC313.md](LISEZ_MOI_RC313.md), [note technique](docs/V30_RC313_RELEASE.md) et [dossier de finalisation](docs/RC313_FINALISATION.md). MPI est un exemple privé, les référentiels sectoriels sont optionnels. Import de plan documenté et verrou annuel testés localement. **NO-GO production.** Les sections suivantes sont historiques.
+
+# RC31.2 — Cohérence SQL, frontend et backend
+
+Voir [LISEZ_MOI_RC312.md](LISEZ_MOI_RC312.md) et [note d’architecture](docs/V30_RC312_RELEASE.md). Publication commune préparée, diagnostic en lecture seule et audit inter-couches. Candidat de recette, NO-GO production.
+
+# RC31.1 — Normalisation SQL et diagnostic de migration
+
+**NO-GO production.** Voir [LISEZ_MOI_RC311.md](LISEZ_MOI_RC311.md) et [guide technique](docs/V30_RC311_RELEASE.md). Migration 022 proposée et projection de recette : 25 tables candidates, aucun transfert réel ni bascule. Les sections suivantes sont historiques.
+
+# RC30.4 — Recette générale et réception V3.0
+
+**NO-GO production.** Voir [LISEZ_MOI_RC304.md](LISEZ_MOI_RC304.md) et [Dossier de réception](docs/RC304_RECEPTION.md). Audit statique SQL/API et registre des écarts ; recette locale élargie, dont parcours historiques et tests MPI privés. Aucun changement de DDL ni de données Sage, aucune mise en production. Les références ci-dessous sont historiques.
+
+# RC30.3 — Performance & Disaster Recovery
+
+Voir [LISEZ_MOI_RC303.md](LISEZ_MOI_RC303.md). Nouveau lanceur Linux de recette des sauvegardes SQLite chiffrées, publication après restauration, micro-recette de concurrence et audit PostgreSQL en lecture seule. Pas de service activé, pas de recette PostgreSQL réelle, NO-GO production.
+
+# RC30.2 — Circuits de validation
+
+Voir [LISEZ_MOI_RC302.md](LISEZ_MOI_RC302.md). Candidat de recette, aucune autorisation de production. Nouveau pilote à 19 tables, DDL de recette `database/pilot_schema_RC302.sql`. Le modèle normalisé reste séparé.
+
+# Historique DIAVIFIN V3.0 RC30.1
+
+Version précédente : RC30.1. Lanceur PostgreSQL 16 isolé (`tools/recipe_postgres_rc301.py`), 10 profils, audit de catalogue et workflow CI. Consulter `LISEZ_MOI_RC301.md` et `docs/V30_RC301_RELEASE.md`. PostgreSQL réel non exécuté dans cet environnement ; aucun déploiement ni bascule, NO-GO production.
+
+# Actualisation DIAVIFIN V3.0 RC29.4
+
+Dernière version candidate : RC29.4. Consulter `LISEZ_MOI_RC294.md` et `docs/V30_RC294_RELEASE.md`. Reporting de direction multisociété sur reçus RC15, six tables CSV/Excel et traçabilité. Power BI Desktop et PostgreSQL à recetter, NO-GO production.
+
+# Actualisation DIAVIFIN V3.0 RC29.3
+
+Dernière version candidate : RC29.3. Consulter `LISEZ_MOI_RC293.md` et `docs/V30_RC293_RELEASE.md`. Revue multisociété sur reçus RC15 vérifiés, éliminations symétriques documentées, quatre CSV ; pas de consolidation réglementaire, NO-GO production.
+
+# Actualisation DIAVIFIN V3.0 RC29.2
+
+Dernière version candidate : RC29.2. Consulter `LISEZ_MOI_RC292.md` et `docs/V30_RC292_RELEASE.md`. Revue FP&A serveur sur hypothèses natives, scénarios de sensibilité, trésorerie, écarts par compte, exports CSV ; pas de nouveau chiffre officiel MPI, NO-GO production.
+
+# Actualisation DIAVIFIN V3.0 RC29.1
+
+Dernière version candidate : RC29.1. Consulter `LISEZ_MOI_RC291.md` et `docs/V30_RC291_RELEASE.md`. Analyse financière vérifiée RC15 : 30 indicateurs, 43 rubriques verticales, comparatifs homologues, traçabilité et exports CSV. Pas de chiffres officiels, pas de connexion native Sage ou Avialux ; NO-GO production.
+
+# Actualisation DIAVIFIN V3.0 RC28.3
+
+Dernière version candidate : RC28.3. Consulter `LISEZ_MOI_RC283.md` et `docs/V30_RC283_RELEASE.md`. Registre des événements externes neutres, comparaison, contrôle indépendant, protection des versions. Pas de connexion native Sage ou Avialux ; NO-GO production.
+
+# Actualisation DIAVIFIN V3.0 RC28.2
+
+Dernière version candidate : RC28.2. Consulter `LISEZ_MOI_RC282.md` et `docs/V30_RC282_RELEASE.md`. Revue transversale des cycles métiers, pièces, relations explicites et anomalies, avec export CSV et accès authentifié. Aucune comptabilisation ou connexion Sage réelle ; NO-GO production.
+
+# Actualisation DIAVIFIN V3.0 RC28.1
+
+Dernière version candidate : RC28.1. Consulter `LISEZ_MOI_RC281.md` et `docs/V30_RC281_RELEASE.md` avant tout essai. Centre d’intégration Sage : préparation de lots neutres et rapprochement attesté dans le pilote local ; aucun connecteur Sage natif ni autorisation de production. Les guides historiques ci-dessous restent utiles à la compréhension des versions précédentes.
+
+# DIAVIFIN V3.0 RC27.5 — Régularisations & RAN
+
+Nouveau : [Guide RC27.5](docs/V30_RC275_RELEASE.md). Voir Comptabilité générale > Régularisations & RAN. Propositions contrôlées, balance postclôture, variations patrimoniales. Aucun posting Sage, clôture automatique ou état réglementaire nouveau. Candidat de recette, NO-GO production.
+
+
+
+Nouveau : [Guide RC27.3](docs/V30_RC273_RELEASE.md). Voir Comptabilité générale > Immobilisations. Registre, échéancier théorique, propositions de dotations, revue documentaire des mouvements. Candidat de recette, NO-GO production.
+
+---
+
+# DIAVIFIN V3.0 RC27.2 — Référentiel comptable et TVA
+
+Nouveau : [Guide RC27.2](docs/V30_RC272_RELEASE.md). Voir Comptabilité générale > Référentiel & TVA. Profils documentés, contrôle TVA, mapping RC15. Candidat de recette, NO-GO production.
+
+---
+
+# DIAVIFIN V3.0 RC27.1 — Propositions comptables
+
+Nouveau : [Guide RC27.1](docs/V30_RC271_RELEASE.md). Voir Comptabilité générale > Propositions comptables. Version de recette, pas de déploiement.
+
+---
+
+# DIAVIFIN V3.0 RC26.2 — relations métiers SQL
+
+**Candidat de recette, NO-GO production.** [Guide RC26.2](docs/V30_RC262_RELEASE.md) · [Décisions V3.0](docs/V30_DECISIONS_ARCHITECTURE.md). Migration 021 préparée ; contrôles PostgreSQL réels à exécuter. Les sections antérieures sont historiques.
+
+# DIAVIFIN V3.0 RC26.1 — intégrité SQL
+
+**Candidat de recette, NO-GO production.** [Guide RC26.1](docs/V30_RC261_RELEASE.md) · [Décisions V3.0](docs/V30_DECISIONS_ARCHITECTURE.md). Migration 020 préparée ; recette PostgreSQL réelle à exécuter. Les sections antérieures sont conservées à titre historique.
+
+# DIAVIFIN V3.0 RC26 — candidat de recette
+
+**Pas de mise en production.** La version définitive est nommée **DIAVIFIN V3.0**. [Guide RC26 : projection comptable, publication opérateur et feuille de route](docs/V30_RC26_RELEASE.md). Voir Comptabilité générale > Recette V3.0. Les contrôles PostgreSQL 15+ sont préparés, non exécutés dans cette livraison. Les sections antérieures sont conservées comme historique.
+
+# DIAVIFIN V2.0 RC24 — Relations SQL comptables
+
+**Recette, pas de bascule en production.** [Migration, tests, relations et feuille de route RC24](docs/V20_RC24_RELEASE.md). Voir Comptabilité générale > Relations SQL dans les HTML. La migration PostgreSQL 017 est destinée à la cible normalisée isolée, pas au pilote. Le chargement MPI SQL est privé ; les tests PostgreSQL restent à exécuter.
+
+# DIAVIFIN V2.0 RC23 — Comptabilité et reprise Sage MPI
+
+**Livraison de recette confidentielle.** Ouvrir `DIAVIFIN_MPI.html` pour le dossier MY PROMOTION IMMOBILIÈRE préchargé (2023–2026) ; `DIAVIFIN.html` est la version générique sans données réelles. [Guide RC23](docs/V20_RC23_RELEASE.md) · [Tests RC23](docs/TEST_RESULTS_RC23.md). Le dossier `private/` et le HTML MPI ne doivent pas être publiés. Le serveur contrôlé reste distinct de l’historique Sage.
+
+---
+
+# DIAVIFIN V2.0 RC22 — Comptabilité générale
+
+**Version de recette.** Accueil ou menu **Comptabilité · Saisie & journal** ; dans le portail partagé, ouvrir le dossier puis Comptabilité générale. Le HTML autonome contient une démonstration non persistante. [Guide RC22](docs/V20_RC22_RELEASE.md) · [Tests RC22](docs/TEST_RESULTS_RC22.md). Le plan indicatif et les états doivent être validés selon CGNC/PCSI.
+
+---
+
+# DIAVIFIN V2.0 RC21 — Extension relationnelle commerciale
+
+**Candidat de réception uniquement.** La passerelle couvre 19 des 132 tables métiers. [Guide RC21](docs/V20_RC21_RELEASE.md) · [Tests RC21](docs/TEST_RESULTS_RC21.md) · [Dossier de réception](docs/RECETTE_V2.md).
+
+# DIAVIFIN V2.0 RC20 — Production Readiness
+
+Candidat de recette ; **production non autorisée**. Diagnostic de réception, exercice de reprise isolé, tests de livraison et vérification des habilitations. Aucun nouveau DDL. La version définitive sera V2.0.
+
+- [Guide RC20](docs/V20_RC20_RELEASE.md)
+- [Dossier de réception V2.0](docs/RECETTE_V2.md)
+- [Résultats RC20](docs/TEST_RESULTS_RC20.md)
+
+---
+
+# DIAVIFIN V2.0 RC19 — Real Estate Intelligence
+
+Pilote immobilier : avances, acquéreurs, titres fonciers, fonds notaire, rapprochement aux règlements et exports contrôlés. Version de recette, sans données réelles ni changement de schéma.
+
+- [Guide RC19](docs/V20_RC19_RELEASE.md)
+- [Recette RC19](docs/TEST_RESULTS_RC19.md)
+- [Roadmap V2.0](docs/PRODUCTION_ROADMAP.md)
+
+---
+
+# DIAVIFIN V2.0 RC18 — Business Intelligence
+
+Portefeuille multisociétés sécurisé et export BI serveur depuis des rapports approuvés et actuels. Version candidate hors production. Aucun changement de schéma.
+
+- [Guide RC18](docs/V20_RC18_RELEASE.md)
+- [Recette RC18](docs/TEST_RESULTS_RC18.md)
+- [Guide Power BI](integrations/powerbi/README.md)
+- [Roadmap](docs/PRODUCTION_ROADMAP.md)
+
+---
+
+# DIAVIFIN V2.0 RC17 — Financial Automation
+
+Version candidate hors production : calendrier contractuel sur 13 semaines, traçabilité, export CSV et registre de dépendances. Aucun scénario écrasé ni changement SQL.
+
+- [Guide RC17](docs/V20_RC17_RELEASE.md)
+- [Recette RC17](docs/TEST_RESULTS_RC17.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+
+---
+
+# DIAVIFIN V2.0 RC16 — Business Process Integration
+
+Version candidate, hors production. Intégration du suivi des factures, échéances, règlements et avoirs. Calcul des encours côté serveur, lettrages brouillons contrôlés et circuit de validation existant. Pas de changement de schéma ni de comptabilisation automatique. 
+
+- [Guide RC16](docs/V20_RC16_RELEASE.md)
+- [Résultats RC16](docs/TEST_RESULTS_RC16.md)
+- [Conditions de production](docs/PRODUCTION_GATE.md)
+- [Roadmap vers V2.0](docs/PRODUCTION_ROADMAP.md)
+
+---
+
 # DIAVIFIN V2.0 RC15 — Accounting Intelligence
 
 Version candidate, hors production. Nouveau générateur d’états analytiques brouillons depuis les balances et les règles de mapping explicites. 31 catégories, 43 rubriques, reçus figés, contrôles de dépendance et continuité facultative. Aucun mapping CGNC présumé, aucun changement de schéma physique ni bascule PostgreSQL.

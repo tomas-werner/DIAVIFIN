@@ -29,9 +29,18 @@ COLUMNS={
  'treasury.bank_account':('id','code','bank_name','account_label','currency_code','account_id','active','validation_status'),
  'treasury.bank_statement':('id','bank_account_id','period_id','start_date','end_date','opening_balance','closing_balance','statement_reference','validation_status'),
  'treasury.bank_transaction':('id','statement_id','line_number','operation_date','value_date','original_label','bank_reference','cheque_number','debit','credit','reported_balance','cash_flow_class','party_id','validation_status'),
+ 'treasury.cash_account':tuple('id code label currency_code account_id validation_status'.split()),
+ 'operations.invoice':tuple('id party_id period_id direction invoice_kind invoice_number original_invoice_id invoice_date due_date currency_code fx_rate_to_base validation_status'.split()),
+ 'operations.invoice_line':tuple('id invoice_id line_number label quantity unit_price discount_rate tax_rate net_amount tax_amount gross_amount account_id validation_status'.split()),
+ 'operations.invoice_due':tuple('id invoice_id due_date amount sequence_no validation_status'.split()),
+ 'treasury.payment':tuple('id party_id period_id bank_account_id cash_account_id bank_transaction_id payment_date cleared_on direction method payment_reference cheque_number amount currency_code fx_rate_to_base payment_state validation_status'.split()),
+ 'operations.payment_allocation':tuple('id invoice_id payment_id invoice_due_id allocated_on invoice_amount payment_amount validation_status'.split()),
+ 'operations.credit_allocation':tuple('id invoice_id credit_note_id allocated_on amount validation_status'.split()),
 }
 assert set(COLUMNS)==set(TABLES)
 SOFT_DELETE={'accounting.account','accounting.balance_line','accounting.statement_line','operations.party','treasury.bank_account','treasury.bank_statement','treasury.bank_transaction'}
+
+SOFT_DELETE.update({'operations.invoice_line', 'treasury.payment', 'treasury.cash_account', 'operations.invoice', 'operations.credit_allocation', 'operations.payment_allocation', 'operations.invoice_due'})
 
 def unavailable():return HTTPException(503,'Projection relationnelle de recette indisponible ou non configurée.')
 

@@ -1,0 +1,142 @@
+{
+  "version": "3.0 RC29.2",
+  "scope": "targeted_local_recipe",
+  "total": 26,
+  "passed": 26,
+  "postgresql_executed": false,
+  "sage_connected": false,
+  "avialux_connected": false,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 3.89
+    },
+    {
+      "script": "test_planning_transactions.py",
+      "status": "passed",
+      "seconds": 2.65
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 4.1
+    },
+    {
+      "script": "test_financial_server.py",
+      "status": "passed",
+      "seconds": 4.9
+    },
+    {
+      "script": "test_planning_engine.js",
+      "status": "passed",
+      "seconds": 0.12
+    },
+    {
+      "script": "test_financial_engine.js",
+      "status": "passed",
+      "seconds": 0.05
+    },
+    {
+      "script": "test_bank_engine.js",
+      "status": "passed",
+      "seconds": 0.03
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.17
+    },
+    {
+      "script": "test_financial_automation_rc17.py",
+      "status": "passed",
+      "seconds": 4.25
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 4.3
+    },
+    {
+      "script": "test_bi_portfolio_rc18.py",
+      "status": "passed",
+      "seconds": 5.51
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "status": "passed",
+      "seconds": 4.62
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 3.94
+    },
+    {
+      "script": "test_closing_review_rc274.py",
+      "status": "passed",
+      "seconds": 4.35
+    },
+    {
+      "script": "test_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 4.4
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 3.36
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 4.81
+    },
+    {
+      "script": "test_external_adapter_rc283.py",
+      "status": "passed",
+      "seconds": 7.51
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "status": "passed",
+      "seconds": 4.63
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.72
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.72
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "status": "passed",
+      "seconds": 2.25
+    },
+    {
+      "script": "smoke_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 6.06
+    },
+    {
+      "script": "smoke_planning.py",
+      "status": "passed",
+      "seconds": 18.68
+    },
+    {
+      "script": "smoke_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 6.46
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 3.85
+    }
+  ]
+}

@@ -22,15 +22,18 @@ def check_node():
 
 @router.get('/status')
 def status(user=Depends(c.require_admin)):
-    db=c.engine();counts={};ready=False
+    db=c.engine();counts={};ready=False;coverage=None
     try:
         with db.connect() as conn:
             conn.execute(text('SELECT 1')).scalar_one()
             for k,t in [('accounts',c.users),('workspaces',c.spaces),('records',c.record_index),('revisions',c.versions),('mfa_credentials',c.mfa_credentials),('write_policies',c.write_policies),('read_policies',c.read_policies),('team_tasks',c.team_tasks),('team_events',c.team_events)]:
                 counts[k]=conn.execute(select(func.count()).select_from(t)).scalar_one()
+            from backend.commissioning import coverage as policy_coverage
+            coverage=policy_coverage(conn)
             ready=True
     except Exception:counts={}
     try:load_key();vault=True
     except ValueError:vault=False
     node=check_node()
-    return {'version':'2.0 RC15','utc':datetime.now(timezone.utc).isoformat(),'profile':settings.mode,'production_authorized':False,'mfa_required':settings.require_mfa,'write_policy_required':settings.require_write_policy,'read_policy_required':settings.require_read_policy,'uptime_seconds':round(time.monotonic()-START),'database':{'engine':db.dialect.name,'reachable':ready,'storage':'pilot-register'},'counts':counts,'financial_node':node,'vault_key_available':vault,'ocr_available':bool(shutil.which('tesseract')),'python':sys.version.split()[0], 'pending':['PostgreSQL and normalized API recipe','SSO, broader filtered editing and independent security audit','Business acceptance','Backup schedule and isolated recovery exercise','Production authorization']}
+    from tools.recipe_postgres_rc301 import PROFILES
+    return {'version':'3.0 RC32.0','utc':datetime.now(timezone.utc).isoformat(),'profile':settings.mode,'production_authorized':False,'mfa_required':settings.require_mfa,'write_policy_required':settings.require_write_policy,'read_policy_required':settings.require_read_policy,'uptime_seconds':round(time.monotonic()-START),'database':{'engine':db.dialect.name,'reachable':ready,'storage':'pilot-register'},'acceptance_recipe':{'runner':'tools.reception_v3','isolated_copy':True,'automatic_execution':False,'production_authorized':False},'postgres_recipe':{'runner':'tools/recipe_postgres_rc301.py','profiles':len(PROFILES),'automatic_execution':False,'production_authorized':False},'backup_recipe':{'runner':'backend.backup_job','scope':'linux_sqlite_recipe','automatic_execution':False,'live_status_available':False},'counts':counts,'policy_coverage':coverage,'financial_node':node,'vault_key_available':vault,'ocr_available':bool(shutil.which('tesseract')),'python':sys.version.split()[0], 'pending':['PostgreSQL and normalized API recipe','SSO, broader filtered editing and independent security audit','Business acceptance','Backup schedule and isolated recovery exercise','Production authorization']}

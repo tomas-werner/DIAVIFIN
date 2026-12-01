@@ -1,7 +1,7 @@
 # Example only: adapt paths, OS account, credentials and private recipe environment.
 # Use a dedicated test database, an encrypted volume and restricted OS access.
 [Unit]
-Description=DIAVIFIN RC4 recette (loopback only)
+Description=DIAVIFIN RC20 recette (loopback only)
 After=network.target
 
 [Service]
@@ -10,6 +10,7 @@ User=diavifin-recipe
 Group=diavifin-recipe
 WorkingDirectory=/opt/diavifin-recipe
 EnvironmentFile=/etc/diavifin/recipe.env
+ExecStartPre=/opt/diavifin-recipe/.venv/bin/python -m backend.commissioning --require-ready
 ExecStart=/opt/diavifin-recipe/.venv/bin/python -m backend.server
 Restart=on-failure
 RestartSec=5

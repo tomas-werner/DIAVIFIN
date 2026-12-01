@@ -1,0 +1,15 @@
+{
+  "revision": 0,
+  "year_id": "fy-demo",
+  "event": {
+    "system": "avialux",
+    "dossier": "AV-DEMO",
+    "event_id": "EV-0001",
+    "entity": "operations.party",
+    "external_id": "CLIENT-0001",
+    "external_version": 1,
+    "local_id": "party-demo",
+    "fields": {"code":"C001", "legal_name":"Client fictif", "ice":null},
+    "evidence": "Export fictif, a remplacer par une preuve independante"
+  }
+}

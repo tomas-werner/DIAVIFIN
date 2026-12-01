@@ -106,6 +106,12 @@ team_events=Table('pilot_team_events',meta,
     Column('actor',ForeignKey(users.c.id),nullable=False),Column('created',Integer,nullable=False),Column('action',String(16),nullable=False),
     Column('note',Text,nullable=False),Column('minutes',Integer,nullable=False),Column('work_date',String(10)),Column('snapshot',Text,nullable=False),
     ForeignKeyConstraint(['workspace_id','task_id'],['pilot_team_tasks.workspace_id','pilot_team_tasks.id']))
+# RC30.2: immutable workspace-level workflow configuration versions.
+workflow_policies=Table('pilot_workflow_policies',meta,
+    Column('workspace_id',ForeignKey(spaces.c.id),primary_key=True),Column('version',Integer,primary_key=True),
+    Column('base_revision',Integer,nullable=False),Column('actor_id',ForeignKey(users.c.id),nullable=False),
+    Column('created',Integer,nullable=False),Column('rules',Text,nullable=False),Column('reason',String(500),nullable=False),
+    ForeignKeyConstraint(['workspace_id','base_revision'],['pilot_versions.workspace_id','pilot_versions.revision']))
 _engine = None
 _engine_lock = threading.Lock()
 
@@ -125,7 +131,7 @@ def _initialize_engine():
             raise RuntimeError('Utiliser SQLite ou postgresql+psycopg.')
         # Register the whole pilot schema even for standalone CLI commands.
         from . import document_vault, financial_server
-        if len(meta.tables)!=18:raise RuntimeError('Incomplete pilot model.')
+        if len(meta.tables)!=19:raise RuntimeError('Incomplete pilot model.')
         if url.startswith('postgresql+psycopg:'):
             from .pilot_transfer import recipe_url
             url=recipe_url(url)
@@ -270,7 +276,7 @@ def normalize_state(s, company_id):
     return s,serialized,new_company,records
 
 
-def validate_transitions(old, records, last_editors, role, actor):
+def validate_transitions(old, records, last_editors, role, actor, ledger_operation=None):
     old_records={r['id']:(code,r) for code,rs in old['rows'].items() for r in rs}
     # Never allow row removal by snapshot replacement; use soft deletion for drafts.
     if set(old_records)-set(records): raise HTTPException(422,'Suppression physique interdite dans le pilote partagé.')
@@ -294,7 +300,11 @@ def validate_transitions(old, records, last_editors, role, actor):
         if role!='reviewer' or last_editors.get(rid)==actor: raise HTTPException(403,'Contrôle par un autre utilisateur habilité requis.')
         allowed=(a,b) in [('submitted','reviewed'),('reviewed','approved'),('submitted','draft'),('reviewed','draft')]
         immutable=lambda x:{k:v for k,v in x.items() if k not in ('status','version','updated')}
-        if not allowed or immutable(r)!=immutable(p): raise HTTPException(422,'Transition ou modification de ligne contrôlée interdite.')
+        # Only the dedicated ledger approval may set posting_state atomically.
+        rr=immutable(r);pp=immutable(p)
+        if ledger_operation==(rid,'approve') and code=='accounting.journal_entry' and a=='reviewed' and b=='approved' and p['values'].get('posting_state')=='draft' and r['values'].get('posting_state')=='posted':
+            rr['values']={**rr['values'],'posting_state':'draft'}
+        if not allowed or rr!=pp: raise HTTPException(422,'Transition ou modification de ligne contrôlée interdite.')
     return changes
 
 
@@ -470,8 +480,8 @@ def row_revisions(c,wid):
     return dict(c.execute(select(record_index.c.record_id,record_index.c.revision).where(record_index.c.workspace_id==wid)).all())
 
 
-def index_changes(c,wid,old_records,new_records,revision,actor):
-    now=int(time.time())
+def index_changes(c,wid,old_records,new_records,revision,actor,now=None):
+    now=int(time.time()) if now is None else now
     for rid,(code,row) in new_records.items():
         previous=old_records.get(rid)
         if previous and previous==(code,row):continue
@@ -507,21 +517,35 @@ def validate_record_scope(state, previous, records, company):
             raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
 
 
-def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None):
+def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None):
     wid=old['id'];ensure_record_index(c,old)
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
     state,serialized,company,records=normalize_state(state,old['company_id'])
     prev=json.loads(old['state']); editors=json.loads(old['editors'])
     from .write_access import enforce_state
-    enforce_state(c,wid,user,prev,state,records)
+    enforce_state(c,wid,user,prev,state,records,ledger_operation)
     if role!='reviewer' and any(state[k]!=prev[k] for k in ['customFields','customForms','customModules','formulas']): raise HTTPException(403,'Configuration réservée au contrôleur.')
     from .customization_controls import validate_configuration
     validate_configuration(prev,state,record_map(prev),records)
     validate_record_scope(state,record_map(prev),records,company)
+    from .accounting_ledger import validate_guard
+    validate_guard(record_map(prev),records,ledger_operation)
     from .sage_intake import validate_receipts
     validate_receipts(record_map(prev),records,server_sage_batch_id)
     from .statement_builder import validate_receipts as validate_statement_receipts
     validate_statement_receipts(record_map(prev),records,server_statement_batch_id)
+    from .accounting_reference import validate_receipts as validate_reference_receipts
+    validate_reference_receipts(record_map(prev),records,server_reference_batch_id)
+    from .closing_review import validate_receipts as validate_closing_receipts
+    validate_closing_receipts(record_map(prev),records,server_closing_batch_id)
+    from .sage_exchange import validate_receipts as validate_exchange_receipts
+    validate_exchange_receipts(record_map(prev),records,server_exchange_batch_id)
+    from .external_adapter import validate_receipts as validate_external_receipts
+    validate_external_receipts(record_map(prev),records,server_external_batch_id)
+    from .annual_close import validate_receipts as validate_annual_receipts
+    validate_annual_receipts(record_map(prev),records,server_annual_batch_id)
+    from .chart_import import validate_receipts as validate_chart_receipts
+    validate_chart_receipts(record_map(prev),records,server_chart_batch_id)
     from .entry_controls import validate_entry_controls
     validate_entry_controls(record_map(prev),records)
     from .reporting_controls import validate_reporting
@@ -530,13 +554,16 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     validate_server_reports(c,wid,record_map(prev),records,server_report_id)
     from .review_controls import validate_review
     validate_review(record_map(prev),records)
-    changed=validate_transitions(prev,records,editors,role,user['id'])
+    changed=validate_transitions(prev,records,editors,role,user['id'],ledger_operation)
+    from .workflow_builder import enforce as enforce_workflow
+    workflow_at=int(time.time())
+    enforce_workflow(c,wid,user,prev,records,at=workflow_at)
     if serialized==old['state']: return {'revision':old['revision'],'unchanged':True,'row_revisions':row_revisions(c,wid),'state':state}
     if old['revision']>=2147483646:raise HTTPException(409,'Limite de révisions atteinte.')
     revision=old['revision']+1
     res=c.execute(update(spaces).where(spaces.c.id==wid,spaces.c.revision==old['revision']).values(revision=revision,state=serialized,company_id=company,editors=dumps(editors)))
     if res.rowcount!=1: raise HTTPException(409,'Conflit de version : recharger le dossier.')
-    index_changes(c,wid,record_map(prev),records,revision,user['id'])
+    index_changes(c,wid,record_map(prev),records,revision,user['id'],now=workflow_at)
     c.execute(insert(versions).values(workspace_id=wid,revision=revision,actor_id=user['id'],created=int(time.time()),state=serialized,summary=f'{changed} ligne(s) créée(s) ou modifiée(s); '+('configuration RC9 modifiée' if any(state[k]!=prev[k] for k in ('customFields','customForms','customModules','formulas')) else 'transaction registre')))
     return {'revision':revision,'row_revisions':row_revisions(c,wid),'state':state}
 

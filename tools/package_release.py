@@ -5,12 +5,65 @@ from pathlib import Path
 from zipfile import ZipFile,ZIP_DEFLATED
 import argparse,hashlib
 ROOT=Path(__file__).resolve().parents[1]
-ROOT_NAMES={'README.md','DIAVIFIN.html','build.py','run_recipe.py','compose.recipe.yaml','compose.transfer.rc14.yaml','.gitignore'}
+ROOT_NAMES={'LISEZ_MOI_RC318.md','LISEZ_MOI_RC317.md','LISEZ_MOI_RC316.md','LISEZ_MOI_RC315.md','LISEZ_MOI_RC314.md','LISEZ_MOI_RC313.md','LISEZ_MOI_RC312.md','LISEZ_MOI_RC311.md','LISEZ_MOI_RC304.md','LISEZ_MOI_RC303.md','LISEZ_MOI_RC302.md','compose.rc301.yaml','LISEZ_MOI_RC301.md','LISEZ_MOI_RC294.md','LISEZ_MOI_RC293.md','LISEZ_MOI_RC292.md','LISEZ_MOI_RC291.md','LISEZ_MOI_RC283.md','LISEZ_MOI_RC282.md','LISEZ_MOI_RC281.md','LISEZ_MOI_RC275.md','LISEZ_MOI_RC274.md','LISEZ_MOI_RC273.md','LISEZ_MOI_RC272.md','LISEZ_MOI_RC271.md','LISEZ_MOI_RC262.md','LISEZ_MOI_RC261.md','LISEZ_MOI_RC25.md','LISEZ_MOI_RC26.md','README.md','DIAVIFIN.html','build.py','run_recipe.py','compose.recipe.yaml','compose.transfer.rc14.yaml','.gitignore'}
 DIRS={'backend','frontend','database','docs','deployment','tests','tools','integrations','.github'}
 EXTS={'.py','.js','.cjs','.css','.html','.sql','.md','.png','.pq','.yml','.yaml','.example','.json'}
 REQUIRED={'backend/server.py','backend/collaboration.py','backend/schema_guard.py','backend/financial_runner.cjs','frontend/financial_engine.js','frontend/reporting_engine.js','frontend/formula_engine.js','frontend/catalog.json','frontend/index.template.html','DIAVIFIN.html','database/DIAVIFIN_database.sql','database/pilot_schema_RC12.sql','database/migrations/016_normalized_integrity_RC12.sql','database/RC12_integrity_test.sql','database/recipe_pilot_rc12.sh','database/RC13_projection_rls.sql','database/recipe_projection_rc13.sh','backend/normalized_read.py','frontend/normalized.html','tests/test_projection_rc13.py','backend/requirements.txt','backend/requirements-postgres.txt','tests/test_schema_rc12.py','tools/audit_schema.py','tools/package_release.py','run_recipe.py','.github/workflows/recipe.yml','backend/pilot_transfer.py','tests/test_pilot_transfer_rc14.py','database/recipe_pilot_transfer_rc14.sh','database/RC14_pilot_runtime_grants.sql','backend/postgres_readiness.py','compose.transfer.rc14.yaml'}
 REQUIRED.update({'backend/statement_builder.py','frontend/statement_builder.html','tests/test_statement_builder_rc15.py','tests/smoke_statement_builder_rc15.py'})
+REQUIRED.update({"backend/business_cycle.py","frontend/business_cycle.html","tests/test_business_cycle_rc16.py","tests/smoke_business_cycle_rc16.py"})
+REQUIRED.update({'backend/financial_automation.py','frontend/financial_automation.html','tests/test_financial_automation_rc17.py','tests/smoke_financial_automation_rc17.py','tests/test_server_entrypoint_rc17.py'})
+REQUIRED.update({'backend/bi_portfolio.py','frontend/bi_portfolio.html','integrations/powerbi/Portfolio_KPI.pq','tests/test_bi_portfolio_rc18.py','tests/smoke_bi_portfolio_rc18.py'})
+REQUIRED.update({'backend/real_estate.py','frontend/real_estate.html','tests/test_real_estate_rc19.py','tests/smoke_real_estate_rc19.py','integrations/powerbi/RealEstate_Advances.pq','integrations/powerbi/RealEstate_Payments.pq'})
+REQUIRED.update({'backend/commissioning.py','backend/recovery_drill.py','tools/verify_release.py','tests/test_commissioning_rc20.py','tests/test_recovery_drill_rc20.py','docs/V20_RC20_RELEASE.md','docs/RECETTE_V2.md','docs/TEST_RESULTS_RC20.md'})
+REQUIRED.update({'tests/test_commercial_projection_rc21.py','database/recipe_commercial_rc21.sh','docs/V20_RC21_RELEASE.md','docs/TEST_RESULTS_RC21.md'})
+REQUIRED.update({'backend/accounting_ledger.py','frontend/accounting_ledger.html','tests/test_accounting_ledger_rc22.py','tests/smoke_accounting_ledger_rc22.py','docs/V20_RC22_RELEASE.md','docs/TEST_RESULTS_RC22.md'})
+REQUIRED.update({'database/migrations/017_accounting_relations_RC24.sql','database/RC24_accounting_relations_test.sql','tools/prepare_mpi_sql_rc24.py','tests/test_mpi_relations_rc24.py','tests/smoke_relations_rc24.py','docs/V20_RC24_RELEASE.md'})
+REQUIRED.update({'database/migrations/018_sage_security_RC25.sql','tests/test_sage_security_rc25.py','docs/V30_RC25_RELEASE.md','database/recipe_sage_rc25.sh','tests/smoke_release_rc25.py'})
+REQUIRED.update({'backend/ledger_bridge.py','frontend/ledger_projection.html','database/migrations/019_ledger_bridge_RC26.sql','database/recipe_ledger_rc26.sh','tests/test_ledger_bridge_rc26.py','tests/smoke_release_rc26.py','tests/smoke_ledger_projection_rc26.py','docs/V30_RC26_RELEASE.md','LISEZ_MOI_RC26.md'})
+REQUIRED.update({'database/migrations/020_integrity_RC261.sql','database/RC261_integrity_test.sql','tests/test_integrity_concurrency_rc261.py','tests/test_integrity_rc261_static.py','docs/V30_RC261_RELEASE.md','docs/V30_DECISIONS_ARCHITECTURE.md','LISEZ_MOI_RC261.md'})
+REQUIRED.update({'database/migrations/021_business_relations_RC262.sql','tests/test_business_relations_rc262.py','tests/test_business_relations_postgres_rc262.py','docs/V30_RC262_RELEASE.md','LISEZ_MOI_RC262.md'})
+REQUIRED.update({'backend/accounting_proposals.py','frontend/accounting_proposals.html','frontend/rc271_proposals.js','tests/test_accounting_proposals_rc271.py','tests/smoke_accounting_proposals_rc271.py','docs/V30_RC271_RELEASE.md','LISEZ_MOI_RC271.md'})
+REQUIRED.update({'backend/accounting_reference.py','frontend/accounting_reference.html','frontend/rc272_reference.js','tests/test_accounting_reference_rc272.py','tests/smoke_accounting_reference_rc272.py','docs/V30_RC272_RELEASE.md','docs/TEST_RESULTS_RC272.json','LISEZ_MOI_RC272.md'})
+REQUIRED.update({'backend/asset_register.py','frontend/asset_register.html','frontend/rc273_assets.js','tests/test_asset_register_rc273.py','tests/smoke_asset_register_rc273.py','docs/V30_RC273_RELEASE.md','docs/TEST_RESULTS_RC273.json','LISEZ_MOI_RC273.md'})
+REQUIRED.update({'backend/closing_review.py','frontend/closing_review.html','frontend/rc274_closing.js','tests/test_closing_review_rc274.py','tests/smoke_closing_review_rc274.py','docs/V30_RC274_RELEASE.md','docs/TEST_RESULTS_RC274.json','LISEZ_MOI_RC274.md'})
+REQUIRED.update({'backend/closing_operations.py','frontend/closing_operations.html','frontend/rc275_closing_ops.js','tests/test_closing_operations_rc275.py','tests/smoke_closing_operations_rc275.py','docs/V30_RC275_RELEASE.md','docs/TEST_RESULTS_RC275.json','LISEZ_MOI_RC275.md'})
+REQUIRED.update({'backend/sage_exchange.py','frontend/sage_exchange.html','frontend/rc281_exchange.js','tests/test_sage_exchange_rc281.py','tests/smoke_sage_exchange_rc281.py','docs/V30_RC281_RELEASE.md','docs/TEST_RESULTS_RC281.json','LISEZ_MOI_RC281.md'})
+REQUIRED.update({'backend/cycle_trace.py','frontend/cycle_trace.html','frontend/rc282_cycle.js','tests/test_cycle_trace_rc282.py','tests/smoke_cycle_trace_rc282.py','docs/V30_RC282_RELEASE.md','docs/TEST_RESULTS_RC282.json','LISEZ_MOI_RC282.md'})
+REQUIRED.update({'backend/external_adapter.py','frontend/external_adapter.html','frontend/rc283_adapter.js','tests/test_external_adapter_rc283.py','tests/smoke_external_adapter_rc283.py','docs/V30_RC283_RELEASE.md','docs/TEST_RESULTS_RC283.json','integrations/external/example_event.json','LISEZ_MOI_RC283.md'})
+REQUIRED.update({'backend/financial_analysis.py','frontend/financial_analysis.html','frontend/rc291_analysis.js','tests/test_financial_analysis_rc291.py','tests/smoke_financial_analysis_rc291.py','docs/V30_RC291_RELEASE.md','docs/TEST_RESULTS_RC291.json','LISEZ_MOI_RC291.md'})
+REQUIRED.update({'backend/fpa_review.py','frontend/fpa_review.html','tests/test_fpa_review_rc292.py','tests/smoke_fpa_review_rc292.py','docs/V30_RC292_RELEASE.md','docs/TEST_RESULTS_RC292.json','LISEZ_MOI_RC292.md'})
+REQUIRED.update({'backend/group_review.py','frontend/group_review.html','tests/test_group_review_rc293.py','tests/smoke_group_review_rc293.py','docs/V30_RC293_RELEASE.md','docs/TEST_RESULTS_RC293.json','LISEZ_MOI_RC293.md'})
+REQUIRED.update({'backend/management_reporting.py','frontend/management_reporting.html','tests/test_management_reporting_rc294.py','tests/smoke_management_reporting_rc294.py','docs/V30_RC294_RELEASE.md','docs/TEST_RESULTS_RC294.json','integrations/powerbi/Management_Dataset.pq','LISEZ_MOI_RC294.md'})
+REQUIRED.update({'compose.rc301.yaml','tools/recipe_postgres_rc301.py','database/RC301_catalog_audit.sql','tests/test_postgres_orchestrator_rc301.py','docs/V30_RC301_RELEASE.md','docs/TEST_RESULTS_RC301.json','docs/POSTGRES_STATUS_RC301.json','LISEZ_MOI_RC301.md','.github/workflows/postgres-rc301.yml'})
 EXCLUDED={'__pycache__','.venv','venv','node_modules','data','private','secrets','uploads','backups','.git','.pytest_cache'}
+REQUIRED.update({'backend/workflow_builder.py','frontend/workflow_builder.html','tests/test_workflow_builder_rc302.py','database/pilot_schema_RC302.sql','docs/V30_RC302_RELEASE.md','LISEZ_MOI_RC302.md','docs/TEST_RESULTS_RC302.json','docs/POSTGRES_STATUS_RC302.json','tests/smoke_workflow_builder_rc302.py'})
+
+REQUIRED.update({'backend/backup_job.py','tests/test_backup_job_rc303.py','tests/test_load_rc303.py','database/RC303_performance_readonly.sql','deployment/diavifin-backup.recipe.service.example','deployment/diavifin-backup.recipe.timer.example','docs/V30_RC303_RELEASE.md','docs/TEST_RESULTS_RC303.json','docs/POSTGRES_STATUS_RC303.json','LISEZ_MOI_RC303.md'})
+
+REQUIRED.update({'LISEZ_MOI_RC304.md','docs/V30_RC304_RELEASE.md','docs/RC304_RECEPTION.md','docs/RC304_ECARTS.json','docs/AUDIT_RC304.json','docs/TEST_RESULTS_RC304.json','docs/POSTGRES_STATUS_RC304.json','tools/audit_rc304.py','tests/test_audit_rc304.py','tests/test_recipe_runner_rc304.py'})
+
+REQUIRED.update({'LISEZ_MOI_RC311.md','docs/V30_RC311_RELEASE.md','docs/RC311_ECARTS.json','docs/AUDIT_RC311.json','docs/TEST_RESULTS_RC311.json','docs/POSTGRES_STATUS_RC311.json','backend/legacy_normalization.py','database/migrations/022_legacy_normalization_RC311.sql','tools/audit_rc311.py','tests/test_legacy_normalization_rc311.py','tests/test_audit_rc311.py','tests/smoke_migration_rc311.py'})
+
+REQUIRED.update({'LISEZ_MOI_RC312.md','docs/V30_RC312_RELEASE.md','docs/RC312_ECARTS.json','docs/AUDIT_RC312.json','docs/TEST_RESULTS_RC312.json','docs/POSTGRES_STATUS_RC312.json','backend/unified_projection.py','database/RC312_unified_audit.sql','tools/audit_rc312.py','tests/test_unified_projection_rc312.py','tests/test_audit_rc312.py','tests/smoke_unified_projection_rc312.py'})
+
+REQUIRED.update({'LISEZ_MOI_RC313.md','docs/V30_RC313_RELEASE.md','docs/RC313_FINALISATION.md','docs/RC313_ECARTS.json','docs/AUDIT_RC313.json','docs/TEST_RESULTS_RC313.json','docs/POSTGRES_STATUS_RC313.json','backend/accounting_frameworks.py','backend/annual_close.py','backend/chart_import.py','frontend/annual_close.html','tests/test_annual_close_rc313.py','tests/test_chart_import_rc313.py','tests/smoke_accounting_general_rc313.py'})
+
+REQUIRED.update({'LISEZ_MOI_RC314.md','docs/V30_RC314_RELEASE.md','docs/RC314_FINALISATION.md','docs/RC314_ECARTS.json','docs/AUDIT_RC314.json','docs/TEST_RESULTS_RC314.json','docs/POSTGRES_STATUS_RC314.json','tests/test_delegations_rc314.py','tests/smoke_delegations_rc314.py'})
+
+REQUIRED.update({'LISEZ_MOI_RC315.md','docs/V30_RC315_RELEASE.md','docs/RC315_FINALISATION.md','docs/RC315_ECARTS.json','docs/AUDIT_RC315.json','docs/TEST_RESULTS_RC315.json','docs/POSTGRES_STATUS_RC315.json','docs/RC315_BENCHMARK_GITHUB.md','tests/test_external_batches_rc315.py','tests/smoke_external_batches_rc315.py','integrations/neutral/external_batch.example.json'})
+
+REQUIRED.update({'LISEZ_MOI_RC316.md','docs/V30_RC316_RELEASE.md','docs/RC316_FINALISATION.md','docs/RC316_ECARTS.json','docs/AUDIT_RC316.json','docs/TEST_RESULTS_RC316.json','docs/POSTGRES_STATUS_RC316.json','backend/pilot_reconciliation.py','tests/test_pilot_reconciliation_rc316.py'})
+
+REQUIRED.update({'LISEZ_MOI_RC317.md','docs/V30_RC317_RELEASE.md','docs/RC317_FINALISATION.md','docs/RC317_ECARTS.json','docs/AUDIT_RC317.json','docs/TEST_RESULTS_RC317.json','docs/POSTGRES_STATUS_RC317.json','backend/vat_reconciliation.py','tests/test_vat_reconciliation_rc317.py','tests/smoke_vat_reconciliation_rc317.py'})
+
+REQUIRED.update({'LISEZ_MOI_RC318.md','docs/V30_RC318_RELEASE.md','docs/RC318_FINALISATION.md','docs/RC318_ECARTS.json','docs/AUDIT_RC318.json','docs/TEST_RESULTS_RC318.json','docs/POSTGRES_STATUS_RC318.json','backend/year_end_operations.py','frontend/year_end_operations.html','tests/test_year_end_operations_rc318.py','tests/smoke_year_end_operations_rc318.py'})
+
+ROOT_NAMES.add('LISEZ_MOI_RC319.md')
+REQUIRED.update({'LISEZ_MOI_RC319.md','docs/V30_RC319_RELEASE.md','docs/RC319_FINALISATION.md','docs/RC319_ECARTS.json','docs/AUDIT_RC319.json','docs/TEST_RESULTS_RC319.json','docs/POSTGRES_STATUS_RC319.json','backend/vat_timing.py','tools/reception_v3.py','tests/test_vat_timing_rc319.py','tests/smoke_vat_timing_rc319.py','tests/test_reception_v3_rc319.py'})
+
+ROOT_NAMES.add('LISEZ_MOI_RC320.md')
+REQUIRED.update({'LISEZ_MOI_RC320.md','docs/V30_RC320_RELEASE.md','docs/RC320_FINALISATION.md','docs/RC320_ECARTS.json','docs/AUDIT_RC320.json','docs/TEST_RESULTS_RC320.json','docs/POSTGRES_STATUS_RC320.json','backend/advanced_finance.py','tests/test_advanced_finance_rc320.py','tests/smoke_advanced_finance_rc320.py'})
+
 def safe_files():
     files=[]
     for p in ROOT.rglob('*'):
@@ -20,12 +73,19 @@ def safe_files():
         if len(parts)==1:
             if p.name in ROOT_NAMES or p.suffix in {'.bat','.sh'}:files.append(r)
         elif parts[0] in DIRS:
-            if p.suffix in EXTS or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh'}):files.append(r)
+            if p.suffix in EXTS or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh'}):files.append(r)
     names={x.as_posix() for x in files};missing=REQUIRED-names
     if missing:raise RuntimeError('Missing release assets: '+', '.join(sorted(missing)))
     return sorted(files,key=lambda p:p.as_posix())
-def package(output):
-    files=safe_files();prefix=ROOT.name
+PRIVATE_REQUIRED={'DIAVIFIN_MPI.html','private/mpi 2023.txt','private/mpi 2024.txt','private/mpi 2025.txt','private/mpi 2026.txt','private/mpi_rc24_load.sql','private/mpi_workspace.json'}
+def private_files():
+    paths=[Path(x) for x in sorted(PRIVATE_REQUIRED)]
+    for p in paths:
+        f=ROOT/p
+        if not f.is_file() or any(q.is_symlink() for q in [f,*f.parents] if q==ROOT or ROOT in q.parents):raise RuntimeError('Missing or linked private asset: '+str(p))
+    return paths
+def package(output,include_private=False):
+    files=sorted(safe_files()+(private_files() if include_private else []),key=lambda p:p.as_posix());prefix=ROOT.name
     manifest=''.join(hashlib.sha256((ROOT/p).read_bytes()).hexdigest()+'  '+p.as_posix()+'\n' for p in files)
     with ZipFile(output,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
         for p in files:z.write(ROOT/p,prefix+'/'+p.as_posix())
@@ -36,7 +96,7 @@ def package(output):
             if z.read(prefix+'/'+p.as_posix())!=(ROOT/p).read_bytes():raise RuntimeError('Content mismatch: '+str(p))
         print(f'Archive verified: {len(z.namelist())} files, {output.stat().st_size} bytes; SHA256 manifest included')
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--output',type=Path);a.add_argument('--check-only',action='store_true');p=a.parse_args()
-    if p.check_only:print('Required release assets present:',len(safe_files()))
-    elif p.output:package(p.output)
+    a=argparse.ArgumentParser();a.add_argument('--output',type=Path);a.add_argument('--check-only',action='store_true');a.add_argument('--include-private',action='store_true',help='Include confidential MPI seed and exact source allowlist; never distribute publicly.');p=a.parse_args()
+    if p.check_only:print('Required release assets present:',len(safe_files()+(private_files() if p.include_private else [])))
+    elif p.output:package(p.output,p.include_private)
     else:a.error('--output or --check-only required')

@@ -1,0 +1,157 @@
+{
+  "version": "3.0 RC29.3",
+  "scope": "targeted_local_recipe",
+  "total": 24,
+  "passed": 23,
+  "postgresql_executed": false,
+  "sage_connected": false,
+  "avialux_connected": false,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_review_transactions.py",
+      "status": "passed",
+      "seconds": 3.83,
+      "last_output": "PASS RC1 API: permission, scope, balanced packages, duplicate/overallocations, deletion, scoring weight, risk bounds, dates, payment, server recalculation.\n"
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 4.1,
+      "last_output": "PASS RC29.3: distinct workspaces, verified sources, 43 lines, symmetric eliminations, unmatched differences, account limits, four CSV views, digest, no financial writes, access denial and stale sources.\n"
+    },
+    {
+      "script": "test_bi_portfolio_rc18.py",
+      "status": "passed",
+      "seconds": 4.56,
+      "last_output": "PASS RC18: two-company verified portfolio, scoped selection, unique fact keys, exact null/zero and negative numeric export, currency isolation, digest revalidation, stale/tampered report denial, filtered/outsider denial and no data writes.\n"
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 3.84,
+      "last_output": "PASS RC29.1: verified RC15, 30 indicators + 43 vertical lines, exact ratios, comparative periods, mapping drift, null denominators, CSV trace, revision, stale source, read access.\n"
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 3.65,
+      "last_output": "PASS RC29.2: scenario and stress, exact roll-forward, negative liquidity, signed budget actual, nulls, receipts, revision and export, permissions.\n"
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 3.66,
+      "last_output": "PASS RC15: complete mapping, exact balance/CPC/ESG, zero attestation, missing/duplicate/range controls, role and write policies, CAS, immutable receipt/output, FI integration, stale dependency, filtered access and restore.\n"
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 3.15,
+      "last_output": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n"
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 4.24,
+      "last_output": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n"
+    },
+    {
+      "script": "test_financial_server.py",
+      "status": "passed",
+      "seconds": 4.94,
+      "last_output": "PASS RC3: server FI/custom KPI, missing values, access, stale revision, forged proof refused, unrelated edit stable, changed source stale, immutable capture, independent workflow and approved sources.\n"
+    },
+    {
+      "script": "test_closing_review_rc274.py",
+      "status": "passed",
+      "seconds": 3.6,
+      "last_output": "PASS RC27.4: cutoff, independent reference, pending and stale control, frozen balance, RC15 43 rubrics, RAN preparation, access and restore.\n"
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 3.56,
+      "last_output": "PASS RC28.1: controlled mapping, duplicate reservation, stale revision, exact reconciliation, distinct reviewer, immutable receipt, external ID uniqueness, restore, permissions.\n"
+    },
+    {
+      "script": "test_external_adapter_rc283.py",
+      "status": "passed",
+      "seconds": 5.92,
+      "last_output": "PASS RC28.3: strict envelope, scope, replay, version conflicts, one-to-one mapping, independent review, drift, immutable receipts, restoration, permissions.\nPASS RC28.3 business: explicit payment decimals, property title, invoice header and party references.\nPASS RC28.3 Sage: external dossier consistency with RC28.1; no native transmission.\n"
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.22,
+      "last_output": "PASS 2023 104 lines; exact source totals, RAN/movements, source coverage, FK references\nPASS 2024 549 lines; exact source totals, RAN/movements, source coverage, FK references\nPASS 2025 4218 lines; exact source totals, RAN/movements, source coverage, FK references\nPASS 2026 5509 lines; exact source totals, RAN/movements, source coverage, FK references\nPASS reject duplicate source line\nPASS reject cross company account\nPASS reject duplicate SHA\nPASS reject wrong fiscal year\nPASS source regeneration and 4 relational source fixtures. PostgreSQL execution still required.\n"
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.42,
+      "last_output": "PASS RC23 private seed in NEW isolated SQLite dossier, 10380 source lines, 109 accounts, zero posted Sage entries\n"
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "status": "passed",
+      "seconds": 2.42,
+      "last_output": "PASS static DDL inventory and PostgreSQL pilot compilation; NOT PostgreSQL execution\nPASS RC12 schema drift refusal (SQLite), bridge identifier and reference contracts\n"
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "status": "passed",
+      "seconds": 3.76,
+      "last_output": "PASS RC28.2: exact property/payment/invoice allocation links, unknowns, no double cash, draft/approval, Sage package/return, digest/export freshness and access isolation.\n"
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 1.97,
+      "last_output": "PASS RC10: actual dimensions, missing dimension, sparse cells, blank versus zero, malformed coordinates, bounded rectangle, invalid ZIP and DTD.\nPASS RC10: invalid/empty reports, bounds, XML characters, finite numbers, literal Excel strings, blank values, header-only PPTX.\n"
+    },
+    {
+      "script": "test_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 3.23,
+      "last_output": "PASS RC27.5: adjustment sign, source distinction, duplicate, workflow, RAN postclosing, annual variation, access, restore.\n"
+    },
+    {
+      "script": "smoke_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 6.1,
+      "last_output": "PASS RC29.2 browser: scenarios, sensitivity, signed variances, two CSVs, invalidation, mobile, standalone entry.\n"
+    },
+    {
+      "script": "smoke_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 6.12,
+      "last_output": "PASS RC29.1 browser: selection, comparison, metric drilldown, CSV download, incompatible periods, mobile and local MPI tab.\n"
+    },
+    {
+      "script": "smoke_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 6.45,
+      "last_output": "PASS RC29.3 browser: selection, verified sources, symmetric matches, four CSVs, discrepancy, mobile and standalone link.\n"
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 2.88,
+      "last_output": "PASS RC26 roadmap and candidate status DIAVIFIN.html\nPASS RC26 roadmap and candidate status DIAVIFIN_MPI.html\n"
+    },
+    {
+      "script": "smoke_bi_portfolio_rc18.py",
+      "status": "passed",
+      "seconds": 5.03,
+      "last_output": "PASS RC18 Chromium: two-dossier selection, live API, CSV download, mobile width, export denied and displayed facts cleared after access revocation.\n"
+    },
+    {
+      "script": "smoke_review.py",
+      "status": "timeout",
+      "seconds_limit_per_attempt": 45,
+      "last_output": "Two recipe attempts exceeded container time limit; completion not established. Separate server review and RC29.3 browser tests passed."
+    }
+  ],
+  "timed_out": 1
+}

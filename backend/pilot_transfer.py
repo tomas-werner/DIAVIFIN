@@ -19,7 +19,7 @@ from .collaboration import meta
 from .schema_guard import check_schema
 from .restore_copy import restore_copy
 
-EXPECTED = 18
+EXPECTED = 19
 BATCH_ROWS = 64
 BATCH_BYTES = 8 * 1024 * 1024
 

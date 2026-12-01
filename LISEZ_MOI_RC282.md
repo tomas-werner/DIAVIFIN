@@ -1,0 +1,3 @@
+# DIAVIFIN V3.0 — RC28.2
+
+Ouvrir `DIAVIFIN.html` (démo) ou `DIAVIFIN_MPI.html` (archive privée uniquement). Comptabilité générale > Relations métiers. Pour la revue effective, démarrer le serveur local de recette et ouvrir un dossier collaboratif autorisé. La vue transversale relie les factures, règlements, immobilier, rapprochements déclarés, propositions et lots Sage par identifiants explicites ; aucun rapprochement inféré ni envoi Sage. Les vues CSV sont non additives entre elles. Voir `docs/V30_RC282_RELEASE.md` et `docs/TEST_RESULTS_RC282.json`. Aucun changement des données Sage privées, aucune nouvelle migration SQL, aucune autorisation de production.

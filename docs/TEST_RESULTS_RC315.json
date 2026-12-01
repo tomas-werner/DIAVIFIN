@@ -1,0 +1,202 @@
+{
+  "version": "3.0 RC31.5",
+  "scope": "targeted_local_recipe",
+  "finished_utc": "2026-12-01T07:14:57.179786+00:00",
+  "passed": 30,
+  "total": 30,
+  "browser": 7,
+  "explicit_skip_count": 1,
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_external_batches_rc315.py",
+      "status": "passed",
+      "seconds": 3.71,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_external_adapter_rc283.py",
+      "status": "passed",
+      "seconds": 7.17,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 4.18,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "status": "passed",
+      "seconds": 4.03,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_sage_intake_rc11.py",
+      "status": "passed",
+      "seconds": 3.02,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 2.08,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_encrypted_backup.py",
+      "status": "passed",
+      "seconds": 2.14,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_backup_job_rc303.py",
+      "status": "passed",
+      "seconds": 3.22,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_delegations_rc314.py",
+      "status": "passed",
+      "seconds": 5.03,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 2.75,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "seconds": 3.22,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "status": "passed",
+      "seconds": 3.88,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 3.81,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_annual_close_rc313.py",
+      "status": "passed",
+      "seconds": 4.02,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 2.95,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ]
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 4.15,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.83,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "seconds": 3.31,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_relations_rc24.py",
+      "status": "passed",
+      "seconds": 1.19,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.13,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_external_batches_rc315.py",
+      "status": "passed",
+      "seconds": 5.23,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_external_adapter_rc283.py",
+      "status": "passed",
+      "seconds": 5.64,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_sage_exchange_rc281.py",
+      "status": "passed",
+      "seconds": 6.02,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_operations.py",
+      "status": "passed",
+      "seconds": 3.37,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_cycle_trace_rc282.py",
+      "status": "passed",
+      "seconds": 5.38,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_release_rc26.py",
+      "status": "passed",
+      "seconds": 3.58,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_release_rc25.py",
+      "status": "passed",
+      "seconds": 3.59,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.79,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "seconds": 6.09,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "seconds": 2.35,
+      "explicit_skips": []
+    }
+  ],
+  "initial_failed_attempts": [
+    {
+      "script": "smoke_release_rc26.py",
+      "reason": "Old RC31.4 expected label; updated assertion to RC31.5 and rerun passed"
+    }
+  ],
+  "server_and_controls": 23
+}
