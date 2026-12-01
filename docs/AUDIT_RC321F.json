@@ -1,0 +1,5365 @@
+{
+  "version": "3.0 RC32.1F",
+  "scope": "static declarations and local syntax, not SQL execution or security certification",
+  "normalized_sql": {
+    "files": [
+      "DIAVIFIN_database.sql",
+      "0002_collaboration_DRAFT.sql",
+      "009_reporting_dashboard.sql",
+      "010_group_review.sql",
+      "016_normalized_integrity_RC12.sql",
+      "017_accounting_relations_RC24.sql",
+      "018_sage_security_RC25.sql",
+      "019_ledger_bridge_RC26.sql",
+      "020_integrity_RC261.sql",
+      "021_business_relations_RC262.sql",
+      "022_legacy_normalization_RC311.sql",
+      "023_journal_analytic_RC321D.sql",
+      "024_budget_grain_RC321E.sql"
+    ],
+    "schemas": 19,
+    "tables": 147,
+    "columns": 2385,
+    "foreign_keys": 720,
+    "unique_or_pk_keys": 342,
+    "explicit_indexes": 268,
+    "views": 28,
+    "functions": 45,
+    "triggers": 254,
+    "errors": [],
+    "foreign_keys_without_full_index_prefix": [
+      {
+        "table": "reference.sector",
+        "columns": [
+          "parent_code"
+        ],
+        "target": "reference.sector"
+      },
+      {
+        "table": "core.organization_member",
+        "columns": [
+          "user_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.organization_member",
+        "columns": [
+          "role_code"
+        ],
+        "target": "core.role"
+      },
+      {
+        "table": "core.company",
+        "columns": [
+          "sector_code"
+        ],
+        "target": "reference.sector"
+      },
+      {
+        "table": "core.company",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "core.company",
+        "columns": [
+          "organization_id",
+          "group_id"
+        ],
+        "target": "core.company_group"
+      },
+      {
+        "table": "core.company_access",
+        "columns": [
+          "organization_id",
+          "company_id"
+        ],
+        "target": "core.company"
+      },
+      {
+        "table": "core.company_access",
+        "columns": [
+          "organization_id",
+          "user_id",
+          "role_code"
+        ],
+        "target": "core.organization_member"
+      },
+      {
+        "table": "documents.document",
+        "columns": [
+          "uploaded_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "documents.document",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "core.establishment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.establishment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.establishment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "core.cost_center",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.cost_center",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.cost_center",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "core.cost_center",
+        "columns": [
+          "company_id",
+          "parent_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "core.project",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.project",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.project",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "core.project",
+        "columns": [
+          "company_id",
+          "establishment_id"
+        ],
+        "target": "core.establishment"
+      },
+      {
+        "table": "core.project",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "core.shareholder",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.shareholder",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.shareholder",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "core.director",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.director",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.director",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "core.participation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.participation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "core.participation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "core.participation",
+        "columns": [
+          "investee_company_id"
+        ],
+        "target": "core.company"
+      },
+      {
+        "table": "imports.batch",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "imports.batch",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "imports.batch",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "imports.row_error",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "imports.row_error",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "imports.row_error",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "imports.row_error",
+        "columns": [
+          "company_id",
+          "batch_id"
+        ],
+        "target": "imports.batch"
+      },
+      {
+        "table": "accounting.account",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.account",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.account",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.journal",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.journal",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.journal",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.mapping_rule",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.mapping_rule",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.mapping_rule",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.balance_snapshot",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.balance_snapshot",
+        "columns": [
+          "approved_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.balance_snapshot",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.statement_snapshot",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.statement_snapshot",
+        "columns": [
+          "approved_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.statement_snapshot",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.balance_line",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.balance_line",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.statement_line",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.statement_line",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.analysis_basis",
+        "columns": [
+          "selected_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.journal_entry",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.journal_entry",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.journal_entry",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.journal_line",
+        "columns": [
+          "foreign_currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "accounting.journal_line",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.journal_line",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.journal_line",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.journal_line",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "accounting.journal_line",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "accounting.journal_line",
+        "columns": [
+          "company_id",
+          "establishment_id"
+        ],
+        "target": "core.establishment"
+      },
+      {
+        "table": "accounting.adjustment",
+        "columns": [
+          "approved_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.adjustment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.adjustment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "accounting.adjustment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "accounting.adjustment",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "accounting.adjustment",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "operations.party",
+        "columns": [
+          "sector_code"
+        ],
+        "target": "reference.sector"
+      },
+      {
+        "table": "operations.party",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "operations.party",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.party",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.party",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.party",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "operations.item",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.item",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.item",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.contract",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "operations.contract",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.contract",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.contract",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.contract",
+        "columns": [
+          "company_id",
+          "party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "operations.contract",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.invoice",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "operations.invoice",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.invoice",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.invoice",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.invoice",
+        "columns": [
+          "company_id",
+          "original_invoice_id"
+        ],
+        "target": "operations.invoice"
+      },
+      {
+        "table": "operations.invoice",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.invoice",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "operations.invoice_line",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.invoice_line",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.invoice_line",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.invoice_line",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.invoice_line",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "operations.invoice_due",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.invoice_due",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.invoice_due",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.order_header",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "operations.order_header",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.order_header",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.order_header",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.order_header",
+        "columns": [
+          "company_id",
+          "party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "operations.order_header",
+        "columns": [
+          "company_id",
+          "contract_id"
+        ],
+        "target": "operations.contract"
+      },
+      {
+        "table": "operations.order_header",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.order_line",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.order_line",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.order_line",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.order_line",
+        "columns": [
+          "company_id",
+          "item_id"
+        ],
+        "target": "operations.item"
+      },
+      {
+        "table": "operations.delivery",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.delivery",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.delivery",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.delivery",
+        "columns": [
+          "company_id",
+          "order_line_id"
+        ],
+        "target": "operations.order_line"
+      },
+      {
+        "table": "treasury.bank_account",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "treasury.bank_account",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.bank_account",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.bank_account",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.bank_account",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "treasury.bank_statement",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.bank_statement",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.bank_statement",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.bank_statement",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "treasury.bank_transaction",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.bank_transaction",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.bank_transaction",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.cash_account",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "treasury.cash_account",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.cash_account",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.cash_account",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.cash_account",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "company_id",
+          "bank_account_id"
+        ],
+        "target": "treasury.bank_account"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "company_id",
+          "cash_account_id"
+        ],
+        "target": "treasury.cash_account"
+      },
+      {
+        "table": "treasury.payment",
+        "columns": [
+          "company_id",
+          "bank_transaction_id"
+        ],
+        "target": "treasury.bank_transaction"
+      },
+      {
+        "table": "treasury.cheque",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.cheque",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.cheque",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.payment_allocation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.payment_allocation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.payment_allocation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.credit_allocation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.credit_allocation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.credit_allocation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.receivable_issue",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.receivable_issue",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.receivable_issue",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.receivable_issue",
+        "columns": [
+          "company_id",
+          "invoice_id"
+        ],
+        "target": "operations.invoice"
+      },
+      {
+        "table": "treasury.reconciliation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.reconciliation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.reconciliation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.warehouse",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.warehouse",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.warehouse",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.warehouse",
+        "columns": [
+          "company_id",
+          "establishment_id"
+        ],
+        "target": "core.establishment"
+      },
+      {
+        "table": "operations.stock_movement",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.stock_movement",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.stock_movement",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.stock_movement",
+        "columns": [
+          "company_id",
+          "warehouse_id"
+        ],
+        "target": "operations.warehouse"
+      },
+      {
+        "table": "operations.stock_movement",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "operations.stock_movement",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.stock_count",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.stock_count",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.stock_count",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.stock_count",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "operations.stock_count",
+        "columns": [
+          "company_id",
+          "item_id"
+        ],
+        "target": "operations.item"
+      },
+      {
+        "table": "operations.stock_count",
+        "columns": [
+          "company_id",
+          "warehouse_id"
+        ],
+        "target": "operations.warehouse"
+      },
+      {
+        "table": "treasury.financing",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "treasury.financing",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.financing",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.financing",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.debt_schedule",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.debt_schedule",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.debt_schedule",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.debt_payment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.debt_payment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.debt_payment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.debt_payment",
+        "columns": [
+          "company_id",
+          "schedule_id"
+        ],
+        "target": "treasury.debt_schedule"
+      },
+      {
+        "table": "treasury.debt_payment",
+        "columns": [
+          "company_id",
+          "payment_id"
+        ],
+        "target": "treasury.payment"
+      },
+      {
+        "table": "treasury.guarantee",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "treasury.guarantee",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.guarantee",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.guarantee",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.guarantee",
+        "columns": [
+          "company_id",
+          "financing_id"
+        ],
+        "target": "treasury.financing"
+      },
+      {
+        "table": "treasury.guarantee",
+        "columns": [
+          "company_id",
+          "party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "treasury.covenant",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.covenant",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "treasury.covenant",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "treasury.covenant",
+        "columns": [
+          "company_id",
+          "financing_id"
+        ],
+        "target": "treasury.financing"
+      },
+      {
+        "table": "operations.fixed_asset",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.fixed_asset",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.fixed_asset",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.fixed_asset",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "operations.fixed_asset",
+        "columns": [
+          "company_id",
+          "supplier_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "operations.fixed_asset",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.fixed_asset",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "operations.asset_movement",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.asset_movement",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.asset_movement",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.asset_movement",
+        "columns": [
+          "company_id",
+          "asset_id"
+        ],
+        "target": "operations.fixed_asset"
+      },
+      {
+        "table": "operations.asset_movement",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "company_id",
+          "party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "company_id",
+          "item_id"
+        ],
+        "target": "operations.item"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "company_id",
+          "invoice_line_id"
+        ],
+        "target": "operations.invoice_line"
+      },
+      {
+        "table": "operations.sales_detail",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "company_id",
+          "journal_line_id"
+        ],
+        "target": "accounting.journal_line"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "operations.cost_detail",
+        "columns": [
+          "company_id",
+          "item_id"
+        ],
+        "target": "operations.item"
+      },
+      {
+        "table": "operations.hr_metric",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "operations.hr_metric",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.hr_metric",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "operations.hr_metric",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "operations.hr_metric",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "operations.hr_metric",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "tax.obligation",
+        "columns": [
+          "rule_id"
+        ],
+        "target": "reference.tax_rule"
+      },
+      {
+        "table": "tax.obligation",
+        "columns": [
+          "responsible_user_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.obligation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.obligation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.obligation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "tax.return_header",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.return_header",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.return_header",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "tax.return_header",
+        "columns": [
+          "company_id",
+          "obligation_id"
+        ],
+        "target": "tax.obligation"
+      },
+      {
+        "table": "tax.return_header",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "tax.vat_detail",
+        "columns": [
+          "tax_rule_id"
+        ],
+        "target": "reference.tax_rule"
+      },
+      {
+        "table": "tax.vat_detail",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.vat_detail",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.vat_detail",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "tax.vat_detail",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "tax.vat_detail",
+        "columns": [
+          "company_id",
+          "invoice_line_id"
+        ],
+        "target": "operations.invoice_line"
+      },
+      {
+        "table": "tax.vat_detail",
+        "columns": [
+          "company_id",
+          "payment_id"
+        ],
+        "target": "treasury.payment"
+      },
+      {
+        "table": "tax.income_tax_adjustment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.income_tax_adjustment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.income_tax_adjustment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "tax.income_tax_adjustment",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "tax.income_tax_adjustment",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "tax.tax_payment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.tax_payment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.tax_payment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "tax.tax_payment",
+        "columns": [
+          "company_id",
+          "return_id"
+        ],
+        "target": "tax.return_header"
+      },
+      {
+        "table": "tax.tax_payment",
+        "columns": [
+          "company_id",
+          "obligation_id"
+        ],
+        "target": "tax.obligation"
+      },
+      {
+        "table": "tax.tax_payment",
+        "columns": [
+          "company_id",
+          "payment_id"
+        ],
+        "target": "treasury.payment"
+      },
+      {
+        "table": "tax.tax_payment",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "tax.tax_audit",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.tax_audit",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "tax.tax_audit",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "tax.tax_audit",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "legal.agreement",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "legal.agreement",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.agreement",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.agreement",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "legal.agreement",
+        "columns": [
+          "company_id",
+          "party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "legal.compliance_obligation",
+        "columns": [
+          "responsible_user_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.compliance_obligation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.compliance_obligation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.compliance_obligation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "legal.assembly",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.assembly",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.assembly",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "legal.litigation",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "legal.litigation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.litigation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "legal.litigation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "strategy.business_model",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.business_model",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.business_model",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "strategy.market_observation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.market_observation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.market_observation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "strategy.market_observation",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "strategy.assessment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.assessment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.assessment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "strategy.assessment",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "strategy.objective",
+        "columns": [
+          "owner_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.objective",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.objective",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.objective",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "strategy.action_plan",
+        "columns": [
+          "owner_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.action_plan",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.action_plan",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "strategy.action_plan",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "strategy.action_plan",
+        "columns": [
+          "company_id",
+          "objective_id"
+        ],
+        "target": "strategy.objective"
+      },
+      {
+        "table": "risk.register",
+        "columns": [
+          "owner_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.register",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.register",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.register",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "risk.register",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "risk.control",
+        "columns": [
+          "owner_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.control",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.control",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.control",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "risk.control",
+        "columns": [
+          "company_id",
+          "risk_id"
+        ],
+        "target": "risk.register"
+      },
+      {
+        "table": "risk.control_test",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.control_test",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.control_test",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "risk.control_test",
+        "columns": [
+          "company_id",
+          "control_id"
+        ],
+        "target": "risk.control"
+      },
+      {
+        "table": "risk.control_test",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "risk.incident",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "risk.incident",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.incident",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.incident",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "risk.incident",
+        "columns": [
+          "company_id",
+          "risk_id"
+        ],
+        "target": "risk.register"
+      },
+      {
+        "table": "risk.mitigation",
+        "columns": [
+          "owner_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.mitigation",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.mitigation",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.mitigation",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "risk.mitigation",
+        "columns": [
+          "company_id",
+          "risk_id"
+        ],
+        "target": "risk.register"
+      },
+      {
+        "table": "risk.mitigation",
+        "columns": [
+          "company_id",
+          "control_test_id"
+        ],
+        "target": "risk.control_test"
+      },
+      {
+        "table": "risk.scorecard",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.scorecard",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.scorecard",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "risk.score_criterion",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.score_criterion",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "risk.score_criterion",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.scenario",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.scenario",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.scenario",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.scenario",
+        "columns": [
+          "company_id",
+          "base_period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "planning.assumption",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.assumption",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.assumption",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.assumption",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "planning.assumption",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "planning.budget_line",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "company_id",
+          "item_id"
+        ],
+        "target": "operations.item"
+      },
+      {
+        "table": "planning.revenue_driver",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "planning.cost_driver",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "planning.working_capital_driver",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.working_capital_driver",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.working_capital_driver",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.working_capital_driver",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "planning.capex_plan",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "planning.capex_plan",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.capex_plan",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.capex_plan",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.capex_plan",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "planning.capex_plan",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "planning.financing_plan",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "planning.financing_plan",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.financing_plan",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.financing_plan",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.financing_plan",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "company_id",
+          "party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "company_id",
+          "invoice_due_id"
+        ],
+        "target": "operations.invoice_due"
+      },
+      {
+        "table": "planning.cash_flow_plan",
+        "columns": [
+          "company_id",
+          "debt_schedule_id"
+        ],
+        "target": "treasury.debt_schedule"
+      },
+      {
+        "table": "planning.simulation_run",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.simulation_run",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "planning.simulation_run",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "planning.simulation_run",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "valuation.model",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.model",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.model",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "valuation.model",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "valuation.model",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "valuation.cash_flow",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "valuation.cash_flow",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.cash_flow",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.cash_flow",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "valuation.cash_flow",
+        "columns": [
+          "company_id",
+          "model_id"
+        ],
+        "target": "valuation.model"
+      },
+      {
+        "table": "valuation.comparable",
+        "columns": [
+          "sector_code"
+        ],
+        "target": "reference.sector"
+      },
+      {
+        "table": "valuation.comparable",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "valuation.comparable",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.comparable",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.comparable",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "valuation.comparable",
+        "columns": [
+          "company_id",
+          "model_id"
+        ],
+        "target": "valuation.model"
+      },
+      {
+        "table": "valuation.adjustment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.adjustment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "valuation.adjustment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "valuation.adjustment",
+        "columns": [
+          "company_id",
+          "model_id"
+        ],
+        "target": "valuation.model"
+      },
+      {
+        "table": "sector.property_program",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_program",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_program",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.property_program",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "sector.property_unit",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_unit",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_unit",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.property_unit",
+        "columns": [
+          "company_id",
+          "item_id"
+        ],
+        "target": "operations.item"
+      },
+      {
+        "table": "sector.property_sale",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_sale",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_sale",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.property_sale",
+        "columns": [
+          "company_id",
+          "unit_id"
+        ],
+        "target": "sector.property_unit"
+      },
+      {
+        "table": "sector.property_sale",
+        "columns": [
+          "company_id",
+          "buyer_party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "sector.property_sale",
+        "columns": [
+          "company_id",
+          "contract_id"
+        ],
+        "target": "operations.contract"
+      },
+      {
+        "table": "sector.property_sale",
+        "columns": [
+          "company_id",
+          "invoice_id"
+        ],
+        "target": "operations.invoice"
+      },
+      {
+        "table": "sector.property_payment",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_payment",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.property_payment",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.property_payment",
+        "columns": [
+          "company_id",
+          "payment_id"
+        ],
+        "target": "treasury.payment"
+      },
+      {
+        "table": "sector.project_progress",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.project_progress",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.project_progress",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.project_progress",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "sector.project_progress",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "sector.project_progress",
+        "columns": [
+          "company_id",
+          "contract_id"
+        ],
+        "target": "operations.contract"
+      },
+      {
+        "table": "sector.production_metric",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.production_metric",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.production_metric",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.production_metric",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "sector.production_metric",
+        "columns": [
+          "company_id",
+          "item_id"
+        ],
+        "target": "operations.item"
+      },
+      {
+        "table": "sector.production_metric",
+        "columns": [
+          "company_id",
+          "establishment_id"
+        ],
+        "target": "core.establishment"
+      },
+      {
+        "table": "sector.service_metric",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.service_metric",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.service_metric",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.service_metric",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "sector.service_metric",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "sector.service_metric",
+        "columns": [
+          "company_id",
+          "party_id"
+        ],
+        "target": "operations.party"
+      },
+      {
+        "table": "sector.intercompany_transaction",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "sector.intercompany_transaction",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.intercompany_transaction",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "sector.intercompany_transaction",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "sector.intercompany_transaction",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "sector.intercompany_transaction",
+        "columns": [
+          "counterparty_company_id"
+        ],
+        "target": "core.company"
+      },
+      {
+        "table": "reference.economic_observation",
+        "columns": [
+          "sector_code"
+        ],
+        "target": "reference.sector"
+      },
+      {
+        "table": "reference.exchange_rate",
+        "columns": [
+          "quote_currency"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "reporting.analysis_note",
+        "columns": [
+          "owner_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.analysis_note",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.analysis_note",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.analysis_note",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "reporting.analysis_note",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "reporting.kpi_definition",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.kpi_definition",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.kpi_definition",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "reporting.kpi_result",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.kpi_result",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.kpi_result",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "reporting.kpi_result",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "reporting.kpi_result",
+        "columns": [
+          "company_id",
+          "kpi_definition_id"
+        ],
+        "target": "reporting.kpi_definition"
+      },
+      {
+        "table": "reporting.kpi_result",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "reporting.report_snapshot",
+        "columns": [
+          "approved_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.report_snapshot",
+        "columns": [
+          "company_id",
+          "scenario_id"
+        ],
+        "target": "planning.scenario"
+      },
+      {
+        "table": "reporting.report_snapshot",
+        "columns": [
+          "company_id",
+          "export_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "workflow.task",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.task",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.task",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "workflow.review_event",
+        "columns": [
+          "actor_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "configuration.form_definition",
+        "columns": [
+          "family_code"
+        ],
+        "target": "configuration.data_family"
+      },
+      {
+        "table": "configuration.module_requirement",
+        "columns": [
+          "family_code"
+        ],
+        "target": "configuration.data_family"
+      },
+      {
+        "table": "configuration.entry_draft",
+        "columns": [
+          "form_code"
+        ],
+        "target": "configuration.form_definition"
+      },
+      {
+        "table": "configuration.entry_draft",
+        "columns": [
+          "owner_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "configuration.entry_draft",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "configuration.form_preference",
+        "columns": [
+          "form_code"
+        ],
+        "target": "configuration.form_definition"
+      },
+      {
+        "table": "configuration.form_preference",
+        "columns": [
+          "user_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "configuration.family_coverage",
+        "columns": [
+          "family_code"
+        ],
+        "target": "configuration.data_family"
+      },
+      {
+        "table": "configuration.family_coverage",
+        "columns": [
+          "reviewed_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "configuration.form_family_link",
+        "columns": [
+          "family_code"
+        ],
+        "target": "configuration.data_family"
+      },
+      {
+        "table": "audit.change_log",
+        "columns": [
+          "company_id"
+        ],
+        "target": "core.company"
+      },
+      {
+        "table": "audit.change_log",
+        "columns": [
+          "actor_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.mission",
+        "columns": [
+          "coordinator_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.mission",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.mission",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.task",
+        "columns": [
+          "company_id",
+          "fiscal_year_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "workflow.work_log",
+        "columns": [
+          "collaborator_id"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.work_log",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.work_log",
+        "columns": [
+          "updated_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "workflow.work_log",
+        "columns": [
+          "company_id",
+          "fiscal_year_id"
+        ],
+        "target": "core.fiscal_year"
+      },
+      {
+        "table": "workflow.work_log",
+        "columns": [
+          "company_id",
+          "fiscal_year_id",
+          "task_id"
+        ],
+        "target": "workflow.task"
+      },
+      {
+        "table": "workflow.work_log",
+        "columns": [
+          "company_id",
+          "source_document_id"
+        ],
+        "target": "documents.document"
+      },
+      {
+        "table": "reporting.dashboard_template",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.group_package",
+        "columns": [
+          "currency_code"
+        ],
+        "target": "reference.currency"
+      },
+      {
+        "table": "reporting.group_package",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.group_elimination",
+        "columns": [
+          "company_id"
+        ],
+        "target": "core.company"
+      },
+      {
+        "table": "reporting.group_elimination",
+        "columns": [
+          "created_by"
+        ],
+        "target": "core.app_user"
+      },
+      {
+        "table": "reporting.group_elimination",
+        "columns": [
+          "company_id",
+          "period_id",
+          "group_code",
+          "entity_a"
+        ],
+        "target": "reporting.group_package"
+      },
+      {
+        "table": "reporting.group_elimination",
+        "columns": [
+          "company_id",
+          "period_id",
+          "group_code",
+          "entity_b"
+        ],
+        "target": "reporting.group_package"
+      },
+      {
+        "table": "accounting.sage_batch",
+        "columns": [
+          "company_id",
+          "period_id",
+          "batch_id"
+        ],
+        "target": "imports.batch"
+      },
+      {
+        "table": "accounting.sage_batch",
+        "columns": [
+          "company_id",
+          "fiscal_year_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "accounting.sage_selection",
+        "columns": [
+          "company_id",
+          "fiscal_year_id",
+          "batch_id"
+        ],
+        "target": "accounting.sage_batch"
+      },
+      {
+        "table": "accounting.sage_reader_scope",
+        "columns": [
+          "company_id"
+        ],
+        "target": "core.company"
+      },
+      {
+        "table": "accounting.sage_selection_event",
+        "columns": [
+          "company_id",
+          "fiscal_year_id",
+          "old_batch_id"
+        ],
+        "target": "accounting.sage_batch"
+      },
+      {
+        "table": "accounting.sage_selection_event",
+        "columns": [
+          "company_id",
+          "fiscal_year_id",
+          "new_batch_id"
+        ],
+        "target": "accounting.sage_batch"
+      },
+      {
+        "table": "ledger_projection.reader_scope",
+        "columns": [
+          "workspace_id",
+          "company_id"
+        ],
+        "target": "ledger_projection.binding"
+      },
+      {
+        "table": "ledger_projection.entry",
+        "columns": [
+          "company_id",
+          "journal_id"
+        ],
+        "target": "accounting.journal"
+      },
+      {
+        "table": "ledger_projection.entry",
+        "columns": [
+          "company_id",
+          "period_id"
+        ],
+        "target": "core.period"
+      },
+      {
+        "table": "ledger_projection.entry",
+        "columns": [
+          "workspace_id",
+          "company_id",
+          "revision",
+          "reversal_of"
+        ],
+        "target": "ledger_projection.entry"
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns": [
+          "workspace_id",
+          "company_id",
+          "revision",
+          "source_entry_id"
+        ],
+        "target": "ledger_projection.entry"
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns": [
+          "company_id",
+          "account_id"
+        ],
+        "target": "accounting.account"
+      },
+      {
+        "table": "ledger_projection.seal",
+        "columns": [
+          "workspace_id",
+          "company_id",
+          "revision"
+        ],
+        "target": "ledger_projection.snapshot"
+      },
+      {
+        "table": "accounting.business_proposal",
+        "columns": [
+          "company_id",
+          "invoice_id"
+        ],
+        "target": "operations.invoice"
+      },
+      {
+        "table": "accounting.business_proposal",
+        "columns": [
+          "company_id",
+          "payment_id"
+        ],
+        "target": "treasury.payment"
+      },
+      {
+        "table": "core.company",
+        "columns": [
+          "id",
+          "local_sector_id"
+        ],
+        "target": "core.sector_directory"
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns": [
+          "company_id",
+          "project_id"
+        ],
+        "target": "core.project"
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns": [
+          "company_id",
+          "cost_center_id"
+        ],
+        "target": "core.cost_center"
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns": [
+          "company_id",
+          "establishment_id"
+        ],
+        "target": "core.establishment"
+      }
+    ],
+    "company_fk_review": [],
+    "unparsed_alter_clauses": [
+      "accounting.sage_reader_scope: ALTER other than ADD",
+      "ledger_projection.reader_scope: ALTER other than ADD",
+      "ledger_projection.seal: ALTER other than ADD",
+      "core.sector_directory: ALTER other than ADD",
+      "core.collaborator_directory: ALTER other than ADD"
+    ],
+    "table_counts_by_schema": {
+      "accounting": 18,
+      "audit": 1,
+      "configuration": 9,
+      "core": 18,
+      "documents": 1,
+      "imports": 2,
+      "ledger_projection": 6,
+      "legal": 4,
+      "operations": 20,
+      "planning": 10,
+      "reference": 5,
+      "reporting": 7,
+      "risk": 7,
+      "sector": 8,
+      "strategy": 5,
+      "tax": 6,
+      "treasury": 12,
+      "valuation": 4,
+      "workflow": 4
+    }
+  },
+  "pilot_tables": 19,
+  "catalog": {
+    "forms": 115,
+    "forms_with_direct_table": 110,
+    "forms_with_declared_target": 115,
+    "unmapped_forms": [],
+    "unmatched_fields": [],
+    "alias_crosswalk": [
+      {
+        "source": "workflow.task",
+        "target": "workflow.task",
+        "field_map": {
+          "period_id": "period_id",
+          "module_code": "module_code",
+          "mission_id": "mission_id",
+          "collaborator_id": "collaborator_id",
+          "start_on": "start_on",
+          "label": "label",
+          "description": "description",
+          "assigned_to": "assigned_to",
+          "due_on": "due_on",
+          "priority": "priority",
+          "status": "status",
+          "source_type": "source_type",
+          "source_document_id": "source_document_id",
+          "validation_status": "validation_status",
+          "row_version": "row_version",
+          "created_at": "created_at",
+          "updated_at": "updated_at"
+        },
+        "runtime_status": "synthetic_dry_run_and_disposable_projection_prepared",
+        "unsupported_nonempty_fields": [
+          "assigned_to",
+          "mission_id",
+          "source_document_id"
+        ]
+      },
+      {
+        "source": "local.group",
+        "target": "core.company_group",
+        "field_map": {
+          "name": "name",
+          "code": "code"
+        },
+        "runtime_status": "synthetic_dry_run_and_disposable_projection_prepared",
+        "unsupported_nonempty_fields": []
+      },
+      {
+        "source": "local.sector",
+        "target": "core.sector_directory",
+        "field_map": {
+          "name": "name",
+          "description": "description"
+        },
+        "runtime_status": "synthetic_dry_run_and_disposable_projection_prepared",
+        "unsupported_nonempty_fields": []
+      },
+      {
+        "source": "local.collaborator",
+        "target": "core.collaborator_directory",
+        "field_map": {
+          "code": "code",
+          "name": "name",
+          "email": "email",
+          "function": "job_function",
+          "active": "active"
+        },
+        "runtime_status": "synthetic_dry_run_and_disposable_projection_prepared",
+        "unsupported_nonempty_fields": []
+      },
+      {
+        "source": "local.group_package",
+        "target": "reporting.group_package",
+        "field_map": {
+          "period_id": "period_id",
+          "group_code": "group_code",
+          "entity_code": "entity_code",
+          "entity_label": "entity_label",
+          "currency_code": "currency_code",
+          "source_reference": "source_reference",
+          "assets": "assets",
+          "liabilities": "liabilities",
+          "equity": "equity",
+          "revenue": "revenue",
+          "expenses": "expenses",
+          "internal_receivables": "internal_receivables",
+          "internal_payables": "internal_payables",
+          "internal_revenue": "internal_revenue",
+          "internal_expenses": "internal_expenses"
+        },
+        "runtime_status": "synthetic_dry_run_and_disposable_projection_prepared",
+        "unsupported_nonempty_fields": []
+      },
+      {
+        "source": "local.group_elimination",
+        "target": "reporting.group_elimination",
+        "field_map": {
+          "period_id": "period_id",
+          "group_code": "group_code",
+          "reference": "reference",
+          "entity_a": "entity_a",
+          "entity_b": "entity_b",
+          "kind": "kind",
+          "amount": "amount"
+        },
+        "runtime_status": "synthetic_dry_run_and_disposable_projection_prepared",
+        "unsupported_nonempty_fields": []
+      }
+    ]
+  },
+  "api": {
+    "route_definitions": 172,
+    "protected_collaboration_and_ops_routes": 130,
+    "auxiliary_routes": 4,
+    "duplicate_method_paths": [],
+    "missing_auth_dependency": [],
+    "missing_auxiliary_dependency": [],
+    "ui_routes": 35,
+    "openapi_operations": 161,
+    "duplicate_operation_ids": []
+  },
+  "bridge": {
+    "existing_tables": 19,
+    "opt_in_extension_tables": 6,
+    "combined_candidate_tables": 25,
+    "full_normalized_migration": false,
+    "runtime_reader_unchanged": true,
+    "additional_journal_reference_table": "accounting.journal",
+    "analytic_dimension_tables": [
+      "core.cost_center",
+      "core.establishment",
+      "core.project"
+    ],
+    "analytic_reference_contracts": {
+      "core.establishment": {},
+      "core.cost_center": {
+        "parent_id": "core.cost_center"
+      },
+      "core.project": {
+        "establishment_id": "core.establishment",
+        "cost_center_id": "core.cost_center"
+      },
+      "operations.invoice": {
+        "project_id": "core.project",
+        "cost_center_id": "core.cost_center"
+      },
+      "operations.invoice_line": {
+        "project_id": "core.project",
+        "cost_center_id": "core.cost_center"
+      }
+    },
+    "combined_business_reference_tables": 31,
+    "budget_projection_tables": [
+      "planning.budget_line",
+      "planning.scenario"
+    ],
+    "ledger_projection_only_tables": [
+      "ledger_projection.entry",
+      "ledger_projection.line"
+    ],
+    "column_contracts": [
+      {
+        "table": "core.company",
+        "columns_checked": 22,
+        "missing": []
+      },
+      {
+        "table": "core.fiscal_year",
+        "columns_checked": 6,
+        "missing": []
+      },
+      {
+        "table": "core.period",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "accounting.statement_snapshot",
+        "columns_checked": 7,
+        "missing": []
+      },
+      {
+        "table": "accounting.statement_line",
+        "columns_checked": 14,
+        "missing": []
+      },
+      {
+        "table": "accounting.account",
+        "columns_checked": 12,
+        "missing": []
+      },
+      {
+        "table": "accounting.balance_snapshot",
+        "columns_checked": 7,
+        "missing": []
+      },
+      {
+        "table": "accounting.balance_line",
+        "columns_checked": 13,
+        "missing": []
+      },
+      {
+        "table": "operations.party",
+        "columns_checked": 18,
+        "missing": []
+      },
+      {
+        "table": "treasury.bank_account",
+        "columns_checked": 11,
+        "missing": []
+      },
+      {
+        "table": "treasury.bank_statement",
+        "columns_checked": 11,
+        "missing": []
+      },
+      {
+        "table": "treasury.bank_transaction",
+        "columns_checked": 17,
+        "missing": []
+      },
+      {
+        "table": "treasury.cash_account",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "operations.invoice",
+        "columns_checked": 16,
+        "missing": []
+      },
+      {
+        "table": "operations.invoice_line",
+        "columns_checked": 16,
+        "missing": []
+      },
+      {
+        "table": "operations.invoice_due",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "treasury.payment",
+        "columns_checked": 20,
+        "missing": []
+      },
+      {
+        "table": "operations.payment_allocation",
+        "columns_checked": 11,
+        "missing": []
+      },
+      {
+        "table": "operations.credit_allocation",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "core.establishment",
+        "columns_checked": 9,
+        "missing": []
+      },
+      {
+        "table": "core.cost_center",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "core.project",
+        "columns_checked": 12,
+        "missing": []
+      },
+      {
+        "table": "core.establishment",
+        "columns_checked": 2,
+        "missing": []
+      },
+      {
+        "table": "core.cost_center",
+        "columns_checked": 3,
+        "missing": []
+      },
+      {
+        "table": "core.project",
+        "columns_checked": 4,
+        "missing": []
+      },
+      {
+        "table": "operations.invoice",
+        "columns_checked": 4,
+        "missing": []
+      },
+      {
+        "table": "operations.invoice_line",
+        "columns_checked": 4,
+        "missing": []
+      },
+      {
+        "table": "accounting.journal",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.binding",
+        "columns_checked": 3,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.snapshot",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.entry",
+        "columns_checked": 6,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns_checked": 8,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.seal",
+        "columns_checked": 3,
+        "missing": []
+      },
+      {
+        "table": "accounting.journal_entry",
+        "columns_checked": 1,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.entry",
+        "columns_checked": 13,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns_checked": 15,
+        "missing": []
+      },
+      {
+        "table": "ledger_projection.line",
+        "columns_checked": 3,
+        "missing": []
+      },
+      {
+        "table": "planning.scenario",
+        "columns_checked": 13,
+        "missing": []
+      },
+      {
+        "table": "planning.budget_line",
+        "columns_checked": 15,
+        "missing": []
+      },
+      {
+        "table": "planning.budget_line",
+        "columns_checked": 13,
+        "missing": []
+      },
+      {
+        "table": "pilot_bridge.projection_manifest",
+        "columns_checked": 5,
+        "missing": [],
+        "runtime_ddl": true
+      },
+      {
+        "table": "pilot_bridge.source_map",
+        "columns_checked": 7,
+        "missing": [],
+        "runtime_ddl": true
+      }
+    ],
+    "atomic_disposable_recipe_prepared": true
+  },
+  "frontend": {
+    "page_routes": [
+      {
+        "route": "/",
+        "asset": "DIAVIFIN.html",
+        "exists": true
+      },
+      {
+        "route": "/collaboration",
+        "asset": "frontend/collaboration.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/vault",
+        "asset": "frontend/vault.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}",
+        "asset": "DIAVIFIN.html",
+        "exists": true
+      },
+      {
+        "route": "/operations",
+        "asset": "frontend/operations.html",
+        "exists": true
+      },
+      {
+        "route": "/permissions",
+        "asset": "frontend/permissions.html",
+        "exists": true
+      },
+      {
+        "route": "/read-permissions",
+        "asset": "frontend/read_permissions.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/read",
+        "asset": "frontend/filtered_read.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/accounting-review",
+        "asset": "frontend/accounting_review.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/team",
+        "asset": "frontend/team_work.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/sage-intake",
+        "asset": "frontend/sage_intake.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/normalized",
+        "asset": "frontend/normalized.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/business-cycle",
+        "asset": "frontend/business_cycle.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/statement-builder",
+        "asset": "frontend/statement_builder.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/financial-automation",
+        "asset": "frontend/financial_automation.html",
+        "exists": true
+      },
+      {
+        "route": "/bi",
+        "asset": "frontend/bi_portfolio.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/real-estate",
+        "asset": "frontend/real_estate.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/accounting-ledger",
+        "asset": "frontend/accounting_ledger.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/ledger-projection",
+        "asset": "frontend/ledger_projection.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/accounting-proposals",
+        "asset": "frontend/accounting_proposals.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/accounting-reference",
+        "asset": "frontend/accounting_reference.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/asset-register",
+        "asset": "frontend/asset_register.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/closing-review",
+        "asset": "frontend/closing_review.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/annual-close",
+        "asset": "frontend/annual_close.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/year-end-operations",
+        "asset": "frontend/year_end_operations.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/closing-operations",
+        "asset": "frontend/closing_operations.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/sage-exchange",
+        "asset": "frontend/sage_exchange.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/fpa-review",
+        "asset": "frontend/fpa_review.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/analytic-budget",
+        "asset": "frontend/analytic_budget.html",
+        "exists": true
+      },
+      {
+        "route": "/management-reporting",
+        "asset": "frontend/management_reporting.html",
+        "exists": true
+      },
+      {
+        "route": "/group-review",
+        "asset": "frontend/group_review.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/financial-analysis",
+        "asset": "frontend/financial_analysis.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/external-adapter",
+        "asset": "frontend/external_adapter.html",
+        "exists": true
+      },
+      {
+        "route": "/workspace/{workspace_id}/cycle-trace",
+        "asset": "frontend/cycle_trace.html",
+        "exists": true
+      },
+      {
+        "route": "/workflow-builder",
+        "asset": "frontend/workflow_builder.html",
+        "exists": true
+      }
+    ],
+    "literal_navigation": [
+      {
+        "asset": "frontend/accounting_ledger.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/accounting_proposals.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/accounting_reference.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/accounting_review.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/analytic_budget.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/annual_close.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/asset_register.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/bi_portfolio.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/bi_portfolio.html",
+        "path": "/management-reporting",
+        "matched": true
+      },
+      {
+        "asset": "frontend/business_cycle.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/closing_operations.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/closing_review.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/collaboration.html",
+        "path": "/",
+        "matched": true
+      },
+      {
+        "asset": "frontend/collaboration.html",
+        "path": "/bi",
+        "matched": true
+      },
+      {
+        "asset": "frontend/collaboration.html",
+        "path": "/operations",
+        "matched": true
+      },
+      {
+        "asset": "frontend/collaboration.html",
+        "path": "/permissions",
+        "matched": true
+      },
+      {
+        "asset": "frontend/collaboration.html",
+        "path": "/read-permissions",
+        "matched": true
+      },
+      {
+        "asset": "frontend/collaboration.html",
+        "path": "/workflow-builder",
+        "matched": true
+      },
+      {
+        "asset": "frontend/cycle_trace.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/external_adapter.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/filtered_read.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/financial_analysis.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/financial_automation.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/fpa_review.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/group_review.html",
+        "path": "/bi",
+        "matched": true
+      },
+      {
+        "asset": "frontend/group_review.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/ledger_projection.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/management_reporting.html",
+        "path": "/bi",
+        "matched": true
+      },
+      {
+        "asset": "frontend/management_reporting.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/management_reporting.html",
+        "path": "/group-review",
+        "matched": true
+      },
+      {
+        "asset": "frontend/normalized.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/operations.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/permissions.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/permissions.html",
+        "path": "/workflow-builder",
+        "matched": true
+      },
+      {
+        "asset": "frontend/read_permissions.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/real_estate.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/sage_exchange.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/sage_intake.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/statement_builder.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/team_work.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/vault.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/workflow_builder.html",
+        "path": "/collaboration",
+        "matched": true
+      },
+      {
+        "asset": "frontend/workflow_builder.html",
+        "path": "/permissions",
+        "matched": true
+      }
+    ],
+    "direct_fetch": [
+      {
+        "asset": "app.js",
+        "method": "POST",
+        "path": "/api/xlsx",
+        "matched": true
+      },
+      {
+        "asset": "app.js",
+        "method": "POST",
+        "path": "/api/ocr",
+        "matched": true
+      },
+      {
+        "asset": "app.js",
+        "method": "GET",
+        "path": "/api/health",
+        "matched": true
+      },
+      {
+        "asset": "bank_studio.js",
+        "method": "POST",
+        "path": "/api/document-review",
+        "matched": true
+      },
+      {
+        "asset": "operations.html",
+        "method": "GET",
+        "path": "/api/ops/status",
+        "matched": true
+      }
+    ],
+    "workspace_path_checks": [
+      {
+        "asset": "accounting_ledger.html",
+        "path": "/api/collab/workspaces/RC312/accounting-ledger",
+        "matched": true
+      },
+      {
+        "asset": "accounting_proposals.html",
+        "path": "/api/collab/workspaces/RC312/accounting-proposals",
+        "matched": true
+      },
+      {
+        "asset": "accounting_reference.html",
+        "path": "/api/collab/workspaces/RC312/accounting-reference",
+        "matched": true
+      },
+      {
+        "asset": "accounting_review.html",
+        "path": "/api/collab/workspaces/RC312/accounting-review",
+        "matched": true
+      },
+      {
+        "asset": "analytic_budget.html",
+        "path": "/api/collab/workspaces/RC312/analytic-budget",
+        "matched": true
+      },
+      {
+        "asset": "annual_close.html",
+        "path": "/api/collab/workspaces/RC312/annual-close",
+        "matched": true
+      },
+      {
+        "asset": "asset_register.html",
+        "path": "/api/collab/workspaces/RC312/asset-register",
+        "matched": true
+      },
+      {
+        "asset": "business_cycle.html",
+        "path": "/api/collab/workspaces/RC312/business-cycle",
+        "matched": true
+      },
+      {
+        "asset": "closing_operations.html",
+        "path": "/api/collab/workspaces/RC312/closing-operations",
+        "matched": true
+      },
+      {
+        "asset": "closing_review.html",
+        "path": "/api/collab/workspaces/RC312/closing-review",
+        "matched": true
+      },
+      {
+        "asset": "cycle_trace.html",
+        "path": "/api/collab/workspaces/RC312/cycle-trace",
+        "matched": true
+      },
+      {
+        "asset": "external_adapter.html",
+        "path": "/api/collab/workspaces/RC312/external-adapter",
+        "matched": true
+      },
+      {
+        "asset": "financial_analysis.html",
+        "path": "/api/collab/workspaces/RC312/financial-analysis",
+        "matched": true
+      },
+      {
+        "asset": "financial_automation.html",
+        "path": "/api/collab/workspaces/RC312/financial-automation/calendar",
+        "matched": true,
+        "prefix_expanded": true
+      },
+      {
+        "asset": "financial_automation.html",
+        "path": "/api/collab/workspaces/RC312/financial-automation/dependencies",
+        "matched": true,
+        "prefix_expanded": true
+      },
+      {
+        "asset": "fpa_review.html",
+        "path": "/api/collab/workspaces/RC312/fpa-review",
+        "matched": true
+      },
+      {
+        "asset": "group_review.html",
+        "path": "/api/collab/workspaces/RC312/financial-analysis",
+        "matched": true
+      },
+      {
+        "asset": "ledger_projection.html",
+        "path": "/api/collab/workspaces/RC312/ledger-projection",
+        "matched": true
+      },
+      {
+        "asset": "management_reporting.html",
+        "path": "/api/collab/workspaces/RC312/financial-analysis",
+        "matched": true
+      },
+      {
+        "asset": "normalized.html",
+        "path": "/api/collab/workspaces/RC312/normalized",
+        "matched": true
+      },
+      {
+        "asset": "normalized.html",
+        "path": "/api/collab/workspaces/RC312/migration-readiness",
+        "matched": true
+      },
+      {
+        "asset": "normalized.html",
+        "path": "/api/collab/workspaces/RC312/unified-projection",
+        "matched": true
+      },
+      {
+        "asset": "real_estate.html",
+        "path": "/api/collab/workspaces/RC312/real-estate",
+        "matched": true
+      },
+      {
+        "asset": "sage_exchange.html",
+        "path": "/api/collab/workspaces/RC312/sage-exchange",
+        "matched": true
+      },
+      {
+        "asset": "sage_intake.html",
+        "path": "/api/collab/workspaces/RC312/sage-intake",
+        "matched": true
+      },
+      {
+        "asset": "statement_builder.html",
+        "path": "/api/collab/workspaces/RC312/statement-builder",
+        "matched": true
+      },
+      {
+        "asset": "team_work.html",
+        "path": "/api/collab/workspaces/RC312/team",
+        "matched": true
+      },
+      {
+        "asset": "vault.html",
+        "path": "/api/collab/workspaces/RC312/vault",
+        "matched": true
+      },
+      {
+        "asset": "year_end_operations.html",
+        "path": "/api/collab/workspaces/RC312/year-end-operations",
+        "matched": true
+      }
+    ],
+    "dynamic_fetch_files_not_exhaustively_resolved": [
+      "accounting_ledger.html",
+      "accounting_proposals.html",
+      "accounting_reference.html",
+      "accounting_review.html",
+      "analytic_budget.html",
+      "annual_close.html",
+      "asset_register.html",
+      "bi_portfolio.html",
+      "business_cycle.html",
+      "closing_operations.html",
+      "closing_review.html",
+      "collaboration.html",
+      "cycle_trace.html",
+      "external_adapter.html",
+      "filtered_read.html",
+      "financial_analysis.html",
+      "financial_automation.html",
+      "fpa_review.html",
+      "group_review.html",
+      "management_reporting.html",
+      "permissions.html",
+      "read_permissions.html",
+      "real_estate.html",
+      "sage_exchange.html",
+      "sage_intake.html",
+      "statement_builder.html",
+      "team_work.html",
+      "vault.html",
+      "workflow_builder.html",
+      "year_end_operations.html"
+    ],
+    "js_checks": [
+      {
+        "asset": "frontend/accounting_ledger.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/accounting_proposals.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/accounting_reference.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/accounting_review.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/analytic_budget.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/annual_close.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/asset_register.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/bi_portfolio.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/business_cycle.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/closing_operations.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/closing_review.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/collaboration.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/cycle_trace.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/external_adapter.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/filtered_read.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/financial_analysis.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/financial_automation.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/fpa_review.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/group_review.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/ledger_projection.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/management_reporting.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/normalized.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/operations.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/permissions.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/read_permissions.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/real_estate.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/sage_exchange.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/sage_intake.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/statement_builder.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/team_work.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/vault.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/workflow_builder.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/year_end_operations.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "DIAVIFIN.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "DIAVIFIN_MPI.html#script1",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/app.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/bank_engine.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/bank_studio.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/customization.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/financial_engine.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/financial_studio.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/formula_engine.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/missions.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/planning_engine.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/planning_studio.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc23_accounting.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc271_proposals.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc272_reference.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc273_assets.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc274_closing.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc275_closing_ops.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc281_exchange.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc282_cycle.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc283_adapter.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/rc291_analysis.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/reporting_engine.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/reporting_studio.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/review_engine.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/review_studio.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/shared.js",
+        "syntax_ok": true
+      },
+      {
+        "asset": "frontend/studio.js",
+        "syntax_ok": true
+      }
+    ],
+    "template_excluded_from_syntax": "index.template.html (compiled bundles checked instead)",
+    "private_bundle_checked": true
+  },
+  "backend": {
+    "python_syntax_files": [
+      "accounting_frameworks.py",
+      "accounting_ledger.py",
+      "accounting_proposals.py",
+      "accounting_reference.py",
+      "accounting_review.py",
+      "advanced_finance.py",
+      "analytic_budget.py",
+      "analytic_projection.py",
+      "annual_close.py",
+      "archive_key.py",
+      "asset_register.py",
+      "backup.py",
+      "backup_job.py",
+      "bank_controls.py",
+      "bi_portfolio.py",
+      "budget_projection.py",
+      "business_cycle.py",
+      "chart_import.py",
+      "closing_operations.py",
+      "closing_review.py",
+      "collaboration.py",
+      "commissioning.py",
+      "customization_controls.py",
+      "cycle_trace.py",
+      "deployment.py",
+      "document_vault.py",
+      "encrypted_backup.py",
+      "entry_controls.py",
+      "external_adapter.py",
+      "financial_analysis.py",
+      "financial_automation.py",
+      "financial_server.py",
+      "fpa_review.py",
+      "group_review.py",
+      "ledger_bridge.py",
+      "legacy_normalization.py",
+      "management_reporting.py",
+      "mfa.py",
+      "migrate_records.py",
+      "normalized_bridge.py",
+      "normalized_read.py",
+      "operations_status.py",
+      "pilot_reconciliation.py",
+      "pilot_repository.py",
+      "pilot_transfer.py",
+      "planning_controls.py",
+      "postgres_readiness.py",
+      "preflight.py",
+      "projection_reconciliation.py",
+      "read_access.py",
+      "real_estate.py",
+      "recovery_drill.py",
+      "reporting_controls.py",
+      "restore_copy.py",
+      "review_controls.py",
+      "sage_exchange.py",
+      "sage_intake.py",
+      "schema_guard.py",
+      "server.py",
+      "statement_builder.py",
+      "team_work.py",
+      "unified_projection.py",
+      "vat_reconciliation.py",
+      "vat_timing.py",
+      "workflow_builder.py",
+      "write_access.py",
+      "year_end_operations.py"
+    ]
+  },
+  "errors": [],
+  "structural_checks_passed": true,
+  "postgresql_executed": false,
+  "production_authorized": false
+}

@@ -1,0 +1,52 @@
+-- RC32.1: independent physical audit AFTER unified disposable recipe.
+-- This complements exact application readback; it cannot prove source values
+-- without the original source. Never apply it to a production database.
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL search_path=pg_catalog,public;
+SET LOCAL statement_timeout='15s';
+DO $$
+DECLARE m record; proof jsonb; n bigint;
+BEGIN
+ IF current_database() !~ '^diavifin_test_[A-Za-z0-9_]+$' OR to_regclass('public.pilot_records') IS NOT NULL THEN
+  RAISE EXCEPTION 'Isolated normalized recipe required';
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pilot_bridge.projection_manifest WHERE summary ? 'rc312_unified') THEN
+  RAISE EXCEPTION 'Combined projection manifest missing';
+ END IF;
+ FOR m IN SELECT * FROM pilot_bridge.projection_manifest WHERE summary ? 'rc312_unified' LOOP
+  proof := m.summary->'rc312_unified'->'exact_readback';
+  IF jsonb_typeof(proof) IS DISTINCT FROM 'object'
+   OR proof->'snapshot_verified' IS DISTINCT FROM 'true'::jsonb
+   OR proof->'seal_verified' IS DISTINCT FROM 'true'::jsonb
+   OR proof->'binding_verified' IS DISTINCT FROM 'true'::jsonb THEN
+    RAISE EXCEPTION 'Exact readback evidence missing';
+  END IF;
+  IF m.summary->'rc312_unified'->'cutover'->>'status' IS DISTINCT FROM 'blocked'
+   OR m.summary->'rc312_unified'->'cutover'->'production_cutover' IS DISTINCT FROM 'false'::jsonb THEN
+    RAISE EXCEPTION 'Unexpected cutover authorization';
+  END IF;
+  SELECT count(*) INTO n FROM pilot_bridge.source_map WHERE workspace_id=m.workspace_id;
+  IF n IS DISTINCT FROM (proof->>'source_map_rows')::bigint THEN RAISE EXCEPTION 'Exact map count mismatch'; END IF;
+  IF EXISTS (SELECT 1 FROM pilot_bridge.source_map a WHERE a.workspace_id=m.workspace_id
+      AND (a.source_revision<>m.source_revision OR a.row_sha256::text !~ '^[0-9a-f]{64}$')) THEN
+    RAISE EXCEPTION 'Invalid source map revision or digest';
+  END IF;
+  SELECT count(*) INTO n FROM ledger_projection.entry WHERE workspace_id=m.workspace_id;
+  IF n IS DISTINCT FROM (proof->>'entry_rows')::bigint THEN RAISE EXCEPTION 'Exact entry count mismatch'; END IF;
+  SELECT count(*) INTO n FROM ledger_projection.line WHERE workspace_id=m.workspace_id;
+  IF n IS DISTINCT FROM (proof->>'line_rows')::bigint THEN RAISE EXCEPTION 'Exact line count mismatch'; END IF;
+  IF EXISTS (SELECT 1 FROM ledger_projection.entry e LEFT JOIN ledger_projection.line l
+      ON (l.workspace_id,l.company_id,l.revision,l.source_entry_id)=(e.workspace_id,e.company_id,e.revision,e.source_entry_id)
+      WHERE e.workspace_id=m.workspace_id
+      GROUP BY e.workspace_id,e.company_id,e.revision,e.source_entry_id
+      HAVING count(l.source_line_id)<2 OR coalesce(sum(l.debit),0)<>coalesce(sum(l.credit),0)) THEN
+    RAISE EXCEPTION 'Individual entry unbalanced or incomplete';
+  END IF;
+  IF EXISTS (SELECT 1 FROM ledger_projection.entry e WHERE e.workspace_id=m.workspace_id AND (e.company_id,e.revision)<>(m.company_id,m.source_revision))
+   OR EXISTS (SELECT 1 FROM ledger_projection.line l WHERE l.workspace_id=m.workspace_id AND (l.company_id,l.revision)<>(m.company_id,m.source_revision)) THEN
+    RAISE EXCEPTION 'Unexpected ledger scope or revision';
+  END IF;
+ END LOOP;
+END $$;
+SELECT count(*) AS verified_combined_manifests, false AS production_authorized FROM pilot_bridge.projection_manifest WHERE summary ? 'rc312_unified';
+ROLLBACK;

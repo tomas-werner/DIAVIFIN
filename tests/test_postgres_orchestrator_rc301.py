@@ -11,10 +11,11 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools import recipe_postgres_rc301 as r
 
-GOOD = {'database_is_disposable':True,'server_version_num':160005,'encoding':'UTF8','schemas':19,'tables':147,'foreign_keys':717,'rls_expected':12,'sage_views_expected':6,'production_authorized':False,'fk_without_complete_btree_prefix':525}
+GOOD = {'database_is_disposable':True,'server_version_num':160005,'encoding':'UTF8','schemas':19,'tables':147,'foreign_keys':720,'rls_expected':12,'sage_views_expected':6,'production_authorized':False,'fk_without_complete_btree_prefix':525}
 GOOD.update({k:0 for k in ('unvalidated_constraints','unvalidated_domain_constraints','disabled_triggers','invalid_indexes','rls_missing','sage_views_missing_protection','pilot_tables_in_normalized')})
 assert r.catalog_ok(GOOD)
-for key,value in [('database_is_disposable',False),('server_version_num',150005),('encoding','LATIN1'),('schemas',18),('tables',146),('foreign_keys',716),('rls_expected',11),('rls_missing',1),('sage_views_missing_protection',1),('invalid_indexes',1),('pilot_tables_in_normalized',1),('production_authorized',True)]:
+assert ('psql','database/RC321_reconciliation_audit.sql') in r.PROFILES['unified'][1]
+for key,value in [('database_is_disposable',False),('server_version_num',150005),('encoding','LATIN1'),('schemas',18),('tables',146),('foreign_keys',719),('rls_expected',11),('rls_missing',1),('sage_views_missing_protection',1),('invalid_indexes',1),('pilot_tables_in_normalized',1),('production_authorized',True)]:
     assert not r.catalog_ok({**GOOD,key:value}),key
 assert not r.catalog_ok({})
 assert r.catalog_ok({**GOOD,'fk_without_complete_btree_prefix':1000})

@@ -1,0 +1,121 @@
+{
+  "version": "3.0 RC32.1C",
+  "scope": "targeted_local_recipe",
+  "total": 15,
+  "passed": 15,
+  "explicit_skip_count": 3,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 4.2,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ],
+      "output": "PASS eight invalid analytic source cases rejected\nPASS injected corruptions rejected with atomic rollback: 12\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL combined transaction: run isolated unified profile\nPASS RC31.2 API, single source revision, exact proposal provenance, exclusion of draft, no duplicate IDs, stale and authorization controls\n"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 5.39,
+      "explicit_skips": [],
+      "output": "PASS RC31.2 DDL columns and explicit routes, literal links, frontend and backend syntax, authenticated API dependencies; dynamic URLs not exhaustively audited\n"
+    },
+    {
+      "script": "smoke_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 4.83,
+      "explicit_skips": [],
+      "output": "PASS RC31.2 common diagnostic browser, actual API, mobile, clearing after denial\n"
+    },
+    {
+      "script": "test_legacy_normalization_rc311.py",
+      "status": "passed",
+      "seconds": 2.97,
+      "explicit_skips": [
+        "SKIP PostgreSQL legacy extension: disposable target unavailable"
+      ],
+      "output": "SKIP PostgreSQL legacy extension: disposable target unavailable\nPASS RC31.1 legacy crosswalk, exact references and decimals, fail-closed data and verified snapshot\n"
+    },
+    {
+      "script": "test_commercial_projection_rc21.py",
+      "status": "passed",
+      "seconds": 1.74,
+      "explicit_skips": [
+        "SKIP actual PostgreSQL transfer and RLS (no disposable server configured)"
+      ],
+      "output": "PASS RC21: 19-table column contracts, commercial plan, exact totals, original invoice order, status provenance, 12 invalid cases, scope/pagination/staleness in SQLite query fixture\nSKIP actual PostgreSQL transfer and RLS (no disposable server configured)\n"
+    },
+    {
+      "script": "test_pilot_repository_rc321b.py",
+      "status": "passed",
+      "seconds": 3.01,
+      "explicit_skips": [],
+      "output": "PASS: nine preexisting corruptions rejected, one post-write fault rolled back, filtered draft protection, revision-bound pagination, clean recovery; sqlite\n"
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 4.67,
+      "explicit_skips": [],
+      "output": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n"
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "status": "passed",
+      "seconds": 4.75,
+      "explicit_skips": [],
+      "output": "PASS RC27.1: approved sources, sale/purchase/credit/payment/advance, explicit TVA, exact cents, revisions, digest, duplicate prevention, immutable provenance, stale source, human review and permissions.\n"
+    },
+    {
+      "script": "test_audit_rc304.py",
+      "status": "passed",
+      "seconds": 2.02,
+      "explicit_skips": [],
+      "output": "PASS RC30.4 static relationship, form, bridge and API route inventory; known gaps retained\n"
+    },
+    {
+      "script": "test_audit_rc311.py",
+      "status": "passed",
+      "seconds": 2.06,
+      "explicit_skips": [],
+      "output": "PASS RC31.1 crosswalk: 115 declared SQL targets; 147 tables, 717 FK; no runtime certification\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.82,
+      "explicit_skips": [],
+      "output": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_reception_v3_rc319.py",
+      "status": "passed",
+      "seconds": 0.82,
+      "explicit_skips": [],
+      "output": "PASS: expected script inventory, incomplete/duplicate/stale/failed evidence rejected, actual PG execution and cleanup required; no production authorization.\n"
+    },
+    {
+      "script": "test_business_relations_rc262.py",
+      "status": "passed",
+      "seconds": 1.03,
+      "explicit_skips": [],
+      "output": "PASS RC26.2: shared SQL query, 19 negative scenarios, released reservations, company isolation; static inventory 145 tables/713 FKs; no PostgreSQL runtime\n"
+    },
+    {
+      "script": "test_ledger_bridge_rc26.py",
+      "status": "passed",
+      "seconds": 3.36,
+      "explicit_skips": [],
+      "output": "PASS RC26: actual pilot API, approved-only projection, exact totals, reversal, idempotency, missing reference rollback, stale revisions, access restrictions; target sqlite\n"
+    },
+    {
+      "script": "test_advanced_finance_rc320.py",
+      "status": "passed",
+      "seconds": 3.46,
+      "explicit_skips": [],
+      "output": "PASS RC32.0: CAF/DSCR/ROIC workpapers, verified RC15, explicit complements, negative and zero denominator controls, CSV proof, unchanged business records, stale source/revision, restricted access.\n"
+    }
+  ]
+}

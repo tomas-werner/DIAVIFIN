@@ -1,0 +1,176 @@
+{
+  "version": "3.0 RC32.1B",
+  "scope": "targeted_local_recipe_not_production",
+  "distinct_scripts": 22,
+  "passed": 22,
+  "browser_scripts": 2,
+  "explicit_skips": 1,
+  "injected_preexisting_corruptions_rejected": 9,
+  "injected_postwrite_faults_rolled_back": 1,
+  "benchmark": {
+    "collision_latency": {
+      "max_ms": 484.6,
+      "median_ms": 206.6,
+      "p95_ms": 484.6
+    },
+    "collision_rejections": 7,
+    "collision_successes": 1,
+    "concurrent_editors": 8,
+    "disjoint_writes": 16,
+    "elapsed_s": 2.91,
+    "lost_updates": 0,
+    "paginated_read_latency": {
+      "max_ms": 288.3,
+      "median_ms": 138.3,
+      "p95_ms": 288.3
+    },
+    "scope": "SQLite; in-process HTTP API; synthetic, no TLS network or actual business load",
+    "scope_index_used_for_sample_query": true,
+    "synthetic_records": 501,
+    "write_latency": {
+      "max_ms": 998.3,
+      "median_ms": 540.7,
+      "p95_ms": 998.3
+    }
+  },
+  "private_fixture_tested": true,
+  "full_recipe_executed": false,
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_pilot_repository_rc321b.py",
+      "status": "passed",
+      "seconds": 3.87,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_records.py",
+      "status": "passed",
+      "seconds": 5.02,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 4.31,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 5.66,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 2.48,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_load_rc303.py",
+      "status": "passed",
+      "seconds": 7.34,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.93,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_reception_v3_rc319.py",
+      "status": "passed",
+      "seconds": 0.74,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_collaboration.py",
+      "status": "passed",
+      "seconds": 4.27,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "seconds": 4.31,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "status": "passed",
+      "seconds": 4.68,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 5.98,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_external_batches_rc315.py",
+      "status": "passed",
+      "seconds": 4.06,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_pilot_reconciliation_rc316.py",
+      "status": "passed",
+      "seconds": 2.52,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_recovery_drill_rc20.py",
+      "status": "passed",
+      "seconds": 3.44,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "seconds": 2.66,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_io_rc10.py",
+      "status": "passed",
+      "seconds": 2.47,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 3.43,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ]
+    },
+    {
+      "script": "test_advanced_finance_rc320.py",
+      "status": "passed",
+      "seconds": 4.22,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_mpi_server_rc23.py",
+      "status": "passed",
+      "seconds": 2.67,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_records_browser.py",
+      "status": "passed",
+      "seconds": 22.62,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 4.57,
+      "explicit_skips": []
+    }
+  ]
+}

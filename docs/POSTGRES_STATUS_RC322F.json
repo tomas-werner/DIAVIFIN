@@ -1,0 +1,63 @@
+{
+  "version": "3.0 RC32.2F",
+  "scope": "synthetic_disposable_postgresql",
+  "created_utc": "2026-12-01T11:42:21.096403+00:00",
+  "profiles_requested": [
+    "normalized",
+    "legacy",
+    "unified",
+    "budget-unified",
+    "bridge",
+    "projection",
+    "commercial",
+    "pilot",
+    "pilot-repository",
+    "acl",
+    "team",
+    "transfer",
+    "proposals",
+    "workflow",
+    "reporting",
+    "annual",
+    "etic-review",
+    "funding-table",
+    "annual-continuity",
+    "framework-readiness",
+    "chart",
+    "delegation",
+    "external-batches",
+    "partial-disposal",
+    "adjustment-review",
+    "adjustment-lock",
+    "year-end",
+    "year-end-loss",
+    "vat-timing",
+    "advanced-finance",
+    "vat-review"
+  ],
+  "profiles_passed": [],
+  "steps": [],
+  "prerequisites": {
+    "programs": {
+      "docker": false,
+      "psql": false,
+      "bash": true,
+      "node": true
+    },
+    "modules": {
+      "psycopg": false,
+      "sqlalchemy": true,
+      "fastapi": true,
+      "httpx": true,
+      "openpyxl": true
+    },
+    "local_docker_socket": false
+  },
+  "postgresql_attempted": false,
+  "postgresql_connected": false,
+  "cleanup_passed": null,
+  "production_authorized": false,
+  "production_cutover": false,
+  "status": "blocked_missing_prerequisites",
+  "all_profiles_passed": false
+}

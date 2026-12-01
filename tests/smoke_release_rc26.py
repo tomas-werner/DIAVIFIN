@@ -9,7 +9,7 @@ with sync_playwright() as p:
         if not (ROOT/name).exists():continue
         ctx=browser.new_context(viewport={'width':1440,'height':900});page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.set_content((ROOT/name).read_text());page.wait_for_selector('#side .brand')
-        assert 'V3.0 RC32.0' in page.locator('#side .sidefoot').inner_text()
+        assert 'V3.0 RC32.1B' in page.locator('#side .sidefoot').inner_text()
         if name=='DIAVIFIN.html':page.locator('#side [data-id=accountingledger]').click()
         page.locator('[data-rc23=tab][data-id=release]').click();page.wait_for_selector('h2:has-text("Feuille de route vers V3.0")')
         content=page.locator('#main').inner_text();assert all(x in content for x in ('NO-GO','Non exécutée','RC26','RC30','Relations métiers — RC26.2','business_proposal','sage_selection_event','security_invoker','Passerelle RC26','Publication opérateur uniquement'))

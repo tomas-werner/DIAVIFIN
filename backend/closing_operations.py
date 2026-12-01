@@ -128,7 +128,7 @@ def guard(previous,records,operation=None):
             if groups is None:groups=l.group(records)[1]
             ls=sorted(groups[rid],key=lambda x:l.val(x,'line_number'));want=[x.model_dump() for x in body.lines]
             for x in want:x['debit']=l.fmt(l.amount(x['debit']));x['credit']=l.fmt(l.amount(x['credit']))
-            if [{k:l.val(x,k) for k in want[0]} for x in ls]!=want:l.fail('Lignes RC27.5 incoherentes.')
+            if [{k:(l.val(x,k) or "") if k in l.AXES else l.val(x,k) for k in want[0]} for x in ls]!=want:l.fail('Lignes RC27.5 incoherentes.')
     if any(n>1 for n in counts.values()):l.fail('Doublon de proposition RC27.5.')
     # A full RAN proposal reserves the opening scope, including against later manual entries.
     openings={(e['company'],e['year']):e['id'] for e in l.group(records)[0].values() if isinstance(e.get(MARK),dict) and e[MARK].get('kind')=='opening'}

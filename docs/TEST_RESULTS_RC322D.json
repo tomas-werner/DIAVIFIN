@@ -1,0 +1,93 @@
+{
+  "version": "3.0 RC32.2D",
+  "scope": "targeted_local_recipe_synthetic",
+  "finished_utc": "2026-12-01T11:29:45.557118+00:00",
+  "results": [
+    {
+      "script": "test_partial_disposal_rc322d.py",
+      "status": "passed",
+      "seconds": 15.15,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2D: documented partial disposal, exact remaining balances, invalid allocations, preview integrity, concurrent source conflict, approval, source reversal, blocked schedule, isolation and restore.\n"
+    },
+    {
+      "script": "test_year_end_operations_rc318.py",
+      "status": "passed",
+      "seconds": 10.8,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.8: profit and loss allocation, exact sealed RAN, approvals, duplicate and conflict rejection, acquisition/depreciation-based disposal, source reversal protection, restore and permissions.\n"
+    },
+    {
+      "script": "test_asset_register_rc273.py",
+      "status": "passed",
+      "seconds": 5.2,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.3: exact cent schedule, leap month, eligibility, scope, source proof, duplicate and pending month rejection, workflow, stale movements, restore and permissions.\n"
+    },
+    {
+      "script": "test_etic_review_rc322c.py",
+      "status": "passed",
+      "seconds": 4.24,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2C ETIC: six scoped accounts, five annexes, gross and net checks, unknown maturities, missing/zero, narrative, CSV trace and injection protection, stale receipt, read permissions, no write.\n"
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 3.96,
+      "explicit_skips": [],
+      "output_tail": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n"
+    },
+    {
+      "script": "test_annual_close_rc313.py",
+      "status": "passed",
+      "seconds": 4.71,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3 annual six-column reconciliation, pending and stale rejection, independent lock, immutability, next-year RAN and restoration.\n"
+    },
+    {
+      "script": "test_opening_continuity_rc322a.py",
+      "status": "passed",
+      "seconds": 5.52,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2A: sealed prior, pending and approved openings, ordinary movements excluded, account discrepancies, missing accounts, outside-journal reversal, stale revision, access, tampering and overlap rejected.\n"
+    },
+    {
+      "script": "test_funding_table_rc322b.py",
+      "status": "passed",
+      "seconds": 5.34,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2B funding: consecutive annual RC15 receipts, balance masses, net variations, stable documented flows, AF negative, zero/missing, total/FRF gap, CSV and digest, stale data, access and no write.\n"
+    },
+    {
+      "script": "smoke_partial_disposal_rc322d.py",
+      "status": "passed",
+      "seconds": 7.65,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2D Chromium: partial exit form, exact preview, input invalidation, draft, register evidence, mobile.\n"
+    },
+    {
+      "script": "smoke_year_end_operations_rc318.py",
+      "status": "passed",
+      "seconds": 5.7,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.8 Chromium: actual allocation API, form invalidation, creation, disposal panel, mobile, revocation.\n"
+    },
+    {
+      "script": "smoke_asset_register_rc273.py",
+      "status": "passed",
+      "seconds": 5.52,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.3 Chromium: asset registry, movements review, theoretical plan CSV, balanced preview, draft, standalone simulation and mobile.\n"
+    },
+    {
+      "script": "tools.audit_rc312 --private-mpi",
+      "status": "passed",
+      "output_tail": "Static audit structural_checks_passed; zero errors; not SQL execution."
+    }
+  ],
+  "passed": 12,
+  "total": 12,
+  "postgresql_executed": false,
+  "production_authorized": false
+}

@@ -1,0 +1,86 @@
+{
+  "version": "3.0 RC32.2C",
+  "scope": "targeted_local_recipe",
+  "production_authorized": false,
+  "postgresql_executed": false,
+  "passed": 11,
+  "total": 11,
+  "results": [
+    {
+      "script": "test_etic_review_rc322c.py",
+      "status": "passed",
+      "seconds": 4.29,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2C ETIC: six scoped accounts, five annexes, gross and net checks, unknown maturities, missing/zero, narrative, CSV trace and injection protection, stale receipt, read permissions, no write.\n"
+    },
+    {
+      "script": "smoke_etic_review_rc322c.py",
+      "status": "passed",
+      "seconds": 5.34,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2C browser: mobile, annual source, six account declarations, five matched sections, CSV, net/gross gap, stale revision.\n"
+    },
+    {
+      "script": "test_funding_table_rc322b.py",
+      "status": "passed",
+      "seconds": 5.72,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2B funding: consecutive annual RC15 receipts, balance masses, net variations, stable documented flows, AF negative, zero/missing, total/FRF gap, CSV and digest, stale data, access and no write.\n"
+    },
+    {
+      "script": "smoke_funding_table_rc322b.py",
+      "status": "passed",
+      "seconds": 5.54,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2B browser: mobile, receipt selection, missing flows, documented flows, export, gap and stale revision.\n"
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 4.15,
+      "explicit_skips": [],
+      "output_tail": "PASS RC15: complete mapping, exact balance/CPC/ESG, zero attestation, missing/duplicate/range controls, role and write policies, CAS, immutable receipt/output, FI integration, stale dependency, filtered access and restore.\n"
+    },
+    {
+      "script": "test_asset_register_rc273.py",
+      "status": "passed",
+      "seconds": 4.76,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.3: exact cent schedule, leap month, eligibility, scope, source proof, duplicate and pending month rejection, workflow, stale movements, restore and permissions.\n"
+    },
+    {
+      "script": "test_opening_continuity_rc322a.py",
+      "status": "passed",
+      "seconds": 5.45,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2A: sealed prior, pending and approved openings, ordinary movements excluded, account discrepancies, missing accounts, outside-journal reversal, stale revision, access, tampering and overlap rejected.\n"
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 4.66,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.1: verified RC15, 30 indicators + 43 vertical lines, exact ratios, comparative periods, mapping drift, null denominators, CSV trace, revision, stale source, read access.\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.95,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 4.54,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.2 DDL columns and explicit routes, literal links, frontend and backend syntax, authenticated API dependencies; dynamic URLs not exhaustively audited\n"
+    },
+    {
+      "script": "tools/audit_rc312.py --private-mpi",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "Audit statique indépendant : aucune erreur détectée."
+    }
+  ]
+}

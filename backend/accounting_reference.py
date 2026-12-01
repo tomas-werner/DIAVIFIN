@@ -14,6 +14,7 @@ from . import collaboration as c, business_cycle as b, statement_builder as s
 from .sage_intake import new_row
 from .write_access import enforce_special
 from .accounting_frameworks import BY_CODE, catalogue, compatible, DEFAULT
+from .fiscal_reference import FiscalRule, TaxType
 
 router=APIRouter(prefix='/api/collab',tags=['accounting-reference'])
 MARK='diavifin.accounting-reference.rc272.v1'
@@ -76,6 +77,7 @@ class Profile(Strict):
     notes:str=Field(default='',max_length=1000)
     mappings:list[Mapping]=Field(default_factory=list,max_length=3000)
     rules:list[Rule]=Field(default_factory=list,max_length=200)
+    fiscal_rules:list[FiscalRule]=Field(default_factory=list,max_length=200)
     confirm_documented:bool
 class Assignment(Strict):
     line_id:str=Field(min_length=1,max_length=128)
@@ -147,10 +149,36 @@ def handoffs(rec,cid):
     return [(r,receipt(r)) for code,r in rec.values() if code==BATCH and marker(r) and val(r,'target_code')==HANDOFF_TARGET and r.get('company')==cid]
 
 
+def prior_profile(rec,cid,year,start):
+    """Last documented day before the requested period, scoped to this company.
+
+    An old specialised profile must not silently revert to general CGNC merely
+    because a new exercise was opened. A later general profile may supersede it.
+    No regulatory applicability is inferred from the sector or legal form.
+    """
+    past=[(r,m) for r,m in profiles(rec,cid) if r['year']!=year and m['profile']['valid_from']<str(start)]
+    if not past:return None
+    # ISO dates compare lexically; profiles are dated and immutable.
+    from datetime import timedelta
+    start_date=b.iso(str(start))
+    if not start_date:fail('Date de reference invalide.')
+    last=(start_date-timedelta(days=1)).isoformat()
+    latest=max(min(m['profile']['valid_until'],last) for _,m in past)
+    applicable=[(r,m) for r,m in past if m['profile']['valid_from']<=latest<=m['profile']['valid_until']]
+    if len({r['year'] for r,_ in applicable})!=1:fail('Exercices anterieurs chevauchants : documenter le referentiel du nouvel exercice.')
+    return max(applicable,key=lambda x:x[1]['version'])
+
+
 def effective_profile(rec,cid,year,start,end):
     """Newest intersecting version; do not silently fall back across regime changes."""
     matches=[(r,m) for r,m in profiles(rec,cid) if r['year']==year and m['profile']['valid_from']<=str(end) and m['profile']['valid_until']>=str(start)]
-    if not matches:return None
+    if not matches:
+        if any(r['year']==year for r,_ in profiles(rec,cid)):
+            fail('Profil de exercice sans couverture de la periode : documenter la version applicable.')
+        prior=prior_profile(rec,cid,year,start)
+        if prior and prior[1]['profile']['standard']!=DEFAULT:
+            fail('Referentiel anterieur non CGNC general : documenter le profil du nouvel exercice ; aucun retour implicite au CGNC.')
+        return None
     r,m=max(matches,key=lambda x:x[1]['version'])
     if not m['profile']['valid_from']<=str(start)<=str(end)<=m['profile']['valid_until']:fail('Referentiel partiel ou changement de regime dans la periode : documenter une version couvrant la periode.')
     return r,m
@@ -188,7 +216,9 @@ def create_profile(rec,cid,p,actor):
         if rule.code in seen or not a or not z or not start<=a<=z<=end:fail('Code règle dupliqué ou dates hors profil.')
         if (rule.category=='taxable')!=(rate>0):fail('Taux strictement positif pour taxable ; zéro explicite pour exonéré/hors champ.')
         seen.add(rule.code)
-    body=p.model_dump(exclude={'revision','confirm_documented'});body['mappings']=sorted(mappings,key=lambda x:x['account_id']);body['rules']=sorted(body['rules'],key=lambda x:x['code'])
+    from .fiscal_reference import validate_rules
+    validate_rules(p.fiscal_rules,start,end)
+    body=p.model_dump(exclude={'revision','confirm_documented'});body['fiscal_rules']=sorted(body['fiscal_rules'],key=lambda x:(x['tax_type'],x['code']));body['mappings']=sorted(mappings,key=lambda x:x['account_id']);body['rules']=sorted(body['rules'],key=lambda x:x['code'])
     versions=[m['version'] for r,m in profiles(rec,cid) if r.get('year')==p.year_id];version=max(versions,default=0)+1
     if version>2147483646:fail('Limite de versions atteinte.')
     m={'engine':MARK,'company_id':cid,'version':version,'actor_id':actor,'source_revision':p.revision,'profile':body};m['sha256']=digest(m);return m
@@ -253,7 +283,43 @@ def audit(rec,cid,profile,assignments):
 def options(wid:str,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         space,role=c.indexed_read(conn,wid,user);rec=c.record_map(json.loads(space['state']));cid=space['company_id'];verify_profiles(rec)
-        return {'role':role,'revision':space['revision'],'company_id':cid,'years':[{'id':r['id'],'label':val(r,'label'),'start':val(r,'start_date'),'end':val(r,'end_date')} for code,r in rec.values() if code=='core.fiscal_year' and active(r) and r.get('company')==cid],'accounts':inventory(rec,cid),'buckets':[{'code':k,'label':v[0]} for k,v in s.BUCKETS.items()]+[{'code':'EXCLUDED','label':'Exclusion documentée'}],'profiles':[{'id':r['id'],**m} for r,m in profiles(rec,cid)],'snapshots':[{'id':r['id'],'label':val(r,'label'),'year_id':r['year']} for code,r in rec.values() if code=='accounting.balance_snapshot' and active(r) and r.get('company')==cid], 'handoffs':[{'id':r['id'],**m} for r,m in handoffs(rec,cid)],'references':REFS,'frameworks':catalogue(),'default_framework':DEFAULT}
+        from .framework_readiness import report
+        return {'framework_readiness':report(rec,cid),'role':role,'revision':space['revision'],'company_id':cid,'years':[{'id':r['id'],'label':val(r,'label'),'start':val(r,'start_date'),'end':val(r,'end_date')} for code,r in rec.values() if code=='core.fiscal_year' and active(r) and r.get('company')==cid],'accounts':inventory(rec,cid),'buckets':[{'code':k,'label':v[0]} for k,v in s.BUCKETS.items()]+[{'code':'EXCLUDED','label':'Exclusion documentée'}],'profiles':[{'id':r['id'],**m} for r,m in profiles(rec,cid)],'snapshots':[{'id':r['id'],'label':val(r,'label'),'year_id':r['year']} for code,r in rec.values() if code=='accounting.balance_snapshot' and active(r) and r.get('company')==cid], 'handoffs':[{'id':r['id'],**m} for r,m in handoffs(rec,cid)],'references':REFS,'frameworks':catalogue(),'default_framework':DEFAULT}
+
+class Carryover(Strict):
+    revision:StrictInt=Field(ge=0,le=2147483646)
+    source_profile_id:str=Field(min_length=1,max_length=128)
+    target_year_id:str=Field(min_length=1,max_length=128)
+
+@router.post('/workspaces/{wid}/accounting-reference/carryover-preview',dependencies=[Depends(c.write_guard)])
+def carryover_preview(wid:str,p:Carryover,user=Depends(c.require_user)):
+    from .framework_readiness import carryover
+    with c.engine().begin() as conn:
+        space,role=c.indexed_read(conn,wid,user)
+        if role!='reviewer':fail('Reprise de referentiel reservee au controleur.',403)
+        enforce_special(conn,wid,user,'configuration');enforce_special(conn,wid,user,'imports')
+        if p.revision!=space['revision']:fail('Revision obsolete.',409)
+        rec=c.record_map(json.loads(space['state']));verify_profiles(rec)
+        result=carryover(rec,space['company_id'],p.source_profile_id,p.target_year_id)
+        result['revision']=space['revision'];result['sha256']=digest(result);return result
+
+class FiscalLookup(Strict):
+    revision:StrictInt=Field(ge=0,le=2147483646)
+    year_id:str=Field(min_length=1,max_length=128)
+    date:str=Field(min_length=10,max_length=10)
+    tax_type:TaxType
+    code:str=Field(pattern=r'^[A-Za-z0-9_-]{1,40}$')
+    direction:Literal['sale','purchase']|None=None
+
+@router.post('/workspaces/{wid}/accounting-reference/fiscal-lookup',dependencies=[Depends(c.write_guard)])
+def fiscal_lookup(wid:str,p:FiscalLookup,user=Depends(c.require_user)):
+    from .fiscal_reference import resolve
+    with c.engine().begin() as conn:
+        space,_=c.indexed_read(conn,wid,user)
+        if p.revision!=space['revision']:fail('Revision obsolete.',409)
+        rec=c.record_map(json.loads(space['state']))
+        result=resolve(rec,space['company_id'],p.year_id,p.date,p.tax_type,p.code,p.direction)
+        result['revision']=space['revision'];result['sha256']=digest(result);return result
 
 @router.post('/workspaces/{wid}/accounting-reference/profiles',dependencies=[Depends(c.write_guard)])
 def save(wid:str,p:Profile,user=Depends(c.require_user)):
@@ -265,7 +331,7 @@ def save(wid:str,p:Profile,user=Depends(c.require_user)):
         state=json.loads(space['state']);rec=c.record_map(state);cid=space['company_id']
         from .annual_close import locks
         if locks(rec,cid,p.year_id):fail('Referentiel de exercice verrouille : aucun changement de regime apres verrou annuel.',409)
-        m=create_profile(rec,cid,p,user['id']);r=new_row(cid,p.year_id,{'format':'other','target_code':TARGET,'mapping':c.dumps(m),'row_count':len(p.mappings)+len(p.rules),'error_count':0,'state':'completed','source_type':'manual'})
+        m=create_profile(rec,cid,p,user['id']);r=new_row(cid,p.year_id,{'format':'other','target_code':TARGET,'mapping':c.dumps(m),'row_count':len(p.mappings)+len(p.rules)+len(p.fiscal_rules),'error_count':0,'state':'completed','source_type':'manual'})
         state['rows'].setdefault(BATCH,[]).append(r);result=c.commit_workspace(conn,space,role,user,state,server_reference_batch_id=r['id']);return {'id':r['id'],'version':m['version'],'sha256':m['sha256'],'revision':result['revision']}
 
 @router.post('/workspaces/{wid}/accounting-reference/review',dependencies=[Depends(c.write_guard)])

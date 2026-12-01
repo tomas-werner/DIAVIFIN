@@ -1,0 +1,115 @@
+{
+  "version": "3.0 RC32.1E",
+  "scope": "targeted_synthetic_regression",
+  "passed": 17,
+  "total": 17,
+  "results": [
+    {
+      "script": "test_analytic_budget_rc321e.py",
+      "status": "passed",
+      "seconds": 5.32,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_planning_transactions.py",
+      "status": "passed",
+      "seconds": 3.47,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 4.95,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_journal_analytic_rc321d.py",
+      "status": "passed",
+      "seconds": 4.16,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "seconds": 3.35,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ]
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 4.61,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 4.17,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "status": "passed",
+      "seconds": 4.14,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 4.4,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_bi_portfolio_rc18.py",
+      "status": "passed",
+      "seconds": 4.77,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.82,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "seconds": 3.43,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_reception_v3_rc319.py",
+      "status": "passed",
+      "seconds": 0.81,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_planning_engine.js",
+      "status": "passed",
+      "seconds": 0.09,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_analytic_budget_rc321e.py",
+      "status": "passed",
+      "seconds": 4.22,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 4.6,
+      "explicit_skips": []
+    },
+    {
+      "script": "smoke_journal_analytic_rc321d.py",
+      "status": "passed",
+      "seconds": 4.46,
+      "explicit_skips": []
+    }
+  ],
+  "explicit_skip_count": 1,
+  "postgresql_executed": false,
+  "production_authorized": false
+}

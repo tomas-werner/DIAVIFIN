@@ -36,3 +36,7 @@ Actualisation manuelle par remplacement du CSV complet. Les requêtes M et DAX s
 ## Reporting de direction RC29.4
 
 Utiliser le ZIP CSV de `/management-reporting`, extraire ensemble les six tables et le manifeste dans un répertoire privé. Voir `Management_Dataset.pq` et `docs/V30_RC294_RELEASE.md` pour le paramètre `Management_Folder`, les types, les relations et les limites. Aucun total automatique ni connecteur direct. Le modèle M n’a pas été exécuté dans Power BI Desktop.
+
+## Budget analytique / réalisé RC32.1E
+
+Exporter `DIAVIFIN_budget_analytique.csv` depuis `/workspace/{workspace_id}/analytic-budget`. Créer le paramètre texte `Analytic_Budget_Path` et une requête vide avec `Analytic_Budget.pq`. Le CSV est limité à une révision, un scénario, une période et un type de plan. Le grain inclut `workspace_id`, `company_id`, `scenario_id`, `scenario_version`, `period_id`, `plan_type`, `budget_scope`, `account_id`, `project_id`, `cost_center_id` et `digest`. Ne pas additionner différents scénarios, versions ou périodes superposées. Les axes établissement sont agrégés. Les budgets de travail ne constituent pas un budget approuvé. Le réalisé est partiel : seulement les écritures contrôlées approuvées des classes 6 et 7. Les cellules numériques vides restent nulles. Le type monétaire décimal fixe peut signaler un dépassement de capacité ; les chaînes exactes restent disponibles dans le CSV. Le modèle M est fourni à titre de préparation et n'a pas été exécuté dans Power BI Desktop. Aucun connecteur direct ni actualisation automatique.

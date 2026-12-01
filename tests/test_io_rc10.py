@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 c=TestClient(app)
 assert c.get('/api/health').json()['version']=='3.0-rc32.0'
-assert 'DIAVIFIN V3.0 RC32.0 | Finance Workspace' in c.get('/').text
+assert 'DIAVIFIN V3.0 RC32.1B | Finance Workspace' in c.get('/').text
 
 def workbook():
     w=Workbook();s=w.active;s.append(['code','amount','note']);s.append(['001',0,None]);s['C4']='last';b=BytesIO();w.save(b);w.close();return b.getvalue()

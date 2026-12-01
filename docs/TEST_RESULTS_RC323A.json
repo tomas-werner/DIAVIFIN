@@ -1,0 +1,108 @@
+{
+  "version": "3.0 RC32.3A",
+  "scope": "targeted_local_recipe_synthetic",
+  "finished_utc": "2026-12-01T11:49:21.167156+00:00",
+  "results": [
+    {
+      "script": "test_fiscal_reference_rc323a.py",
+      "status": "passed",
+      "seconds": 5.28,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3A: explicit tax types and codes, zero versus unknown, dates, direction, supersession without fallback, legacy receipt, no carryover, roles, stale revision, immutable receipt, restore and read-only.\n"
+    },
+    {
+      "script": "test_accounting_reference_rc272.py",
+      "status": "passed",
+      "seconds": 7.47,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.2: versioned profiles, date bounds, explicit rule selection, rate arithmetic, credit signs, mapping freshness, scope and roles, forged/changed/deleted receipt rejection, restore, no posting.\nPASS RC27.2 handoff: complete documented mapping, protected rules, RC15 Bilan/CPC/ESG draft, stale reference rejection and restore.\n"
+    },
+    {
+      "script": "test_framework_readiness_rc322f.py",
+      "status": "passed",
+      "seconds": 5.78,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2F: sector transition, explicit supersession, uncovered dates, overlapping versions, stale revisions, carryover draft without tax rules, drift, scoped permissions and journal gates.\n"
+    },
+    {
+      "script": "test_vat_reconciliation_rc317.py",
+      "status": "passed",
+      "seconds": 8.12,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.7: documentary VAT, general CGNC, explicit source links, signed credit, purchase/sale separation, pending, manual and reversal, date cutoff, missing != zero, scope and roles, stale export, CSV safety, read-only.\n"
+    },
+    {
+      "script": "test_vat_timing_rc319.py",
+      "status": "passed",
+      "seconds": 8.15,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.9: documentary monthly/quarterly timing, receipts/debits, fully allocated payments, approved bank evidence, explicit purchase fraction, cumulative rounding, exclusions, stale export, scope and roles.\n"
+    },
+    {
+      "script": "test_annual_close_rc313.py",
+      "status": "passed",
+      "seconds": 4.67,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3 annual six-column reconciliation, pending and stale rejection, independent lock, immutability, next-year RAN and restoration.\n"
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 3.94,
+      "explicit_skips": [],
+      "output_tail": "PASS RC15: complete mapping, exact balance/CPC/ESG, zero attestation, missing/duplicate/range controls, role and write policies, CAS, immutable receipt/output, FI integration, stale dependency, filtered access and restore.\n"
+    },
+    {
+      "script": "test_chart_import_rc313.py",
+      "status": "passed",
+      "seconds": 4.15,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3: CGNC default, sector block, controlled additive chart, hierarchy, conflicts, stale version, protected receipt, independent restore.\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.81,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "seconds": 3.75,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.4 recipe isolation, skip visibility, nonzero exit, timeout and missing dependency\n"
+    },
+    {
+      "script": "smoke_fiscal_reference_rc323a.py",
+      "status": "passed",
+      "seconds": 5.33,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3A Chromium: create, save, select by date, invalidate result, missing rule, historical copy and mobile.\n"
+    },
+    {
+      "script": "smoke_framework_readiness_rc322f.py",
+      "status": "passed",
+      "seconds": 5.01,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2F Chromium: timeline, controlled carryover draft, no tax rule copied, explicit save, mobile.\n"
+    },
+    {
+      "script": "smoke_accounting_reference_rc272.py",
+      "status": "passed",
+      "seconds": 5.79,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.2 Chromium: profile, rule selection, audit, CSV download, MPI inventory, local decimal comparison, responsive layout; synthetic server transport.\n"
+    },
+    {
+      "script": "tools.audit_rc312 --private-mpi",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "Static audit: 147 tables, 720 FK, 181 routes, 37 UI routes, 75 backend Python files, 63 JS checks; zero detected structural errors."
+    }
+  ],
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "passed": 14,
+  "total": 14
+}

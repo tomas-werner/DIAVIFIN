@@ -87,10 +87,20 @@ def inspect_asset(rec,cid,r,ms,duplicates=False,with_schedule=True):
     if cost is not None and cost==residual:blockers.append('Base amortissable nulle')
     return {'id':r['id'],'code':code,'name':v.get('name'),'category':v.get('category'),'status':r['status'],'account_code':asset_account,'acquisition_date':v.get('acquisition_date'),'commissioning_date':v.get('commissioning_date'),'cost':l.fmt(cost) if cost is not None else None,'residual':l.fmt(residual) if residual is not None else None,'opening_depreciation':l.fmt(opening) if opening is not None else None,'opening_impairment':l.fmt(impair) if impair is not None else None,'months':months,'method':method,'issues':issues,'proposal_blockers':blockers,'schedule_available':not issues,'proposal_eligible':not issues and not blockers,'movement_count':len(ms)},schedule_rows
 
+def exit_proposals(rec,cid):
+    """Historical evidence only. Not a refreshed carrying value or official posting."""
+    from .year_end_operations import MARK as EXIT_MARK
+    es,_=l.group(rec);reversed_ids={e.get('ledger_reversal_of') for e in es.values() if e.get('company')==cid and e.get('ledger_reversal_of')};out=defaultdict(list)
+    for e in es.values():
+        m=e.get(EXIT_MARK)
+        if e.get('company')==cid and isinstance(m,dict) and m.get('kind') in ('disposal','partial_disposal'):
+            out[m['source_key']].append({'id':e['id'],'number':l.val(e,'entry_number'),'date':l.val(e,'accounting_date'),'kind':m['kind'],'status':e['status'],'reversal_active':e['id'] in reversed_ids,'proof_sha256':m['sha256'],'summary':m['summary']})
+    return out
+
 def inventory(rec,cid):
-    assets=[r for code,r in rec.values() if code==ASSET and l.active(r) and r.get('company')==cid];ms=movements(rec,cid);pm=proposal_map(rec,cid);counts=Counter(str(l.val(r,'asset_code') or '').strip().casefold() for r in assets);items=[]
+    assets=[r for code,r in rec.values() if code==ASSET and l.active(r) and r.get('company')==cid];ms=movements(rec,cid);pm=proposal_map(rec,cid);exits=exit_proposals(rec,cid);counts=Counter(str(l.val(r,'asset_code') or '').strip().casefold() for r in assets);items=[]
     for r in assets:
-        a,_=inspect_asset(rec,cid,r,ms[r['id']],counts[str(l.val(r,'asset_code') or '').strip().casefold()]>1,False);a['proposals']=pm[r['id']];items.append(a)
+        a,_=inspect_asset(rec,cid,r,ms[r['id']],counts[str(l.val(r,'asset_code') or '').strip().casefold()]>1,False);a['proposals']=pm[r['id']];a['exit_proposals']=exits[r['id']];items.append(a)
     return sorted(items,key=lambda a:(a['code'],a['id']))
 
 def movement_review(rec,cid):
@@ -191,7 +201,7 @@ def guard(previous,records,operation=None):
                 if l.val(r,k)!=getattr(body,k):l.fail('En-tête de dotation incohérent.')
             ls=sorted(l.group(records)[1][rid],key=lambda x:l.val(x,'line_number'));want=[x.model_dump() for x in body.lines]
             for x in want:x['debit']=l.fmt(l.amount(x['debit']));x['credit']=l.fmt(l.amount(x['credit']))
-            if [{k:l.val(x,k) for k in want[0]} for x in ls]!=want:l.fail('Lignes de dotation incohérentes.')
+            if [{k:(l.val(x,k) or "") if k in l.AXES else l.val(x,k) for k in want[0]} for x in ls]!=want:l.fail('Lignes de dotation incohérentes.')
     if any(n>1 for n in counts.values()):l.fail('Doublon de dotation active.')
     for rid,(code,r) in previous.items():
         if MARK in r and rid not in records:l.fail('Suppression physique de la provenance interdite.')

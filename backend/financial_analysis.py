@@ -2,6 +2,7 @@
 No annualisation, no assumed missing amounts, no posting or published statements.
 """
 from decimal import Decimal, ROUND_HALF_UP
+from fractions import Fraction
 import csv, io, json
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -9,12 +10,28 @@ from . import collaboration as c, statement_builder as sb, real_estate as re
 
 router=APIRouter(prefix='/api/collab')
 Q=Decimal('0.0001')
-MARKER='diavifin.financial-analysis.v1'
+MARKER='diavifin.financial-analysis.rc324a.v2'
 
 def fmt(v):
     if v is None:return None
     n=v.quantize(Q,rounding=ROUND_HALF_UP)
     return format(n if n else Decimal('0').quantize(Q),'f')
+
+def round_exact(value):
+    """Round a rational value to four decimals, half away from zero."""
+    if value is None:return None
+    x=Fraction(value);q,r=divmod(abs(x.numerator)*10000,x.denominator)
+    if r*2>=x.denominator:q+=1
+    return ('-' if x<0 and q else '')+str(q//10000)+'.'+str(q%10000).zfill(4)
+
+def exact_value(row):
+    n=Fraction(row['numerator']);d=row['denominator']
+    return n if d is None else n/Fraction(d)*row['multiplier'] if Fraction(d)>0 else None
+
+def calculation(num,den=None,multiplier=1):
+    result={'numerator':format(num,'f'),'denominator':None if den is None else format(den,'f'),'multiplier':multiplier}
+    result['value']=round_exact(exact_value(result))
+    return result
 
 def fail(s,status=422):raise HTTPException(status,s)
 
@@ -58,14 +75,14 @@ def buckets(keys):
 def metrics(statements):
     v={x['line_code']:Decimal(x['amount']) for x in statements};out=[]
     def get(k):return v[B.get(k,k)]
-    def emit(key,label,group,unit,formula,keys,val,reason=None):
-        out.append(dict(code=key,label=label,group=group,unit=unit,formula=formula,source_lines=[B.get(k,k) for k in keys],buckets=buckets(keys),value=fmt(val),reason=reason))
+    def emit(key,label,group,unit,formula,keys,num,reason=None,den=None):
+        out.append(dict(code=key,label=label,group=group,unit=unit,formula=formula,source_lines=[B.get(k,k) for k in keys],buckets=buckets(keys),reason=reason,**calculation(num,den,100 if unit=="pct" else 1)))
     def direct(key,label,group,source):emit(key,label,group,'currency',source,[source],get(source))
     def linear(key,label,group,formula,positive,negative=()):
         n=sum((get(k) for k in positive),Decimal(0))-sum((get(k) for k in negative),Decimal(0));emit(key,label,group,'currency',formula,[*positive,*negative],n);return n
     def ratio(key,label,group,unit,formula,n,d,keys):
-        reason=None if d>0 else 'Dénominateur nul ou négatif : non interprétable.'
-        emit(key,label,group,unit,formula,keys,n/d*(100 if unit=='pct' else 1) if d>0 else None,reason)
+        reason=None if d>0 else ('Dénominateur nul : non calculable.' if d==0 else 'Dénominateur négatif : non interprétable.')
+        emit(key,label,group,unit,formula,keys,n,reason,den=d)
     for key,label,source in [('CA','Chiffre d’affaires HT','DF_SALES'),('MARGE','Marge commerciale','DF_TRADE_MARGIN'),('PROD','Production','DF_PRODUCTION'),('VA','Valeur ajoutée','RC15_VA'),('EBE','Excédent brut d’exploitation','RC15_EBE'),('REX','Résultat d’exploitation','RC15_OP_RESULT'),('RFIN','Résultat financier','RC15_FIN_RESULT'),('RNC','Résultat non courant','RC15_NC_RESULT'),('RN','Résultat net','RC15_NET_RESULT')]:direct(key,label,'Performance',source)
     for key,label,source in [('ACTIF','Total actif','RC15_TOTAL_ASSETS'),('CP','Capitaux propres','DF_EQUITY'),('DETTE','Dettes de financement','DEBT')]:direct(key,label,'Structure',source)
     frng=linear('FRNG','Fonds de roulement net global','Structure','Capitaux propres + dettes de financement + autres financements permanents − actif immobilisé net',('DF_EQUITY','DEBT','STABLE_OTHER'),('FIXED',))
@@ -91,8 +108,32 @@ def vertical(statements):
     vals={x['line_code']:Decimal(x['amount']) for x in statements};out=[]
     for x in statements:
         t=x['statement_type'];den='RC15_TOTAL_ASSETS' if t=='balance_sheet' else 'DF_SALES';d=vals[den];n=vals[x['line_code']]
-        out.append(dict(code=x['line_code'],label=x['line_label'],group='Verticale bilan' if t=='balance_sheet' else 'Verticale CPC / ESG',unit='pct',formula=x['line_code']+' / '+den+' × 100',source_lines=[x['line_code'],den],buckets=buckets([x['line_code'],den]),value=fmt(n/d*100) if d>0 else None,reason=None if d>0 else 'Dénominateur nul ou négatif : non interprétable.'))
+        out.append(dict(code=x['line_code'],label=x['line_label'],group='Verticale bilan' if t=='balance_sheet' else 'Verticale CPC / ESG',unit='pct',formula=x['line_code']+' / '+den+' × 100',source_lines=[x['line_code'],den],buckets=buckets([x['line_code'],den]),**calculation(n,d,100),reason=None if d>0 else ('Dénominateur nul : non calculable.' if d==0 else 'Dénominateur négatif : non interprétable.')))
     return out
+
+def coverage(statements,accounts):
+    lines={x['line_code']:x for x in statements}
+    if len(lines)!=len(statements) or set(lines)!=set(B.values())|set(DERIVED):fail('Lignes de synthèse manquantes ou dupliquées.',409)
+    groups={k:[] for k in B};ids=set();codes=set();records=set()
+    for a in accounts:
+        if a['bucket'] not in groups or not a['account_id'] or not a['record_id'] or not a['account_code'] or a['account_id'] in ids or a['account_code'] in codes or a['record_id'] in records or a['amount'] is None or not a['rule_id']:fail('Traçabilité des comptes incomplète ou dupliquée.',409)
+        ids.add(a['account_id']);codes.add(a['account_code']);records.add(a['record_id']);groups[a['bucket']].append(a)
+    out={}
+    for key,group in groups.items():
+        line=lines[B[key]];amount=sum((Fraction(a['amount']) for a in group),Fraction(0));origin='mapped' if group else 'zero_confirmed'
+        if amount!=Fraction(line['amount']) or line.get('origin')!=origin:fail('Rubrique non rapprochée des comptes : '+key,409)
+        out[key]={'line_code':B[key],'amount':line['amount'],'account_count':len(group),'origin':origin}
+    return out
+
+def enrich(rows,statements,accounts):
+    cov=coverage(statements,accounts);lines={x['line_code']:x for x in statements}
+    for r in rows:
+        dependencies=[cov[k] for k in r['buckets']]
+        r['source_line_values']=[{'code':k,'amount':lines[k]['amount'],'origin':lines[k]['origin']} for k in dict.fromkeys(r['source_lines'])]
+        r['mapped_account_count']=sum(x['account_count'] for x in dependencies)
+        r['zero_confirmed_buckets']=[k for k in r['buckets'] if cov[k]['origin']=='zero_confirmed']
+        r['calculation_status']=('zero_denominator' if Fraction(r['denominator'])==0 else 'negative_denominator') if r['value'] is None else 'calculated'
+    return {'buckets':list({'bucket':k,**v} for k,v in cov.items()),'mapped_accounts':len(accounts),'mapped_buckets':sum(v['origin']=='mapped' for v in cov.values()),'zero_confirmed_buckets':sum(v['origin']=='zero_confirmed' for v in cov.values()),'calculated':sum(r['calculation_status']=='calculated' for r in rows),'not_calculable':sum(r['calculation_status']!='calculated' for r in rows),'independent_document_check':False,'note':'Rapprochement arithmétique des rubriques primitives avec les comptes mappés. Les zéros sans comptes sont confirmés par le déclarant RC15, non vérifiés indépendamment.'}
 
 def compare(current,previous):
     a,_,aa=current;b,_,ba=previous
@@ -107,21 +148,25 @@ def compare(current,previous):
 def report(state,receipt_id,previous_id=None):
     rec=c.record_map(state);current=read_source(state,rec,receipt_id);prior=read_source(state,rec,previous_id) if previous_id else None
     comp=compare(current,prior) if prior else None
-    rows=metrics(current[1])+vertical(current[1]);old={r['code']:r for r in metrics(prior[1])+vertical(prior[1])} if prior and comp['eligible'] else {}
+    rows=metrics(current[1])+vertical(current[1]);quality=enrich(rows,current[1],current[2]);old={};previous_quality=None
+    if prior and comp['eligible']:
+        previous_rows=metrics(prior[1])+vertical(prior[1]);previous_quality=enrich(previous_rows,prior[1],prior[2]);old={r['code']:r for r in previous_rows}
+    changed_current={a['bucket'] for a in current[2] if comp and a['account_code'] in comp['accounts_added']}
+    changed_previous={a['bucket'] for a in prior[2] if a['account_code'] in comp['accounts_removed']} if prior else set()
     for r in rows:
-        p=old.get(r['code']);r.update(previous=None,delta=None,growth_pct=None,delta_unit=None,diagnostic=None)
+        p=old.get(r['code']);r.update(previous=None,delta=None,growth_pct=None,delta_unit=None,diagnostic=None,previous_numerator=None,previous_denominator=None,previous_calculation_status=None,previous_zero_confirmed_buckets=[],comparison_scope_changed=bool(prior and (set(r['buckets']) & (changed_current|changed_previous))))
         if p:
-            r['previous']=p['value'];a=Decimal(r['value']) if r['value'] is not None else None;b=Decimal(p['value']) if p['value'] is not None else None
+            r['previous']=p['value'];r['previous_numerator']=p['numerator'];r['previous_denominator']=p['denominator'];r['previous_calculation_status']=p['calculation_status'];r['previous_zero_confirmed_buckets']=p['zero_confirmed_buckets'];a=exact_value(r);b=exact_value(p)
             if a is not None and b is not None:
-                r['delta']=fmt(a-b);r['delta_unit']='pp' if r['unit']=='pct' else r['unit']
-                if r['unit']=='currency' and b>0:r['growth_pct']=fmt((a-b)/b*100)
+                r['delta']=round_exact(a-b);r['delta_unit']='pp' if r['unit']=='pct' else r['unit']
+                if r['unit']=='currency' and b>0:r['growth_pct']=round_exact((a-b)/b*100)
     # Simple arithmetic signals, never a credit score or an insolvency decision.
     for r in rows:
         if r['code'] in ('CP','EBE','REX','RN','FRNG','TN') and r['value'] is not None:
             if Decimal(r['value'])<0:r['diagnostic']='Valeur négative : analyser les causes et le contexte sectoriel.'
-        if r['code']=='LIQ_GENERALE' and r['value'] is not None and Decimal(r['value'])<1:r['diagnostic']='Actifs circulants inférieurs aux passifs circulants selon ce classement.'
+        if r['code']=='LIQ_GENERALE' and r['value'] is not None and exact_value(r)<1:r['diagnostic']='Actifs circulants inférieurs aux passifs circulants selon ce classement.'
         if r['code']=='BFR' and r['value'] is not None and Decimal(r['value'])>0:r['diagnostic']='Besoin de financement du cycle ; analyser délais et saisonnalité.'
-    return {'engine':MARKER,'source':current[0],'previous_source':prior[0] if prior else None,'comparison':comp,'rows':rows,'accounts':current[2],'previous_accounts':prior[2] if prior and comp['eligible'] else [],'unavailable':[{'code':'CAF','reason':'Ventilation des charges et produits non décaissés/encaissés, cessions et reprises nécessaire.'},{'code':'DSCR','reason':'Service de la dette et flux disponibles documentés nécessaires.'},{'code':'ROIC','reason':'Capital investi moyen et résultat opérationnel après impôt documentés nécessaires.'},{'code':'DELAIS','reason':'Flux HT/TTC homogènes, achats et encours moyens nécessaires.'}],'note':'Analyse de brouillons RC15 reconstitués, non publiés. Pas de certification, pas d’annualisation. Les rubriques verticales et agrégats se recouvrent : ne pas les additionner. Les comptes absents ne sont pas assimilés à zéro en comparaison.'}
+    return {'engine':MARKER,'source':current[0],'previous_source':prior[0] if prior else None,'comparison':comp,'quality':quality,'previous_quality':previous_quality,'rows':rows,'accounts':current[2],'previous_accounts':prior[2] if prior and comp['eligible'] else [],'unavailable':[{'code':'CAF','reason':'Ventilation des charges et produits non décaissés/encaissés, cessions et reprises nécessaire.'},{'code':'DSCR','reason':'Service de la dette et flux disponibles documentés nécessaires.'},{'code':'ROIC','reason':'Capital investi moyen et résultat opérationnel après impôt documentés nécessaires.'},{'code':'DELAIS','reason':'Flux HT/TTC homogènes, achats et encours moyens nécessaires.'}],'note':'Analyse de brouillons RC15 reconstitués, non publiés. Pas de certification, pas d’annualisation. Les rubriques verticales et agrégats se recouvrent : ne pas les additionner. Les comptes absents ne sont pas assimilés à zéro en comparaison. Les variations sont calculées avant arrondi ; les changements de périmètre signalés requièrent une revue. Les zéros confirmés RC15 ne constituent pas une preuve indépendante.'}
 
 def snapshot(conn,wid,user,receipt_id,previous_id):
     sp,_=c.indexed_read(conn,wid,user);d=report(json.loads(sp['state']),receipt_id,previous_id)
@@ -146,9 +191,9 @@ def export_report(wid:str,receipt_id:str=Query(min_length=1,max_length=128),prev
     with c.engine().begin() as conn:
         d=snapshot(conn,wid,user,receipt_id,previous_id)
         if d['digest']!=digest:fail('Révision ou sources modifiées : recalculer avant export.',409)
-        buf=io.StringIO(newline='');w=csv.writer(buf,delimiter=';');s=d['source'];p=d['previous_source'] or {};common=[d['revision'],digest,receipt_id,s['source_digest'],s['period_start'],s['period_end'],s['currency'],previous_id or '',p.get('source_digest'),p.get('period_start'),p.get('period_end'),s['source_approved'],p.get('source_approved')];w.writerow(['revision','digest','receipt_id','source_sha256','period_start','period_end','currency','previous_receipt_id','previous_source_sha256','previous_start','previous_end','source_approved','previous_source_approved']+(['code','label','group','unit','formula','value','previous','delta','delta_unit','growth_pct','reason','diagnostic','source_lines','buckets','comparison_eligible'] if view=='metrics' else ['period_role','record_id','account_id','account_code','account_name','bucket','amount','rule_id']))
+        buf=io.StringIO(newline='');w=csv.writer(buf,delimiter=';');s=d['source'];p=d['previous_source'] or {};common=[d['revision'],digest,receipt_id,s['source_digest'],s['period_start'],s['period_end'],s['currency'],previous_id or '',p.get('source_digest'),p.get('period_start'),p.get('period_end'),s['source_approved'],p.get('source_approved')];w.writerow(['revision','digest','receipt_id','source_sha256','period_start','period_end','currency','previous_receipt_id','previous_source_sha256','previous_start','previous_end','source_approved','previous_source_approved']+(['code','label','group','unit','formula','value','previous','delta','delta_unit','growth_pct','reason','diagnostic','source_lines','buckets','comparison_eligible','numerator','denominator','multiplier','calculation_status','mapped_account_count','zero_confirmed_buckets','previous_numerator','previous_denominator','previous_calculation_status','previous_zero_confirmed_buckets','comparison_scope_changed','source_line_values'] if view=='metrics' else ['period_role','record_id','account_id','account_code','account_name','bucket','amount','rule_id']))
         if view=='metrics':
-            for r in d['rows']:w.writerow([re.safe_csv(x) for x in common]+[re.safe_csv(r[k]) for k in ('code','label','group','unit','formula')]+[r[k] for k in ('value','previous','delta','delta_unit','growth_pct')]+[re.safe_csv(r['reason']),re.safe_csv(r['diagnostic']),';'.join(r['source_lines']),';'.join(r['buckets']),None if d['comparison'] is None else d['comparison']['eligible']])
+            for r in d['rows']:w.writerow([re.safe_csv(x) for x in common]+[re.safe_csv(r[k]) for k in ('code','label','group','unit','formula')]+[r[k] for k in ('value','previous','delta','delta_unit','growth_pct')]+[re.safe_csv(r['reason']),re.safe_csv(r['diagnostic']),';'.join(r['source_lines']),';'.join(r['buckets']),None if d['comparison'] is None else d['comparison']['eligible'],r['numerator'],r['denominator'],r['multiplier'],r['calculation_status'],r['mapped_account_count'],';'.join(r['zero_confirmed_buckets']),r['previous_numerator'],r['previous_denominator'],r['previous_calculation_status'],';'.join(r['previous_zero_confirmed_buckets']),r['comparison_scope_changed'],json.dumps(r['source_line_values'],ensure_ascii=False)])
         else:
             for role,rows in [('current',d['accounts']),('previous',d['previous_accounts'])]:
                 for r in rows:w.writerow([re.safe_csv(x) for x in common]+[role]+[re.safe_csv(r[k]) for k in ('record_id','account_id','account_code','account_name','bucket')]+[r['amount'],re.safe_csv(r['rule_id'])])

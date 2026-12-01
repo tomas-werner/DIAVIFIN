@@ -1,0 +1,143 @@
+{
+  "version": "3.0 RC32.2A",
+  "scope": "targeted_local_recipe",
+  "production_authorized": false,
+  "passed": 19,
+  "total": 19,
+  "explicit_skip_count": 0,
+  "results": [
+    {
+      "script": "test_opening_continuity_rc322a.py",
+      "status": "passed",
+      "seconds": 6.45,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2A: sealed prior, pending and approved openings, ordinary movements excluded, account discrepancies, missing accounts, outside-journal reversal, stale revision, access, tampering and overlap rejected.\n"
+    },
+    {
+      "script": "test_annual_close_rc313.py",
+      "status": "passed",
+      "seconds": 5.54,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3 annual six-column reconciliation, pending and stale rejection, independent lock, immutability, next-year RAN and restoration.\n"
+    },
+    {
+      "script": "test_closing_review_rc274.py",
+      "status": "passed",
+      "seconds": 5.15,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.4: cutoff, independent reference, pending and stale control, frozen balance, RC15 43 rubrics, RAN preparation, access and restore.\n"
+    },
+    {
+      "script": "test_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 5.89,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.5: adjustment sign, source distinction, duplicate, workflow, RAN postclosing, annual variation, access, restore.\n"
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 4.16,
+      "explicit_skips": [],
+      "output_tail": "PASS RC15: complete mapping, exact balance/CPC/ESG, zero attestation, missing/duplicate/range controls, role and write policies, CAS, immutable receipt/output, FI integration, stale dependency, filtered access and restore.\n"
+    },
+    {
+      "script": "test_year_end_operations_rc318.py",
+      "status": "passed",
+      "seconds": 10.87,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.8: profit and loss allocation, exact sealed RAN, approvals, duplicate and conflict rejection, acquisition/depreciation-based disposal, source reversal protection, restore and permissions.\n"
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "status": "passed",
+      "seconds": 4.81,
+      "explicit_skips": [],
+      "output_tail": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n"
+    },
+    {
+      "script": "test_accounting_reference_rc272.py",
+      "status": "passed",
+      "seconds": 6.44,
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.2: versioned profiles, date bounds, explicit rule selection, rate arithmetic, credit signs, mapping freshness, scope and roles, forged/changed/deleted receipt rejection, restore, no posting.\nPASS RC27.2 handoff: complete documented mapping, protected rules, RC15 Bilan/CPC/ESG draft, stale reference rejection and restore.\n"
+    },
+    {
+      "script": "test_chart_import_rc313.py",
+      "status": "passed",
+      "seconds": 3.88,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3: CGNC default, sector block, controlled additive chart, hierarchy, conflicts, stale version, protected receipt, independent restore.\n"
+    },
+    {
+      "script": "test_journal_analytic_rc321d.py",
+      "status": "passed",
+      "seconds": 4.28,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.1D analytic API, invalid references, immutability, approved-only grouped results, exact reversal, CSV, explicit legacy refusal\nPASS injected corruptions rejected with atomic rollback: 15\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\n"
+    },
+    {
+      "script": "test_pilot_repository_rc321b.py",
+      "status": "passed",
+      "seconds": 3.04,
+      "explicit_skips": [],
+      "output_tail": "PASS: nine preexisting corruptions rejected, one post-write fault rolled back, filtered draft protection, revision-bound pagination, clean recovery; sqlite\n"
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 3.38,
+      "explicit_skips": [],
+      "output_tail": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.93,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_reception_v3_rc319.py",
+      "status": "passed",
+      "seconds": 0.84,
+      "explicit_skips": [],
+      "output_tail": "PASS: expected script inventory, incomplete/duplicate/stale/failed evidence rejected, actual PG execution and cleanup required; no production authorization.\n"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 4.35,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.2 DDL columns and explicit routes, literal links, frontend and backend syntax, authenticated API dependencies; dynamic URLs not exhaustively audited\n"
+    },
+    {
+      "script": "test_cutover_readiness_rc321h.py",
+      "status": "passed",
+      "seconds": 4.59,
+      "explicit_skips": [],
+      "output_tail": "PASS injected corruptions rejected with atomic rollback: 21\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS RC32.1H: coverage and exclusions, real isolated restore, all non-session tables, source unchanged, no overwrite, blocked invalid source, simulated target binding; PostgreSQL NOT executed.\nSynthetic inventory: {'projection_candidate': 68, 'unmapped_preserve': 4, 'ledger_excluded_preserve': 6} tables compared: 18 rows compared: 265\n"
+    },
+    {
+      "script": "smoke_opening_continuity_rc322a.py",
+      "status": "passed",
+      "seconds": 6.15,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2A browser: missing openings, stale revision rejected, refresh, approved continuity, mobile layout.\n"
+    },
+    {
+      "script": "smoke_accounting_general_rc313.py",
+      "status": "passed",
+      "seconds": 5.79,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3 browser: general default, documented plan import, account list, annual reconciliation, incomplete rejection, mobile.\n"
+    },
+    {
+      "script": "smoke_closing_operations_rc275.py",
+      "status": "passed",
+      "seconds": 5.78,
+      "explicit_skips": [],
+      "output_tail": "Bundle scope: private MPI\nPASS RC27.5 Chromium: preview, creation, stale form, RAN, comparison CSV, local simulation, mobile.\n"
+    }
+  ]
+}

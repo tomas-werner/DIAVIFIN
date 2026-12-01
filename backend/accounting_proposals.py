@@ -131,7 +131,7 @@ def verify_mark(previous,records,operation=None):
                 if l.val(entry,k)!=getattr(body,k):l.fail('En-tête de proposition incohérent.')
             expected=[x.model_dump() for x in body.lines]
             for x in expected:x['debit']=l.fmt(l.amount(x['debit']));x['credit']=l.fmt(l.amount(x['credit']))
-            actual=[{k:l.val(r,k) for k in expected[0]} for r in ls]
+            actual=[{k:(l.val(r,k) or "") if k in l.AXES else l.val(r,k) for k in expected[0]} for r in ls]
             if actual!=expected:l.fail('Lignes de proposition incohérentes.')
 
 @router.get('/workspaces/{wid}/accounting-proposals')

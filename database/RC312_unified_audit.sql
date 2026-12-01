@@ -36,7 +36,9 @@ BEGIN
   IF n<>s.line_count OR ndebit<>s.total_debit OR ncredit<>s.total_credit OR ndebit<>ncredit THEN
    RAISE EXCEPTION 'Line count or amount mismatch';
   END IF;
-  expected := (m.summary->'rc312_unified'->>'commercial_and_directory_rows')::integer + (m.summary->'rc312_unified'->>'journal_references')::integer;
+  expected := (m.summary->'rc312_unified'->>'commercial_and_directory_rows')::integer + (m.summary->'rc312_unified'->>'journal_references')::integer
+    + coalesce((m.summary->'rc312_unified'->'budget'->>'scenario_rows')::integer,0)
+    + coalesce((m.summary->'rc312_unified'->'budget'->>'budget_rows')::integer,0);
   SELECT count(*) INTO n FROM pilot_bridge.source_map WHERE workspace_id=m.workspace_id AND source_revision=m.source_revision;
   IF n IS DISTINCT FROM expected::bigint THEN RAISE EXCEPTION 'Source map count mismatch'; END IF;
   IF EXISTS (SELECT 1 FROM pilot_bridge.source_map WHERE workspace_id=m.workspace_id AND source_revision<>m.source_revision) THEN RAISE EXCEPTION 'Mixed source revisions'; END IF;

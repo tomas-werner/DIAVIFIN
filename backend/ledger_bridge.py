@@ -44,14 +44,14 @@ def approved_plan(state, source_company):
         reversal=e.get('ledger_reversal_of') or None
         if reversal:
             if reversal not in approved or reversal==eid or reversal in reversals or es[reversal].get('ledger_reversal_of'): raise ValueError('Contrepassation source incohérente.')
-            opposite=Counter((l['values']['account_id'],ledger.amount(l['values']['credit']),ledger.amount(l['values']['debit'])) for l in ls[reversal])
-            actual=Counter((l['values']['account_id'],ledger.amount(l['values']['debit']),ledger.amount(l['values']['credit'])) for l in ls[eid])
+            opposite=Counter((l['values']['account_id'],ledger.amount(l['values']['credit']),ledger.amount(l['values']['debit']),tuple(l['values'].get(k) or '' for k in ledger.AXES)) for l in ls[reversal])
+            actual=Counter((l['values']['account_id'],ledger.amount(l['values']['debit']),ledger.amount(l['values']['credit']),tuple(l['values'].get(k) or '' for k in ledger.AXES)) for l in ls[eid])
             if opposite!=actual: raise ValueError('Contrepassation non symétrique.')
             reversals.add(reversal)
         entries.append(dict(source_entry_id=eid,journal_code=j['values']['code'],fiscal_year_label=y['values']['label'],year_start=y['values']['start_date'],year_end=y['values']['end_date'],period_start=p['values']['start_date'],period_end=p['values']['end_date'],period_type=p['values']['period_type'],accounting_date=v['accounting_date'],entry_number=v['entry_number'],piece_reference=v['piece_reference'],label=v['label'],reversal_of=reversal))
         for l in sorted(ls[eid],key=lambda l:l['values']['line_number']):
             w=l['values'];a=ledger.row(ledger.ACCOUNT,rec,w['account_id'],source_company)
-            lines.append(dict(source_entry_id=eid,source_line_id=l['id'],line_number=w['line_number'],account_code=a['values']['code'],account_name=l.get('ledger_account_name') or a['values']['name'],label=w['label'],debit=ledger.amount(w['debit']),credit=ledger.amount(w['credit']),auxiliary_code=w.get('auxiliary_code') or '',cheque_number=w.get('cheque_number') or '',matching_code=w.get('matching_code') or ''))
+            lines.append(dict(source_entry_id=eid,source_line_id=l['id'],line_number=w['line_number'],account_code=a['values']['code'],account_name=l.get('ledger_account_name') or a['values']['name'],label=w['label'],debit=ledger.amount(w['debit']),credit=ledger.amount(w['credit']),auxiliary_code=w.get('auxiliary_code') or '',cheque_number=w.get('cheque_number') or '',matching_code=w.get('matching_code') or '',**{k:w.get(k) or None for k in ledger.AXES if w.get(k)}))
     if len(lines)>150000: raise ValueError('Projection trop volumineuse ; découpage requis.')
     return dict(company_code=company['values']['code'],company_name=company['values']['legal_name'],currency=company['values']['currency_code'],entries=entries,lines=lines,entry_count=len(entries),line_count=len(lines),total_debit=sum((l['debit'] for l in lines),Decimal(0)),total_credit=sum((l['credit'] for l in lines),Decimal(0)))
 
@@ -62,8 +62,10 @@ def insert_row(conn,table,row):
     conn.execute(text(f'INSERT INTO ledger_projection.{table} ({cols}) VALUES ({params})'),{k:str(v) if isinstance(v,Decimal) and conn.dialect.name=='sqlite' else v for k,v in row.items()})
 
 
-def publish(conn,wid,source_company,revision,digest,plan,*,dry_run=False):
+def publish(conn,wid,source_company,revision,digest,plan,*,dry_run=False,dimension_ids=None):
     """Caller holds a target transaction. One snapshot or none; no mutation of official ledger."""
+    if dimension_ids is None and any(line.get(k) for line in plan['lines'] for k in ledger.AXES):
+        raise ValueError('Axes analytiques présents : utiliser la projection commune RC32.1D ; publication historique interdite.')
     if conn.dialect.name=='postgresql':
         conn.execute(text("SET LOCAL lock_timeout='5s'"))
         conn.execute(text("SET LOCAL statement_timeout='120s'"))
@@ -93,7 +95,14 @@ def publish(conn,wid,source_company,revision,digest,plan,*,dry_run=False):
     for line in plan['lines']:
         code=line['account_code']
         if code not in account_ids: account_ids[code]=only_one(conn,'SELECT id FROM accounting.account WHERE company_id=:cid AND code=:code AND deleted_at IS NULL',dict(cid=cid,code=code))['id']
-        l_rows.append({**scope,**line,'account_id':account_ids[code]})
+        row={**scope,**{k:v for k,v in line.items() if k not in ledger.AXES},'account_id':account_ids[code]}
+        if dimension_ids is not None:
+            for k,t in ledger.AXES.items():
+                rid=line.get(k);target_id=dimension_ids.get(rid) if rid else None
+                if rid and target_id is None:raise ValueError('Axe analytique non projeté.')
+                if rid and conn.execute(text(f'SELECT count(*) FROM {t} WHERE company_id=:c AND id=:i'),dict(c=cid,i=target_id)).scalar_one()!=1:raise ValueError('Axe analytique cible hors société.')
+                row[k]=target_id
+        l_rows.append(row)
     if not dry_run:
         insert_row(conn,'snapshot',{**scope,'source_sha256':digest,**counts})
         for e in e_rows: insert_row(conn,'entry',e)
@@ -142,6 +151,9 @@ def read_snapshot(conn,wid,revision,digest,company_id,offset,limit):
 @router.get('/workspaces/{wid}/ledger-projection')
 def projection(wid:str,offset:int=Query(0,ge=0,le=150000),limit:int=Query(50,ge=1,le=100),user=Depends(c.require_user)):
     cid,revision,state=source(wid,user);digest=state_digest(state);engine=None
+    entries,lines=ledger.group(c.record_map(state))
+    if any(ln['values'].get(k) for eid,e in entries.items() if e['status']=='approved' for ln in lines[eid] for k in ledger.AXES):
+        raise HTTPException(409,'Lecteur SQL historique non compatible avec les axes analytiques. Consulter le journal analytique du pilote.')
     try:
         engine=create_engine(reader_url(wid),poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':4})
         with engine.begin() as conn:

@@ -80,6 +80,13 @@ def sqlite_projection(plans):
             conn.execute(text('INSERT INTO pilot_bridge.reader_scope VALUES(:role,:w,:c)'),dict(role='role_'+wid,w=wid,c=co))
     return e
 
+# A combined manifest must never be mistaken for the historical 19-table view.
+with sqlite_projection([p]).begin() as con:
+    con.execute(text("UPDATE pilot_bridge.projection_manifest SET summary=:s"),{'s':json.dumps({'rc312_unified':{}})})
+    try:n.query_projection(con,'WA',1,p['source_state_sha256']);raise AssertionError('Partial combined view accepted')
+    except HTTPException as exc:assert exc.status_code==409
+print('PASS combined projection not exposed via historical reader')
+
 def actual_pg(plans,url,td):
     # Dedicated synthetic instance with RC12 normalized DDL already installed.
     u=make_url(url);assert os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')=='1' and u.drivername=='postgresql+psycopg' and (u.database or '').startswith('diavifin_test_')

@@ -59,6 +59,18 @@ with tempfile.TemporaryDirectory() as tmp:
         edit(a,'Agence A','Agence A modifiée');edit(e2,'Agence B','Agence B modifiée');save(a,3);save(e2,4)
         assert 'Agence A modifiée' in e2.locator('#main').inner_text() and 'Agence B modifiée' in e2.locator('#main').inner_text()
         e2.locator('#sharedRecords').click();e2.wait_for_selector('#dialog:has-text("Registre SQL")');e2.locator('#recordFilter').select_option('core.establishment');e2.locator('#recordSearch').click();e2.wait_for_selector('#dialog:has-text("2 enregistrement(s)")');e2.locator('#dialog tr').filter(has_text='Agence A modifiée').locator('.record-history').click();e2.wait_for_selector('#dialog:has-text("Historique de la ligne")');assert 'Admin navigateur' in e2.locator('#dialog').inner_text();assert 'Agence A modifiée' in e2.locator('#rowVersionData').inner_text();e2.locator('#rowVersion').select_option('1');assert 'Agence A' in e2.locator('#rowVersionData').inner_text() and 'modifiée' not in e2.locator('#rowVersionData').inner_text();e2.locator('#rowBack').click();e2.wait_for_selector('#dialog:has-text("Registre SQL")');e2.screenshot(path=str(root/'docs'/'record_register.png'))
+        # RC32.1B: pagination is tied to the revision of the first page.
+        # Add enough rows through the actual authenticated server to paginate.
+        url='/api/collab/workspaces/'+wid;h={'X-DIAVIFIN-Request':'workspace'}
+        snapshot=ec.get(url).json();state=snapshot['state'];company=state['rows']['core.company'][0]['id']
+        from tests.test_records import row
+        state['rows']['core.establishment'].extend(row(f'pagination-{i}',{'code':f'P{i}','name':f'Agence pagination {i}'},company) for i in range(35))
+        ec.put(url,headers=h,json={'revision':snapshot['revision'],'state':state}).raise_for_status()
+        e2.locator('#recordSearch').click();e2.wait_for_selector('#dialog:has-text("37 enregistrement(s)")');assert e2.locator('#recordNext').is_enabled()
+        snapshot=ec.get(url).json();state=snapshot['state'];state['rows']['core.establishment'].append(row('pagination-new',{'code':'NEW','name':'Agence nouvelle'},company))
+        ec.put(url,headers=h,json={'revision':snapshot['revision'],'state':state}).raise_for_status()
+        e2.locator('#recordNext').click();e2.wait_for_selector('text=Registre modifié : utilisez Filtrer pour revenir à la première page.')
+        e2.locator('#recordSearch').click();e2.wait_for_selector('#dialog:has-text("38 enregistrement(s)")');e2.locator('#recordNext').click();e2.wait_for_selector('#dialog:has-text("31–38")');assert e2.locator('#recordPrev').is_enabled()
         assert not errors,errors
         print('PASS: browser portal, role assignment, local UI, row delta save, merge across two stale sessions, SQL register and per-row audit (real FastAPI via in-process transport)')
         browser.close()

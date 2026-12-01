@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import text
 from . import collaboration as c, normalized_bridge as b, legacy_normalization as legacy, accounting_ledger as l, ledger_bridge as ledger, accounting_proposals as ap
 
+from . import projection_reconciliation as reconciliation, analytic_projection as analytic, budget_projection as budget
+
 router=APIRouter(prefix='/api/collab',tags=['unified-projection'])
 JOURNAL_TYPES={'purchase','sale','bank','cash','general','opening'}
 
@@ -14,8 +16,11 @@ JOURNAL_TYPES={'purchase','sale','bank','cash','general','opening'}
 def prepare(state,wid,revision):
     p=legacy.prepare(state,wid,revision)
     cid=p['company_links']['company_source_id']; rec=c.record_map(state)
+    analytic_plan=analytic.prepare(state,p['base'],cid)
+    budget_plan=budget.prepare(state,p['base'],analytic_plan['dimensions'],cid,revision)
     try: lp=ledger.approved_plan(state,cid)
     except HTTPException as exc: raise ValueError('Écriture contrôlée invalide : '+str(exc.detail)) from None
+    analytic.extend_journal(analytic_plan,lp)
     refs={r['source_id']:r for r in p['base']['rows']}; journals=[]; codes=set()
     journal_counts=collections.Counter(r['values'].get('code') for form,r in rec.values() if form==l.JOURNAL and l.active(r) and r.get('company')==cid and isinstance(r['values'].get('code'),str))
     # Only journals actually used by approved controlled entries. Others remain outside.
@@ -32,7 +37,7 @@ def prepare(state,wid,revision):
             if rid not in refs or refs[rid]['table']!=kind:raise ValueError('Référence du journal non couverte par la passerelle commerciale.')
     # Reconcile the exact source IDs, not labels, across every plan. A proposal link
     # is evidence only; it is not another entry and must never add to ledger totals.
-    projected={r['source_id'] for r in p['base']['rows']+p['extra']+journals}
+    projected={r['source_id'] for r in p['base']['rows']+p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']}
     book_ids={x['source_entry_id'] for x in lp['entries']}|{x['source_line_id'] for x in lp['lines']}
     if projected&book_ids:raise ValueError('Double comptage des identifiants source.')
     links=[];seen=set()
@@ -43,12 +48,30 @@ def prepare(state,wid,revision):
         kind=marker['source_kind'];rid=marker.get('source_id');form={'invoice':'operations.invoice','payment':'treasury.payment'}[kind]
         if rid not in refs or refs[rid]['table']!=form or (kind,rid) in seen:raise ValueError('Pièce source non projetée ou liée plusieurs fois.')
         seen.add((kind,rid));links.append({'source_id':rid,'source_form':form,'entry_id':eid})
-    coverage=legacy.coverage(state,p['base'],p['extra']+journals+[{'source_id':rid,'table':rec[rid][0]} for rid in sorted(book_ids)])
+    coverage=legacy.coverage(state,p['base'],p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+[{'source_id':rid,'table':rec[rid][0]} for rid in sorted(book_ids)])
     # The source record hash identifies one complete revision, not official balances.
-    report={'status':'dry_run_completed','workspace_id':wid,'source_revision':revision,'source_state_sha256':b.state_digest(state),'coverage':coverage,'commercial_and_directory_rows':len(p['base']['rows'])+len(p['extra']),'journal_references':len(journals),'approved_entries':lp['entry_count'],'approved_lines':lp['line_count'],'total_debit':str(lp['total_debit']),'total_credit':str(lp['total_credit']),'explicit_proposal_links':len(links),'ledger_excluded_entries':sum(1 for code,r in rec.values() if code==l.ENTRY and l.active(r))-lp['entry_count'],'ledger_excluded_lines':sum(1 for code,r in rec.values() if code==l.LINE and l.active(r))-lp['line_count'],'official_posting':False,'production_authorized':False,'full_migration':False}
+    report={'status':'dry_run_completed','workspace_id':wid,'source_revision':revision,'source_state_sha256':b.state_digest(state),'coverage':coverage,'commercial_and_directory_rows':len(p['base']['rows'])+len(p['extra'])+len(analytic_plan['dimensions']),'journal_references':len(journals),'approved_entries':lp['entry_count'],'approved_lines':lp['line_count'],'total_debit':str(lp['total_debit']),'total_credit':str(lp['total_credit']),'explicit_proposal_links':len(links),'ledger_excluded_entries':sum(1 for code,r in rec.values() if code==l.ENTRY and l.active(r))-lp['entry_count'],'ledger_excluded_lines':sum(1 for code,r in rec.values() if code==l.LINE and l.active(r))-lp['line_count'],'official_posting':False,'production_authorized':False,'full_migration':False}
+    # Coverage is not migration readiness: preserve the omitted-field inventory and
+    # never present a dry run as a successful transfer or production clearance.
+    omitted=dict(p['report']['base_nonempty_fields_not_projected'])
+    for field,count in analytic_plan['report']['recovered_base_fields'].items():
+        if omitted.get(field)!=count:raise ValueError('Couverture des champs analytiques incoherente.')
+        del omitted[field]
+    report['analytic']=analytic_plan['report']
+    report['budget']=budget_plan['report']
+    report['cutover']={'source_of_truth':'pilot_register','status':'blocked',
+        'unmapped_active_rows':coverage['unmapped'],'archived_rows':coverage['archived'],
+        'excluded_import_batches':coverage['excluded_import_batches'],
+        'base_nonempty_fields_not_projected':omitted,
+        'base_nonempty_field_occurrences':sum(omitted.values()),
+        'ledger_excluded_entries':report['ledger_excluded_entries'],
+        'ledger_excluded_lines':report['ledger_excluded_lines'],
+        'journal_dimension_fields_not_projected':analytic_plan['report']['journal_dimension_fields_not_projected'],
+        'approvals_transferred':False,'postgresql_validated':False,
+        'production_cutover':False,'exact_readback':'required_on_disposable_target'}
     p['base']['summary']['rc312_unified']=report
     p['base']['summary']['rc312_lineage']=links
-    return {'legacy':p,'journals':journals,'ledger':lp,'links':links,'report':report}
+    return {'legacy':p,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'report':report}
 
 
 def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
@@ -58,6 +81,8 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
     p=prepare(state,wid,revision);q=p['legacy'];report=p['report'];cid=q['company_links']['company_source_id']
     def extension(conn,base,ids,org,company):
         legacy.insert_extension(conn,q,ids,org,company)
+        analytic.insert(conn,p['analytic'],ids,company,wid,revision)
+        budget.insert(conn,p['budget'],ids,company,wid,revision)
         for r in p['journals']:
             v={**r['values'],'company_id':company,'source_type':'import','validation_status':'draft'}
             out=conn.execute(text('INSERT INTO accounting.journal(company_id,code,name,journal_type,source_type,validation_status) VALUES(:company_id,:code,:name,:journal_type,:source_type,:validation_status) RETURNING id,company_id,code,name,journal_type,source_type,validation_status'),v).mappings().one()
@@ -65,21 +90,14 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
             ids[r['source_id']]=out['id']
             conn.execute(text('INSERT INTO pilot_bridge.source_map VALUES (:wid,:rev,:sid,:tab,:tid,:status,:sha)'),{'wid':wid,'rev':revision,'sid':r['source_id'],'tab':l.JOURNAL,'tid':out['id'],'status':r['source_status'],'sha':r['sha256']})
         conn.execute(text('INSERT INTO ledger_projection.binding(workspace_id,source_company_id,company_id) VALUES (:w,:s,:c)'),{'w':wid,'s':cid,'c':company})
-        ledger.publish(conn,wid,cid,revision,report['source_state_sha256'],p['ledger'])
-        # Verify the journal, period, and account target IDs against the same source map.
-        rec=c.record_map(state); params={'w':wid,'r':revision,'c':company}
-        er=conn.execute(text('SELECT source_entry_id,journal_id,period_id FROM ledger_projection.entry WHERE workspace_id=:w AND revision=:r AND company_id=:c'),params).mappings().all()
-        lr=conn.execute(text('SELECT source_line_id,source_entry_id,account_id,debit,credit FROM ledger_projection.line WHERE workspace_id=:w AND revision=:r AND company_id=:c'),params).mappings().all()
-        expected_e={x['source_entry_id'] for x in p['ledger']['entries']};expected_l={x['source_line_id']:x for x in p['ledger']['lines']}
-        if {x['source_entry_id'] for x in er}!=expected_e or {x['source_line_id'] for x in lr}!=set(expected_l):raise ValueError('Identifiants de projection comptable non réconciliés.')
-        for x in er:
-            v=rec[x['source_entry_id']][1]['values']
-            if (x['journal_id'],x['period_id'])!=(ids[v['journal_id']],ids[v['period_id']]):raise ValueError('Correspondance journal/période non réconciliée.')
-        for x in lr:
-            v=rec[x['source_line_id']][1]['values'];e=expected_l[x['source_line_id']]
-            if (x['source_entry_id'],x['account_id'],x['debit'],x['credit'])!=(e['source_entry_id'],ids[v['account_id']],e['debit'],e['credit']):raise ValueError('Correspondance compte/montant non réconciliée.')
-        count=conn.execute(text('SELECT count(*) FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r'),{'w':wid,'r':revision}).scalar_one()
-        if count!=report['commercial_and_directory_rows']+report['journal_references']:raise ValueError('Couverture commerciale non réconciliée.')
+        ledger.publish(conn,wid,cid,revision,report['source_state_sha256'],p['ledger'],dimension_ids=ids)
+        # Exact independent readback, still in the target transaction.
+        rec=c.record_map(state)
+        result=reconciliation.verify(conn,p,rec,ids,wid,revision,company)
+        report['exact_readback']=result
+        report['analytic_readback']=analytic.verify(conn,p['analytic'],ids,company)
+        report['budget_readback']=budget.verify(conn,p['budget'],ids,company,wid,revision)
+        expected_e={x['source_entry_id'] for x in p['ledger']['entries']}
         for link in p['links']:
             actual=conn.execute(text('SELECT target_table,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r AND source_id=:s'),{'w':wid,'r':revision,'s':link['source_id']}).one()
             if tuple(actual)!=(link['source_form'],ids[link['source_id']]) or link['entry_id'] not in expected_e:raise ValueError('Provenance métier non réconciliée.')

@@ -461,6 +461,8 @@ from backend.vat_reconciliation import router as vat_reconciliation_router
 app.include_router(vat_reconciliation_router)
 from backend.vat_timing import router as vat_timing_router
 app.include_router(vat_timing_router)
+from backend.vat_declaration_review import router as vat_declaration_review_router
+app.include_router(vat_declaration_review_router)
 
 @app.get('/workspace/{workspace_id}/accounting-reference')
 def reference_page(workspace_id:str):
@@ -520,6 +522,14 @@ def fpa_review_page(workspace_id:str):
     return FileResponse(ROOT/"frontend"/"fpa_review.html",media_type="text/html; charset=utf-8")
 
 
+from backend.analytic_budget import router as analytic_budget_router
+app.include_router(analytic_budget_router)
+
+@app.get("/workspace/{workspace_id}/analytic-budget",include_in_schema=False)
+def analytic_budget_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"analytic_budget.html",media_type="text/html; charset=utf-8")
+
+
 from backend.management_reporting import router as management_reporting_router
 app.include_router(management_reporting_router)
 
@@ -538,8 +548,56 @@ def group_review_page():
 
 from backend.financial_analysis import router as financial_analysis_router
 app.include_router(financial_analysis_router)
+from backend.financial_diagnostic import router as financial_diagnostic_router
+app.include_router(financial_diagnostic_router)
+
+@app.get("/workspace/{workspace_id}/financial-diagnostic",include_in_schema=False)
+def financial_diagnostic_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"financial_diagnostic.html",media_type="text/html; charset=utf-8")
+
 from backend.advanced_finance import router as advanced_finance_router
 app.include_router(advanced_finance_router)
+from backend.funding_table import router as funding_table_router
+app.include_router(funding_table_router)
+from backend.etic_review import router as etic_review_router
+app.include_router(etic_review_router)
+from backend.income_tax_review import router as income_tax_review_router
+app.include_router(income_tax_review_router)
+from backend.withholding_review import router as withholding_review_router
+app.include_router(withholding_review_router)
+from backend.tax_calendar import router as tax_calendar_router
+app.include_router(tax_calendar_router)
+from backend.fiscal_risk import router as fiscal_risk_router
+app.include_router(fiscal_risk_router)
+
+@app.get("/workspace/{workspace_id}/fiscal-risk",include_in_schema=False)
+def fiscal_risk_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"fiscal_risk.html",media_type="text/html; charset=utf-8")
+
+@app.get("/workspace/{workspace_id}/tax-calendar",include_in_schema=False)
+def tax_calendar_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"tax_calendar.html",media_type="text/html; charset=utf-8")
+
+
+@app.get("/workspace/{workspace_id}/withholding-review",include_in_schema=False)
+def withholding_review_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"withholding_review.html",media_type="text/html; charset=utf-8")
+
+
+@app.get("/workspace/{workspace_id}/income-tax",include_in_schema=False)
+def income_tax_review_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"income_tax_review.html",media_type="text/html; charset=utf-8")
+
+
+@app.get("/workspace/{workspace_id}/etic-review",include_in_schema=False)
+def etic_review_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"etic_review.html",media_type="text/html; charset=utf-8")
+
+
+@app.get("/workspace/{workspace_id}/funding-table",include_in_schema=False)
+def funding_table_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"funding_table.html",media_type="text/html; charset=utf-8")
+
 
 @app.get("/workspace/{workspace_id}/financial-analysis",include_in_schema=False)
 def financial_analysis_page(workspace_id:str):

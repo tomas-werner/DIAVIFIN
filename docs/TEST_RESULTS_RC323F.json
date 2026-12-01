@@ -1,0 +1,126 @@
+{
+  "version": "3.0 RC32.3F",
+  "scope": "targeted_local_recipe_synthetic",
+  "finished_utc": "2026-12-01T12:25:10.662588+00:00",
+  "results": [
+    {
+      "script": "test_fiscal_risk_rc323f.py",
+      "status": "passed",
+      "seconds": 24.14,
+      "explicit_skips": [],
+      "output_tail": "PASS calendar risk: unknown coverage, due/late, assigned IDs, filters source, ACL, revision and export\nPASS TVA: recalculation, original issues, digest tampering, wrong workspace, stale parameters\nPASS IS: verified annual RC15 source and both documentary discrepancies\nPASS RAS: verified source and remittance risk with source identifiers\n"
+    },
+    {
+      "script": "test_tax_calendar_rc323e.py",
+      "status": "passed",
+      "seconds": 4.53,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3E: filed/late, partial, future, missing vs zero, header payment, period coverage, next-year dates, 10 corruptions, scope, ACL, CSV/JSON, stale exports, read-only.\n"
+    },
+    {
+      "script": "test_withholding_review_rc323d.py",
+      "status": "passed",
+      "seconds": 6.12,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3D: source invoice/transfer/allocation, explicit RAS rule, exact gaps, missing vs zero, two-row aggregate, duplicates, five corruptions, CSV/JSON, ACL and stale exports, no settlement change.\n"
+    },
+    {
+      "script": "test_fiscal_reference_rc323a.py",
+      "status": "passed",
+      "seconds": 4.82,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3A: explicit tax types and codes, zero versus unknown, dates, direction, supersession without fallback, legacy receipt, no carryover, roles, stale revision, immutable receipt, restore and read-only.\n"
+    },
+    {
+      "script": "test_income_tax_review_rc323c.py",
+      "status": "passed",
+      "seconds": 5.31,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3C: annual verified RC15, nonzero booked tax, pre-tax identity, explicit adjustments, losses, rule dates and zero, no auto regime, negative net, missing, CSV/JSON, stale receipt and export, ACL, read-only.\n"
+    },
+    {
+      "script": "test_vat_declaration_review_rc323b.py",
+      "status": "passed",
+      "seconds": 8.68,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3B: partial reconciliation, missing vs zero, documented carry credit, signed adjustments, debt/credit exclusivity, read-only, stale source and export, ACL, safe CSV.\n"
+    },
+    {
+      "script": "test_vat_timing_rc319.py",
+      "status": "passed",
+      "seconds": 9.05,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.9: documentary monthly/quarterly timing, receipts/debits, fully allocated payments, approved bank evidence, explicit purchase fraction, cumulative rounding, exclusions, stale export, scope and roles.\n"
+    },
+    {
+      "script": "test_vat_reconciliation_rc317.py",
+      "status": "passed",
+      "seconds": 7.41,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.7: documentary VAT, general CGNC, explicit source links, signed credit, purchase/sale separation, pending, manual and reversal, date cutoff, missing != zero, scope and roles, stale export, CSV safety, read-only.\n"
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 3.67,
+      "explicit_skips": [],
+      "output_tail": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 1.12,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "seconds": 3.76,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.4 recipe isolation, skip visibility, nonzero exit, timeout and missing dependency\n"
+    },
+    {
+      "script": "smoke_fiscal_risk_rc323f.py",
+      "status": "passed",
+      "seconds": 6.58,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3F browser: private parameter import, partial coverage, priority filters, full export, cross-workspace rejection, stale export, mobile.\n"
+    },
+    {
+      "script": "smoke_tax_calendar_rc323e.py",
+      "status": "passed",
+      "seconds": 5.66,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3E browser: fiscal calendar, date and horizon, task filters, full CSV, stale export and mobile.\n"
+    },
+    {
+      "script": "smoke_vat_declaration_review_rc323b.py",
+      "status": "passed",
+      "seconds": 10.29,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3B browser: declaration comparisons, CSV, gap, timing and input invalidation, mobile, revoked access.\n"
+    },
+    {
+      "script": "smoke_income_tax_review_rc323c.py",
+      "status": "passed",
+      "seconds": 6.23,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3C browser: mobile, missing vs zero, adjustment lines, rate selection, gross candidate, both CSVs and stale export.\n"
+    },
+    {
+      "script": "smoke_withholding_review_rc323d.py",
+      "status": "passed",
+      "seconds": 6.9,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3D browser: source selection, missing vs zero, dated rule, CSV, stale export and mobile.\n"
+    }
+  ],
+  "passed": 16,
+  "total": 16,
+  "explicit_skip_count": 0,
+  "browser_scripts": 5,
+  "audit_passed": true,
+  "postgresql_executed": false,
+  "production_authorized": false
+}

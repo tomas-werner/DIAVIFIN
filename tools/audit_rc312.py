@@ -11,7 +11,12 @@ from tools.audit_rc311 import audit as previous_audit,MIGRATIONS,Inventory
 from backend.server import app
 from backend import normalized_read as nr,normalized_bridge as nb
 from backend.legacy_normalization import ALIASES
-from backend.accounting_ledger import JOURNAL
+from backend.accounting_ledger import JOURNAL, AXES
+from backend.projection_reconciliation import ENTRY_FIELDS, LINE_FIELDS, MAP_FIELDS
+from backend.analytic_projection import FIELDS as ANALYTIC_FIELDS, REFS as ANALYTIC_REFS
+
+from backend.budget_projection import FIELDS as BUDGET_FIELDS, REFS as BUDGET_REFS
+from backend.unified_read import REFERENCES as READER_REFERENCES
 
 class Page(HTMLParser):
     def __init__(self):super().__init__(convert_charrefs=False);self.scripts=[];self.links=[];self.current=None
@@ -33,13 +38,45 @@ def resolve_file(node):
 
 def audit(include_private=False):
     prev=previous_audit();inv=Inventory()
-    for f in [*MIGRATIONS,'migrations/022_legacy_normalization_RC311.sql']:inv.feed(ROOT/'database'/f)
+    for f in [*MIGRATIONS,'migrations/022_legacy_normalization_RC311.sql','migrations/023_journal_analytic_RC321D.sql','migrations/024_budget_grain_RC321E.sql']:inv.feed(ROOT/'database'/f)
     errors=[];contracts=[]
     def check_cols(table,cols):
         missing=sorted(set(cols)-set(inv.tables.get(table,{}).get('columns',{})));contracts.append({'table':table,'columns_checked':len(set(cols)),'missing':missing})
         if missing:errors.append('Missing SQL columns: '+table+':'+','.join(missing))
+    for t,cols in READER_REFERENCES.items():check_cols(t,set(cols)|{'id'}|({'company_id'} if t!='core.company' else set()))
     for t in nb.TABLES:check_cols(t,nb.VALUE_COLUMNS[t]|set(nb.REFERENCE_COLUMNS[t])|set(nr.COLUMNS[t]))
+    for t,fields in ANALYTIC_FIELDS.items():check_cols(t,fields|{'id','company_id','source_type','validation_status'})
+    for t,refs in ANALYTIC_REFS.items():
+        check_cols(t,set(refs)|{'id','company_id'})
+        for field,target in refs.items():
+            if (t,('company_id',field),target,('company_id','id')) not in inv.fks:errors.append('Missing company-scoped analytic FK: '+t+'.'+field)
     for t,cols in {JOURNAL:'id company_id code name journal_type source_type validation_status deleted_at', 'ledger_projection.binding':'workspace_id source_company_id company_id','ledger_projection.snapshot':'workspace_id company_id revision source_sha256 entry_count line_count total_debit total_credit','ledger_projection.entry':'workspace_id company_id revision source_entry_id journal_id period_id','ledger_projection.line':'workspace_id company_id revision source_line_id source_entry_id account_id debit credit','ledger_projection.seal':'workspace_id company_id revision','accounting.journal_entry':'company_id'}.items():check_cols(t,cols.split())
+    check_cols('ledger_projection.entry',ENTRY_FIELDS+('workspace_id','company_id','revision','journal_id','period_id'))
+    check_cols('ledger_projection.line',LINE_FIELDS+('workspace_id','company_id','revision','account_id'))
+    check_cols('ledger_projection.line',set(AXES))
+    for field,target in AXES.items():
+        for table in ('accounting.journal_line','ledger_projection.line'):
+            if (table,('company_id',field),target,('company_id','id')) not in inv.fks:errors.append('Missing company-scoped journal analytic FK: '+table+'.'+field)
+    for t,fields in BUDGET_FIELDS.items():
+        check_cols(t,fields|set(BUDGET_REFS[t])|{'id','company_id','source_type','validation_status','deleted_at'})
+        for field,target in BUDGET_REFS[t].items():
+            if (t,('company_id',field),target,('company_id','id')) not in inv.fks:errors.append('Missing budget scoped FK: '+t+'.'+field)
+    budget_refs={'scenario_id':'planning.scenario','period_id':'core.period','account_id':'accounting.account','project_id':'core.project','cost_center_id':'core.cost_center'}
+    check_cols('planning.budget_line',set(budget_refs)|{'company_id','id','plan_type','amount','currency_code','fx_rate_to_base','validation_status','deleted_at'})
+    for field,target in budget_refs.items():
+        if ('planning.budget_line',('company_id',field),target,('company_id','id')) not in inv.fks:errors.append('Missing scoped budget FK: '+field)
+    if ('planning.budget_line',('company_id','scenario_id','period_id','account_id','project_id','cost_center_id','plan_type'),'partial') not in inv.indexes:errors.append('Missing budget grain index declaration')
+    fiscal_calendar_cols={
+        'tax.obligation':'id company_id tax_code regime frequency valid_from valid_until responsible_user_id source_document_id validation_status deleted_at',
+        'tax.return_header':'id company_id obligation_id period_id reference filing_due_date payment_due_date filed_on status source_document_id validation_status deleted_at',
+        'tax.tax_payment':'id company_id return_id obligation_id payment_id period_id installment_no due_date expected_amount paid_on paid_amount payment_reference source_document_id validation_status deleted_at',
+    }
+    fiscal_calendar_refs={'tax.obligation':{'source_document_id':'documents.document'},'tax.return_header':{'obligation_id':'tax.obligation','period_id':'core.period','source_document_id':'documents.document'},'tax.tax_payment':{'obligation_id':'tax.obligation','period_id':'core.period','return_id':'tax.return_header','payment_id':'treasury.payment','source_document_id':'documents.document'}}
+    for table,cols in fiscal_calendar_cols.items():
+        check_cols(table,cols.split())
+        for field,target in fiscal_calendar_refs[table].items():
+            if (table,('company_id',field),target,('company_id','id')) not in inv.fks:errors.append('Missing scoped fiscal calendar FK: '+table+'.'+field)
+    errors.extend(inv.report()['errors'])
     # The source_map is created transactionally by the bridge, not part of baseline DDL.
     runtime=ROOT/'backend/normalized_bridge.py';dynamic_inventory=Inventory();src=runtime.read_text(encoding='utf-8')
     for ddl in re.findall(r"text\('(CREATE TABLE pilot_bridge\.[a-z_]+ \([^'\n]+\))'\)",src):
@@ -102,7 +139,7 @@ def audit(include_private=False):
             if not ok:errors.append('JavaScript syntax: '+name)
     api_schema=app.openapi();documented=sum(len(v) for v in api_schema.get('paths',{}).values());ops=[v.get('operationId') for x in api_schema.get('paths',{}).values() for v in x.values() if isinstance(v,dict) and 'operationId' in v];dup=sorted({x for x in ops if ops.count(x)>1})
     if dup:errors.append('Duplicate OpenAPI operation IDs')
-    return {'version':'3.0 RC31.2','scope':'static declarations and local syntax, not SQL execution or security certification','normalized_sql':prev['normalized_sql'],'pilot_tables':prev['pilot_tables'],'catalog':prev['catalog'],'api':{**prev['api'],'openapi_operations':documented,'duplicate_operation_ids':dup},'bridge':{**prev['bridge'],'additional_journal_reference_table':JOURNAL,'combined_business_reference_tables':len(set(nb.TABLES)|set(ALIASES.values())|{JOURNAL}),'ledger_projection_only_tables':['ledger_projection.entry','ledger_projection.line'],'column_contracts':contracts,'atomic_disposable_recipe_prepared':True,'full_normalized_migration':False},'frontend':{'page_routes':assets,'literal_navigation':literal_links,'direct_fetch':direct_fetch,'workspace_path_checks':workspace_bases,'dynamic_fetch_files_not_exhaustively_resolved':sorted(set(dynamic)),'js_checks':js_files,'template_excluded_from_syntax':'index.template.html (compiled bundles checked instead)','private_bundle_checked':include_private},'backend':{'python_syntax_files':py_files},'errors':errors+prev['contract_errors'],'structural_checks_passed':not errors and prev['structural_checks_passed'],'postgresql_executed':False,'production_authorized':False}
+    return {'version':'3.0 RC32.4B','scope':'static declarations and local syntax, not SQL execution or security certification','normalized_sql':inv.report(),'pilot_tables':prev['pilot_tables'],'catalog':prev['catalog'],'api':{**prev['api'],'openapi_operations':documented,'duplicate_operation_ids':dup},'bridge':{**prev['bridge'],'additional_journal_reference_table':JOURNAL,'analytic_dimension_tables':sorted(ANALYTIC_FIELDS),'analytic_reference_contracts':ANALYTIC_REFS,'combined_business_reference_tables':len(set(nb.TABLES)|set(ALIASES.values())|{JOURNAL}|set(ANALYTIC_FIELDS)|set(BUDGET_FIELDS)),'budget_projection_tables':sorted(BUDGET_FIELDS),'ledger_projection_only_tables':['ledger_projection.entry','ledger_projection.line'],'column_contracts':contracts,'atomic_disposable_recipe_prepared':True,'full_normalized_migration':False},'frontend':{'page_routes':assets,'literal_navigation':literal_links,'direct_fetch':direct_fetch,'workspace_path_checks':workspace_bases,'dynamic_fetch_files_not_exhaustively_resolved':sorted(set(dynamic)),'js_checks':js_files,'template_excluded_from_syntax':'index.template.html (compiled bundles checked instead)','private_bundle_checked':include_private},'backend':{'python_syntax_files':py_files},'errors':errors+prev['contract_errors'],'structural_checks_passed':not errors and prev['structural_checks_passed'],'postgresql_executed':False,'production_authorized':False}
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path);p.add_argument('--private-mpi',action='store_true');a=p.parse_args();r=audit(a.private_mpi);s=json.dumps(r,ensure_ascii=False,indent=2)+'\n'

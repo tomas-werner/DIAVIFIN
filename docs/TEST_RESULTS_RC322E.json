@@ -1,0 +1,78 @@
+{
+  "version": "3.0 RC32.2E",
+  "scope": "targeted_local_recipe_synthetic",
+  "finished_utc": "2026-12-01T11:36:53.041422+00:00",
+  "results": [
+    {
+      "script": "test_adjustment_review_rc322e.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2E: missing/pending/approved/zero/out-of-scope, seven tampered copies, same-year reversals.\n"
+    },
+    {
+      "script": "test_adjustment_lock_rc322e.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2E annual gate despite matching balance, source seal and legacy compatibility.\n"
+    },
+    {
+      "script": "test_annual_close_rc313.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3 annual six-column reconciliation, pending and stale rejection, independent lock, immutability, next-year RAN and restoration.\n"
+    },
+    {
+      "script": "test_closing_operations_rc275.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.5: adjustment sign, source distinction, duplicate, workflow, RAN postclosing, annual variation, access, restore.\n"
+    },
+    {
+      "script": "test_closing_review_rc274.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC27.4: cutoff, independent reference, pending and stale control, frozen balance, RC15 43 rubrics, RAN preparation, access and restore.\n"
+    },
+    {
+      "script": "test_opening_continuity_rc322a.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2A: sealed prior, pending and approved openings, ordinary movements excluded, account discrepancies, missing accounts, outside-journal reversal, stale revision, access, tampering and overlap rejected.\n"
+    },
+    {
+      "script": "test_year_end_operations_rc318.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.8: profit and loss allocation, exact sealed RAN, approvals, duplicate and conflict rejection, acquisition/depreciation-based disposal, source reversal protection, restore and permissions.\n"
+    },
+    {
+      "script": "test_partial_disposal_rc322d.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2D: documented partial disposal, exact remaining balances, invalid allocations, preview integrity, concurrent source conflict, approval, source reversal, blocked schedule, isolation and restore.\n"
+    },
+    {
+      "script": "smoke_adjustment_review_rc322e.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2E browser: missing, out of scope, stale revision, approval refresh and mobile.\n"
+    },
+    {
+      "script": "smoke_accounting_general_rc313.py",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.3 browser: general default, documented plan import, account list, annual reconciliation, incomplete rejection, mobile.\n"
+    },
+    {
+      "script": "tools.audit_rc312 --private-mpi",
+      "status": "passed",
+      "explicit_skips": [],
+      "output_tail": "Static declarations and local syntax; errors=0. PostgreSQL not executed."
+    }
+  ],
+  "passed": 11,
+  "failed": 0,
+  "postgresql_profiles_requested": 30,
+  "postgresql_profiles_passed": 0,
+  "production_authorized": false
+}

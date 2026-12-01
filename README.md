@@ -1,3 +1,93 @@
+# Version actuelle : DIAVIFIN V3.0 RC32.4B
+
+Diagnostic financier pluriannuel sur 2 à 5 exercices, 73 séries, comparabilité, tendances et ponts RN/TN, exports avec empreinte. Voir [LISEZ_MOI_RC324B.md](LISEZ_MOI_RC324B.md). 18/18 contrôles locaux ciblés (17 scripts, dont audit public, et audit statique complet séparé), 0/42 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.4A
+
+Fiabilité des indicateurs financiers : rapprochement des 31 rubriques RC15, 73 lignes tracées, numérateurs et dénominateurs, variations avant arrondi, couverture et export enrichi. Voir [LISEZ_MOI_RC324A.md](LISEZ_MOI_RC324A.md). 16/16 contrôles locaux ciblés (15 scripts, audit statique inclus), 0/41 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.3F
+
+Supervision fiscale documentaire : calendrier et papiers TVA, IS, RAS recalculés, couverture et anomalies, priorités et exports. Voir [LISEZ_MOI_RC323F.md](LISEZ_MOI_RC323F.md). 17/17 contrôles ciblés (audit inclus), 0/40 profils PostgreSQL exécutés. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.3E
+
+Calendrier fiscal documentaire sur obligations, déclarations et paiements enregistrés, échéances et anomalies, filtres et exports. Voir [LISEZ_MOI_RC323E.md](LISEZ_MOI_RC323E.md). 17/17 contrôles ciblés (audit inclus), 0/36 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.3D
+
+Retenues à la source documentaires sur factures fournisseurs et virements approuvés, comparaison des montants déclarés, règles versionnées et exports. Voir [LISEZ_MOI_RC323D.md](LISEZ_MOI_RC323D.md). 15/15 contrôles ciblés (audit inclus), 0/35 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.3C
+
+Passage fiscal IS documentaire depuis le CPC RC15 et les règles versionnées, réintégrations, déductions, déficits imputés, scénario à taux unique et rapprochements. Voir [LISEZ_MOI_RC323C.md](LISEZ_MOI_RC323C.md). 15/15 contrôles ciblés (audit inclus), 0/34 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.3B
+
+Rapprochement documentaire des brouillons TVA, contrôles des crédits et régularisations, exports vérifiés. Voir [LISEZ_MOI_RC323B.md](LISEZ_MOI_RC323B.md). 14/14 contrôles locaux ciblés (audit inclus), 0/33 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.3A
+
+Référentiel fiscal documentaire versionné, recherche datée sans repli automatique et contrôle des accès. Voir [LISEZ_MOI_RC323A.md](LISEZ_MOI_RC323A.md). 14/14 contrôles locaux ciblés, 0/32 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.2F
+
+Couverture des referentiels, continuite multisectorielle et reprise documentaire des mappings. Voir [LISEZ_MOI_RC322F.md](LISEZ_MOI_RC322F.md). 14/14 controles locaux cibles, 0/31 profils PostgreSQL reels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.2E
+
+Rapprochement des regularisations RC27.5 et protection du verrou annuel. Voir [LISEZ_MOI_RC322E.md](LISEZ_MOI_RC322E.md). 11/11 controles locaux cibles, 0/30 profils PostgreSQL reels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.2D
+
+Première cession partielle documentée, VNC sortie et restante, brouillon contrôlé et historique au registre. Voir [LISEZ_MOI_RC322D.md](LISEZ_MOI_RC322D.md). 12/12 contrôles locaux ciblés réussis, 0/28 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.2C
+
+ETIC partiel et rapprochement des annexes sur reçu RC15 vérifié. Voir [LISEZ_MOI_RC322C.md](LISEZ_MOI_RC322C.md). 11/11 contrôles ciblés réussis, 0/27 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.2B
+
+Tableau de financement analytique, variations des masses du bilan et rapprochement des flux stables documentés. Voir [LISEZ_MOI_RC322B.md](LISEZ_MOI_RC322B.md). 11/11 contrôles ciblés réussis, 0/26 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.2A
+
+Contrôle de continuité des exercices, rapprochement de la balance annuelle scellée avec les à-nouveaux approuvés. Voir [LISEZ_MOI_RC322A.md](LISEZ_MOI_RC322A.md). 19/19 scripts ciblés réussis, 0/25 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.1H
+
+Pré-bascule et exercice de repli isolé, inventaire des exclusions, preuves liées à la révision. Voir [LISEZ_MOI_RC321H.md](LISEZ_MOI_RC321H.md) et [runbook de pré-bascule](docs/RC321H_CUTOVER_RUNBOOK.md). 20/20 scripts ciblés réussis, 0/24 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.1G
+
+Lecteur commun de recette après publication : journal analytique, budget/réalisé et réconciliation SQL en lecture seule hors HTTP. Voir [LISEZ_MOI_RC321G.md](LISEZ_MOI_RC321G.md). 17/17 scripts ciblés réussis, 0/24 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.1F
+
+Projection budgétaire relationnelle de recette, rapprochement indépendant et rollback. Voir [LISEZ_MOI_RC321F.md](LISEZ_MOI_RC321F.md). 15/15 scripts ciblés réussis, 0/24 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# DIAVIFIN V3.0 RC32.1E
+
+Budget analytique / réalisé, protection SQL du grain budgétaire et export BI. Voir [LISEZ_MOI_RC321E.md](LISEZ_MOI_RC321E.md). 17/17 scripts ciblés réussis, 0/23 profils PostgreSQL réels. **NO-GO production.** Les versions suivantes sont historiques.
+
+# DIAVIFIN V3.0 RC32.1D
+
+Journal comptable analytique et projection SQL de recette. Voir [LISEZ_MOI_RC321D.md](LISEZ_MOI_RC321D.md).
+
+# DIAVIFIN V3.0 RC32.1C
+
+Lot integration relationnelle analytique. Voir [LISEZ_MOI_RC321C.md](LISEZ_MOI_RC321C.md). Registre pilote maitre; NO-GO production.
+
+# DIAVIFIN V3.0 — Candidat de réception RC32.1B
+
+Commencer par [le guide RC32.1B](LISEZ_MOI_RC321B.md). Lot 2 : contrôles transactionnels du pilote, pagination par révision, restauration, 22 scripts ciblés réussis. 0/23 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# DIAVIFIN V3.0 — Candidat de réception RC32.1
+
+Commencer par [le guide](LISEZ_MOI_RC321.md) et [la note technique](docs/V30_RC321_RELEASE.md). Fiabilisation de la projection SQL (lot 1), relecture exacte, blocage explicite de la bascule. 19 scripts ciblés réussis, 0/22 profils PostgreSQL réels. **NO-GO production.** Les sections ci-dessous sont historiques.
+
+---
+
 # DIAVIFIN V3.0 — Candidat de réception RC32.0
 
 Commencer par [le guide unique](LISEZ_MOI_RC320.md), [le dossier de réception](docs/RC320_FINALISATION.md) et [la note technique](docs/V30_RC320_RELEASE.md). CAF, DSCR et ROIC documentés en lecture analytique ; correction de la recette sans MPI. **NO-GO production.**

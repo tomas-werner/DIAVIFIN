@@ -95,6 +95,8 @@ def query_projection(conn,wid,revision,digest,table=None,after=0,limit=50,reader
     if m is None:raise HTTPException(404,'Projection non affectée à ce dossier.')
     stale=(m['source_revision']!=revision or m['source_state_sha256'].strip()!=digest)
     summary=m['summary'];summary=json.loads(summary) if isinstance(summary,str) else summary
+    if isinstance(summary,dict) and 'rc312_unified' in summary:
+        raise HTTPException(409,'Projection commune : lecteur historique incomplet. Utiliser le lecteur de recette RC32.1G hors HTTP.')
     out={'scope':'synthetic_read_only_projection','source_revision':m['source_revision'],'current_revision':revision,'stale':stale,'created_at':serial(m['created_at']),'tables':list(COLUMNS),'summary':summary,'production_authorized':False}
     if table is None:return out
     if stale:raise HTTPException(409,'Projection périmée. Recréer une copie de recette avant consultation.')

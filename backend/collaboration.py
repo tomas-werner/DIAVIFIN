@@ -463,38 +463,41 @@ def ensure_record_index(c, space):
     """Lazy, idempotent V0.3b -> V0.4 backfill; call with workspace write lock."""
     wid=space['id']; revision=space['revision']
     checkpoint=c.execute(select(index_checkpoints.c.revision).where(index_checkpoints.c.workspace_id==wid)).scalar_one_or_none()
+    from .pilot_repository import verify_head
     if checkpoint is not None:
-        if checkpoint!=revision: raise HTTPException(503,'Index de données incohérent : contrôle administrateur requis.')
-        return
-    if c.execute(select(func.count()).select_from(record_index).where(record_index.c.workspace_id==wid)).scalar_one():
-        raise HTTPException(503,'Index sans point de migration : ne pas écraser les données.')
-    baseline=c.execute(select(versions.c.actor_id,versions.c.created).where(versions.c.workspace_id==wid,versions.c.revision==revision)).mappings().one()
+        return verify_head(c,space)
+    if any(c.execute(select(func.count()).select_from(t).where(t.c.workspace_id==wid)).scalar_one() for t in (record_index,record_events)):
+        raise HTTPException(503,'Index ou historique sans point de migration : ne pas écraser les données.')
+    baseline=c.execute(select(versions.c.actor_id,versions.c.created).where(versions.c.workspace_id==wid,versions.c.revision==revision)).mappings().first()
+    if baseline is None:raise HTTPException(503,'Historique de reprise absent : contrôle administrateur requis.')
     items=record_map(json.loads(space['state']))
     for code,row in items.values():
         c.execute(insert(record_index).values(**record_columns(wid,code,row,revision)))
         c.execute(insert(record_events).values(workspace_id=wid,record_id=row['id'],revision=revision,form_code=code,actor_id=baseline['actor_id'],created=baseline['created'],action='baseline',payload=dumps(row)))
     c.execute(insert(index_checkpoints).values(workspace_id=wid,revision=revision))
+    return verify_head(c,space)
 
 
 def row_revisions(c,wid):
     return dict(c.execute(select(record_index.c.record_id,record_index.c.revision).where(record_index.c.workspace_id==wid)).all())
 
 
-def index_changes(c,wid,old_records,new_records,revision,actor,now=None):
+def index_changes(c,wid,old_records,new_records,revision,actor,now=None,previous_revisions=None):
     now=int(time.time()) if now is None else now
     for rid,(code,row) in new_records.items():
         previous=old_records.get(rid)
         if previous and previous==(code,row):continue
         data=record_columns(wid,code,row,revision)
         if previous:
-            res=c.execute(update(record_index).where(record_index.c.workspace_id==wid,record_index.c.record_id==rid).values(**{k:v for k,v in data.items() if k not in ('workspace_id','record_id')}))
+            res=c.execute(update(record_index).where(record_index.c.workspace_id==wid,record_index.c.record_id==rid,record_index.c.revision==previous_revisions[rid]).values(**{k:v for k,v in data.items() if k not in ('workspace_id','record_id')}))
             if res.rowcount!=1: raise HTTPException(503,'Index incomplet : contrôle administrateur requis.')
             p=previous[1]
             action=('archive' if row.get('deleted') and not p.get('deleted') else 'restore' if p.get('deleted') and not row.get('deleted') else row['status'] if row['status']!=p['status'] else 'update')
         else:
             c.execute(insert(record_index).values(**data));action='create'
         c.execute(insert(record_events).values(workspace_id=wid,record_id=rid,revision=revision,form_code=code,actor_id=actor,created=now,action=action,payload=data['payload']))
-    c.execute(update(index_checkpoints).where(index_checkpoints.c.workspace_id==wid).values(revision=revision))
+    checkpoint=c.execute(update(index_checkpoints).where(index_checkpoints.c.workspace_id==wid,index_checkpoints.c.revision==revision-1).values(revision=revision))
+    if checkpoint.rowcount!=1:raise HTTPException(503,'Point de migration incohérent : transaction annulée.')
 
 
 PERMANENT_FORMS={'core.company','local.group','local.sector','core.fiscal_year','core.establishment','core.cost_center','core.project','core.shareholder','core.director','core.participation','accounting.account','accounting.journal','accounting.mapping_rule','operations.party','operations.item','operations.warehouse','treasury.bank_account','treasury.cash_account','operations.fixed_asset','reference.economic_observation','reference.exchange_rate','reporting.kpi_definition','reporting.dashboard_template'}
@@ -518,8 +521,9 @@ def validate_record_scope(state, previous, records, company):
 
 
 def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None):
-    wid=old['id'];ensure_record_index(c,old)
+    wid=old['id']
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
+    verified_revisions=ensure_record_index(c,old)
     state,serialized,company,records=normalize_state(state,old['company_id'])
     prev=json.loads(old['state']); editors=json.loads(old['editors'])
     from .write_access import enforce_state
@@ -558,14 +562,18 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     from .workflow_builder import enforce as enforce_workflow
     workflow_at=int(time.time())
     enforce_workflow(c,wid,user,prev,records,at=workflow_at)
-    if serialized==old['state']: return {'revision':old['revision'],'unchanged':True,'row_revisions':row_revisions(c,wid),'state':state}
+    if serialized==old['state']: return {'revision':old['revision'],'unchanged':True,'row_revisions':verified_revisions,'state':state}
     if old['revision']>=2147483646:raise HTTPException(409,'Limite de révisions atteinte.')
     revision=old['revision']+1
     res=c.execute(update(spaces).where(spaces.c.id==wid,spaces.c.revision==old['revision']).values(revision=revision,state=serialized,company_id=company,editors=dumps(editors)))
     if res.rowcount!=1: raise HTTPException(409,'Conflit de version : recharger le dossier.')
-    index_changes(c,wid,record_map(prev),records,revision,user['id'],now=workflow_at)
+    index_changes(c,wid,record_map(prev),records,revision,user['id'],now=workflow_at,previous_revisions=verified_revisions)
     c.execute(insert(versions).values(workspace_id=wid,revision=revision,actor_id=user['id'],created=int(time.time()),state=serialized,summary=f'{changed} ligne(s) créée(s) ou modifiée(s); '+('configuration RC9 modifiée' if any(state[k]!=prev[k] for k in ('customFields','customForms','customModules','formulas')) else 'transaction registre')))
-    return {'revision':revision,'row_revisions':row_revisions(c,wid),'state':state}
+    from .pilot_repository import verify_head
+    persisted=c.execute(select(spaces).where(spaces.c.id==wid)).mappings().one()
+    if persisted['revision']!=revision or persisted['state']!=serialized or persisted['company_id']!=company or persisted['editors']!=dumps(editors):
+        raise HTTPException(503,'Etat transactionnel incohérent : transaction annulée.')
+    return {'revision':revision,'row_revisions':verify_head(c,persisted),'state':state}
 
 
 class RecordChange(BaseModel):
@@ -617,9 +625,9 @@ def patch_records(wid:str,body:RecordBatch,user=Depends(require_user)):
     with engine().begin() as c:
         old,role=lock_workspace(c,wid,user)
         if role not in ('editor','reviewer'):raise HTTPException(403,'Lecture seule.')
-        ensure_record_index(c,old)
+        indexed=ensure_record_index(c,old)
         if body.base_revision>old['revision']:raise HTTPException(409,'Version de départ inconnue.')
-        state=json.loads(old['state']);indexed=row_revisions(c,wid); current=record_map(state)
+        state=json.loads(old['state']);current=record_map(state)
         if body.base_revision!=old['revision']:
             base=c.execute(select(versions.c.state).where(versions.c.workspace_id==wid,versions.c.revision==body.base_revision)).scalar_one_or_none()
             if base is None:raise HTTPException(409,'Version de départ inconnue.')
@@ -661,9 +669,11 @@ def patch_records(wid:str,body:RecordBatch,user=Depends(require_user)):
 
 
 @router.get('/workspaces/{wid}/records')
-def list_records(wid:str,form_code:str|None=None,year_id:str|None=None,status:str|None=None,include_deleted:bool=False,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=200),user=Depends(require_user)):
+def list_records(wid:str,form_code:str|None=None,year_id:str|None=None,status:str|None=None,include_deleted:bool=False,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=200),expected_workspace_revision:int|None=Query(None,ge=0,le=2147483646),user=Depends(require_user)):
     with engine().begin() as c:
         space,_=indexed_read(c,wid,user)
+        if expected_workspace_revision is not None and expected_workspace_revision!=space['revision']:
+            raise HTTPException(409,'Le registre a changé : actualiser la première page.')
         cond=[record_index.c.workspace_id==wid]
         if form_code is not None:cond.append(record_index.c.form_code==form_code)
         if year_id is not None:cond.append(record_index.c.fiscal_year_id==year_id)

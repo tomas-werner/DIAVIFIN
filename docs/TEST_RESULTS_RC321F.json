@@ -1,0 +1,137 @@
+{
+  "version": "3.0 RC32.1F",
+  "scope": "targeted_local_recipe",
+  "production_authorized": false,
+  "passed": 15,
+  "total": 15,
+  "results": [
+    {
+      "script": "test_budget_projection_rc321f.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.48,
+      "explicit_skips": [
+        "SKIP PostgreSQL budget projection: run isolated budget-unified profile"
+      ],
+      "output_tail": "PASS invalid budget source cases rejected: 8\nPASS injected corruptions rejected with atomic rollback: 21\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL budget projection: run isolated budget-unified profile\nPASS RC32.1F scenario/budget projection, exact six comparisons including approved/working and budget/forecast, source approvals preserved only as metadata\n\n"
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.52,
+      "explicit_skips": [
+        "SKIP PostgreSQL combined transaction: run isolated unified profile"
+      ],
+      "output_tail": "PASS eight invalid analytic source cases rejected\nPASS injected corruptions rejected with atomic rollback: 12\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL combined transaction: run isolated unified profile\nPASS RC31.2 API, single source revision, exact proposal provenance, exclusion of draft, no duplicate IDs, stale and authorization controls\n\n"
+    },
+    {
+      "script": "test_journal_analytic_rc321d.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.0,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.1D analytic API, invalid references, immutability, approved-only grouped results, exact reversal, CSV, explicit legacy refusal\nPASS injected corruptions rejected with atomic rollback: 15\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\n\n"
+    },
+    {
+      "script": "test_analytic_budget_rc321e.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.79,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.1E actual ledger, exact axes, period dates, budget/forecast, approved/work scope, zero/null, signed variance, exclusions, invalid data, stale revisions, exports, outsider, reversal\n\n"
+    },
+    {
+      "script": "test_planning_transactions.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.72,
+      "explicit_skips": [],
+      "output_tail": "PASS planning server cross-year references, missing/invalid amounts, concurrent duplicate key, cash period, scenario horizon/lock, DCF dated flows\n\n"
+    },
+    {
+      "script": "test_pilot_repository_rc321b.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.98,
+      "explicit_skips": [],
+      "output_tail": "PASS: nine preexisting corruptions rejected, one post-write fault rolled back, filtered draft protection, revision-bound pagination, clean recovery; sqlite\n\n"
+    },
+    {
+      "script": "test_normalized_bridge.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.29,
+      "explicit_skips": [
+        "SKIP PostgreSQL apply: no disposable server configured"
+      ],
+      "output_tail": "SKIP PostgreSQL apply: no disposable server configured\nPASS RC11 normalized bridge: exact decimal, 8 tables, omitted scope, approval reset, references/duplicates/period/unit rejected, verified source.\n\n"
+    },
+    {
+      "script": "test_legacy_normalization_rc311.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.88,
+      "explicit_skips": [
+        "SKIP PostgreSQL legacy extension: disposable target unavailable"
+      ],
+      "output_tail": "SKIP PostgreSQL legacy extension: disposable target unavailable\nPASS RC31.1 legacy crosswalk, exact references and decimals, fail-closed data and verified snapshot\n\n"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.86,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.2 DDL columns and explicit routes, literal links, frontend and backend syntax, authenticated API dependencies; dynamic URLs not exhaustively audited\n\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 0.9,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n\n"
+    },
+    {
+      "script": "test_reception_v3_rc319.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 0.87,
+      "explicit_skips": [],
+      "output_tail": "PASS: expected script inventory, incomplete/duplicate/stale/failed evidence rejected, actual PG execution and cleanup required; no production authorization.\n\n"
+    },
+    {
+      "script": "test_recipe_runner_rc304.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.71,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.4 recipe isolation, skip visibility, nonzero exit, timeout and missing dependency\n\n"
+    },
+    {
+      "script": "smoke_unified_projection_rc312.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.39,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.2 common diagnostic browser, actual API, mobile, clearing after denial\n\n"
+    },
+    {
+      "script": "smoke_analytic_budget_rc321e.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.81,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.1E Chromium: linked page, exact values, working mode, CSV download, invalidation and stale revision, mobile\n\n"
+    },
+    {
+      "script": "smoke_journal_analytic_rc321d.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.54,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.1D Chromium: explicit line dimensions, retained selections, actual save, approved analytic report, mobile\n\n"
+    }
+  ]
+}

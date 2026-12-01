@@ -119,7 +119,7 @@ def assess(source=None,require_configured=False):
     except Exception as exc:
         # No path, names, DB contents, SQL statements, passwords or key bytes.
         error=type(exc).__name__
-    return {'version':'3.0 RC32.0','scope':'synthetic_sqlite_commissioning_only','checks':checks,
+    return {'version':'3.0 RC32.1E','scope':'synthetic_sqlite_commissioning_only','checks':checks,
             'inspection':detail,'inspection_error_type':error,
             'tls_recipe_precheck_passed':all(checks.values()),'production_authorized':False,
             'external_gates':{k:{'status':'external_validation_required','description':v} for k,v in EXTERNAL_GATES.items()}}

@@ -38,7 +38,15 @@ class Disposal(Common):
     confirm_exclusive_accounts:StrictBool=False
     confirm_full_month:StrictBool=False
     confirm_proceeds_ex_tax:StrictBool=False
-Request=Annotated[Allocation|Disposal,Field(discriminator='kind')]
+class PartialDisposal(Disposal):
+    kind:Literal['partial_disposal']
+    disposed_depreciation:str=Field(min_length=1,max_length=32)
+    allocation_reference:str=Field(min_length=1,max_length=500)
+    confirm_remaining_register_review:StrictBool=False
+Request=Annotated[Allocation|Disposal|PartialDisposal,Field(discriminator='kind')]
+
+def operation_family(kind):
+    return 'disposal' if kind in ('disposal','partial_disposal') else kind
 ADAPTER=TypeAdapter(Request)
 class Create(l.StrictModel):
     request:Request
@@ -93,12 +101,18 @@ def plan(rec,cid,b,exclude=None):
         if not (b.confirm_exclusive_accounts and b.confirm_full_month and b.confirm_proceeds_ex_tax):l.fail('Confirmer comptes exclusifs, amortissements mensuels et prix HT documente.')
         mov=l.row(ar.MOVEMENT,rec,b.movement_id,cid,b.year_id);asset=l.row(ar.ASSET,rec,l.val(mov,'asset_id'),cid)
         ms=ar.movements(rec,cid)[asset['id']]
-        if mov['status']!='approved' or l.val(mov,'movement_type')!='disposal' or l.val(mov,'movement_date')!=b.accounting_date or l.val(mov,'period_id')!=b.period_id or len(ms)!=1 or not l.text(l.val(mov,'reason'),2000):l.fail('Une seule cession totale approuvee, date/periode et justificatif concordants requis.')
+        if mov['status']!='approved' or l.val(mov,'movement_type')!='disposal' or l.val(mov,'movement_date')!=b.accounting_date or l.val(mov,'period_id')!=b.period_id or len(ms)!=1 or not l.text(l.val(mov,'reason'),2000):l.fail('Une seule cession approuvee, date/periode et justificatif concordants requis.')
         duplicates=sum(k==ar.ASSET and l.active(r) and r['company']==cid and (l.val(r,'asset_code')==l.val(asset,'asset_code') or l.val(r,'account_id')==l.val(asset,'account_id')) for k,r in rec.values())!=1
         info,sched=ar.inspect_asset(rec,cid,asset,[],duplicates)
         if not info['proposal_eligible']:l.fail('Immobilisation non eligible : '+ '; '.join(info['issues']+info['proposal_blockers']))
         gross=l.amount(info['cost']);proceeds=l.amount(l.val(mov,'sale_proceeds'))
-        if l.amount(l.val(mov,'amount'))!=gross:l.fail('Le montant du mouvement doit representer la valeur brute totale.')
+        partial=b.kind=='partial_disposal'
+        removed_gross=l.amount(l.val(mov,'amount'))
+        if partial:
+            if not (0<removed_gross<gross):l.fail('La cession partielle exige un brut sorti strictement compris entre zero et le brut total.')
+            if not b.confirm_remaining_register_review or not l.text(b.allocation_reference,500):l.fail('Ventilation documentee des amortissements et revue manuelle du registre restant requises.')
+            if l.amount(info['residual'])!=0:l.fail('Valeur residuelle non nulle : ventilation manuelle requise.')
+        elif removed_gross!=gross:l.fail('Le montant du mouvement doit representer la valeur brute totale.')
         fy=l.row(l.FY,rec,b.year_id,cid);start=l.iso(l.val(fy,'start_date'));end=l.iso(l.val(fy,'end_date'));ad=l.iso(info['acquisition_date']);commission=l.iso(info['commissioning_date'])
         from calendar import monthrange
         if not all((start,end,ad,commission)) or not start<=ad<=commission<=dt<=end or dt.day!=monthrange(dt.year,dt.month)[1]:l.fail('Cas limite : acquisition et sortie dans le meme exercice, en fin de mois.')
@@ -118,10 +132,20 @@ def plan(rec,cid,b,exclude=None):
         if seen!=set(required):l.fail('Dotations mensuelles manquantes : rapprocher avant la cession.')
         exclusive(rec,cid,b.year_id,{aid,acc['id']},set(deps)|{exclude})
         if accum>gross:l.fail('Amortissement superieur au brut.')
-        key=asset['id'];label='Sortie immobilisation - '+info['code'][:80];vna=gross-accum
-        line(acc['id'],accum,label);line(nb['id'],vna,label);line(aid,-gross,label)
-        source={'asset':asset,'movement':mov,'entries':[(es[i],sorted(ls[i],key=lambda r:r['id'])) for i in sorted(deps)]};summary={'gross':l.fmt(gross),'depreciation':l.fmt(accum),'nbv':l.fmt(vna),'documentary_proceeds_ex_tax':l.fmt(proceeds),'documentary_difference_before_cost_tax':l.fmt(proceeds-vna),'sale_entry_included':False}
-    if any(e['id']!=exclude and e['company']==cid and isinstance(e.get(MARK),dict) and (e[MARK].get('kind'),e[MARK].get('source_key'))==(b.kind,key) for e in es.values()):l.fail('Une proposition active existe deja pour cette source.',409)
+        removed_accum=accum
+        if partial:
+            # Do not infer a pro-rata allocation: use the documented component.
+            removed_accum=l.amount(b.disposed_depreciation)
+            if removed_accum>min(accum,removed_gross) or accum-removed_accum>gross-removed_gross:
+                l.fail('Ventilation impossible : amortissements sortis ou restants superieurs au brut correspondant.')
+            if any(l.val(r,axis) for i in deps for r in ls[i] for axis in l.AXES):
+                l.fail('Sources avec axes analytiques : ventilation manuelle requise pour la sortie partielle.')
+        key=asset['id'];label=('Sortie partielle immobilisation - ' if partial else 'Sortie immobilisation - ')+info['code'][:80];vna=removed_gross-removed_accum
+        line(acc['id'],removed_accum,label);line(nb['id'],vna,label);line(aid,-removed_gross,label)
+        source={'asset':asset,'movement':mov,'entries':[(es[i],sorted(ls[i],key=lambda r:r['id'])) for i in sorted(deps)]};summary={'gross':l.fmt(removed_gross),'depreciation':l.fmt(removed_accum),'nbv':l.fmt(vna),'documentary_proceeds_ex_tax':l.fmt(proceeds),'documentary_difference_before_cost_tax':l.fmt(proceeds-vna),'sale_entry_included':False}
+        if partial:
+            summary.update({'original_gross':l.fmt(gross),'original_accumulated':l.fmt(accum),'remaining_gross':l.fmt(gross-removed_gross),'remaining_depreciation':l.fmt(accum-removed_accum),'remaining_nbv':l.fmt(gross-removed_gross-accum+removed_accum),'allocation_reference':b.allocation_reference,'remaining_schedule_requires_manual_review':True})
+    if any(e['id']!=exclude and e['company']==cid and isinstance(e.get(MARK),dict) and (operation_family(e[MARK].get('kind')),e[MARK].get('source_key'))==(operation_family(b.kind),key) for e in es.values()):l.fail('Une proposition active existe deja pour cette source.',409)
     body=l.EntryInput(revision=b.revision,year_id=b.year_id,period_id=b.period_id,journal_id=b.journal_id,accounting_date=b.accounting_date,entry_number=b.entry_number,piece_reference=b.piece_reference,label=label,lines=rows)
     fake={'rows':{}};e=l.build_entry(fake,rec,cid,body);l.validate_entry({**rec,**c.record_map(fake)},e,fake['rows'][l.LINE],True)
     proof={'schema':ENGINE,'kind':b.kind,'source_key':key,'dependencies':sorted(deps),'source_sha256':s.digest(source),'profile_id':profile['id'],'profile_sha256':pm['sha256'],'configuration':b.model_dump(exclude={'revision'}),'summary':summary};proof['sha256']=s.digest(proof)
@@ -138,7 +162,7 @@ def guard(previous,records,operation=None):
         try:b=ADAPTER.validate_python({'revision':0,**m['configuration']})
         except (ValueError,TypeError,KeyError):l.fail('Configuration RC31.8 invalide.')
         if l.active(r):
-            counts[(r['company'],m['kind'],m['source_key'])]+=1
+            counts[(r['company'],operation_family(m['kind']),m['source_key'])]+=1
             if not m.get('dependencies') or any(x not in es or es[x]['company']!=r['company'] or es[x]['status']!='approved' or x in rev for x in m['dependencies']):l.fail('Source RC31.8 non disponible ou contrepassée.',409)
         if rid==target and act=='edit':l.fail('Retirer et regenerer la proposition.')
         if rid==target and act in ('create_year_end_proposal','submit','review','approve'):
@@ -147,7 +171,7 @@ def guard(previous,records,operation=None):
             if any(l.val(r,k)!=getattr(body,k) for k in ('period_id','journal_id','accounting_date','entry_number','piece_reference','label','piece_date')):l.fail('En-tete RC31.8 incoherent.')
             want=[x.model_dump() for x in body.lines]
             for x in want:x['debit']=l.fmt(l.amount(x['debit']));x['credit']=l.fmt(l.amount(x['credit']))
-            if [{k:l.val(x,k) for k in want[0]} for x in sorted(ls[rid],key=lambda x:l.val(x,'line_number'))]!=want:l.fail('Lignes RC31.8 incoherentes.')
+            if [{k:(l.val(x,k) or "") if k in l.AXES else l.val(x,k) for k in want[0]} for x in sorted(ls[rid],key=lambda x:l.val(x,'line_number'))]!=want:l.fail('Lignes RC31.8 incoherentes.')
     if any(v>1 for v in counts.values()):l.fail('Doublon RC31.8.')
     if any(MARK in r and rid not in records for rid,(code,r) in previous.items()):l.fail('Suppression physique RC31.8 interdite.')
 

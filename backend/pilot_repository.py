@@ -1,0 +1,64 @@
+"""Transactional integrity boundary for the existing pilot (RC32.1 lot 2).
+Caller holds the workspace write lock and owns commit/rollback. No normalized
+ledger cutover, no automatic repair, no disclosure of record data in errors.
+"""
+import json
+from fastapi import HTTPException
+from sqlalchemy import and_, func, select
+
+
+def _reject():
+    raise HTTPException(503, 'Registre SQL incohérent : transaction bloquée. Contrôle administrateur requis.')
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
+def verify_head(conn, space):
+    """Check the complete current snapshot, index, latest events and checkpoint.
+
+    Set-oriented reads (not one query per record); events before the latest
+    are not audited here. The trusted workspace serialization lock is required.
+    Return the verified row revisions; never modify or reconstruct records.
+    """
+    from . import collaboration as c
+    wid, rev = space['id'], space['revision']
+    try:
+        if type(rev) is not int or rev < 0:
+            _reject()
+        state = json.loads(space['state'])
+        expected = c.record_map(state)
+        if len(expected) != sum(len(items) for items in state['rows'].values()):
+            _reject()
+        checkpoint = conn.execute(select(c.index_checkpoints.c.revision).where(c.index_checkpoints.c.workspace_id == wid)).scalar_one_or_none()
+        if checkpoint != rev:
+            _reject()
+        head = conn.execute(select(c.versions.c.revision, c.versions.c.state).where(c.versions.c.workspace_id == wid).order_by(c.versions.c.revision.desc()).limit(1)).mappings().first()
+        if not head or head['revision'] != rev or _canonical(json.loads(head['state'])) != _canonical(state):
+            _reject()
+        ev = c.record_events
+        latest = select(ev.c.record_id, func.max(ev.c.revision).label('latest_revision')).where(ev.c.workspace_id == wid).group_by(ev.c.record_id).subquery()
+        q = select(ev.c.record_id, ev.c.revision, ev.c.form_code, ev.c.payload).join(latest, and_(ev.c.record_id == latest.c.record_id, ev.c.revision == latest.c.latest_revision)).where(ev.c.workspace_id == wid)
+        events = {r['record_id']: r for r in conn.execute(q).mappings()}
+        if events.keys() != expected.keys():
+            _reject()
+        revisions = {}
+        for r in conn.execute(select(c.record_index).where(c.record_index.c.workspace_id == wid)).mappings():
+            rid, rr = r['record_id'], r['revision']
+            if rid not in expected or rid in revisions or type(rr) is not int or not 0 <= rr <= rev:
+                _reject()
+            code, row = expected[rid]
+            wanted = c.record_columns(wid, code, row, rr)
+            if any(r[k] != wanted[k] for k in wanted if k != 'payload'):
+                _reject()
+            canonical = _canonical(row)
+            e = events[rid]
+            if (_canonical(json.loads(r['payload'])) != canonical or e['revision'] != rr or e['form_code'] != code or _canonical(json.loads(e['payload'])) != canonical):
+                _reject()
+            revisions[rid] = rr
+        if revisions.keys() != expected.keys():
+            _reject()
+        return revisions
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        _reject()

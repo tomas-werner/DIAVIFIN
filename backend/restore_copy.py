@@ -18,19 +18,21 @@ def verify(conn):
     count=0;spaces=0;marked=set()
     for w in conn.execute('SELECT id,revision,state FROM pilot_workspaces'):
         spaces+=1;wid,revision,state=w['id'],w['revision'],json.loads(w['state'])
-        latest=conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,revision)).fetchone()
-        if not latest or json.loads(latest['state'])!=state:raise ValueError('Historique et dossier divergent')
+        latest=conn.execute('SELECT revision,state FROM pilot_versions WHERE workspace_id=? ORDER BY revision DESC LIMIT 1',(wid,)).fetchone()
+        if not latest or latest['revision']!=revision or json.loads(latest['state'])!=state:raise ValueError('Historique et dossier divergent')
         cp=conn.execute('SELECT revision FROM pilot_record_checkpoints WHERE workspace_id=?',(wid,)).fetchone()
         if not cp or cp[0]!=revision:raise ValueError('Point de migration absent ou incohérent')
         expected={r['id']:(code,r) for code,rs in state['rows'].items() for r in rs}
         if len(expected)!=sum(map(len,state['rows'].values())):raise ValueError('Identifiants de ligne dupliqués')
         actual={r['record_id']:r for r in conn.execute('SELECT * FROM pilot_records WHERE workspace_id=?',(wid,))}
         if set(expected)!=set(actual):raise ValueError('Registre incomplet ou excédentaire')
+        events={r['record_id']:r for r in conn.execute('SELECT e.record_id,e.revision,e.payload,e.form_code FROM pilot_record_events e JOIN (SELECT record_id,max(revision) AS last_revision FROM pilot_record_events WHERE workspace_id=? GROUP BY record_id) m ON e.record_id=m.record_id AND e.revision=m.last_revision WHERE e.workspace_id=?',(wid,wid))}
+        if set(events)!=set(expected):raise ValueError('Historique de ligne incomplet ou excédentaire')
         for rid,(code,row) in expected.items():
             a=actual[rid]
-            if json.loads(a['payload'])!=row or a['form_code']!=code or a['revision']>revision or a['company_id']!=(row.get('company') or None) or a['fiscal_year_id']!=(row.get('year') or None) or a['status']!=row['status'] or bool(a['deleted'])!=bool(row.get('deleted')):raise ValueError('Valeur ou contexte du registre incohérent')
-            event=conn.execute('SELECT payload,form_code FROM pilot_record_events WHERE workspace_id=? AND record_id=? AND revision=?',(wid,rid,a['revision'])).fetchone()
-            if not event or json.loads(event['payload'])!=row or event['form_code']!=code:raise ValueError('Historique de ligne incohérent')
+            if json.loads(a['payload'])!=row or a['form_code']!=code or not 0<=a['revision']<=revision or a['company_id']!=(row.get('company') or None) or a['fiscal_year_id']!=(row.get('year') or None) or a['status']!=row['status'] or bool(a['deleted'])!=bool(row.get('deleted')):raise ValueError('Valeur ou contexte du registre incohérent')
+            event=events[rid]
+            if event['revision']!=a['revision'] or json.loads(event['payload'])!=row or event['form_code']!=code:raise ValueError('Historique de ligne incohérent')
             if code=='reporting.report_snapshot':
                 raw=row['values'].get('frozen_payload')
                 try:p=json.loads(raw) if isinstance(raw,str) else raw

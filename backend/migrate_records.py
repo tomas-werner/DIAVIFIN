@@ -24,15 +24,9 @@ def run(apply=False):
                 c.ensure_record_index(conn,space);result['migrated']+=1
             elif checkpoint!=space['revision']:
                 raise RuntimeError(f'{wid}: révision index incohérente. Ne pas écraser, restaurer/diagnostiquer.')
-            actual={r['record_id']:dict(r) for r in conn.execute(select(c.record_index).where(c.record_index.c.workspace_id==wid)).mappings()}
-            if set(expected)!=set(actual):raise RuntimeError(f'{wid}: clés du registre différentes du dossier.')
-            for rid,(code,row) in expected.items():
-                indexed=actual[rid]
-                wanted=c.record_columns(wid,code,row,indexed['revision'])
-                if any(indexed[k]!=wanted[k] for k in wanted if k!='payload') or json.loads(indexed['payload'])!=row or indexed['revision']>space['revision']:
-                    raise RuntimeError(f'{wid}/{rid}: valeurs ou contexte incohérents.')
-                event=conn.execute(select(c.record_events.c.payload,c.record_events.c.form_code).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==rid,c.record_events.c.revision==indexed['revision'])).mappings().first()
-                if not event or json.loads(event['payload'])!=row or event['form_code']!=code:raise RuntimeError(f'{wid}/{rid}: historique incohérent.')
+            from backend.pilot_repository import verify_head
+            try:verify_head(conn,space)
+            except Exception as exc:raise RuntimeError(f'{wid}: incohérence du registre; ne pas écraser, restaurer/diagnostiquer.') from exc
             result['records']+=len(expected)
     return result
 

@@ -20,6 +20,7 @@ STARTER=[('1111','Capital social','equity','credit'),('1481','Emprunts auprès d
 # PCSI 2022 selected subdivisions; user opts in, existing codes never overwritten.
 PCSI=[('34553','TVA récupérable sur dépenses de fonctionnement','asset','debit'),('34581','TVA à régulariser sur avances acquéreurs','asset','debit'),('44581','TVA à régulariser sur acomptes reçus','liability','credit'),('51111','Chèques en portefeuille','asset','debit'),('51112','Chèques à l’encaissement','asset','debit'),('71211','Ventes de logements','income','credit'),('71212','Ventes de terrains lotis','income','credit'),('71213','Ventes de locaux d’activité','income','credit'),('71218','Ventes autres biens produits','income','credit'),('71241','Prestations de services','income','credit'),('71244','Loyers','income','credit')]
 JOURNALS=[('AC','Achats','purchase'),('VT','Ventes','sale'),('BQ','Banque','bank'),('CA','Caisse','cash'),('OD','Opérations diverses','general'),('AN','À-nouveaux','opening')]
+AXES={'project_id':'core.project','cost_center_id':'core.cost_center','establishment_id':'core.establishment'}
 ZERO=Decimal(0)
 def fail(msg,code=422):raise HTTPException(code,msg)
 def managed(r):return r.get('ledger_version')==1 and type(r.get('ledger_version')) is int
@@ -36,6 +37,19 @@ def row(code,records,rid,cid,year=None):
     return r
 
 def val(r,k):return r['values'].get(k)
+def line_axes(records, values, company, new_assignment=False):
+    """Explicit assignments only; never infer an axis from a project or invoice."""
+    axes={}
+    for field,form in AXES.items():
+        rid=values.get(field)
+        if rid is None or rid=='':continue
+        if not isinstance(rid,str) or len(rid)>128:fail('Identifiant analytique invalide.')
+        ref=row(form,records,rid,company)
+        if ref.get('year') not in (None,'') or not text(val(ref,'code'),200):fail('Référentiel analytique invalide.')
+        if new_assignment and form!='core.project' and val(ref,'active') in (False,'false','0',0):fail('Axe analytique inactif pour une nouvelle affectation.')
+        axes[field]=rid
+    return axes
+
 def group(records):
     entries={rid:r for rid,(code,r) in records.items() if code==ENTRY and managed(r) and active(r)}
     lines=defaultdict(list)
@@ -72,6 +86,7 @@ def validate_entry(records,e,ls,require_open=False):
         if not isinstance(ac,str) or not re.fullmatch('[1-8][0-9]{3,15}',ac) or l.get('ledger_account_code')!=ac or (val(a,'account_class') not in (None,'',ac[0])):fail('Compte CGNC non reconnu ou code modifié.')
         if opening and ac[0] not in '12345':fail('Les à-nouveaux sont réservés aux classes de bilan 1 à 5.')
         if require_open and (val(a,'active') is False or str(val(a,'active')).lower() in ('false','0') or any(code==ACCOUNT and active(r) and r['id']!=aid and r.get('company')==cid and (val(r,'parent_id')==aid or (isinstance(val(r,'code'),str) and val(r,'code').startswith(ac) and len(val(r,'code'))>len(ac))) for code,r in records.values())):fail('Compte inactif ou compte collectif non mouvementable.')
+        line_axes(records,w,cid,require_open and not e.get('ledger_reversal_of'))
         de,cr=amount(w.get('debit')),amount(w.get('credit'))
         if (de>0)==(cr>0) or not text(w.get('label')):fail('Une seule colonne débit/crédit positive par ligne et libellé obligatoire.')
         ids.add(aid);nums.add(no);totals[0]+=de;totals[1]+=cr
@@ -115,7 +130,10 @@ def validate_guard(previous,records,operation=None):
         protected_refs[val(e,'period_id')].update(('start_date','end_date','fiscal_year_id'))
         protected_refs[val(e,'journal_id')].update(('code','journal_type'))
     for ls in old_l.values():
-        for l in ls:protected_refs[val(l,'account_id')].update(('code','account_class'))
+        for l in ls:
+            protected_refs[val(l,'account_id')].update(('code','account_class'))
+            for k in AXES:
+                if val(l,k):protected_refs[val(l,k)].add('code')
     for rid,keys in protected_refs.items():
         if rid not in changed:continue
         a=previous.get(rid);b=records.get(rid)
@@ -136,7 +154,7 @@ def validate_guard(previous,records,operation=None):
             reversals[orig]+=1
             other=entries.get(orig)
             if not other or other['status']!='approved' or other.get('ledger_reversal_of') or iso(val(e,'accounting_date'))<iso(val(other,'accounting_date')):fail('Contrepassation invalide.')
-            sig=lambda ls,rev:Counter((val(l,'account_id'),val(l,'auxiliary_code') or '',amount(val(l,'credit' if rev else 'debit')),amount(val(l,'debit' if rev else 'credit'))) for l in ls)
+            sig=lambda ls,rev:Counter((val(l,'account_id'),val(l,'auxiliary_code') or '',tuple(val(l,k) or '' for k in AXES),amount(val(l,'credit' if rev else 'debit')),amount(val(l,'debit' if rev else 'credit'))) for l in ls)
             if sig(lines[eid],False)!=sig(lines[orig],True):fail('Contrepassation : inversion exacte des lignes obligatoire.')
     if any(n>1 for n in reversals.values()):fail('Une contrepassation active existe déjà.')
 
@@ -144,6 +162,7 @@ class StrictModel(BaseModel):model_config=ConfigDict(extra='forbid')
 class EntryLine(StrictModel):
     account_id:str=Field(min_length=1,max_length=128);label:str=Field(min_length=1,max_length=250);debit:str=Field(max_length=32);credit:str=Field(max_length=32)
     auxiliary_code:str=Field(default='',max_length=120);cheque_number:str=Field(default='',max_length=80);matching_code:str=Field(default='',max_length=80)
+    project_id:str=Field(default='',max_length=128);cost_center_id:str=Field(default='',max_length=128);establishment_id:str=Field(default='',max_length=128)
 class EntryInput(StrictModel):
     revision:StrictInt=Field(ge=0,le=2147483646);year_id:str=Field(min_length=1,max_length=128);period_id:str=Field(min_length=1,max_length=128);journal_id:str=Field(min_length=1,max_length=128);accounting_date:str=Field(min_length=10,max_length=10);piece_date:str=Field(default='',max_length=10);piece_reference:str=Field(min_length=1,max_length=120);entry_number:str=Field(min_length=1,max_length=80);label:str=Field(min_length=1,max_length=250);lines:list[EntryLine]=Field(min_length=2,max_length=200)
 class Action(StrictModel):
@@ -177,7 +196,7 @@ def build_entry(state,rec,cid,b,old=None,orig=None):
         if orig:e['ledger_reversal_of']=orig
         state['rows'].setdefault(ENTRY,[]).append(e)
     for i,x in enumerate(b.lines,1):
-        a=row(ACCOUNT,rec,x.account_id,cid);lv=x.model_dump();lv.update(entry_id=e['id'],line_number=i,debit=fmt(amount(x.debit)),credit=fmt(amount(x.credit)),source_type='manual')
+        a=row(ACCOUNT,rec,x.account_id,cid);lv=x.model_dump();lv={k:v for k,v in lv.items() if k not in AXES or v};lv.update(entry_id=e['id'],line_number=i,debit=fmt(amount(x.debit)),credit=fmt(amount(x.credit)),source_type='manual')
         state['rows'].setdefault(LINE,[]).append(mk(cid,b.year_id,lv,ledger_version=1,ledger_account_code=val(a,'code'),ledger_account_name=val(a,'name') or ''))
     return e
 
@@ -241,7 +260,7 @@ def reverse(wid:str,eid:str,b:Reversal,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         space,role,state,rec=locked(conn,wid,user,b.revision);es,ls=group(rec);orig=es.get(eid)
         if not orig or orig['status']!='approved' or orig.get('ledger_reversal_of'):fail('Contrepassation d’une écriture comptabilisée ordinaire uniquement.')
-        body=EntryInput(**b.model_dump(),lines=[EntryLine(account_id=val(l,'account_id'),label='Contrepassation : '+sid(val(l,'label'))[:230],debit=val(l,'credit'),credit=val(l,'debit'),auxiliary_code=val(l,'auxiliary_code') or '',cheque_number=val(l,'cheque_number') or '',matching_code=val(l,'matching_code') or '') for l in sorted(ls[eid],key=lambda r:val(r,'line_number'))]);e=build_entry(state,rec,space['company_id'],body,orig=eid)
+        body=EntryInput(**b.model_dump(),lines=[EntryLine(account_id=val(l,'account_id'),label='Contrepassation : '+sid(val(l,'label'))[:230],debit=val(l,'credit'),credit=val(l,'debit'),auxiliary_code=val(l,'auxiliary_code') or '',cheque_number=val(l,'cheque_number') or '',matching_code=val(l,'matching_code') or '',**{k:val(l,k) or '' for k in AXES}) for l in sorted(ls[eid],key=lambda r:val(r,'line_number'))]);e=build_entry(state,rec,space['company_id'],body,orig=eid)
         return {'id':e['id'],'revision':commit(conn,space,role,user,state,e['id'],'reverse')}
 
 def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='journal'):
@@ -250,8 +269,8 @@ def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='jour
     if y and not any(r['id']==y for r in years):fail('Exercice indisponible.')
     accounts=sorted(by(ACCOUNT),key=lambda r:sid(val(r,'code')));journals=sorted(by(JOURNAL),key=lambda r:sid(val(r,'code')));periods=[r for r in by(PERIOD) if r.get('year')==y]
     def ref(r):return dict(id=r['id'],**{k:r['values'].get(k) for k in ('code','name','label','start_date','end_date','closed','active','journal_type','nature','account_class')})
-    data=[];book=[];balances=defaultdict(lambda:[ZERO]*4);running=defaultdict(lambda:ZERO);legacy=sum(code==ENTRY and active(r) and not managed(r) and r.get('year')==y for code,r in rec.values());total_de=total_cr=ZERO;posted_count=0;opening_count=0
-    for e in sorted((e for e in es.values() if e['year']==y),key=lambda e:(val(e,'accounting_date'),0 if (val(rec[val(e,'journal_id')][1],'code')=='AN' or val(rec[val(e,'journal_id')][1],'journal_type')=='opening') else 1,val(e,'entry_number'),e['id'])):
+    data=[];book=[];analytic=defaultdict(lambda:[ZERO,ZERO,0]);balances=defaultdict(lambda:[ZERO]*4);running=defaultdict(lambda:ZERO);legacy=sum(code==ENTRY and active(r) and not managed(r) and r.get('year')==y for code,r in rec.values());total_de=total_cr=ZERO;posted_count=0;opening_count=0
+    for e in sorted((e for e in es.values() if e['year']==y and e['company']==cid),key=lambda e:(val(e,'accounting_date'),0 if (val(rec[val(e,'journal_id')][1],'code')=='AN' or val(rec[val(e,'journal_id')][1],'journal_type')=='opening') else 1,val(e,'entry_number'),e['id'])):
         j,opening,total=validate_entry(rec,e,ls[e['id']]);posted=e['status']=='approved';posted_count+=int(posted);opening_count+=int(posted and opening)
         if posted:total_de+=total;total_cr+=total
         lines=[];all_lines=sorted(ls[e['id']],key=lambda l:val(l,'line_number'))
@@ -259,6 +278,10 @@ def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='jour
             v=l['values'];de,cr=amount(v['debit']),amount(v['credit']);aid=v['account_id'];opposite=sorted({x['ledger_account_code'] for x in all_lines if amount(val(x,'credit' if de else 'debit'))>0})
             item={**v,'account_code':l['ledger_account_code'],'account_name':l['ledger_account_name'],'counterparties':', '.join(opposite)};lines.append(item)
             if posted:
+                # One tuple per line, including explicit unassigned values; never fan out.
+                if view=='analytic' and item['account_code'][0] in '67':
+                    key=tuple(v.get(k) or '' for k in AXES)+(aid,)
+                    bucket=analytic[key];bucket[0]+=de;bucket[1]+=cr;bucket[2]+=1
                 bal=balances[aid];i=0 if opening else 2;bal[i]+=de;bal[i+1]+=cr;running[aid]+=de-cr
                 if (not account or aid==account) and (not journal or j['id']==journal) and (not q or q.casefold() in (' '.join([sid(val(e,'entry_number')),sid(val(e,'piece_reference')),sid(v.get('label')),sid(v.get('cheque_number')),item['account_code']])).casefold()):book.append(dict(item,entry_number=val(e,'entry_number'),date=val(e,'accounting_date'),piece=val(e,'piece_reference'),journal=val(j,'code'),running=fmt(running[aid]),opening=opening))
         if (not journal or j['id']==journal) and (not account or any(l['account_id']==account for l in lines)) and (not q or q.casefold() in json.dumps([e['values'],lines],ensure_ascii=False).casefold()):data.append(dict(id=e['id'],status=e['status'],reversal_of=e.get('ledger_reversal_of'),proposal=e.get('rc27_proposal'),asset_proposal=e.get('rc273_asset_proposal'),closing_proposal=e.get('rc275_closing_proposal'),year_end_proposal=e.get('rc318_year_end_proposal'),journal=val(j,'code'),**e['values'],total=fmt(total),lines=lines))
@@ -268,21 +291,28 @@ def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='jour
         if aid not in balances:continue
         od,oc,md,mc=balances[aid];net=od-oc+md-mc;op=od-oc
         balance.append(dict(account_id=aid,code=val(a,'code'),name=val(a,'name'),opening_debit=fmt(max(op,ZERO)),opening_credit=fmt(max(-op,ZERO)),movement_debit=fmt(md),movement_credit=fmt(mc),closing_debit=fmt(max(net,ZERO)),closing_credit=fmt(max(-net,ZERO))))
-    selected={'journal':data,'ledger':book,'balance':balance}[view]
-    return dict(year_id=y,years=list(map(ref,years)),periods=list(map(ref,periods)),accounts=list(map(ref,accounts)),journals=list(map(ref,journals)),legacy_count=legacy,posted_count=posted_count,opening_count=opening_count,total_debit=fmt(total_de),total_credit=fmt(total_cr),view=view,total=len(selected),items=selected[offset:offset+limit],note='Périmètre des seules écritures contrôlées et approuvées. Balance partielle tant que reprise et exhaustivité non validées. Les contreparties listées sont les comptes de sens opposé, pas une ventilation individuelle.')
+    analytic_rows=[]
+    for key,(de,cr,n) in sorted(analytic.items()):
+        *axis_ids,aid=key;a=rec[aid][1];ac=val(a,'code')
+        analytic_rows.append({**{k:rid for k,rid in zip(AXES,axis_ids)},'account_code':ac,'account_name':val(a,'name'),
+            'debit':fmt(de),'credit':fmt(cr),'net_charge':fmt(de-cr) if ac[0]=='6' else fmt(ZERO),
+            'net_product':fmt(cr-de) if ac[0]=='7' else fmt(ZERO),'line_count':n})
+    dimensions={k:[ref(r) for r in sorted(by(form),key=lambda r:(sid(val(r,'code')),r['id'])) if r.get('year') in (None,'')] for k,form in AXES.items()}
+    selected={'journal':data,'ledger':book,'balance':balance,'analytic':analytic_rows}[view]
+    return dict(year_id=y,years=list(map(ref,years)),periods=list(map(ref,periods)),accounts=list(map(ref,accounts)),journals=list(map(ref,journals)),dimensions=dimensions,legacy_count=legacy,posted_count=posted_count,opening_count=opening_count,total_debit=fmt(total_de),total_credit=fmt(total_cr),view=view,total=len(selected),items=selected[offset:offset+limit],note='Classes 6 et 7 des écritures contrôlées approuvées, regroupement par compte et combinaison d’axes ; filtres journal, compte et recherche non appliqués. Périmètre partiel.' if view=='analytic' else 'Périmètre des seules écritures contrôlées et approuvées. Balance partielle tant que reprise et exhaustivité non validées. Les contreparties listées sont les comptes de sens opposé, pas une ventilation individuelle.')
 
 @router.get('/workspaces/{wid}/accounting-ledger')
-def get(wid:str,year_id:str='',journal_id:str='',account_id:str='',q:str=Query(default='',max_length=120),offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100),view:Literal['journal','ledger','balance']='journal',user=Depends(c.require_user)):
+def get(wid:str,year_id:str='',journal_id:str='',account_id:str='',q:str=Query(default='',max_length=120),offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100),view:Literal['journal','ledger','balance','analytic']='journal',user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         space,role=c.indexed_read(conn,wid,user);data=report(c.record_map(json.loads(space['state'])),space['company_id'],year_id,journal_id,account_id,q,offset,limit,view);data.update(label=space['label'],role=role,revision=space['revision']);return data
 
 @router.get('/workspaces/{wid}/accounting-ledger/export')
-def export(wid:str,year_id:str='',view:Literal['ledger','balance']='ledger',user=Depends(c.require_user)):
+def export(wid:str,year_id:str='',view:Literal['ledger','balance','analytic']='ledger',user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         space,_=c.indexed_read(conn,wid,user);result=report(c.record_map(json.loads(space['state'])),space['company_id'],year_id,limit=150001,view=view)
-        cols={'ledger':['date','journal','entry_number','piece','account_code','account_name','label','auxiliary_code','debit','credit','counterparties','cheque_number','matching_code','running','opening'],'balance':['code','name','opening_debit','opening_credit','movement_debit','movement_credit','closing_debit','closing_credit']}[view]
+        cols={'ledger':['date','journal','entry_number','piece','account_code','account_name','label','auxiliary_code','debit','credit','counterparties','cheque_number','matching_code','running','opening'],'balance':['code','name','opening_debit','opening_credit','movement_debit','movement_credit','closing_debit','closing_credit'],'analytic':['project_id','cost_center_id','establishment_id','account_code','account_name','debit','credit','net_charge','net_product','line_count']}[view]
         f=io.StringIO();w=csv.writer(f,delimiter=';');w.writerow(cols)
         def safe(k,v):
-            s=str(v if v is not None else '');return "'"+s if s and k not in ('debit','credit','running','opening_debit','opening_credit','movement_debit','movement_credit','closing_debit','closing_credit') and (s[:1] in '\t\r\n' or s.lstrip()[:1] in ('=','+','-','@')) else s
+            s=str(v if v is not None else '');return "'"+s if s and k not in ('debit','credit','running','opening_debit','opening_credit','movement_debit','movement_credit','closing_debit','closing_credit','net_charge','net_product','line_count') and (s[:1] in '\t\r\n' or s.lstrip()[:1] in ('=','+','-','@')) else s
         for r in result['items']:w.writerow([safe(k,r.get(k)) for k in cols])
         return Response('\ufeff'+f.getvalue(),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':f'attachment; filename="diavifin-{view}.csv"','Cache-Control':'no-store'})

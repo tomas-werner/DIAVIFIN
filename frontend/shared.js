@@ -60,19 +60,20 @@ async function saveShared(){
   }finally{sharedSaving=false;$('#shell').inert=false;$('#overlay').inert=false;sharedBar()}
 }
 let recordRegisterOffset=0;
-async function sharedRecordRegister(offset=0,filter='',yearOnly=false,statusFilter='',archived=false){
+async function sharedRecordRegister(offset=0,filter='',yearOnly=false,statusFilter='',archived=false,expectedRevision=null){
   try{
     const params=new URLSearchParams({offset:String(offset),limit:'30',include_deleted:String(archived)});
+    if(expectedRevision!==null)params.set('expected_workspace_revision',String(expectedRevision));
     if(filter)params.set('form_code',filter);
     if(yearOnly&&S.prefs.year)params.set('year_id',S.prefs.year);
     if(statusFilter)params.set('status',statusFilter);
     const d=await sharedApi('/records?'+params.toString());recordRegisterOffset=offset;
     const content=`<div class="notice">Registre des enregistrements sauvegardés sur le serveur. Les brouillons non enregistrés n'y figurent pas. Les imports Sage restent stockés séparément dans l'instantané.</div><div class="formgrid"><div><label>Formulaire</label><select id="recordFilter"><option value="">Tous les formulaires</option>${allForms().map(f=>`<option value="${esc(f.code)}" ${filter===f.code?'selected':''}>${esc(f.label)}</option>`).join('')}</select></div><div><label>Statut</label><select id="recordStatus"><option value="">Tous</option>${S.workflow.map(x=>`<option value="${esc(x)}" ${statusFilter===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div><div><label><input id="recordYear" type="checkbox" ${yearOnly?'checked':''} ${S.prefs.year?'':'disabled'}> Exercice sélectionné</label><label><input id="recordArchived" type="checkbox" ${archived?'checked':''}> Inclure corbeille</label></div><div><button id="recordSearch" class="primary small">Filtrer</button></div></div><div class="tablewrap"><table><thead><tr><th>Formulaire</th><th>Enregistrement</th><th>Statut</th><th>Révision</th><th>Historique</th></tr></thead><tbody>${d.records.map(x=>`<tr><td>${esc(formOf(x.form_code)?.label||x.form_code)}</td><td>${esc(rowLabel(x.record))}</td><td>${esc(x.record.deleted?'Archivé':x.record.status)}</td><td>${esc(x.revision)}</td><td><button class="small record-history" data-rid="${esc(x.record.id)}">Voir</button></td></tr>`).join('')}</tbody></table></div><p class="sub">${d.total} enregistrement(s) · dossier version ${d.workspace_revision} · ${d.total?offset+1:0}–${offset+d.records.length}</p>`;
     showDialog('Registre SQL','Index transactionnel et historique individuel',content,`<button id="recordPrev" ${offset<=0?'disabled':''}>Précédent</button><button id="recordNext" ${offset+30>=d.total?'disabled':''}>Suivant</button>${btn('close','','Fermer')}`);
-    const refresh=(o)=>sharedRecordRegister(o,$('#recordFilter').value,$('#recordYear').checked,$('#recordStatus').value,$('#recordArchived').checked);
-    $('#recordSearch').onclick=()=>refresh(0);$('#recordPrev').onclick=()=>refresh(Math.max(0,offset-30));$('#recordNext').onclick=()=>refresh(offset+30);
+    const refresh=(o,revision)=>sharedRecordRegister(o,filter,yearOnly,statusFilter,archived,revision);
+    $('#recordSearch').onclick=()=>sharedRecordRegister(0,$('#recordFilter').value,$('#recordYear').checked,$('#recordStatus').value,$('#recordArchived').checked);$('#recordPrev').onclick=()=>refresh(Math.max(0,offset-30),d.workspace_revision);$('#recordNext').onclick=()=>refresh(offset+30,d.workspace_revision);
     document.querySelectorAll('.record-history').forEach(b=>b.onclick=()=>sharedRowHistory(b.dataset.rid,()=>sharedRecordRegister(offset,filter,yearOnly,statusFilter,archived)));
-  }catch(e){toast(e.message)}
+  }catch(e){toast(e.status===409?'Registre modifié : utilisez Filtrer pour revenir à la première page.':e.message)}
 }
 async function sharedRowHistory(rid,back){
   try{
