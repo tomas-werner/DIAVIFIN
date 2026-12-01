@@ -1,0 +1,17 @@
+# Synthetic recipe, not a production image. Version tags require IT digest pinning.
+FROM node:22-bookworm-slim AS node_runtime
+FROM python:3.12-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+RUN apt-get update && apt-get install -y --no-install-recommends nginx ca-certificates tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-ara libgomp1 libstdc++6 && rm -rf /var/lib/apt/lists/*
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY backend/requirements.txt backend/requirements-postgres.txt backend/requirements-cloud.txt /tmp/requirements/
+RUN python -m pip install -r /tmp/requirements/requirements-cloud.txt && rm -rf /tmp/requirements
+COPY backend/ /app/backend/
+COPY frontend/ /app/frontend/
+COPY database/ /app/database/
+COPY tools/ /app/tools/
+COPY DIAVIFIN.html /app/DIAVIFIN.html
+RUN groupadd -g 10001 diavifin && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin diavifin
+USER 10001:10001
+CMD ["python", "-m", "backend.cloud6_host"]

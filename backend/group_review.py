@@ -8,7 +8,7 @@ from typing import Literal
 import csv, io, json, re
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import Field
-from . import collaboration as c, statement_builder as sb, financial_analysis as fa, bi_portfolio as bi
+from . import collaboration as c, statement_builder as sb, financial_analysis as fa, bi_portfolio as bi, group_scope as gs
 from .accounting_review import LIMIT
 
 router=APIRouter(prefix='/api/collab/group-review',tags=['group-review'])
@@ -42,9 +42,10 @@ class Request(sb.StrictBody):
     confirm_policies:bool=False
     members:list[Member]=Field(min_length=2,max_length=6)
     matches:list[Match]=Field(default_factory=list,max_length=200)
+    ownership:list[gs.Holding]|None=Field(default=None,min_length=1,max_length=5)
 class Export(Request):
     expected_digest:str=Field(pattern=r'^[a-f0-9]{64}$')
-    view:Literal['statements','matches','accounts','members']='statements'
+    view:Literal['statements','matches','accounts','members','ownership']='statements'
 
 def clean(x):return ' '.join(x.split())
 def key(x):return clean(x).casefold()
@@ -64,8 +65,9 @@ def identity_keys(company):
     if reg and city:out.append((country,'register',city,reg))
     return out
 
-def dataset(body,user):
-    if not body.confirm_scope or not body.confirm_policies:fail('Confirmer le périmètre, la somme à 100 % et les méthodes comptables comparables.')
+def dataset(body,user,scope_only=False):
+    if scope_only and (body.ownership is None or body.matches):fail('Le contrôle du périmètre exige les participations et aucun rapprochement.')
+    if not body.confirm_scope or not body.confirm_policies:fail('Confirmer le périmètre, les méthodes comparables et la convention à 100 % si agrégation.')
     label=text_required(body.group_label);note=text_required(body.scope_note)
     sels=sorted(body.members,key=lambda x:x.workspace_id)
     ids={s.workspace_id for s in sels}
@@ -91,6 +93,11 @@ def dataset(body,user):
             members.append({**meta,'workspace_id':s.workspace_id,'workspace_label':sp['label'],'revision':sp['revision'],'entity_key':text_required(s.entity_key),'scope_reference':text_required(s.scope_reference),'role':'parent' if s.workspace_id==body.parent_workspace else 'member','aggregation_weight':'1.0000','accounting_standard':co['values'].get('accounting_standard')})
             for r in acc:
                 accounts[(s.workspace_id,r['account_id'])]={**r,'workspace_id':s.workspace_id,'entity_key':text_required(s.entity_key),'receipt_id':s.receipt_id,'source_digest':meta['source_digest']}
+        ownership=gs.review(body.parent_workspace,members,body.ownership) if body.ownership is not None else None
+        if scope_only:
+            data={'version':'diavifin.group-scope-paper.v1','state':'documentary_scope_only','group_label':label,'scope_note':note,'scope_confirmed':True,'policies_confirmed':True,'parent_workspace':body.parent_workspace,'currency':baseline[-1],'period_start':baseline[0],'period_end':baseline[1],'members':[{**m,'aggregation_weight':None} for m in members],'scope_review':ownership,'ownership':ownership['rows']}
+            data['digest']=sb.digest(data);return data
+        if ownership is not None and not ownership['eligible_for_aggregation']:fail('Périmètre incompatible avec le papier à 100 % : consulter les blocages du contrôle des participations.')
         net=dict(gross);matches=[]
         # Accept declared mismatches as review items; never silently eliminate min(a,b).
         for m in sorted(body.matches,key=lambda x:key(x.reference)):
@@ -123,11 +130,15 @@ def dataset(body,user):
         if assets!=liabs or assets<0 or any(v[k]<0 for k,spec in sb.BUCKETS.items() if not spec[4]) or rn!=gross['RC15_NET_RESULT']:fail('Éliminations incompatibles avec l’équilibre ou les rubriques du groupe.')
         statements=[{**r,'origin':'group_working_paper','amount':fmt(net[r['line_code']]),'gross':fmt(gross[r['line_code']]),'adjustment':fmt(net[r['line_code']]-gross[r['line_code']])} for r in template]
         account_rows=[{**r,'declared':fmt(used[k]),'eliminated':fmt(applied[k]),'remaining_account_amount':fmt(Decimal(r['amount'])-applied[k])} for k,r in sorted(accounts.items())]
-        data={'version':VERSION,'state':'management_working_paper','group_label':label,'scope_note':note,'scope_confirmed':True,'policies_confirmed':True,'parent_workspace':body.parent_workspace,'currency':baseline[-1],'period_start':baseline[0],'period_end':baseline[1],'members':members,'matches':matches,'statements':statements,'accounts':account_rows,'metrics':fa.metrics(statements),'summary':{'entities':len(members),'matches':len(matches),'differences':sum(x['status']!='matched_declared' for x in matches),'assets':fmt(assets),'sales':fmt(sales),'net_result':fmt(rn),'balance_gap':fmt(assets-liabs),'balance_eliminated':fmt(sum((Decimal(x['eliminated']) for x in matches if x['kind']=='balance'),Z)),'income_eliminated':fmt(sum((Decimal(x['eliminated']) for x in matches if x['kind']!='balance'),Z))},'note':'Somme arithmétique à 100 % sur périmètre déclaré, pas une méthode de consolidation réglementaire. Les pièces réciproques et la détention sont attestées par le demandeur, non vérifiées juridiquement. Les comptes non éliminés ne sont pas assimilés à des encours intragroupe. Pas de titres/participations, goodwill, minoritaires, marges sur stocks, fiscalité différée ni conversion. Aucun enregistrement comptable.'}
+        data={'version':VERSION,'state':'management_working_paper','group_label':label,'scope_note':note,'scope_confirmed':True,'policies_confirmed':True,'parent_workspace':body.parent_workspace,'currency':baseline[-1],'period_start':baseline[0],'period_end':baseline[1],'members':members,'matches':matches,'statements':statements,'accounts':account_rows,'metrics':fa.metrics(statements),'summary':{'entities':len(members),'matches':len(matches),'differences':sum(x['status']!='matched_declared' for x in matches),'assets':fmt(assets),'sales':fmt(sales),'net_result':fmt(rn),'balance_gap':fmt(assets-liabs),'balance_eliminated':fmt(sum((Decimal(x['eliminated']) for x in matches if x['kind']=='balance'),Z)),'income_eliminated':fmt(sum((Decimal(x['eliminated']) for x in matches if x['kind']!='balance'),Z))},'note':'Somme arithmétique à 100 % sur périmètre déclaré, pas une méthode de consolidation réglementaire. Les pièces réciproques et la détention sont attestées par le demandeur, non vérifiées juridiquement. Les comptes non éliminés ne sont pas assimilés à des encours intragroupe. Pas de retraitement des titres de participation, goodwill, intérêts minoritaires, marges sur stocks, fiscalité différée ni conversion. Aucun enregistrement comptable.'}
+        if ownership is not None:data.update(scope_review=ownership,ownership=ownership['rows'])
         data['digest']=sb.digest(data);return data
 
 @router.get('/workspaces')
 def options(user=Depends(c.require_user)):return bi.workspaces(user)
+@router.post('/scope',dependencies=[Depends(c.write_guard)])
+def scope(body:Request,user=Depends(c.require_user)):return dataset(body,user,scope_only=True)
+
 @router.post('/report',dependencies=[Depends(c.write_guard)])
 def report(body:Request,user=Depends(c.require_user)):return dataset(body,user)
 
@@ -135,11 +146,21 @@ FIELDS={
  'statements':['line_code','statement_type','side','line_label','unit','gross','adjustment','amount','origin'],
  'matches':['reference','kind','a_workspace','a_account','b_workspace','b_account','a_bucket','b_bucket','a_amount','b_amount','difference','eliminated','status','evidence_a','evidence_b'],
  'accounts':['workspace_id','entity_key','receipt_id','source_digest','record_id','account_id','account_code','account_name','bucket','amount','rule_id','declared','eliminated','remaining_account_amount'],
+ 'ownership':['workspace_id','company','entity_key','owner_workspace','owner_company','depth','path','method','capital_pct','voting_pct','group_interest_pct','outside_interest_pct','period_covered','effective_from','effective_to','evidence','decision_reference','source_digest','revision','blocker_codes','warning_codes','scope_aggregation_eligible'],
  'members':['workspace_id','workspace_label','revision','company_id','company','entity_key','role','aggregation_weight','scope_reference','receipt_id','balance_snapshot_id','mapping_version','source_digest','source_approved','accounting_standard']}
-NUM={'gross','adjustment','amount','a_amount','b_amount','difference','eliminated','declared','remaining_account_amount','aggregation_weight','revision','mapping_version'}
+NUM={'gross','adjustment','amount','a_amount','b_amount','difference','eliminated','declared','remaining_account_amount','aggregation_weight','revision','mapping_version','depth','capital_pct','voting_pct','group_interest_pct','outside_interest_pct'}
 @router.post('/export',dependencies=[Depends(c.write_guard)])
 def export(body:Export,user=Depends(c.require_user)):
     data=dataset(body,user)
+    return export_data(body,data)
+
+@router.post('/scope-export',dependencies=[Depends(c.write_guard)])
+def scope_export(body:Export,user=Depends(c.require_user)):
+    if body.view!='ownership':fail('Seul le périmètre est exportable depuis ce contrôle.')
+    return export_data(body,dataset(body,user,scope_only=True))
+
+def export_data(body,data):
+    if body.view not in data:fail('Vue non disponible : renseigner les participations.')
     if data['digest']!=body.expected_digest:fail('Sélection, sources ou révision modifiées : recalculer avant export.',409)
     out=io.StringIO(newline='');w=csv.writer(out,delimiter=';',lineterminator='\r\n',quoting=csv.QUOTE_ALL);fields=FIELDS[body.view];prefix=['digest','group_label','scope_note','scope_confirmed','policies_confirmed','parent_workspace','period_start','period_end','currency','state'];w.writerow(prefix+fields)
     for row in data[body.view]:w.writerow([bi.csv_cell(data[k]) for k in prefix]+[row.get(k) if k in NUM else bi.csv_cell(row.get(k)) for k in fields])

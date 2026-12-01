@@ -123,7 +123,9 @@ def engine():
 def _initialize_engine():
     global _engine
     if _engine is None:
-        url = os.environ.get('DIAVIFIN_DATABASE_URL')
+        from .cloud_config import database_url
+        url = database_url()
+        local_default = url is None
         if not url:
             DB_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             url = 'sqlite:///' + DB_PATH.as_posix()
@@ -133,7 +135,7 @@ def _initialize_engine():
         from . import document_vault, financial_server
         if len(meta.tables)!=19:raise RuntimeError('Incomplete pilot model.')
         if url.startswith('postgresql+psycopg:'):
-            from .pilot_transfer import recipe_url
+            from .pg_recipe_url import recipe_url
             url=recipe_url(url)
             candidate=create_engine(url,pool_pre_ping=True,hide_parameters=True,connect_args={'connect_timeout':5})
         else:
@@ -149,7 +151,7 @@ def _initialize_engine():
             candidate.dispose()
             raise
         _engine=candidate
-        if not os.environ.get('DIAVIFIN_DATABASE_URL'):
+        if local_default:
             try: DB_PATH.chmod(0o600)
             except OSError: pass
     return _engine

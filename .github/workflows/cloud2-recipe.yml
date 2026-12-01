@@ -1,0 +1,61 @@
+name: DIAVIFIN cloud infrastructure recipe
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements-cloud.txt httpx
+      - run: python tests/test_cloud_config_rc325a.py
+      - run: python tests/test_cloud_vault_rc325a.py
+      - run: python tests/test_cloud_backup_rc325a.py
+      - run: python tests/test_cloud_projection_rc325a.py
+      - run: python tests/test_cloud_journal_rc325a.py
+      - run: python tests/test_sage_supervision_cloud5.py
+      - run: python tests/test_sage_exchange_rc281.py
+      - run: python tests/test_external_batches_rc315.py
+  postgres-cloud-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: diavifin_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: diavifin_test_cloud_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U diavifin_test -d diavifin_test_cloud_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+      DIAVIFIN_CLOUD2_CI_SOURCE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_cloud_ci
+      DIAVIFIN_CLOUD2_CI_TARGET_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_restore_cloud_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements-cloud.txt httpx
+      - name: Create isolated empty restore target
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          dsn=os.environ['DIAVIFIN_CLOUD2_CI_SOURCE_URL'].replace('postgresql+psycopg://','postgresql://',1)
+          with psycopg.connect(dsn,autocommit=True) as conn:
+              conn.execute('CREATE DATABASE diavifin_test_restore_cloud_ci')
+          PY
+      - run: python tests/test_cloud_postgres_rc325a.py

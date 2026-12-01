@@ -1,0 +1,2 @@
+-r requirements-postgres.txt
+cloudinary>=1.41,<3

@@ -1,0 +1,136 @@
+{
+  "release": "3.0-rc32.5a-cloud6",
+  "scope": "synthetic_local_tests",
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_cloud6_deployment.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 6.39,
+      "output": "PASS deployment profile, loopback mapping, secret isolation and Neon diagnostic failure path\nPASS real verified TLS, proxy headers, MFA, secure session, cross-workspace isolation, logout, rejected untrusted certificate and direct HTTP"
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.11,
+      "output": "PASS RC4 TLS profile: peer/host/origin/protocol, cookie security, authenticated auxiliary tools, admin-only status, body limits, logout and fail-closed configuration."
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 8.17,
+      "output": "PASS route audit: 218 routes, 165 protected route definitions; anonymous GET rejected\nPASS configured TLS profile: real loopback HTTP with simulated trusted proxy headers\nPASS RC20 commissioning: exact schema, read-only DB digest, MFA and explicit policies, independent reviewer candidate, wrong keys, source mismatch, missing table, blocked TLS start and manifest checks"
+    },
+    {
+      "script": "test_cloud_config_rc325a.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 1.55,
+      "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.007s\n\nOK"
+    },
+    {
+      "script": "test_cloud_vault_rc325a.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.62,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.452s\n\nOK"
+    },
+    {
+      "script": "test_cloud_backup_rc325a.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.03,
+      "output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.811s\n\nOK"
+    },
+    {
+      "script": "test_cloud_projection_rc325a.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.79,
+      "output": "PASS injected corruptions rejected with atomic rollback: 12\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL: isolated cloud-projection profile required\nPASS authenticated archive, controlled journal and Sage partition, incoming receipt, privacy, stale digest, damaged archive, distinct target, no source writes"
+    },
+    {
+      "script": "test_cloud_journal_rc325a.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 1.33,
+      "output": "PASS cloud4 offline: exact MAD decimals, invalid input, duplicate keys, target/consent/TLS gates, SQL contract markers; no PostgreSQL execution."
+    },
+    {
+      "script": "test_sage_supervision_cloud5.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 5.27,
+      "output": "PASS Cloud5: supervision, historical mappings, exact balance, absent/extra accounts, stale revisions, independent return diagnostics, existing receipt, access, no business writes."
+    },
+    {
+      "script": "test_access_matrix_rc325a.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.07,
+      "output": "PASS RC32.5A: atomic ACL, year-scoped pagination and globals exclusion, partial token invalidation, valid amount edit, legacy safeguard, role/revision/policy/account conflicts, authorization and restore."
+    },
+    {
+      "script": "test_server_entrypoint_rc17.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.84,
+      "output": "PASS RC17 entrypoint: real loopback HTTP, RC15/16/17/18 routes registered, unauthenticated API denied."
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.43,
+      "output": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite)."
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.42,
+      "output": "PASS RC5 ACL: whole snapshot, atomic batch, value edits on submission, review separation, role changes, generated reports, imports/configuration, vault, strict defaults, revoked membership, restore and audit."
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.47,
+      "output": "PASS static DDL inventory and PostgreSQL pilot compilation; NOT PostgreSQL execution\nPASS RC12 schema drift refusal (SQLite), bridge identifier and reference contracts"
+    }
+  ],
+  "passed": 14,
+  "failed": 0,
+  "not_executed": [
+    {
+      "test": "Docker image build and compose smoke",
+      "reason": "Docker absent; workflow cloud6-recipe.yml provided"
+    },
+    {
+      "test": "Real PostgreSQL 16 cloud6 diagnostic",
+      "reason": "psycopg and server absent; workflow provided"
+    },
+    {
+      "test": "Real private Neon and Cloudinary",
+      "reason": "No private credentials or external authorization"
+    },
+    {
+      "test": "Native Sage and deployment",
+      "reason": "No actual Sage instance or target infrastructure"
+    }
+  ],
+  "initial_regression_failure": {
+    "script": "test_deployment_rc4.py",
+    "reason": "Stale RC32.1B assertion present in cloud5 baseline; operations API already reports RC32.1E. Corrected assertion, added separate release field and retested; no historical API version change."
+  },
+  "static_checks": {
+    "compose_yaml_parsed": true,
+    "workflow_yaml_parsed": true,
+    "docker_available": false,
+    "nginx_available": true,
+    "openssl_available": true
+  }
+}

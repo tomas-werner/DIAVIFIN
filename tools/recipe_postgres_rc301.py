@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '3.0 RC32.4B'
+VERSION = '3.0 RC32.5A'
 ADMIN_DB = 'diavifin_test_rc301_admin'
 USER = 'diavifin_test'
 # An explicit URL goes only to tests that expect a PG destination/runtime.
@@ -62,11 +62,32 @@ PROFILES = {
         ('psql','database/RC312_unified_audit.sql'),
         ('psql','database/RC321_reconciliation_audit.sql'),
         ('psql','database/RC321F_budget_projection_audit.sql'))),
+    'cloud-projection': (False, (('bash','database/recipe_normalized.sh'),
+        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
+        ('psql','database/migrations/020_integrity_RC261.sql'),
+        ('psql','database/migrations/021_business_relations_RC262.sql'),
+        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
+        ('psql','database/migrations/023_journal_analytic_RC321D.sql'),
+        ('psql','database/migrations/024_budget_grain_RC321E.sql'),
+        ('psql','database/RC321E_budget_grain_test.sql'),
+        ('python','tests/test_cloud_projection_rc325a.py','--postgres'),
+        ('psql','database/RC312_unified_audit.sql'),
+        ('psql','database/RC321_reconciliation_audit.sql'))),
+    'cloud-journal': (False, (('bash','database/recipe_normalized.sh'),
+        ('psql','database/migrations/019_ledger_bridge_RC26.sql'),
+        ('psql','database/migrations/020_integrity_RC261.sql'),
+        ('psql','database/migrations/021_business_relations_RC262.sql'),
+        ('psql','database/migrations/022_legacy_normalization_RC311.sql'),
+        ('psql','database/migrations/023_journal_analytic_RC321D.sql'),
+        ('psql','database/migrations/024_budget_grain_RC321E.sql'),
+        ('psql','database/migrations/025_cloud4_transaction_recipe.sql'),
+        ('python','tests/test_cloud_journal_rc325a.py','--postgres'))),
     'bridge': (True, (('bash', 'database/recipe_normalized.sh'), ('python', 'tests/test_normalized_bridge.py'))),
     'projection': (True, (('bash', 'database/recipe_projection_rc13.sh'),)),
     'commercial': (True, (('bash', 'database/recipe_commercial_rc21.sh'),)),
     'pilot': (True, (('bash', 'database/recipe_pilot_rc12.sh'), ('python', 'tests/test_records.py'))),
     'pilot-repository': (True, (('python', 'tests/test_pilot_repository_rc321b.py'), ('psql','database/RC321B_pilot_head_audit.sql'))),
+    'access-matrix': (True, (('python','tests/test_access_matrix_rc325a.py'),)),
     'acl': (True, (('python', 'tests/test_read_access_rc6.py'),)),
     'team': (True, (('python', 'tests/test_team_work_rc8.py'),)),
     'transfer': (True, (('bash', 'database/recipe_pilot_transfer_rc14.sh'),)),
@@ -97,6 +118,10 @@ PROFILES = {
     'vat-declaration-review': (True, (('python', 'tests/test_vat_declaration_review_rc323b.py'),)),
     'vat-timing': (True, (('python', 'tests/test_vat_timing_rc319.py'),)),
     'financial-diagnostic': (True, (('python','tests/test_financial_diagnostic_rc324b.py'),)),
+    'financial-scoring': (True, (('python','tests/test_financial_scoring_rc324c.py'),)),
+    'direction-cockpit': (True, (('python','tests/test_direction_cockpit_rc324f.py'),)),
+    'group-scope': (True, (('python','tests/test_group_scope_rc324e.py'),)),
+    'valuation-review': (True, (('python','tests/test_valuation_review_rc324d.py'),)),
     'financial-quality': (True, (('python','tests/test_financial_quality_rc324a.py'),)),
     'advanced-finance': (True, (('python','tests/test_advanced_finance_rc320.py'),)),
     'vat-review': (True, (('python', 'tests/test_vat_reconciliation_rc317.py'),)),
@@ -111,7 +136,7 @@ def clean_environment(source):
 def env_for(base, profile, port, password, tempdir):
     if profile != 'admin' and profile not in PROFILES:
         raise ValueError('Unknown profile')
-    db = 'diavifin_test_rc301_' + profile.replace('-', '_')
+    db = {'cloud-projection':'diavifin_test_normalized_cloud3','cloud-journal':'diavifin_test_normalized_cloud4'}.get(profile,'diavifin_test_rc301_' + profile.replace('-', '_'))
     if not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', db):
         raise ValueError('Invalid generated database identifier')
     if not 1024 <= port <= 65535 or not re.fullmatch(r'[0-9a-f]{48}', password):
@@ -247,7 +272,9 @@ def execute(report, profiles, timeout):
                         sql = 'SELECT count(*) FROM ledger_projection.snapshot'
                     elif profile == 'budget-unified':
                         sql = "SELECT count(*) FROM planning.budget_line b JOIN pilot_bridge.source_map m ON m.target_table='planning.budget_line' AND m.target_id=b.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=m.workspace_id AND p.company_id=b.company_id AND p.source_revision=m.source_revision"
-                    elif profile == 'unified':
+                    elif profile == 'cloud-journal':
+                        sql = "SELECT count(*) FROM cloud4.submission s JOIN accounting.journal_entry e ON (e.company_id,e.id)=(s.company_id,s.entry_id) WHERE s.state='approved' AND e.posting_state='posted' AND e.validation_status='validated'"
+                    elif profile in {'unified','cloud-projection'}:
                         sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON m.workspace_id=s.workspace_id AND m.company_id=s.company_id AND m.source_revision=s.revision AND m.source_state_sha256=s.source_sha256 JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
                     elif profile in {'bridge', 'projection', 'commercial', 'legacy'}:
                         sql = 'SELECT count(*) FROM pilot_bridge.source_map'

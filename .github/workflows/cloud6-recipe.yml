@@ -1,0 +1,72 @@
+name: DIAVIFIN private HTTPS and PostgreSQL diagnostic
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  https-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y nginx openssl tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra
+      - run: python -m pip install -r backend/requirements-cloud.txt httpx
+      - run: python tests/test_cloud6_deployment.py
+      - name: Prepare isolated synthetic fixture
+        run: |
+          mkdir -m 700 cloud6-recipe-data
+          mkdir -m 755 cloud6-recipe-tls
+          python - <<'PY'
+          from pathlib import Path
+          from tests.test_cloud6_deployment import seed
+          seed(Path('cloud6-recipe-data').resolve())
+          PY
+          chmod 600 cloud6-recipe-data/*
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout cloud6-recipe-tls/server.key -out cloud6-recipe-tls/server.pem
+          cp cloud6-recipe-tls/server.pem cloud6-recipe-tls/ca.pem
+          chmod 600 cloud6-recipe-tls/server.key
+          chmod 644 cloud6-recipe-tls/*.pem
+          sudo chown -R 10001:10001 cloud6-recipe-data cloud6-recipe-tls
+      - run: docker compose -f compose.cloud6.yaml config --quiet
+      - run: docker compose -f compose.cloud6.yaml up --build -d --wait --wait-timeout 150
+      - name: Verify trusted HTTPS and no published API port
+        run: |
+          curl --fail --cacert cloud6-recipe-tls/ca.pem https://localhost:8443/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert cloud6-recipe-tls/ca.pem https://localhost:8443/api/collab/workspaces)" = 401
+          docker inspect "$(docker compose -f compose.cloud6.yaml ps -q recipe)" --format '{{json .NetworkSettings.Ports}}' | python -c 'import json,sys; p=json.load(sys.stdin); assert not p.get("8080/tcp"); assert p["8443/tcp"]==[{"HostIp":"127.0.0.1","HostPort":"8443"}]'
+      - if: always()
+        run: docker compose -f compose.cloud6.yaml down --remove-orphans
+  postgres-readonly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cloud6_owner
+          POSTGRES_PASSWORD: synthetic-cloud6-owner-only
+          POSTGRES_DB: diavifin_test_cloud6_ci
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U cloud6_owner -d diavifin_test_cloud6_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+      DIAVIFIN_CLOUD6_CI_URL: postgresql+psycopg://cloud6_owner:synthetic-cloud6-owner-only@127.0.0.1:5432/diavifin_test_cloud6_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements-cloud.txt httpx
+      - run: python tests/test_cloud6_postgres.py

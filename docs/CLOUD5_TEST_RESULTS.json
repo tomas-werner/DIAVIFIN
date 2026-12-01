@@ -1,0 +1,113 @@
+{
+  "release": "3.0-rc32.5a-cloud5",
+  "scope": "synthetic local only",
+  "local_scripts_passed": 15,
+  "local_scripts_total": 16,
+  "local_scripts": [
+    {
+      "script": "test_sage_supervision_cloud5",
+      "result": "passed",
+      "seconds": 6.07,
+      "output": "PASS Cloud5: supervision, historical mappings, exact balance, absent/extra accounts, stale revisions, independent return diagnostics, existing receipt, access, no business writes.\n"
+    },
+    {
+      "script": "smoke_sage_supervision_cloud5",
+      "result": "passed",
+      "seconds": 6.28,
+      "output": "PASS Cloud5 Chromium: supervision, mappings, comparison, export, invalidation and mobile width.\n"
+    },
+    {
+      "script": "test_sage_exchange_rc281",
+      "result": "passed",
+      "seconds": 5.73,
+      "output": "PASS RC28.1: controlled mapping, duplicate reservation, stale revision, exact reconciliation, distinct reviewer, immutable receipt, external ID uniqueness, restore, permissions.\n"
+    },
+    {
+      "script": "smoke_sage_exchange_rc281",
+      "result": "passed",
+      "seconds": 7.52,
+      "output": "Bundle scope: public demo\nPASS RC28.1 Chromium: mapping, preview, stale form, reservation, download, independent reconciliation, local status and mobile.\n"
+    },
+    {
+      "script": "test_sage_intake_rc11",
+      "result": "passed",
+      "seconds": 3.68,
+      "output": "PASS RC11: strict source format, exact decimals, net RAN, atomic balance draft, permissions, duplicate/replay, immutable receipts, provenance and changed draft detection.\n"
+    },
+    {
+      "script": "test_external_adapter_rc283",
+      "result": "passed",
+      "seconds": 7.8,
+      "output": "PASS RC28.3: strict envelope, scope, replay, version conflicts, one-to-one mapping, independent review, drift, immutable receipts, restoration, permissions.\nPASS RC28.3 business: explicit payment decimals, property title, invoice header and party references.\nPASS RC28.3 Sage: external dossier consistency with RC28.1; no native transmission.\n"
+    },
+    {
+      "script": "test_external_batches_rc315",
+      "result": "passed",
+      "seconds": 4.28,
+      "output": "PASS RC31.5: preflight without writes, row conflicts, identity isolation, actor/revision/hash, transactional rollback, exact replay, mixed lots, review, immutability, complete groups, restore and revocation.\n"
+    },
+    {
+      "script": "test_cloud_projection_rc325a",
+      "result": "passed",
+      "seconds": 4.79,
+      "output": "PASS injected corruptions rejected with atomic rollback: 12\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL: isolated cloud-projection profile required\nPASS authenticated archive, controlled journal and Sage partition, incoming receipt, privacy, stale digest, damaged archive, distinct target, no source writes\n"
+    },
+    {
+      "script": "test_cloud_journal_rc325a",
+      "result": "passed",
+      "seconds": 1.26,
+      "output": "PASS cloud4 offline: exact MAD decimals, invalid input, duplicate keys, target/consent/TLS gates, SQL contract markers; no PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_access_matrix_rc325a",
+      "result": "passed",
+      "seconds": 4.02,
+      "output": "PASS RC32.5A: atomic ACL, year-scoped pagination and globals exclusion, partial token invalidation, valid amount edit, legacy safeguard, role/revision/policy/account conflicts, authorization and restore.\n"
+    },
+    {
+      "script": "test_server_entrypoint_rc17",
+      "result": "passed",
+      "seconds": 2.79,
+      "output": "PASS RC17 entrypoint: real loopback HTTP, RC15/16/17/18 routes registered, unauthenticated API denied.\n"
+    },
+    {
+      "script": "test_schema_rc12",
+      "result": "passed",
+      "seconds": 2.54,
+      "output": "PASS static DDL inventory and PostgreSQL pilot compilation; NOT PostgreSQL execution\nPASS RC12 schema drift refusal (SQLite), bridge identifier and reference contracts\n"
+    },
+    {
+      "script": "test_cloud_backup_rc325a",
+      "result": "passed",
+      "seconds": 2.76,
+      "output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.865s\n\nOK\n"
+    },
+    {
+      "script": "test_cloud_vault_rc325a",
+      "result": "passed",
+      "seconds": 2.27,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.401s\n\nOK\n"
+    },
+    {
+      "script": "test_cloud_config_rc325a",
+      "result": "passed",
+      "seconds": 1.12,
+      "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.008s\n\nOK\n"
+    },
+    {
+      "script": "test_sage_security_rc25",
+      "result": "blocked_not_executed",
+      "seconds": 0.97,
+      "output": "Explicit disposable database opt-in required; not executed.\n",
+      "reason": "No disposable PostgreSQL recipe opt-in or real server in this environment."
+    }
+  ],
+  "postgresql_real_execution": false,
+  "neon_verified": false,
+  "cloudinary_verified": false,
+  "sage_native_verified": false,
+  "production_authorized": false,
+  "local_scripts_failed": 0,
+  "local_scripts_blocked": 1,
+  "local_scripts_executed": 15
+}

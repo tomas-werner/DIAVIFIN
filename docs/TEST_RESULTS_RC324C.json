@@ -1,0 +1,147 @@
+{
+  "version": "3.0 RC32.4C",
+  "scope": "targeted_local_recipe_synthetic",
+  "finished_utc": "2026-12-01T12:52:11.346366+00:00",
+  "results": [
+    {
+      "script": "test_financial_scoring_rc324c.py",
+      "status": "passed",
+      "seconds": 5.25,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4C: three exact risk bands, 57.5 weighted score, incomplete 75% coverage without reweight, policy validation, two exports, revision/access and no write.\n"
+    },
+    {
+      "script": "smoke_financial_scoring_rc324c.py",
+      "status": "passed",
+      "seconds": 6.47,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4C browser: editable policy, exact weighted score, CSV/JSON, invalidation, missing ratio, mobile.\n"
+    },
+    {
+      "script": "test_financial_diagnostic_rc324b.py",
+      "status": "passed",
+      "seconds": 7.45,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4B: 3 annual sources, 73 series, exact annual deltas and bridges, 4th year scope change, gap/interim/duplicate limits, three exports, stale revision and access guards.\n"
+    },
+    {
+      "script": "test_financial_quality_rc324a.py",
+      "status": "passed",
+      "seconds": 4.82,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4A: 73 traced rows, 31 reconciled buckets, exact unrounded delta, zero attestation versus mapped zero, scope changes, null denominator, 5 inconsistent copies rejected, CSV, access and stale digest.\n"
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 4.82,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.1: verified RC15, 30 indicators + 43 vertical lines, exact ratios, comparative periods, mapping drift, null denominators, CSV trace, revision, stale source, read access.\n"
+    },
+    {
+      "script": "test_statement_builder_rc15.py",
+      "status": "passed",
+      "seconds": 3.96,
+      "explicit_skips": [],
+      "output_tail": "PASS RC15: complete mapping, exact balance/CPC/ESG, zero attestation, missing/duplicate/range controls, role and write policies, CAS, immutable receipt/output, FI integration, stale dependency, filtered access and restore.\n"
+    },
+    {
+      "script": "test_advanced_finance_rc320.py",
+      "status": "passed",
+      "seconds": 4.23,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.0: CAF/DSCR/ROIC workpapers, verified RC15, explicit complements, negative and zero denominator controls, CSV proof, unchanged business records, stale source/revision, restricted access.\n"
+    },
+    {
+      "script": "test_funding_table_rc322b.py",
+      "status": "passed",
+      "seconds": 5.41,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.2B funding: consecutive annual RC15 receipts, balance masses, net variations, stable documented flows, AF negative, zero/missing, total/FRF gap, CSV and digest, stale data, access and no write.\n"
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 4.25,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.2: scenario and stress, exact roll-forward, negative liquidity, signed budget actual, nulls, receipts, revision and export, permissions.\n"
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 4.79,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.3: distinct workspaces, verified sources, 43 lines, symmetric eliminations, unmatched differences, account limits, four CSV views, digest, no financial writes, access denial and stale sources.\n"
+    },
+    {
+      "script": "test_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 4.49,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.4: 2 dossiers, 68 indicators, 6 CSV tables, workbook typed cells, exact values, joins, no formula injection, no write, date compatibility, permissions and stale receipts.\n"
+    },
+    {
+      "script": "test_income_tax_review_rc323c.py",
+      "status": "passed",
+      "seconds": 4.56,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3C: annual verified RC15, nonzero booked tax, pre-tax identity, explicit adjustments, losses, rule dates and zero, no auto regime, negative net, missing, CSV/JSON, stale receipt and export, ACL, read-only.\n"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 5.0,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.2 DDL columns and explicit routes, literal links, frontend and backend syntax, authenticated API dependencies; dynamic URLs not exhaustively audited\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "seconds": 0.87,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "smoke_financial_diagnostic_rc324b.py",
+      "status": "passed",
+      "seconds": 7.95,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4B Chromium: chronological sources, 73 series, exact variations, bridge and three downloads, gap, mobile, stale invalidation.\n"
+    },
+    {
+      "script": "smoke_financial_quality_rc324a.py",
+      "status": "passed",
+      "seconds": 6.38,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4A browser: coverage details, exact components, comparison, account drilldown, CSV, null ratio, mobile and selection invalidation.\n"
+    },
+    {
+      "script": "smoke_financial_analysis_rc291.py",
+      "status": "passed",
+      "seconds": 8.77,
+      "explicit_skips": [],
+      "output_tail": "Bundle scope: private MPI\nPASS RC29.1 browser: selection, comparison, metric drilldown, CSV download, incompatible periods, mobile and local tab (public or private).\n"
+    },
+    {
+      "script": "smoke_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 8.94,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.3 browser: selection, verified sources, symmetric matches, four CSVs, discrepancy, mobile and standalone link.\n"
+    },
+    {
+      "script": "smoke_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 7.14,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.4 browser: select, filter, exact values, two binary downloads, mobile, stale UI and standalone link.\n"
+    }
+  ],
+  "passed": 19,
+  "total": 19,
+  "explicit_skip_count": 0,
+  "browser_scripts": 6,
+  "audit_passed": true,
+  "postgresql_executed": false,
+  "production_authorized": false
+}

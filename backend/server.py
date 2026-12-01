@@ -71,7 +71,8 @@ def index():
 
 @app.get('/api/health')
 def health():
-    return {'app':'DIAVIFIN','version':'3.0-rc32.0','scope':'tls-pilot' if settings.tls else 'local-only','tesseract':bool(shutil.which('tesseract')),'financial_server':bool(shutil.which('node'))}
+    from .release import RELEASE
+    return {'app':'DIAVIFIN','version':'3.0-rc32.0','release':RELEASE,'scope':'tls-pilot' if settings.tls else 'local-only','tesseract':bool(shutil.which('tesseract')),'financial_server':bool(shutil.which('node'))}
 
 async def read_limited(file: UploadFile, limit: int=20*1024*1024):
     data=await file.read(limit+1)
@@ -336,6 +337,12 @@ from backend.write_access import router as write_policy_router
 app.include_router(write_policy_router)
 from backend.read_access import router as read_policy_router
 app.include_router(read_policy_router)
+from backend.access_matrix import router as access_matrix_router
+app.include_router(access_matrix_router)
+
+@app.get('/access-matrix')
+def access_matrix_page():
+    return FileResponse(ROOT/'frontend'/'access_matrix.html', media_type='text/html; charset=utf-8')
 from backend.accounting_review import router as accounting_review_router
 app.include_router(accounting_review_router)
 from backend.document_vault import router as vault_router
@@ -508,6 +515,8 @@ def closing_operations_page(workspace_id:str):
 
 from backend.sage_exchange import router as sage_exchange_router
 app.include_router(sage_exchange_router)
+from backend.sage_supervision import router as sage_supervision_router
+app.include_router(sage_supervision_router)
 
 @app.get("/workspace/{workspace_id}/sage-exchange",include_in_schema=False)
 def sage_exchange_page(workspace_id:str):
@@ -528,6 +537,14 @@ app.include_router(analytic_budget_router)
 @app.get("/workspace/{workspace_id}/analytic-budget",include_in_schema=False)
 def analytic_budget_page(workspace_id:str):
     return FileResponse(ROOT/"frontend"/"analytic_budget.html",media_type="text/html; charset=utf-8")
+
+
+from backend.direction_cockpit import router as direction_cockpit_router
+app.include_router(direction_cockpit_router)
+
+@app.get("/direction-cockpit",include_in_schema=False)
+def direction_cockpit_page():
+    return FileResponse(ROOT/"frontend"/"direction_cockpit.html",media_type="text/html; charset=utf-8")
 
 
 from backend.management_reporting import router as management_reporting_router
@@ -554,6 +571,20 @@ app.include_router(financial_diagnostic_router)
 @app.get("/workspace/{workspace_id}/financial-diagnostic",include_in_schema=False)
 def financial_diagnostic_page(workspace_id:str):
     return FileResponse(ROOT/"frontend"/"financial_diagnostic.html",media_type="text/html; charset=utf-8")
+
+from backend.financial_scoring import router as financial_scoring_router
+app.include_router(financial_scoring_router)
+
+@app.get("/workspace/{workspace_id}/financial-scoring",include_in_schema=False)
+def financial_scoring_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"financial_scoring.html",media_type="text/html; charset=utf-8")
+
+from backend.valuation_review import router as valuation_review_router
+app.include_router(valuation_review_router)
+
+@app.get("/workspace/{workspace_id}/valuation-review",include_in_schema=False)
+def valuation_review_page(workspace_id:str):
+    return FileResponse(ROOT/"frontend"/"valuation_review.html",media_type="text/html; charset=utf-8")
 
 from backend.advanced_finance import router as advanced_finance_router
 app.include_router(advanced_finance_router)

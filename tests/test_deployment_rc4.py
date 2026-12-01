@@ -30,7 +30,9 @@ with tempfile.TemporaryDirectory() as td:
     assert anon.post('/api/ocr',files={'file':('a.png',b'x','image/png')}).status_code==401
     r=a.post('/api/collab/login',json={'login':'admin-rc4','password':'Synthetic-test-1!'});r.raise_for_status();cookie=r.headers['set-cookie'];assert all(x in cookie.lower() for x in ('secure','httponly','samesite=strict'))
     assert a.get('/api/ops/status').json()['production_authorized'] is False
-    status=a.get('/api/ops/status').json();assert status['version']=='3.0 RC32.1B'
+    status=a.get('/api/ops/status').json();assert status['version']=='3.0 RC32.1E'
+    from backend.release import RELEASE
+    assert status['release']==RELEASE
     from tools.recipe_postgres_rc301 import PROFILES
     assert status['postgres_recipe']['profiles']==len(PROFILES) and 'delegation' in PROFILES
     assert a.get('/api/ops/status').json()['postgres_recipe']['automatic_execution'] is False

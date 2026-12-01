@@ -1,0 +1,131 @@
+{
+  "version": "3.0 RC32.4F",
+  "scope": "targeted_local_recipe_synthetic",
+  "finished_utc": "2026-12-01T14:03:56.445026+00:00",
+  "results": [
+    {
+      "script": "test_direction_cockpit_rc324f.py",
+      "status": "passed",
+      "seconds": 5.16,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4F: two dossiers, 22 KPIs, approved budget + actual controlled journal, 25 variance, missing side, overdue 60, coverage, five relational CSVs, stable digest, stale and access gates, no financial write.\n\n"
+    },
+    {
+      "script": "smoke_direction_cockpit_rc324f.py",
+      "status": "passed",
+      "seconds": 6.45,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4F browser: two companies, budget and tax results, filters, full ZIP, stale export, mobile, input invalidation.\n\n"
+    },
+    {
+      "script": "test_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 5.15,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.4: 2 dossiers, 68 indicators, 6 CSV tables, workbook typed cells, exact values, joins, no formula injection, no write, date compatibility, permissions and stale receipts.\n\n"
+    },
+    {
+      "script": "smoke_management_reporting_rc294.py",
+      "status": "passed",
+      "seconds": 5.64,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.4 browser: select, filter, exact values, two binary downloads, mobile, stale UI and standalone link.\n\n"
+    },
+    {
+      "script": "test_analytic_budget_rc321e.py",
+      "status": "passed",
+      "seconds": 4.41,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.1E actual ledger, exact axes, period dates, budget/forecast, approved/work scope, zero/null, signed variance, exclusions, invalid data, stale revisions, exports, outsider, reversal\n\n"
+    },
+    {
+      "script": "smoke_analytic_budget_rc321e.py",
+      "status": "passed",
+      "seconds": 4.94,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.1E Chromium: linked page, exact values, working mode, CSV download, invalidation and stale revision, mobile\n\n"
+    },
+    {
+      "script": "test_tax_calendar_rc323e.py",
+      "status": "passed",
+      "seconds": 3.98,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3E: filed/late, partial, future, missing vs zero, header payment, period coverage, next-year dates, 10 corruptions, scope, ACL, CSV/JSON, stale exports, read-only.\n\n"
+    },
+    {
+      "script": "smoke_tax_calendar_rc323e.py",
+      "status": "passed",
+      "seconds": 5.46,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.3E browser: fiscal calendar, date and horizon, task filters, full CSV, stale export and mobile.\n\n"
+    },
+    {
+      "script": "test_financial_quality_rc324a.py",
+      "status": "passed",
+      "seconds": 4.47,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4A: 73 traced rows, 31 reconciled buckets, exact unrounded delta, zero attestation versus mapped zero, scope changes, null denominator, 5 inconsistent copies rejected, CSV, access and stale digest.\n\n"
+    },
+    {
+      "script": "test_financial_diagnostic_rc324b.py",
+      "status": "passed",
+      "seconds": 5.87,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4B: 3 annual sources, 73 series, exact annual deltas and bridges, 4th year scope change, gap/interim/duplicate limits, three exports, stale revision and access guards.\n\n"
+    },
+    {
+      "script": "test_financial_scoring_rc324c.py",
+      "status": "passed",
+      "seconds": 4.38,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4C: three exact risk bands, 57.5 weighted score, incomplete 75% coverage without reweight, policy validation, two exports, revision/access and no write.\n\n"
+    },
+    {
+      "script": "test_valuation_review_rc324d.py",
+      "status": "passed",
+      "seconds": 3.39,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4D: stored DCF, WACC and ACT/365, enterprise/equity bridge, 3x3 sensitivity, invalid cells, explicit/no terminal, nine inconsistent copies, exports, revision/access, no write.\n\n"
+    },
+    {
+      "script": "test_group_scope_rc324e.py",
+      "status": "passed",
+      "seconds": 5.63,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4E: three real synthetic dossiers, direct/indirect ownership 80/48, exact chain, declared voting and methods, annual coverage gate, 14 invalid trees/inputs, scope and aggregate CSV, no write, access and stale export.\n\n"
+    },
+    {
+      "script": "test_group_review_rc293.py",
+      "status": "passed",
+      "seconds": 4.95,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.3: distinct workspaces, verified sources, 43 lines, symmetric eliminations, unmatched differences, account limits, four CSV views, digest, no financial writes, access denial and stale sources.\n\n"
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "seconds": 4.74,
+      "explicit_skips": [],
+      "output_tail": "PASS RC29.2: scenario and stress, exact roll-forward, negative liquidity, signed budget actual, nulls, receipts, revision and export, permissions.\n\n"
+    },
+    {
+      "script": "test_fiscal_risk_rc323f.py",
+      "status": "passed",
+      "seconds": 17.88,
+      "explicit_skips": [],
+      "output_tail": "PASS calendar risk: unknown coverage, due/late, assigned IDs, filters source, ACL, revision and export\nPASS TVA: recalculation, original issues, digest tampering, wrong workspace, stale parameters\nPASS IS: verified annual RC15 source and both documentary discrepancies\nPASS RAS: verified source and remittance risk with source identifiers\n\n"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 5.03,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.2 DDL columns and explicit routes, literal links, frontend and backend syntax, authenticated API dependencies; dynamic URLs not exhaustively audited\n\n"
+    }
+  ],
+  "total": 17,
+  "passed": 17,
+  "failed_or_skipped": 0,
+  "additional_private_static_audit_passed": true,
+  "production_authorized": false
+}

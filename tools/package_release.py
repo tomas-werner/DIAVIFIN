@@ -121,6 +121,25 @@ ROOT_NAMES.add('LISEZ_MOI_RC324A.md')
 REQUIRED.update({'LISEZ_MOI_RC324A.md','tests/test_financial_quality_rc324a.py','tests/smoke_financial_quality_rc324a.py','docs/V30_RC324A_RELEASE.md','docs/RC324A_ECARTS.json','docs/AUDIT_RC324A.json','docs/TEST_RESULTS_RC324A.json','docs/POSTGRES_STATUS_RC324A.json'})
 ROOT_NAMES.add('LISEZ_MOI_RC324B.md')
 REQUIRED.update({'LISEZ_MOI_RC324B.md','backend/financial_diagnostic.py','frontend/financial_diagnostic.html','tests/test_financial_diagnostic_rc324b.py','tests/smoke_financial_diagnostic_rc324b.py','docs/V30_RC324B_RELEASE.md','docs/RC324B_ECARTS.json','docs/AUDIT_RC324B.json','docs/TEST_RESULTS_RC324B.json','docs/POSTGRES_STATUS_RC324B.json'})
+ROOT_NAMES.add('LISEZ_MOI_RC324C.md')
+REQUIRED.update({'LISEZ_MOI_RC324C.md','backend/financial_scoring.py','frontend/financial_scoring.html','tests/test_financial_scoring_rc324c.py','tests/smoke_financial_scoring_rc324c.py','docs/V30_RC324C_RELEASE.md','docs/RC324C_ECARTS.json','docs/AUDIT_RC324C.json','docs/TEST_RESULTS_RC324C.json','docs/POSTGRES_STATUS_RC324C.json'})
+ROOT_NAMES.add('LISEZ_MOI_RC324D.md')
+REQUIRED.update({'LISEZ_MOI_RC324D.md','backend/valuation_review.py','frontend/valuation_review.html','tests/test_valuation_review_rc324d.py','tests/smoke_valuation_review_rc324d.py','docs/V30_RC324D_RELEASE.md','docs/RC324D_ECARTS.json','docs/AUDIT_RC324D.json','docs/TEST_RESULTS_RC324D.json','docs/POSTGRES_STATUS_RC324D.json'})
+ROOT_NAMES.add('LISEZ_MOI_RC324E.md')
+REQUIRED.update({'LISEZ_MOI_RC324E.md','backend/group_scope.py','tests/test_group_scope_rc324e.py','tests/smoke_group_scope_rc324e.py','docs/V30_RC324E_RELEASE.md','docs/RC324E_ECARTS.json','docs/AUDIT_RC324E.json','docs/TEST_RESULTS_RC324E.json','docs/POSTGRES_STATUS_RC324E.json'})
+ROOT_NAMES.add('LISEZ_MOI_RC324F.md')
+REQUIRED.update({'LISEZ_MOI_RC324F.md','backend/direction_cockpit.py','frontend/direction_cockpit.html','integrations/powerbi/Direction_Cockpit.pq','tests/test_direction_cockpit_rc324f.py','tests/smoke_direction_cockpit_rc324f.py','docs/V30_RC324F_RELEASE.md','docs/RC324F_ECARTS.json','docs/AUDIT_RC324F.json','docs/TEST_RESULTS_RC324F.json','docs/POSTGRES_STATUS_RC324F.json'})
+ROOT_NAMES.update({'LISEZ_MOI_RC325A.md','.env.example','LISEZ_MOI_CLOUD.md','LISEZ_MOI_CLOUD2.md'})
+REQUIRED.update({'LISEZ_MOI_CLOUD2.md','backend/cloud_backup.py','backend/release.py','tests/test_cloud_backup_rc325a.py','tests/test_cloud_postgres_rc325a.py','.github/workflows/cloud2-recipe.yml','docs/CLOUD2_TEST_RESULTS.json'})
+REQUIRED.update({'LISEZ_MOI_RC325A.md','backend/access_matrix.py','frontend/access_matrix.html','tests/test_access_matrix_rc325a.py','tests/smoke_access_matrix_rc325a.py','docs/V30_RC325A_RELEASE.md','docs/RC325A_ECARTS.json','docs/AUDIT_RC325A.json','docs/TEST_RESULTS_RC325A.json','docs/POSTGRES_STATUS_RC325A.json'})
+ROOT_NAMES.add('LISEZ_MOI_CLOUD3.md')
+REQUIRED.update({'LISEZ_MOI_CLOUD3.md','backend/cloud_projection.py','tests/test_cloud_projection_rc325a.py','docs/CLOUD3_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_CLOUD4.md')
+REQUIRED.update({'LISEZ_MOI_CLOUD4.md','backend/cloud_journal.py','database/migrations/025_cloud4_transaction_recipe.sql','tests/test_cloud_journal_rc325a.py','docs/CLOUD4_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_CLOUD5.md')
+REQUIRED.update({'LISEZ_MOI_CLOUD5.md','backend/sage_supervision.py','tests/test_sage_supervision_cloud5.py','tests/smoke_sage_supervision_cloud5.py','docs/CLOUD5_TEST_RESULTS.json'})
+ROOT_NAMES.update({'LISEZ_MOI_CLOUD6.md','Dockerfile.cloud6','.dockerignore','compose.cloud6.yaml'})
+REQUIRED.update({'LISEZ_MOI_CLOUD6.md','Dockerfile.cloud6','.dockerignore','compose.cloud6.yaml','backend/cloud6_host.py','backend/cloud6_preflight.py','tests/test_cloud6_deployment.py','tests/test_cloud6_postgres.py','docs/CLOUD6_TEST_RESULTS.json','.github/workflows/cloud6-recipe.yml'})
 def safe_files():
     files=[]
     for p in ROOT.rglob('*'):
@@ -130,7 +149,7 @@ def safe_files():
         if len(parts)==1:
             if p.name in ROOT_NAMES or p.suffix in {'.bat','.sh'}:files.append(r)
         elif parts[0] in DIRS:
-            if p.suffix in EXTS or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh'}):files.append(r)
+            if p.suffix in EXTS or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt','requirements-cloud.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh'}):files.append(r)
     names={x.as_posix() for x in files};missing=REQUIRED-names
     if missing:raise RuntimeError('Missing release assets: '+', '.join(sorted(missing)))
     return sorted(files,key=lambda p:p.as_posix())

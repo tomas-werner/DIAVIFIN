@@ -140,7 +140,11 @@ async def upload(wid:str,request:Request,user=Depends(c.require_user)):
         existing=conn.execute(select(documents.c.id).where(documents.c.workspace_id==wid,documents.c.scope==scope,documents.c.sha256==digest)).scalar_one_or_none()
         if existing:raise HTTPException(409,'Depot refuse : doublon ou document non disponible.')
         conn.execute(insert(documents).values(**row,nonce=nonce,ciphertext=ciphertext));event(conn,wid,did,user,'deposit')
-    return public(row)
+    # SQL already committed. A failed external copy must not roll back or obscure the deposit.
+    from starlette.concurrency import run_in_threadpool
+    from .cloudinary_storage import mirror_document
+    mirror_status=await run_in_threadpool(mirror_document,nonce,ciphertext)
+    return {**public(row),'cloud_mirror':mirror_status}
 
 @router.get('/{wid}/vault/{did}/download')
 def download(wid:str,did:str,user=Depends(c.require_user)):

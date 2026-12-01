@@ -7,7 +7,7 @@ from backend.archive_key import load_key
 from backend.encrypted_backup import read_key
 from backend.deployment import settings
 
-PACKAGES=['fastapi','uvicorn','SQLAlchemy','cryptography','PyMuPDF','pytesseract','Pillow','openpyxl','python-docx','python-pptx','python-multipart','defusedxml']
+PACKAGES=['fastapi','uvicorn','SQLAlchemy','cryptography','PyMuPDF','pytesseract','Pillow','openpyxl','python-docx','python-pptx','python-multipart','defusedxml','python-dotenv']
 def check(source=None):
     deps={}
     for p in PACKAGES:

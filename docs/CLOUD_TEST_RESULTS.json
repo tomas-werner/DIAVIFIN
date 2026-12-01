@@ -1,0 +1,22 @@
+{
+  "release": "RC32.5A-cloud1",
+  "base": "RC32.5A generaliste archive",
+  "production_authorized": false,
+  "local_tests_passed": [
+    "tests/test_cloud_config_rc325a.py (4 tests; simulated Cloudinary SDK)",
+    "tests/test_cloud_vault_rc325a.py (1 test; real vault API, simulated cloud failure and retry)",
+    "tests/test_document_vault.py",
+    "tests/test_schema_rc12.py (PostgreSQL DDL compilation only)",
+    "tests/test_server_entrypoint_rc17.py (real local HTTP)",
+    "tests/test_pilot_transfer_rc14.py (SQLite transfer only)",
+    "tests/test_access_matrix_rc325a.py",
+    "tests/test_encrypted_backup.py"
+  ],
+  "additional_checks": ["Python compilation", "configuration diagnostic SQLite", "explicit refusal of missing PostgreSQL URL", "release inventory and checksums"],
+  "real_neon_test": "not run: no connection or credentials; psycopg not installed in build environment",
+  "real_cloudinary_test": "not run: no connection or credentials; SDK simulated",
+  "remaining_postgresql_profiles": 47,
+  "github_push": "not performed: network clone and connector unavailable",
+  "schema_change": false,
+  "cloudinary_storage_mode": "encrypted secondary mirror, SQL canonical"
+}

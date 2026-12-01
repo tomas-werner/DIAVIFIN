@@ -1,0 +1,7 @@
+# RC32.4F — Release technique
+
+Base vérifiée : RC32.4E MPI. Nouveau service `backend/direction_cockpit.py`, route UI `/direction-cockpit`, quatre routes API : `GET /api/collab/direction-cockpit/workspaces`, `GET /api/collab/workspaces/{wid}/direction-cockpit`, `POST /api/collab/direction-cockpit/report`, `POST /api/collab/direction-cockpit/export`. Sélections explicites, révisions et droits vérifiés, refus d'une répétition du même dossier, source RC15 revérifiée, budget/journal et calendrier réutilisés sous le même verrou. Export ZIP revalidation du digest ; pas de sauvegarde d'un rapport, pas d'écriture métier. Le modèle relationnel SQL préexistant est inchangé.
+
+Tests synthétiques : deux dossiers, 22 KPI, charge budgétée 100 / réalisée 125 / écart 25, vente budgétée sans réalisé contrôlé (null), paiement fiscal partiel laissant 60 en retard, refus de dossier filtré ou externe, budget brouillon, reçu absent, révision périmée, date invalide, doublon de dossier, empreinte erronée. Exports : schéma, nombres de lignes, clé et empreinte commune, texte CSV échappé. Navigateur : sélection, filtres, export complet, invalidation de l'affichage, stale export, mobile. Non-régression des modules liés. Aucun test Power BI ni PostgreSQL réel. 16 écarts toujours ouverts. Pas d'autorisation de production.
+
+Le lot termine le premier périmètre documentaire de RC32.4, non la validation métier de l'ensemble des analyses financières. Les lots RC32.5 à RC32.8 restent à traiter.

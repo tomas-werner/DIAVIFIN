@@ -1,0 +1,92 @@
+{
+  "release": "3.0-rc32.5a-cloud4",
+  "scope": "synthetic_recipe_only",
+  "local_scripts_passed": 10,
+  "local_scripts": [
+    {
+      "script": "test_accounting_ledger_rc22",
+      "result": "passed"
+    },
+    {
+      "script": "test_cloud_backup_rc325a",
+      "result": "passed"
+    },
+    {
+      "script": "test_cloud_config_rc325a",
+      "result": "passed"
+    },
+    {
+      "script": "test_cloud_journal_rc325a",
+      "result": "passed"
+    },
+    {
+      "script": "test_cloud_projection_rc325a",
+      "result": "passed"
+    },
+    {
+      "script": "test_cloud_vault_rc325a",
+      "result": "passed"
+    },
+    {
+      "script": "test_integrity_rc261_static",
+      "result": "passed"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301",
+      "result": "passed"
+    },
+    {
+      "script": "test_schema_rc12",
+      "result": "passed"
+    },
+    {
+      "script": "test_server_entrypoint_rc17",
+      "result": "passed"
+    }
+  ],
+  "static_schema_inventory": {
+    "tables": 150,
+    "foreign_keys": 727,
+    "errors": 0,
+    "is_postgresql_execution": false
+  },
+  "postgresql_profiles_configured": 49,
+  "cloud4_postgresql_execution": {
+    "version": "3.0 RC32.5A",
+    "scope": "synthetic_disposable_postgresql",
+    "created_utc": "2026-12-01T16:14:37.016962+00:00",
+    "profiles_requested": [
+      "cloud-journal"
+    ],
+    "profiles_passed": [],
+    "steps": [],
+    "prerequisites": {
+      "programs": {
+        "docker": false,
+        "psql": false,
+        "bash": true,
+        "node": true
+      },
+      "modules": {
+        "psycopg": false,
+        "sqlalchemy": true,
+        "fastapi": true,
+        "httpx": true,
+        "openpyxl": true
+      },
+      "local_docker_socket": false
+    },
+    "postgresql_attempted": false,
+    "postgresql_connected": false,
+    "cleanup_passed": null,
+    "production_authorized": false,
+    "production_cutover": false,
+    "status": "blocked_missing_prerequisites",
+    "all_profiles_passed": false
+  },
+  "real_cloud4_postgres_tests_passed": 0,
+  "neon_verified": false,
+  "cloudinary_verified": false,
+  "sage_native_verified": false,
+  "production_authorized": false
+}

@@ -1,0 +1,23 @@
+{
+  "release": "RC32.5A-cloud2",
+  "base": "RC32.5A-cloud1",
+  "local_scripts_passed": [
+    "tests/test_access_matrix_rc325a.py",
+    "tests/test_cloud_backup_rc325a.py",
+    "tests/test_cloud_config_rc325a.py",
+    "tests/test_cloud_vault_rc325a.py",
+    "tests/test_encrypted_backup.py",
+    "tests/test_pilot_transfer_rc14.py",
+    "tests/test_schema_rc12.py",
+    "tests/test_server_entrypoint_rc17.py"
+  ],
+  "scope": "offline SQLAlchemy SQLite, encrypted snapshot, vault and simulated Cloudinary API; PostgreSQL DDL compilation",
+  "source_data_modified_by_backup": false,
+  "pilot_tables_in_backup": 19,
+  "real_postgresql_restore": "not executed here; new PostgreSQL 16 CI job supplied",
+  "real_neon": "not executed; no credentials or psycopg installed",
+  "real_cloudinary": "not executed; SDK simulated",
+  "remaining_existing_postgresql_profiles": 47,
+  "production_authorized": false,
+  "github_push": "not performed"
+}

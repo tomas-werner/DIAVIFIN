@@ -1,0 +1,145 @@
+{
+  "version": "3.0 RC32.5A",
+  "scope": "targeted_local_recipe_synthetic",
+  "finished_utc": "2026-12-01T14:13:58.102488+00:00",
+  "results": [
+    {
+      "script": "test_access_matrix_rc325a.py",
+      "status": "passed",
+      "seconds": 5.95,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.5A: atomic ACL, year-scoped pagination and globals exclusion, partial token invalidation, valid amount edit, legacy safeguard, role/revision/policy/account conflicts, authorization and restore.\n\n"
+    },
+    {
+      "script": "smoke_access_matrix_rc325a.py",
+      "status": "passed",
+      "seconds": 6.44,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.5A browser: explicit year and field scope, atomic save, backend rows, stale policy conflict, reload, mobile.\n\n"
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 4.67,
+      "explicit_skips": [],
+      "output_tail": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n\n"
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "status": "passed",
+      "seconds": 5.77,
+      "explicit_skips": [],
+      "output_tail": "PASS RC5 ACL: whole snapshot, atomic batch, value edits on submission, review separation, role changes, generated reports, imports/configuration, vault, strict defaults, revoked membership, restore and audit.\n\n"
+    },
+    {
+      "script": "test_business_integration_rc7.py",
+      "status": "passed",
+      "seconds": 5.4,
+      "explicit_skips": [],
+      "output_tail": "PASS RC7: balance/journal comparison, missing amounts, discrepancy, filtered edit scope, token tampering, wrong user, replay, revocation, locked parent, restore.\n\n"
+    },
+    {
+      "script": "smoke_read_access_rc6.py",
+      "status": "passed",
+      "seconds": 6.72,
+      "explicit_skips": [],
+      "output_tail": "PASS RC6 Chromium: admin field matrix, portal routing, field-only API responses and live policy refresh, no JS errors.\n\n"
+    },
+    {
+      "script": "smoke_permissions.py",
+      "status": "passed",
+      "seconds": 7.48,
+      "explicit_skips": [],
+      "output_tail": "PASS RC5 Chromium: OTP required and successful login, admin permission matrix, saved policy, own rights dialog, API access boundaries, no JS errors.\n\n"
+    },
+    {
+      "script": "smoke_business_integration_rc7.py",
+      "status": "passed",
+      "seconds": 7.36,
+      "explicit_skips": [],
+      "output_tail": "PASS RC7 Chromium: accounting review, anomaly tab, filtered amount edit, protected values, admin target selection.\n\n"
+    },
+    {
+      "script": "test_collaboration.py",
+      "status": "passed",
+      "seconds": 5.8,
+      "explicit_skips": [],
+      "output_tail": "PASS: authentication, CSRF header, membership, reader rights, stale revisions, company boundaries, no hard deletion, approval separation, history, revocation, persistent restart\nPASS: password rotation, account deactivation, independent SQLite backup\n\n"
+    },
+    {
+      "script": "test_team_work_rc8.py",
+      "status": "passed",
+      "seconds": 5.99,
+      "explicit_skips": [],
+      "output_tail": "PASS RC8: real account assignment, roles, filtered access, permissions, deadlines, log attribution, concurrency, independent approval, return/reassign/cancel, restore tampering.\n\n"
+    },
+    {
+      "script": "test_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 6.16,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.2: versioned routing, threshold inclusive, three independent actors, revocation, snapshot/record/ledger guard, history and restore.\n\n"
+    },
+    {
+      "script": "test_delegations_rc314.py",
+      "status": "passed",
+      "seconds": 6.84,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.4: historic compatibility, bounded delegation, ACL, principal segregation, threshold, future/expiry, pure withdrawal, restore integrity.\n\n"
+    },
+    {
+      "script": "smoke_workflow_builder_rc302.py",
+      "status": "passed",
+      "seconds": 5.56,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.2 browser: create version, reload, audit history, mobile.\n\n"
+    },
+    {
+      "script": "test_restore_copy.py",
+      "status": "passed",
+      "seconds": 3.34,
+      "explicit_skips": [],
+      "output_tail": "PASS restore: verified backup/candidate, original untouched, sessions revoked, no overwrite, logical mismatch rejected.\n\n"
+    },
+    {
+      "script": "test_pilot_transfer_rc14.py",
+      "status": "passed",
+      "seconds": 5.51,
+      "explicit_skips": [],
+      "output_tail": "PASS: full 19-table source inspection, source untouched, proof, vault, MFA and ACL verified\nPASS: independent post-transfer parity of all 19 tables on local target\nPASS: target emptiness, strict types/schema, tampered source refusal, exact readback, atomic rollback\nPASS: post-copy fresh login, preserved MFA replay counter, data, vault, financial proof, team, isolation and concurrent writes; dialect=sqlite\n\n"
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "status": "passed",
+      "seconds": 7.17,
+      "explicit_skips": [],
+      "output_tail": "PASS route audit: 215 routes, 162 protected route definitions; anonymous GET rejected\nPASS configured TLS profile: real loopback HTTP with simulated trusted proxy headers\nPASS RC20 commissioning: exact schema, read-only DB digest, MFA and explicit policies, independent reviewer candidate, wrong keys, source mismatch, missing table, blocked TLS start and manifest checks\n\n"
+    },
+    {
+      "script": "test_direction_cockpit_rc324f.py",
+      "status": "passed",
+      "seconds": 4.85,
+      "explicit_skips": [],
+      "output_tail": "PASS RC32.4F: two dossiers, 22 KPIs, approved budget + actual controlled journal, 25 variance, missing side, overdue 60, coverage, five relational CSVs, stable digest, stale and access gates, no financial write.\n\n"
+    },
+    {
+      "script": "test_cutover_readiness_rc321h.py",
+      "status": "passed",
+      "seconds": 4.94,
+      "explicit_skips": [],
+      "output_tail": "PASS injected corruptions rejected with atomic rollback: 21\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS RC32.1H: coverage and exclusions, real isolated restore, all non-session tables, source unchanged, no overwrite, blocked invalid source, simulated target binding; PostgreSQL NOT executed.\nSynthetic inventory: {'projection_candidate': 68, 'unmapped_preserve': 4, 'ledger_excluded_preserve': 6} tables compared: 18 rows compared: 265\n\n"
+    },
+    {
+      "script": "test_audit_rc312.py",
+      "status": "passed",
+      "seconds": 5.33,
+      "explicit_skips": [],
+      "output_tail": "PASS RC31.2 DDL columns and explicit routes, literal links, frontend and backend syntax, authenticated API dependencies; dynamic URLs not exhaustively audited\n\n"
+    }
+  ],
+  "passed": 19,
+  "failed": 0,
+  "independent_private_static_audit_passed": true,
+  "browser_passed": 5,
+  "production_authorized": false
+}

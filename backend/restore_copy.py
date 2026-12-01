@@ -134,7 +134,7 @@ def verify(conn):
     if 'pilot_read_policies' in tables:
         from .read_access import canonical
         for row in conn.execute('SELECT policy FROM pilot_read_policies'):
-            p=json.loads(row['policy']);canonical(p['mode'],p['forms'],p['approved_only'],p.get('edit_snapshot'));read_count+=1
+            p=json.loads(row['policy']);canonical(p['mode'],p['forms'],p['approved_only'],p.get('edit_snapshot'),p.get('years'));read_count+=1
     team_count=0
     team_tables={'pilot_team_tasks','pilot_team_events'}
     if team_tables & tables and not team_tables<=tables:raise ValueError('Schema travail collaboratif incomplet')

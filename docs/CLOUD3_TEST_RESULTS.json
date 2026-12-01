@@ -1,0 +1,51 @@
+{
+  "release": "3.0-rc32.5a-cloud3",
+  "test_scope": "synthetic_local",
+  "tests": [
+    {
+      "script": "tests/test_cloud_backup_rc325a.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_cloud_config_rc325a.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_cloud_projection_rc325a.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_cloud_vault_rc325a.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_external_batches_rc315.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_postgres_orchestrator_rc301.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_sage_exchange_rc281.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_server_entrypoint_rc17.py",
+      "status": "passed"
+    },
+    {
+      "script": "tests/test_unified_projection_rc312.py",
+      "status": "passed"
+    }
+  ],
+  "postgresql_real_executed": false,
+  "cloudinary_real_executed": false,
+  "sage_native_connection_verified": false,
+  "production_authorized": false,
+  "limitations": [
+    "SQLite source and local transaction adapter, mocked orchestrator, no PostgreSQL server/psql/psycopg in the current environment",
+    "No live Neon, Cloudinary or Sage credentials",
+    "No changes published to GitHub"
+  ]
+}

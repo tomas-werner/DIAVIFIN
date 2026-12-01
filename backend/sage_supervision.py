@@ -1,0 +1,264 @@
+"""Cloud5: read-only supervision of existing neutral Sage exchanges.
+No native connector, network call, new accounting record, or automatic resend.
+"""
+from collections import defaultdict, Counter
+from decimal import Decimal
+import json
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field, StrictBool, StrictInt, StrictStr
+from . import collaboration as c, accounting_ledger as l, sage_exchange as sx
+
+router = APIRouter(prefix='/api/collab', tags=['sage-supervision'])
+Z = Decimal(0)
+FIELDS = ('opening_debit', 'opening_credit', 'movement_debit', 'movement_credit', 'closing_debit', 'closing_credit')
+RETURN_FIELDS = ('date','journal','account','piece','debit','credit','auxiliary_code','cheque_number','matching_code','piece_date')
+MAX_ACCOUNTS = 2000
+AMOUNT = r'^\d{1,16}(?:\.\d{1,2})?$'
+
+
+class ReturnPreview(l.StrictModel):
+    revision: StrictInt = Field(ge=0, le=2147483646)
+    package_id: StrictStr = Field(min_length=1, max_length=128)
+    package_sha256: StrictStr = Field(pattern=r'^[0-9a-f]{64}$')
+    lines: list[sx.ReturnedLine] = Field(min_length=1, max_length=sx.MAX_LINES)
+
+
+class BalanceLine(l.StrictModel):
+    external_code: StrictStr = Field(pattern=sx.CODE)
+    opening_debit: StrictStr = Field(pattern=AMOUNT)
+    opening_credit: StrictStr = Field(pattern=AMOUNT)
+    movement_debit: StrictStr = Field(pattern=AMOUNT)
+    movement_credit: StrictStr = Field(pattern=AMOUNT)
+    closing_debit: StrictStr = Field(pattern=AMOUNT)
+    closing_credit: StrictStr = Field(pattern=AMOUNT)
+
+
+class BalancePreview(l.StrictModel):
+    revision: StrictInt = Field(ge=0, le=2147483646)
+    year_id: StrictStr = Field(min_length=1, max_length=128)
+    period_id: StrictStr = Field(min_length=1, max_length=128)
+    target_dossier: StrictStr = Field(pattern=sx.CODE)
+    mapping_reference: StrictStr = Field(min_length=1, max_length=500)
+    evidence_reference: StrictStr = Field(min_length=1, max_length=500)
+    confirm_independent: StrictBool
+    confirm_coverage: StrictBool
+    accounts: list[sx.Mapping] = Field(default_factory=list, max_length=MAX_ACCOUNTS)
+    lines: list[BalanceLine] = Field(min_length=1, max_length=MAX_ACCOUNTS)
+
+
+
+def decimal_dict(values):
+    return {k: format(v, '.2f') for k, v in zip(FIELDS, values)}
+
+
+def evidence_digest(result):
+    return {**result, 'sha256': sx.digest(result)}
+
+
+def registry(rec):
+    try:
+        return sx.verify_receipts(rec)
+    except ValueError:
+        l.fail('Registre Sage incoherent : bloquer les echanges et demander un controle.', 409)
+
+
+def destination(rec, cid, target, requested):
+    # Historical dossier cannot change in this preview; also respect external reference receipts.
+    from .external_adapter import receipts
+    *_, dossiers = receipts(rec)
+    if target.get(cid, requested) != requested or dossiers.get((cid, 'sage'), requested) != requested:
+        l.fail('Dossier Sage incompatible avec les correspondances historiques.', 409)
+
+
+def overview(rec, cid):
+    packages, acks, reserved, targets, _ = registry(rec)
+    from .external_adapter import receipts
+    events, decisions, _, _, dossiers = receipts(rec)
+    es, ls = l.group(rec)
+    years = []
+    for code, row in rec.values():
+        if code == l.FY and l.active(row) and row['company'] == cid:
+            y = row['id']
+            entries = [e for e in es.values() if e['company'] == cid and e['year'] == y]
+            posted = [e for e in entries if e['status'] == 'approved']
+            lots = [(pid, p) for pid, (r, p) in packages.items() if r['company'] == cid and r['year'] == y]
+            confirmed = sum(len(p['entry_hashes']) for pid, p in lots if pid in acks)
+            waiting = sum(len(p['entry_hashes']) for pid, p in lots if pid not in acks)
+            periods = [{'id': r['id'], 'label': l.val(r, 'label'), 'end': l.val(r, 'end_date')}
+                       for k, r in rec.values() if k == l.PERIOD and l.active(r) and r['company'] == cid and r['year'] == y
+                       and l.val(r, 'start_date') == l.val(row, 'start_date') and l.iso(l.val(r, 'end_date')) and l.iso(l.val(row, 'end_date')) and l.iso(l.val(r, 'end_date')) <= l.iso(l.val(row, 'end_date'))]
+            years.append({'id': y, 'label': l.val(row, 'label'), 'periods': sorted(periods, key=lambda x: (x['end'], x['id'])),
+                          'approved': len(posted), 'pending': len(entries)-len(posted), 'unreserved': sum((cid,e['id']) not in reserved for e in posted),
+                          'waiting_return': waiting, 'reconciled': confirmed})
+    lots = []
+    for pid, (r, p) in sorted(packages.items()):
+        if r['company'] != cid:
+            continue
+        total = sum((Decimal(x['debit']) for x in p['lines']), Z)
+        ack = acks.get(pid)
+        lots.append({'id': pid, 'year_id': r['year'], 'sha256': p['sha256'], 'entries': len(p['entry_hashes']), 'lines': len(p['lines']),
+                     'debit': format(total, '.2f'), 'state': 'reconciled_attested' if ack else 'prepared_unconfirmed',
+                     'next_action': 'retain_receipt_no_resend' if ack else 'verify_external_state_before_any_retry'})
+    inbound = Counter()
+    for rid, event in events.items():
+        if event['company_id'] == cid and event['event']['system'] == 'sage':
+            inbound[decisions[rid]['decision'] if rid in decisions else 'pending'] += 1
+    mappings={k:v for r,m in packages.values() if r['company']==cid for k,v in m['accounts']}
+    references=sorted([{'source_id':r['id'],'local_code':l.val(r,'code'),'external_code':mappings.get(r['id'])} for k,r in rec.values() if k==l.ACCOUNT and l.active(r) and r['company']==cid], key=lambda x:(str(x['local_code']),x['source_id']))
+    return {'years': sorted(years,key=lambda x:x['id']), 'lots': lots,
+            'account_references': references[:MAX_ACCOUNTS], 'account_reference_count':len(references),
+            'target_dossier': targets.get(cid) or dossiers.get((cid,'sage')),
+            'inbound_reference_events': {k: inbound[k] for k in ('pending','attest_match','reject')},
+            'native_connector_active': False, 'official_posting': False,
+            'note': 'Lots prepares ne prouvent pas une transmission. Ne jamais reemettre sans verification externe.'}
+
+
+def return_preview(rec, cid, actor, req):
+    packages, acks, _, _, used = registry(rec)
+    if req.package_id not in packages or packages[req.package_id][0]['company'] != cid:
+        l.fail('Lot introuvable.',404)
+    _, pkg = packages[req.package_id]
+    if req.package_id in acks:
+        l.fail('Lot deja rapproche : aucune nouvelle emission.',409)
+    if pkg['actor_id'] == actor:
+        l.fail('Controleur distinct du preparateur requis.',403)
+    if req.package_sha256 != pkg['sha256']:
+        l.fail('Empreinte de lot obsolete ou incorrecte.',409)
+    expected = {x['source_line_id']:x for x in pkg['lines']}
+    seen = set(); external_lines = set(); source_entries = {}; external_entries = {}; issues = []
+    def add(code, sid, field=None):
+        issues.append({'code':code,'source_line_id':sid,'field':field})
+    for line in req.lines:
+        x = line.model_dump(); sid = x['source_line_id']; y = expected.get(sid)
+        if sid in seen:
+            add('duplicate_source_line',sid)
+        seen.add(sid)
+        if not y:
+            add('unknown_source_line',sid)
+            continue
+        for field in ('debit','credit'):
+            try: x[field] = l.fmt(l.amount(x[field]))
+            except HTTPException: add('invalid_amount',sid,field)
+        for field in RETURN_FIELDS:
+            if x[field] != y[field]: add('field_mismatch',sid,field)
+        src, ext = y['source_entry_id'], x['external_entry_id']
+        key = (ext,x['external_line_id'])
+        if key in external_lines: add('duplicate_external_line',sid)
+        external_lines.add(key)
+        if source_entries.setdefault(src,ext)!=ext or external_entries.setdefault(ext,src)!=src:
+            add('ambiguous_entry_mapping',sid)
+        if (cid,pkg['target_dossier'],ext) in used: add('external_entry_already_used',sid)
+    for sid in sorted(set(expected)-seen): add('missing_source_line',sid)
+    # The original reconciliation service remains the authoritative validator.
+    if not issues:
+        sx.check_return(pkg,[x.model_dump() for x in req.lines])
+    return evidence_digest({'revision':req.revision,'package_id':req.package_id,'package_sha256':pkg['sha256'],
+                            'ready_for_independent_attestation':not issues,'issue_count':len(issues),'issues':issues[:2000],
+                            'issues_truncated':len(issues)>2000,'expected_lines':len(expected),'received_lines':len(req.lines),
+                            'received_sha256':sx.digest([x.model_dump() for x in req.lines]),'saved':False,'official_posting':False,
+                            'next_action':'review_and_attest_using_existing_endpoint' if not issues else 'investigate_external_state_do_not_resend'})
+
+
+def balance_preview(rec, cid, req):
+    co=l.row(l.COMPANY,rec,cid,cid); fy=l.row(l.FY,rec,req.year_id,cid); p=l.row(l.PERIOD,rec,req.period_id,cid,req.year_id)
+    ys,ye,ps,pe=map(l.iso,(l.val(fy,'start_date'),l.val(fy,'end_date'),l.val(p,'start_date'),l.val(p,'end_date')))
+    if not all((ys,ye,ps,pe)) or not ys==ps<=pe<=ye or l.val(p,'fiscal_year_id')!=fy['id'] or l.val(co,'currency_code')!='MAD':
+        l.fail('Periode cumulative de l exercice et devise MAD requises.')
+    if not l.text(req.mapping_reference,500) or not l.text(req.evidence_reference,500): l.fail('Justificatifs obligatoires.')
+    from .accounting_reference import require_general_model
+    require_general_model(rec,cid,fy['id'],ps,pe)
+    packages,acks,reserved,targets,_=registry(rec)
+    destination(rec,cid,targets,req.target_dossier)
+    historical = {k:v for r,m in packages.values() if r['company']==cid for k,v in m['accounts']}
+    proposed = {}
+    for x in req.accounts:
+        l.row(l.ACCOUNT,rec,x.source_id,cid)
+        if x.source_id in proposed or historical.get(x.source_id,x.external_code)!=x.external_code:
+            l.fail('Mapping duplique ou historique modifie.',409)
+        proposed[x.source_id]=x.external_code
+    mapping={**historical,**proposed}
+    if len(set(mapping.values()))!=len(mapping): l.fail('Mapping compte un a un obligatoire.',409)
+    external = {}
+    for x in req.lines:
+        if x.external_code in external: l.fail('Compte externe duplique.',409)
+        vals=[Decimal(getattr(x,k)) for k in FIELDS]
+        od,oc,md,mc,cd,cc=vals
+        if (od and oc) or (cd and cc) or od-oc+md-mc!=cd-cc:
+            l.fail('Balance externe : solde initial/final net ou equation invalide.')
+        external[x.external_code]=vals
+    # Independent coverage is a declaration, not inferred from matching totals.
+    blockers=[]
+    if not req.confirm_independent or not req.confirm_coverage: blockers.append('coverage_or_independence_not_confirmed')
+    es,ls=l.group(rec); local=defaultdict(lambda:[Z]*4); pending=posted=legacy=unconfirmed=0
+    evidence=[]
+    attested={eid for pid,(r,m) in packages.items() if pid in acks and r['company']==cid for eid in m['entry_hashes']}
+    for eid,e in sorted(es.items()):
+        if e['company']!=cid or e['year']!=fy['id']: continue
+        dt=l.iso(l.val(e,'accounting_date'))
+        if dt and dt>pe: continue
+        _,opening,_=l.validate_entry(rec,e,ls[eid]); evidence.append([eid,sx.hash_entry(e,ls[eid])])
+        if e['status']!='approved': pending+=1; continue
+        posted+=1
+        for line in ls[eid]:
+            b=local[l.val(line,'account_id')];i=0 if opening else 2
+            b[i]+=l.amount(l.val(line,'debit'));b[i+1]+=l.amount(l.val(line,'credit'))
+        if eid not in attested: unconfirmed+=1
+    for _,(code,r) in rec.items():
+        if not l.active(r) or r.get('company')!=cid or r.get('year')!=fy['id']: continue
+        if code==l.ENTRY and not l.managed(r):
+            dt=l.iso(l.val(r,'accounting_date'))
+            if dt is None or dt<=pe: legacy+=1
+        elif code==l.LINE and l.sid(l.val(r,'entry_id')) not in es:
+            parent=rec.get(l.sid(l.val(r,'entry_id')));dt=l.iso(l.val(parent[1],'accounting_date')) if parent and parent[0]==l.ENTRY else None
+            if dt is None or dt<=pe: legacy+=1
+    if len(local)>MAX_ACCOUNTS: l.fail('Balance locale superieure a 2000 comptes.',413)
+    if not posted: blockers.append('no_posted_entries')
+    if pending: blockers.append('pending_local_entries')
+    if legacy: blockers.append('uncontrolled_history')
+    rows=[]; consumed=set(); local_total=[Z]*6; external_total=[Z]*6
+    local_codes=Counter(l.val(r,'code') for k,r in rec.values() if k==l.ACCOUNT and l.active(r) and r['company']==cid)
+    for aid,(od,oc,md,mc) in sorted(local.items()):
+        a=l.row(l.ACCOUNT,rec,aid,cid); code=l.val(a,'code'); ext=mapping.get(aid)
+        op=od-oc; cl=op+md-mc; vals=[max(op,Z),max(-op,Z),md,mc,max(cl,Z),max(-cl,Z)]
+        local_total=[x+y for x,y in zip(local_total,vals)]
+        remote=external.get(ext); gap=[x-y for x,y in zip(vals,remote)] if remote is not None else None
+        if remote is not None: consumed.add(ext)
+        state='unmapped_local' if ext is None else 'missing_external' if remote is None else 'match' if not any(gap) else 'gap'
+        if local_codes[code]!=1: state='ambiguous_local_code'
+        rows.append({'account_id':aid,'local_code':code,'external_code':ext,'state':state,'local':decimal_dict(vals),
+                     'external':decimal_dict(remote) if remote is not None else None,'difference':decimal_dict(gap) if gap is not None else None})
+    for code,vals in sorted(external.items()):
+        external_total=[x+y for x,y in zip(external_total,vals)]
+        if code not in consumed:
+            rows.append({'account_id':None,'local_code':None,'external_code':code,'state':'external_only','local':None,'external':decimal_dict(vals),'difference':None})
+    if any(external_total[i]!=external_total[i+1] for i in (0,2,4)): blockers.append('external_balance_unbalanced')
+    if any(local_total[i]!=local_total[i+1] for i in (0,2,4)): blockers.append('local_balance_unbalanced')
+    if any(r['state']!='match' for r in rows): blockers.append('unmatched_accounts_or_amounts')
+    result={'revision':req.revision,'company_id':cid,'year_id':req.year_id,'period_id':req.period_id,'target_dossier':req.target_dossier,
+            'currency':'MAD','start':str(ps),'end':str(pe),'mapping_reference':req.mapping_reference,'evidence_reference':req.evidence_reference,
+            'posted_entries':posted,'pending_entries':pending,'uncontrolled_records':legacy,'posted_not_attested_in_sage':unconfirmed,
+            'rows':rows,'local_totals':decimal_dict(local_total),'external_totals':decimal_dict(external_total),'blockers':blockers,
+            'match_on_declared_scope':not blockers,'source_sha256':sx.digest(evidence),'request_sha256':sx.digest(req.model_dump()),
+            'saved':False,'official_posting':False,'note':'Rapprochement indicatif; ni preuve de transfert, ni certification, ni ecriture automatique. Les absences ne valent pas zero.'}
+    return evidence_digest(result)
+
+
+@router.get('/workspaces/{wid}/sage-exchange/supervision')
+def get_supervision(wid:str,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role=c.indexed_read(conn,wid,user);sx.permission(conn,wid,user,role)
+        return {'revision':sp['revision'],**overview(c.record_map(json.loads(sp['state'])),sp['company_id'])}
+
+
+@router.post('/workspaces/{wid}/sage-exchange/return-preview',dependencies=[Depends(c.write_guard)])
+def preview_return(wid:str,req:ReturnPreview,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        return return_preview(rec,sp['company_id'],user['id'],req)
+
+
+@router.post('/workspaces/{wid}/sage-exchange/balance-preview',dependencies=[Depends(c.write_guard)])
+def preview_balance(wid:str,req:BalancePreview,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        return balance_preview(rec,sp['company_id'],req)

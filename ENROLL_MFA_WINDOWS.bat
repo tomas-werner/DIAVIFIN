@@ -6,6 +6,6 @@ if not exist .venv\Scripts\python.exe (
   pause
   exit /b 1
 )
-.venv\Scripts\python.exe -m backend.mfa enroll
+.venv\Scripts\python.exe -m backend.cloud_cli mfa enroll
 if errorlevel 1 echo Enrolement non termine. Verifier le message.
 pause

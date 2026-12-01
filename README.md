@@ -1,3 +1,43 @@
+# Cloud6 — préparation de l'hébergement privé (recette)
+
+**Build : 3.0-rc32.5a-cloud6 · NO-GO production.** Le guide [LISEZ_MOI_CLOUD6.md](LISEZ_MOI_CLOUD6.md) décrit le nouveau conteneur HTTPS de recette SQLite (port hôte limité à localhost, MFA et droits explicites), le diagnostic Neon en lecture seule, et la recette GitHub Actions. Aucune autorisation distante PostgreSQL n'est accordée. Les paramètres existants restent valables.
+
+# Correctif infrastructure RC32.5A-cloud5 (recette locale)
+
+Supervision des lots Sage neutres, diagnostics de retour sans ecriture, mapping historique et rapprochement exact de balances cumulatives MAD. Interface integree au centre Sage. Voir [LISEZ_MOI_CLOUD5.md](LISEZ_MOI_CLOUD5.md). Aucun connecteur natif, aucun envoi ni comptabilisation automatique. NO-GO production.
+
+# Correctif infrastructure RC32.5A-cloud4 (recette locale)
+
+Circuit transactionnel normalise sur les tables comptables existantes, identites SQL individuelles, double validation, idempotence et cloture de periode. Voir [LISEZ_MOI_CLOUD4.md](LISEZ_MOI_CLOUD4.md). Recette PostgreSQL dediee ajoutee; pas de bascule, NO-GO production.
+
+# Correctif infrastructure RC32.5A-cloud3 (recette locale)
+
+Projection comptable depuis une sauvegarde chiffree cloud2, controle exact des lots et attestations Sage, inventaire des donnees non projetees, option de projection sur cible normalisee synthetique distincte. Voir [LISEZ_MOI_CLOUD3.md](LISEZ_MOI_CLOUD3.md). Neuf scripts locaux reussis; nouveau profil PostgreSQL reel non execute. **NO-GO production.**
+
+# Correctif infrastructure RC32.5A-cloud2 (recette locale)
+
+Chargement explicite de `.env`, connexion Neon PostgreSQL de recette, copie Cloudinary chiffree facultative, diagnostic distant, sauvegarde logique chiffree des 19 tables et restauration sur une base distincte. Voir [LISEZ_MOI_CLOUD.md](LISEZ_MOI_CLOUD.md) et [LISEZ_MOI_CLOUD2.md](LISEZ_MOI_CLOUD2.md). Tests locaux cibles passes ; recette PostgreSQL reelle via CI ajoutee mais non executee dans cet environnement. Aucun passage en production autorise.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.5A
+
+Matrice unifiée des habilitations : lecture filtrée par exercice, écriture explicite, sauvegarde atomique et refus des configurations obsolètes. Voir [LISEZ_MOI_RC325A.md](LISEZ_MOI_RC325A.md). 19 scripts ciblés et audit complet réussis ; 0/47 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.4F
+
+Cockpit de direction multisociété, KPI RC15, budget approuvé/journal contrôlé, échéances fiscales documentaires et export BI de cinq tables. Voir [LISEZ_MOI_RC324F.md](LISEZ_MOI_RC324F.md). 18/18 contrôles ciblés (17 scripts, audit public inclus, et audit complet séparé), 0/46 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.4E
+
+Contrôle documentaire du périmètre de groupe, arbre de participations, intérêts directs et indirects, méthodes et dates déclarées, contrôle du papier à 100 %, exports avec empreinte. Voir [LISEZ_MOI_RC324E.md](LISEZ_MOI_RC324E.md). 17/17 contrôles ciblés (16 scripts, audit public inclus, et audit complet séparé), 0/45 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.4D
+
+Contrôle DCF serveur sur modèles enregistrés, WACC ou taux explicite, flux ACT/365, valeur terminale, pont VE/fonds propres et sensibilité. Voir [LISEZ_MOI_RC324D.md](LISEZ_MOI_RC324D.md). 20/20 contrôles locaux ciblés (19 scripts, audit public inclus, et audit complet séparé), 0/44 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
+# Version actuelle : DIAVIFIN V3.0 RC32.4C
+
+Scoring financier interne sur 14 indicateurs RC15, seuils et poids documentés, couverture complète obligatoire, score indicatif et exports vérifiés. Voir [LISEZ_MOI_RC324C.md](LISEZ_MOI_RC324C.md). 20/20 contrôles locaux ciblés (19 scripts, audit public inclus, et audit complet séparé), 0/43 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.
+
 # Version actuelle : DIAVIFIN V3.0 RC32.4B
 
 Diagnostic financier pluriannuel sur 2 à 5 exercices, 73 séries, comparabilité, tendances et ponts RN/TN, exports avec empreinte. Voir [LISEZ_MOI_RC324B.md](LISEZ_MOI_RC324B.md). 18/18 contrôles locaux ciblés (17 scripts, dont audit public, et audit statique complet séparé), 0/42 profils PostgreSQL réels. **NO-GO production.** Les sections suivantes sont historiques.

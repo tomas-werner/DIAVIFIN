@@ -24,21 +24,7 @@ BATCH_ROWS = 64
 BATCH_BYTES = 8 * 1024 * 1024
 
 
-def recipe_url(value):
-    """No implicit runtime URL, multi-host, service, or search_path overrides."""
-    try:
-        u = make_url(value)
-        if (u.drivername != 'postgresql+psycopg' or
-                not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', u.database or '') or
-                not u.username or not u.host or not u.password or
-                not re.fullmatch(r'[A-Za-z0-9.:-]+', u.host) or
-                set(u.query) - {'sslmode', 'sslrootcert'} or
-                any(not isinstance(v, str) for v in u.query.values()) or
-                (u.host not in {'127.0.0.1', '::1', 'localhost'} and u.query.get('sslmode') != 'verify-full')):
-            raise ValueError
-        return u
-    except Exception:
-        raise ValueError('URL de recette PostgreSQL invalide : base diavifin_test_*, hote explicite, TLS verifie hors loopback.') from None
+from .pg_recipe_url import recipe_url
 
 
 def exact_schema(conn):
@@ -110,12 +96,12 @@ def fingerprint(conn, table, insert_into=None):
 
 
 @contextmanager
-def verified_source(path):
+def verified_source(path, *, scratch=None):
     """Online SQLite backup into private temp location, verified and session-free.
     Source is never modified. Keep original archive/MFA key available separately.
     """
     path = Path(path)
-    with tempfile.TemporaryDirectory(prefix='diavifin-transfer-') as td:
+    with tempfile.TemporaryDirectory(prefix='diavifin-transfer-', dir=scratch) as td:
         candidate = Path(td) / 'candidate.sqlite3'
         report = restore_copy(path, candidate)
         # SQLite accepts values that strict PostgreSQL columns reject. In

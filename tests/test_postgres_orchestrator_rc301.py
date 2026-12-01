@@ -15,6 +15,9 @@ GOOD = {'database_is_disposable':True,'server_version_num':160005,'encoding':'UT
 GOOD.update({k:0 for k in ('unvalidated_constraints','unvalidated_domain_constraints','disabled_triggers','invalid_indexes','rls_missing','sage_views_missing_protection','pilot_tables_in_normalized')})
 assert r.catalog_ok(GOOD)
 assert ('psql','database/RC321_reconciliation_audit.sql') in r.PROFILES['unified'][1]
+assert ('python','tests/test_cloud_projection_rc325a.py','--postgres') in r.PROFILES['cloud-projection'][1]
+assert ('psql','database/migrations/025_cloud4_transaction_recipe.sql') in r.PROFILES['cloud-journal'][1]
+assert ('python','tests/test_cloud_journal_rc325a.py','--postgres') in r.PROFILES['cloud-journal'][1]
 for key,value in [('database_is_disposable',False),('server_version_num',150005),('encoding','LATIN1'),('schemas',18),('tables',146),('foreign_keys',719),('rls_expected',11),('rls_missing',1),('sage_views_missing_protection',1),('invalid_indexes',1),('pilot_tables_in_normalized',1),('production_authorized',True)]:
     assert not r.catalog_ok({**GOOD,key:value}),key
 assert not r.catalog_ok({})

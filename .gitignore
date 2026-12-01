@@ -32,5 +32,14 @@ DIAVIFIN_MPI.html
 private/
 
 DIAVIFIN_MPI.html
-.neon
-node_modules/
+
+# Cloud recipe secrets; only the placeholder template is public.
+.env.*
+!.env.example
+.neon/
+backups/
+!backend/requirements-cloud.txt
+
+# Cloud6 synthetic runtime: never commit storage or TLS material.
+cloud6-recipe-data/
+cloud6-recipe-tls/

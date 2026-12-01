@@ -1,0 +1,51 @@
+# Synthetic HTTPS recipe only. Never publish an Internet listener.
+services:
+  recipe:
+    build:
+      context: .
+      dockerfile: Dockerfile.cloud6
+    user: "10001:10001"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777
+    ports:
+      - "127.0.0.1:8443:8443"
+    environment:
+      DIAVIFIN_DEPLOYMENT_MODE: tls-pilot
+      DIAVIFIN_SYNTHETIC_PILOT: "1"
+      DIAVIFIN_PILOT_ORIGIN: https://localhost:8443
+      DIAVIFIN_PORT: "8080"
+      DIAVIFIN_DB_MODE: sqlite
+      DIAVIFIN_DATABASE_URL: sqlite:////srv/diavifin/data/recipe.sqlite3
+      DIAVIFIN_ARCHIVE_KEY_FILE: /srv/diavifin/data/archive.key
+      DIAVIFIN_BACKUP_KEY_FILE: /srv/diavifin/data/backup.key
+      DIAVIFIN_REQUIRE_MFA: "1"
+      DIAVIFIN_REQUIRE_READ_POLICY: "1"
+      DIAVIFIN_REQUIRE_WRITE_POLICY: "1"
+      DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: "0"
+      DIAVIFIN_CLOUD_MIRROR: "0"
+    volumes:
+      - type: bind
+        source: ./cloud6-recipe-data
+        target: /srv/diavifin/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./cloud6-recipe-tls
+        target: /run/diavifin/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [CMD, python, -m, backend.cloud6_host, --health]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+      start_period: 75s
+    mem_limit: 2g
+    pids_limit: 128
+    cpus: 2
+    stop_grace_period: 30s

@@ -12,7 +12,7 @@ PY.extend(['test_audit_rc304.py','test_recipe_runner_rc304.py','test_legacy_norm
 PY.extend(['test_annual_close_rc313.py','test_chart_import_rc313.py','test_delegations_rc314.py','test_external_batches_rc315.py','test_pilot_reconciliation_rc316.py','test_vat_reconciliation_rc317.py','test_year_end_operations_rc318.py','test_vat_timing_rc319.py','test_reception_v3_rc319.py'])
 PY.extend(['test_advanced_finance_rc320.py','test_pilot_repository_rc321b.py','test_journal_analytic_rc321d.py','test_analytic_budget_rc321e.py','test_budget_projection_rc321f.py','test_unified_read_rc321g.py','test_cutover_readiness_rc321h.py','test_opening_continuity_rc322a.py','test_funding_table_rc322b.py'])
 PY.extend(['test_etic_review_rc322c.py','test_partial_disposal_rc322d.py','test_adjustment_review_rc322e.py','test_adjustment_lock_rc322e.py','test_framework_readiness_rc322f.py','test_fiscal_reference_rc323a.py'])
-PY.extend(['test_vat_declaration_review_rc323b.py','test_income_tax_review_rc323c.py','test_withholding_review_rc323d.py','test_tax_calendar_rc323e.py','test_fiscal_risk_rc323f.py','test_financial_quality_rc324a.py','test_financial_diagnostic_rc324b.py'])
+PY.extend(['test_vat_declaration_review_rc323b.py','test_income_tax_review_rc323c.py','test_withholding_review_rc323d.py','test_tax_calendar_rc323e.py','test_fiscal_risk_rc323f.py','test_financial_quality_rc324a.py','test_financial_diagnostic_rc324b.py','test_financial_scoring_rc324c.py','test_valuation_review_rc324d.py'])
 PRIVATE_PY=['test_mpi_relations_rc24.py','test_mpi_server_rc23.py']
 PRIVATE_UI=['smoke_mpi_rc23.py','smoke_relations_rc24.py']
 if sys.platform.startswith('linux'):PY.append('test_backup_job_rc303.py') # Linux-only recipe; report platform scope below
@@ -20,7 +20,7 @@ UI=['smoke_browser.py','smoke_missions.py','smoke_studio.py','smoke_studio_share
 UI.extend(['smoke_accounting_general_rc313.py','smoke_delegations_rc314.py','smoke_external_batches_rc315.py','smoke_vat_reconciliation_rc317.py','smoke_year_end_operations_rc318.py','smoke_vat_timing_rc319.py'])
 UI.extend(['smoke_advanced_finance_rc320.py','smoke_journal_analytic_rc321d.py','smoke_analytic_budget_rc321e.py','smoke_opening_continuity_rc322a.py','smoke_funding_table_rc322b.py'])
 UI.extend(['smoke_etic_review_rc322c.py','smoke_partial_disposal_rc322d.py','smoke_adjustment_review_rc322e.py','smoke_framework_readiness_rc322f.py','smoke_fiscal_reference_rc323a.py'])
-UI.extend(['smoke_vat_declaration_review_rc323b.py','smoke_income_tax_review_rc323c.py','smoke_withholding_review_rc323d.py','smoke_tax_calendar_rc323e.py','smoke_fiscal_risk_rc323f.py','smoke_financial_quality_rc324a.py','smoke_financial_diagnostic_rc324b.py'])
+UI.extend(['smoke_vat_declaration_review_rc323b.py','smoke_income_tax_review_rc323c.py','smoke_withholding_review_rc323d.py','smoke_tax_calendar_rc323e.py','smoke_fiscal_risk_rc323f.py','smoke_financial_quality_rc324a.py','smoke_financial_diagnostic_rc324b.py','smoke_financial_scoring_rc324c.py','smoke_valuation_review_rc324d.py'])
 def run_one(item,timeout):
  cmd,f=item;start=time.monotonic()
  # Fail safely even if a script accidentally falls back to configured storage.
@@ -52,7 +52,7 @@ def main():
    results.append(item);print(item['status'].upper(),item['script'],item['seconds'],'s',flush=True)
    if item['status']!='passed':print(log[-8000:],flush=True)
  manifest=ROOT/'SHA256SUMS.txt'
- report={'scope':'isolated_local_recipe','private_mpi_included':a.private_mpi,'browser_included':a.browser,'network_browser_included':a.network_browser,'explicit_skip_count':sum(len(r['explicit_skips']) for r in results),'linux_backup_recipe_included':sys.platform.startswith('linux'),'version':'3.0 RC32.4B','finished_utc':datetime.now(timezone.utc).isoformat(),'manifest_sha256':hashlib.sha256(manifest.read_bytes()).hexdigest() if manifest.is_file() else None,'passed':sum(r['status']=='passed' for r in results),'total':len(results),'results':results,'postgresql_executed':False,'production_authorized':False}
+ report={'scope':'isolated_local_recipe','private_mpi_included':a.private_mpi,'browser_included':a.browser,'network_browser_included':a.network_browser,'explicit_skip_count':sum(len(r['explicit_skips']) for r in results),'linux_backup_recipe_included':sys.platform.startswith('linux'),'version':'3.0 RC32.4D','finished_utc':datetime.now(timezone.utc).isoformat(),'manifest_sha256':hashlib.sha256(manifest.read_bytes()).hexdigest() if manifest.is_file() else None,'passed':sum(r['status']=='passed' for r in results),'total':len(results),'results':results,'postgresql_executed':False,'production_authorized':False}
  print(f"\n{report['passed']}/{report['total']} scripts completed successfully.",flush=True)
  if a.report:
   with a.report.open('x',encoding='utf-8') as f:json.dump(report,f,ensure_ascii=False,indent=2);f.write('\n')
