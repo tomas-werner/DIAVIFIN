@@ -32,3 +32,5 @@ DIAVIFIN_MPI.html
 private/
 
 DIAVIFIN_MPI.html
+.neon
+node_modules/
