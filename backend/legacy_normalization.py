@@ -18,6 +18,7 @@ ALIASES={
  'local.collaborator':'core.collaborator_directory',
  'local.group_package':'reporting.group_package',
  'local.group_elimination':'reporting.group_elimination',
+ 'workflow.mission':'workflow.mission',
  'workflow.task':'workflow.task',
 }
 # Explicit allowlist; optional metadata is preserved in the source only.
@@ -27,9 +28,11 @@ FIELDS={
  'local.collaborator':{'code','name','email','function','active'},
  'local.group_package':{'period_id','group_code','entity_code','entity_label','currency_code','source_reference',*rv.KEYS},
  'local.group_elimination':{'period_id','group_code','reference','entity_a','entity_b','kind','amount'},
+ 'workflow.mission':{'code','label','coordinator_id','start_on','due_on','status','description'},
  'workflow.task':{'period_id','module_code','mission_id','collaborator_id','start_on','label','description','assigned_to','due_on','priority','status','source_type','source_document_id','validation_status','row_version','created_at','updated_at'},
 }
-BLOCKED_TASK={'mission_id','assigned_to','source_document_id'}
+BLOCKED_TASK={'assigned_to','source_document_id'}
+BLOCKED_MISSION={'coordinator_id'}
 
 def sha(row):return hashlib.sha256(json.dumps(row,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 def blank(x):return x is None or x==''
@@ -52,7 +55,8 @@ def coverage(state,base,extra):
             else:d['unmapped']+=1;unmapped+=1
         counts[form]=d
     if sum(d['projected'] for d in counts.values())!=len(mapped):raise ValueError('Réconciliation des identifiants source impossible.')
-    return {'active':active,'projected':len(mapped),'unmapped':unmapped,'archived':deleted,'by_form':counts,'excluded_import_batches':len(state.get('imports',[])),'approvals_transferred':False,'full_migration':False}
+    return {'active':active,'projected':len(mapped),'unmapped':unmapped,'archived':deleted,'by_form':counts,'excluded_import_batches':len(state.get('imports',[])),
+            'import_receipt_rows_outside_projection':counts.get('imports.batch',{}).get('unmapped',0),'approvals_transferred':False,'full_migration':False}
 
 def prepare(state,wid,revision):
     rows=state['rows'];index={}
@@ -119,10 +123,34 @@ def prepare(state,wid,revision):
                 d={k:exact(v,k,200) for k in ('reference','entity_a','entity_b','kind')};d['amount']=b.amt(v,'amount',positive=True)
             d['group_code']=g;add(form,r,d,{'period_id':pid})
     for ps,es in scopes.values():rv.group(ps,es,cv['currency_code'])
+    # A local coordinator is a directory reference, not a server identity.
+    # Never infer an app_user, even when the displayed names happen to match.
+    mission_ids=set(); mission_preserved=collections.Counter(); task_preserved=0
+    for r in active('workflow.mission'):
+        ref(r['id'],'workflow.mission');v=r['values'];fy=r.get('year')
+        ref(fy,'core.fiscal_year')
+        if not isinstance(v,dict) or any(k not in FIELDS['workflow.mission'] and not blank(x) for k,x in v.items()):
+            raise ValueError('Champ non mappe dans une mission.')
+        code=exact(v,'code',200);unique(('workflow.mission',fy,code))
+        status=exact(v,'status',32)
+        if status not in {'open','in_progress','done','cancelled'}:raise ValueError('Etat de mission invalide.')
+        d={'code':code,'label':exact(v,'label',500),'description':exact(v,'description',10000,True),
+           'start_on':b.dt(v,'start_on',True),'due_on':b.dt(v,'due_on',True),
+           'status':status,'validation_status':'draft'}
+        if d['start_on'] and d['due_on'] and d['start_on']>d['due_on']:
+            raise ValueError('Dates de mission incompatibles.')
+        if not blank(v.get('coordinator_id')):
+            mission_preserved['coordinator_identity_unmapped']+=1
+            continue
+        add('workflow.mission',r,d,{'fiscal_year_id':fy});mission_ids.add(r['id'])
     for r in active('workflow.task'):
         ref(r['id'],'workflow.task');v=r['values']
-        if any(not blank(v.get(k)) for k in BLOCKED_TASK):raise ValueError('Tâche avec mission, utilisateur serveur ou justificatif : projection dédiée encore requise.')
+        if any(not blank(v.get(k)) for k in BLOCKED_TASK):raise ValueError('Tâche avec utilisateur serveur ou justificatif : projection dédiée encore requise.')
         fy=r.get('year');ref(fy,'core.fiscal_year');refs={'fiscal_year_id':fy}
+        if not blank(v.get('mission_id')):
+            mid=v['mission_id'];m=ref(mid,'workflow.mission')
+            if m.get('year')!=fy:raise ValueError('Mission de la tache hors exercice.')
+            refs['mission_id']=mid
         if not blank(v.get('period_id')):
             pid=v['period_id'];p=ref(pid,'core.period')
             if p.get('year')!=fy:raise ValueError('Tâche hors exercice.')
@@ -131,6 +159,9 @@ def prepare(state,wid,revision):
             rid=v['collaborator_id'];ref(rid,'local.collaborator');refs['collaborator_id']=rid
         d={'module_code':exact(v,'module_code',100),'label':exact(v,'label',500),'description':exact(v,'description',10000,True),'status':b.enum(v,'status',{'open','in_progress','done','cancelled'}),'priority':None if blank(v.get('priority')) else b.posint(v,'priority'),'start_on':b.dt(v,'start_on',True),'due_on':b.dt(v,'due_on',True),'source_type':'import','validation_status':'draft'}
         if d['priority'] is not None and d['priority']>5 or d['start_on'] and d['due_on'] and d['start_on']>d['due_on']:raise ValueError('Priorité ou dates de tâche invalides.')
+        if not isinstance(v,dict) or any(k not in FIELDS['workflow.task'] and not blank(x) for k,x in v.items()):raise ValueError('Champ non mappe dans une tache.')
+        if 'mission_id' in refs and refs['mission_id'] not in mission_ids:
+            task_preserved+=1;continue
         add('workflow.task',r,d,refs)
     links={'company_source_id':cid,'group_source_id':None if blank(group) else group,'local_sector_source_id':local_sector}
     result=coverage(state,base,extra)
@@ -139,6 +170,9 @@ def prepare(state,wid,revision):
     result['base_nonempty_fields_not_projected']=omitted
     result['source_metadata_retained_only_in_pilot']=['source_type','validation_status','row_version','created_at','updated_at','authorizations','documents','audit_history']
     result['pending_task_relations']=sorted(BLOCKED_TASK)
+    result['mission_projection']={'projected':len(mission_ids),'preserved':dict(mission_preserved),
+                                  'dependent_tasks_preserved':task_preserved,
+                                  'user_identity_transferred':False,'approvals_transferred':False}
     result['directory_linked_to_login']=False
     result['source_revision']=revision;result['source_state_sha256']=base['source_state_sha256'];result['scope']='dry_run_legacy_normalization';result['production_authorized']=False
     # The historic bridge summary is kept unchanged except for an explicit extension receipt.
@@ -160,7 +194,8 @@ def insert_extension(c,p,ids,org,company):
         table=ALIASES[r['form']];v=dict(r['values']);v.update({k:ids[rid] for k,rid in r['references'].items()});v['organization_id' if r['form']=='local.group' else 'company_id']=org if r['form']=='local.group' else company
         q=f"INSERT INTO {table} ({','.join(v)}) VALUES ({','.join(':'+k for k in v)}) RETURNING id,{','.join(v)}"
         row=c.execute(text(q),v).mappings().one()
-        if any(row[k]!=x for k,x in v.items()):raise ValueError('Écart après insertion : '+table)
+        from .migration_readback import equal
+        if any(not equal(row[k],x) for k,x in v.items()):raise ValueError('Écart après insertion : '+table)
         ids[r['source_id']]=row['id']
         c.execute(text('INSERT INTO pilot_bridge.source_map VALUES (:wid,:rev,:sid,:tab,:tid,:status,:sha)'),{'wid':wid,'rev':revision,'sid':r['source_id'],'tab':table,'tid':row['id'],'status':r['source_status'],'sha':r['sha256']})
     l=p['company_links'];params={'id':company,'g':ids.get(l['group_source_id']),'s':ids.get(l['local_sector_source_id'])}

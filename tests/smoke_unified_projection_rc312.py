@@ -19,6 +19,12 @@ with tempfile.TemporaryDirectory() as td:
   assert 'Scénarios projetables' in page.locator('#unifiedMetrics').inner_text() and 'Lignes budget / forecast projetables' in page.locator('#unifiedMetrics').inner_text()
   assert page.locator('#unifiedMetrics .metric').filter(has_text='Lignes budget / forecast projetables').locator('b').inner_text()=='7'
   assert page.locator('#unifiedMetrics .metric').filter(has_text='Comparatifs à réconcilier').locator('b').inner_text()=='3'
+  assert 'Immobilisations projetables' in page.locator('#unifiedMetrics').inner_text()
+  assert 'reçus hors projection' in page.locator('#cutoverStatus').inner_text()
+  assert 'Lots documentaires projetables' in page.locator('#unifiedMetrics').inner_text() and 'Erreurs import projetables' in page.locator('#unifiedMetrics').inner_text()
+  assert 'Financements et échéanciers projetables' in page.locator('#unifiedMetrics').inner_text()
+  assert 'Juridique, stratégie, risques, fiscalité et finance projetables' in page.locator('#unifiedMetrics').inner_text()
+  assert 'Lignes analyse à préserver' in page.locator('#unifiedMetrics').inner_text()
   assert 'SHA-256 source :' in page.locator('#unifiedDigest').inner_text()
   assert 'Bascule bloquée' in page.locator('#cutoverStatus').inner_text() and 'PostgreSQL non validé' in page.locator('#cutoverStatus').inner_text()
   assert 'exercice de repli' in page.locator('#cutoverOperator').inner_text() and 'hors projection' in page.locator('#cutoverStatus').inner_text()

@@ -1,11 +1,11 @@
 """RC31.2: real pilot API on SQLite, exact joint plan, optional isolated PG."""
-import copy,json,os,sys,tempfile
+import copy,json,os,sys,tempfile,re
 from pathlib import Path
 from decimal import Decimal
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine,text
+from sqlalchemy import create_engine,text,event
 from sqlalchemy.engine import URL
 from backend.server import app
 from backend import collaboration as c,unified_projection as u,accounting_ledger as l,normalized_bridge as b
@@ -64,8 +64,17 @@ def local_transaction_adapter(state,wid,rev,readback=None):
     """
     from tests.test_ledger_bridge_rc26 import sqlite_target
     engine=sqlite_target()
+    # SQLite's attachment limit is 10; put the additional documentary tables
+    # in main under distinct qualified names. Rewrite only the test adapter's
+    # table identifiers, never source_map values or production SQL.
+    from backend.analysis_projection import TABLES as documentary_tables
+    aliases={table:'main.'+table.replace('.','_') for table in documentary_tables}
+    pattern=re.compile(r'\b(FROM|INTO|UPDATE|TABLE|JOIN)\s+('+'|'.join(map(re.escape,aliases))+r')\b',re.IGNORECASE)
+    @event.listens_for(engine,'before_cursor_execute',retval=True)
+    def translate(conn,cursor,statement,parameters,context,executemany):
+        return pattern.sub(lambda m:m[1]+' '+aliases[m[2].lower()],statement),parameters
     with engine.begin() as conn:
-        for schema in ('pilot_bridge','reporting','operations','planning'):conn.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
+        for schema in ('pilot_bridge','reporting','operations','planning','treasury','workflow','imports'):conn.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
         for ddl in ('ALTER TABLE core.company ADD COLUMN group_id INTEGER','ALTER TABLE core.company ADD COLUMN local_sector_id INTEGER','ALTER TABLE accounting.journal ADD COLUMN name TEXT','ALTER TABLE accounting.journal ADD COLUMN journal_type TEXT','ALTER TABLE accounting.journal ADD COLUMN source_type TEXT','ALTER TABLE accounting.journal ADD COLUMN validation_status TEXT','CREATE TABLE core.establishment(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,address TEXT,city TEXT,active BOOLEAN,source_type TEXT,validation_status TEXT)','CREATE TABLE core.cost_center(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,parent_id INTEGER,active BOOLEAN,source_type TEXT,validation_status TEXT)','CREATE TABLE core.project(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,establishment_id INTEGER,cost_center_id INTEGER,start_date TEXT,end_date TEXT,budget TEXT,status TEXT,source_type TEXT,validation_status TEXT)','CREATE TABLE operations.invoice(id INTEGER PRIMARY KEY,company_id INTEGER,project_id INTEGER,cost_center_id INTEGER)','CREATE TABLE operations.invoice_line(id INTEGER PRIMARY KEY,company_id INTEGER,project_id INTEGER,cost_center_id INTEGER)','CREATE TABLE accounting.journal_entry(company_id INTEGER)','CREATE TABLE reporting.v_group_elimination_control(company_id INTEGER,within_limit BOOLEAN)','CREATE TABLE pilot_bridge.source_map(workspace_id TEXT,source_revision INTEGER,source_id TEXT,target_table TEXT,target_id INTEGER,source_status TEXT,row_sha256 TEXT,PRIMARY KEY(workspace_id,source_id))'):
             conn.exec_driver_sql(ddl)
     with engine.begin() as conn:
@@ -73,17 +82,42 @@ def local_transaction_adapter(state,wid,rev,readback=None):
         conn.exec_driver_sql('CREATE TABLE planning.scenario(id INTEGER PRIMARY KEY, company_id INTEGER, code TEXT, label TEXT, scenario_type TEXT, revision INTEGER, start_date TEXT, end_date TEXT, notes TEXT, base_period_id INTEGER, source_type TEXT, validation_status TEXT, deleted_at TEXT)')
         conn.exec_driver_sql('CREATE TABLE planning.budget_line(id INTEGER PRIMARY KEY, company_id INTEGER, scenario_id INTEGER, period_id INTEGER, account_id INTEGER, project_id INTEGER, cost_center_id INTEGER, plan_type TEXT, amount TEXT, currency_code TEXT, fx_rate_to_base TEXT, justification TEXT, source_type TEXT, validation_status TEXT, deleted_at TEXT)')
         for field in l.AXES:conn.exec_driver_sql('ALTER TABLE ledger_projection.line ADD COLUMN '+field+' INTEGER')
+        # Extend the toy target to all mapped base/directory columns. DDL comes
+        # from the static inventory, not from PostgreSQL; no SQL trigger claim.
+        from tools.audit_cloud7 import build_inventory
+        from backend.migration_readback import TABLES
+        inventory=build_inventory()
+        conn.exec_driver_sql('CREATE TABLE core.organization(id INTEGER PRIMARY KEY)')
+        for table in TABLES:
+            schema,name=aliases.get(table,table).split('.')
+            existing={r[1] for r in conn.exec_driver_sql(f'PRAGMA {schema}.table_info({name})')}
+            if not existing:
+                conn.exec_driver_sql(f'CREATE TABLE {table}(id INTEGER PRIMARY KEY)')
+                existing={'id'}
+            for field,definition in inventory.tables[table]['columns'].items():
+                if field in existing:continue
+                if table=='accounting.adjustment' and field=='delta':
+                    conn.connection.driver_connection.create_function('exact_delta',2,lambda adjusted,original: str(Decimal(adjusted)-Decimal(original)) if adjusted is not None and original is not None else None,deterministic=True)
+                    conn.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN delta TEXT GENERATED ALWAYS AS (exact_delta(adjusted_amount,original_amount)) VIRTUAL')
+                    continue
+                kind='INTEGER' if definition.startswith(('bigint','integer','smallint','boolean')) else 'TEXT'
+                conn.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {field} {kind}')
+
     expected=u.prepare(state,wid,rev)['report']
     def outer(plans,url,org_code,*,_extension):
         base=plans[0];ids={r['source_id']:i for i,r in enumerate(base['rows'],1)};company=ids['co']
         with engine.begin() as conn:
+            conn.execute(text('INSERT INTO core.organization(id) VALUES(1)'))
             for r in base['rows']:
-                t=r['table'];v=r['values'];sid=r['source_id'];tid=ids[sid]
-                if t=='core.company':conn.execute(text('INSERT INTO core.company(id,code,legal_name,currency_code,active) VALUES(:id,:code,:legal_name,:currency_code,:active)'),{**v,'id':tid})
-                elif t=='core.fiscal_year':conn.execute(text('INSERT INTO core.fiscal_year(id,company_id,label,start_date,end_date) VALUES(:id,:company_id,:label,:start_date,:end_date)'),{**v,'id':tid,'company_id':company})
-                elif t=='core.period':conn.execute(text('INSERT INTO core.period(id,company_id,fiscal_year_id,start_date,end_date,period_type) VALUES(:id,:company_id,:fy,:start_date,:end_date,:period_type)'),{**v,'id':tid,'company_id':company,'fy':ids[r['references']['fiscal_year_id']]})
-                elif t in ('operations.invoice','operations.invoice_line'):conn.execute(text('INSERT INTO '+t+'(id,company_id) VALUES(:id,:company_id)'),{'id':tid,'company_id':company})
-                elif t=='accounting.account':conn.execute(text('INSERT INTO accounting.account(id,company_id,code) VALUES(:id,:company_id,:code)'),{**v,'id':tid,'company_id':company})
+                t=r['table'];sid=r['source_id'];tid=ids[sid]
+                # Independently populate the base like the PG insertion routine.
+                v={**r['values'],**{k:ids[x] for k,x in r['references'].items()},'id':tid}
+                if t=='core.company':v['organization_id']=1
+                if t=='operations.invoice_line':v.update(b.invoice_totals(v))
+                if t=='accounting.balance_line':
+                    net=v['opening_debit']-v['opening_credit']+v['movement_debit']-v['movement_credit']
+                    v.update(closing_debit=max(net,Decimal(0)),closing_credit=max(-net,Decimal(0)))
+                conn.execute(text(f'INSERT INTO {t} ({",".join(v)}) VALUES ({",".join(":"+k for k in v)})'),u.analytic.bound(conn,v))
                 conn.execute(text('INSERT INTO pilot_bridge.source_map VALUES(:w,:r,:s,:t,:i,:status,:sha)'),{'w':wid,'r':rev,'s':sid,'t':t,'i':tid,'status':r['source_status'],'sha':r['sha256']})
             _extension(conn,base,ids,1,company)
             conn.execute(text('INSERT INTO pilot_bridge.projection_manifest VALUES(:w,:c,:r,:sha,:summary)'),dict(w=wid,c=company,r=rev,sha=base['source_state_sha256'],summary=json.dumps(base['summary'])))
@@ -95,7 +129,7 @@ def local_transaction_adapter(state,wid,rev,readback=None):
             try:u.apply_synthetic(state,wid,rev,'sqlite://');raise AssertionError('Expected rollback')
             except ValueError as ex:assert 'Synthetic rollback' in str(ex)
         with engine.connect() as conn:
-            for t in ('core.company','pilot_bridge.source_map','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line'):
+            for t in ('core.company','pilot_bridge.source_map','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line','imports.batch','imports.row_error'):
                 assert conn.execute(text('SELECT count(*) FROM '+t)).scalar_one()==0,t
         # RC32.1: content corruption preserving row counts must also roll back.
         corruptions=[
@@ -106,9 +140,19 @@ def local_transaction_adapter(state,wid,rev,readback=None):
             ("UPDATE ledger_projection.line SET debit=debit+1 WHERE debit>0",'line.debit'),
             ("UPDATE ledger_projection.snapshot SET source_sha256='bad'",'manifeste comptable'),
             ("DELETE FROM ledger_projection.seal",'scellement'),
+            ("UPDATE operations.invoice_line SET tax_amount='199'",'RC11 contenu SQL divergent'),
+            ("UPDATE operations.invoice SET party_id=999",'RC11 contenu SQL divergent'),
+            ("UPDATE treasury.payment SET amount='999'",'RC11 contenu SQL divergent'),
+            ("UPDATE operations.party SET legal_name='Altered'",'RC11 contenu SQL divergent'),
+            ("INSERT INTO treasury.bank_statement(company_id) VALUES(1)",'RC11 identifiants SQL divergents'),
+
         ]
         if state['rows'].get('core.project'):
-            corruptions.extend([("UPDATE core.project SET budget='1000.1235'",'Contenu analytique'),("UPDATE core.cost_center SET parent_id=NULL WHERE parent_id IS NOT NULL",'Contenu analytique'),("UPDATE operations.invoice SET project_id=NULL WHERE project_id IS NOT NULL",'Affectation analytique'),("UPDATE operations.invoice_line SET project_id=999",'Affectation analytique'),("INSERT INTO core.establishment(company_id,code,name) VALUES(1,'EXTRA','Unexpected')",'Identites des axes')])
+            corruptions.extend([("UPDATE core.project SET budget=CASE WHEN budget='1000.1235' THEN '1000.1236' ELSE '1000.1235' END",'Contenu analytique'),("UPDATE operations.invoice_line SET project_id=999",'Affectation analytique'),("INSERT INTO core.establishment(company_id,code,name) VALUES(1,'EXTRA','Unexpected')",'Identites des axes')])
+        if any(not r.get('deleted') and r['values'].get('parent_id') for r in state['rows'].get('core.cost_center',[])):
+            corruptions.append(("UPDATE core.cost_center SET parent_id=NULL WHERE parent_id IS NOT NULL",'Contenu analytique'))
+        if any(not r.get('deleted') and r['values'].get('project_id') for r in state['rows'].get('operations.invoice',[])):
+            corruptions.append(("UPDATE operations.invoice SET project_id=NULL WHERE project_id IS NOT NULL",'Affectation analytique'))
         if expected['analytic']['explicit_journal_links']:
             corruptions.extend([("UPDATE ledger_projection.line SET project_id=NULL WHERE project_id IS NOT NULL",'line.project_id'),("UPDATE ledger_projection.line SET cost_center_id=999 WHERE cost_center_id IS NOT NULL",'line.cost_center_id'),("UPDATE ledger_projection.line SET establishment_id=NULL WHERE establishment_id IS NOT NULL",'line.establishment_id')])
         if expected['budget']['budget_rows']:
@@ -120,12 +164,13 @@ def local_transaction_adapter(state,wid,rev,readback=None):
                 try:u.apply_synthetic(state,wid,rev,'sqlite://');raise AssertionError('Corruption accepted: '+expected_error)
                 except ValueError as ex:assert expected_error in str(ex),str(ex)
             with engine.connect() as conn:
-                for t in ('core.company','pilot_bridge.source_map','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line'):
+                for t in ('core.company','pilot_bridge.source_map','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line','imports.batch','imports.row_error'):
                     assert conn.execute(text('SELECT count(*) FROM '+t)).scalar_one()==0,t
         print('PASS injected corruptions rejected with atomic rollback:',len(corruptions))
         result=u.apply_synthetic(state,wid,rev,'sqlite://');assert result['status']=='synthetic_import_committed'
         assert result['report']['analytic_readback']['dimension_rows_verified']==len([r for f in u.analytic.FIELDS for r in state['rows'].get(f,[]) if not r.get('deleted')])
         assert result['report']['budget_readback']['comparisons_verified']==expected['budget']['comparison_slices']
+        assert result['report']['migration_readback']['tables_checked']==99 and result['report']['migration_readback']['rows_checked']>0
         proof=result['report']['exact_readback'];assert proof['source_map_rows']>0 and proof['entry_rows']==expected['approved_entries'] and proof['line_rows']==expected['approved_lines'] and proof['journal_analytic_links_verified']==expected['analytic']['explicit_journal_links'] and proof['snapshot_verified'] and proof['seal_verified'] and proof['binding_verified']
 
         with engine.connect() as conn:

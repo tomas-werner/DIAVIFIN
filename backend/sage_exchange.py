@@ -127,6 +127,12 @@ def verify_receipts(rec):
             if m['package_sha256']!=p['sha256'] or m['actor_id']==p['actor_id'] or r['company']!=pr['company'] or r['year']!=pr['year'] or m['target_dossier']!=p['target_dossier'] or m['source_revision']<=p['source_revision'] or not l.text(m['evidence_reference'],500):raise ValueError('Retour hors lot ou non independant')
             canonical,ext=check_return(p,m['lines']);keys={(r['company'],p['target_dossier'],x) for x in ext}
             if canonical!=m['lines'] or keys&external:raise ValueError('Identifiant externe reutilise')
+            if 'return_file' in m:
+                proof=m['return_file']
+                if (not isinstance(proof,dict) or set(proof)!={'format','text_sha256','rows_sha256','row_count'}
+                    or proof['format']!='neutral-csv-v1' or not re.fullmatch(r'[0-9a-f]{64}',proof['text_sha256'])
+                    or proof['rows_sha256']!=digest(canonical) or type(proof['row_count']) is not int or proof['row_count']!=len(canonical)):
+                    raise ValueError('Preuve du fichier retour incoherente')
             external|=keys
         return packages,acks,reserved,targets,external
     except (KeyError,ValueError,TypeError,AttributeError,HTTPException) as e:raise ValueError('Registre echanges Sage RC28.1 incoherent : '+str(e)) from e
@@ -145,6 +151,21 @@ def validate_receipts(previous,records,allowed=None):
 def exchange_line(e,line,accounts,journals):
     v=line['values'];aid=v['account_id'];jid=l.val(e,'journal_id')
     return {'source_entry_id':e['id'],'source_line_id':line['id'],'source_account_id':aid,'source_journal_id':jid,'source_account_code':line['ledger_account_code'],'entry_number':l.val(e,'entry_number'),'date':l.val(e,'accounting_date'),'journal':journals[jid],'account':accounts[aid],'piece':l.val(e,'piece_reference'),'label':v.get('label') or l.val(e,'label'),'auxiliary_code':v.get('auxiliary_code') or '', 'cheque_number':v.get('cheque_number') or '', 'matching_code':v.get('matching_code') or '', 'piece_date':l.val(e,'piece_date') or '', 'reversal_of':e.get('ledger_reversal_of') or '', 'debit':l.fmt(l.amount(v['debit'])),'credit':l.fmt(l.amount(v['credit']))}
+
+
+def exportability(e, entries, reserved, acknowledged):
+    """One classification for candidate selection and supervision; no transfer."""
+    if e['status']!='approved' or l.val(e,'posting_state')!='posted':return 'pending'
+    if e.get('sage_source'):return 'sage_imported'
+    if e['id'] in acknowledged:return 'reconciled'
+    if (e['company'],e['id']) in reserved:return 'waiting_return'
+    original_id=e.get('ledger_reversal_of')
+    if original_id and original_id not in acknowledged:
+        original=entries.get(original_id)
+        if (not original or original['company']!=e['company'] or original['year']!=e['year']
+            or original.get('sage_source') or original['status']!='approved' or l.val(original,'posting_state')!='posted'
+            or (e['company'],original_id) in reserved):return 'blocked_reversal'
+    return 'exportable'
 
 
 def plan(rec,cid,p,actor):
@@ -203,8 +224,9 @@ def options(wid:str,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         sp,role=c.indexed_read(conn,wid,user);rec=c.record_map(json.loads(sp['state']));cid=sp['company_id'];packages,acks,reserved,targets,_=verify_receipts(rec);es,ls=l.group(rec)
         candidates=[]
+        acknowledged={eid for pid,(r,m) in packages.items() if pid in acks and r['company']==cid for eid in m['entry_hashes']}
         for eid,e in es.items():
-            if e['company']!=cid or e.get('sage_source') or e['status']!='approved' or (cid,eid) in reserved:continue
+            if e['company']!=cid or exportability(e,es,reserved,acknowledged)!='exportable':continue
             j,_,total=l.validate_entry(rec,e,ls[eid]);candidates.append({'id':eid,'year_id':e['year'],'date':l.val(e,'accounting_date'),'number':l.val(e,'entry_number'),'piece':l.val(e,'piece_reference'),'total':l.fmt(total),'journal_id':j['id'],'journal_code':l.val(j,'code'),'accounts':[{ 'id':aid,'code':code} for aid,code in sorted({(l.val(x,'account_id'),x['ledger_account_code']) for x in ls[eid]})]})
         candidates.sort(key=lambda x:(x['date'],x['number'],x['id']))
         return {'revision':sp['revision'],'role':role,'actor_id':user['id'],'target_dossier':targets.get(cid),'mapped_accounts':{k:v for r,m in packages.values() if r['company']==cid for k,v in m['accounts']},'mapped_journals':{k:v for r,m in packages.values() if r['company']==cid for k,v in m['journals']},'candidates':candidates[:1000],'candidate_count':len(candidates),'packages':[{'id':i,'sha256':p['sha256'],'actor_id':p['actor_id'],'target_dossier':p['target_dossier'],'source_revision':p['source_revision'],'entries':len(p['entry_hashes']),'lines':len(p['lines']),'state':'reconciled_attested' if i in acks else 'prepared','ack_id':acks[i][0]['id'] if i in acks else None} for i,(r,p) in packages.items() if r['company']==cid], 'note':'Format neutre ; aucun envoi ni comptabilisation Sage.'}
@@ -235,17 +257,23 @@ def download(wid:str,pid:str,format:Literal['json','csv']='json',user=Depends(c.
         for x in m['lines']:w.writerow({k:safe(v) for k,v in x.items()})
         return Response('\ufeff'+out.getvalue(),media_type='text/csv; charset=utf-8',headers=headers)
 
+def reconcile_locked(conn,sp,role,user,state,rec,p,file_sha256=None):
+    cid=sp['company_id'];packages,acks,_,_,external=verify_receipts(rec)
+    if p.package_id not in packages or packages[p.package_id][0]['company']!=cid:fail('Lot introuvable.',404)
+    _,pkg=packages[p.package_id]
+    if p.package_id in acks:fail('Lot deja rapproche.',409)
+    if user['id']==pkg['actor_id']:fail('Controleur distinct du preparateur requis.',403)
+    if not p.confirm_independent_return or not l.text(p.evidence_reference,500):fail('Attester une source retour independante et documentee.')
+    if p.package_sha256!=pkg['sha256']:fail('Empreinte de lot differente.',409)
+    rows,ext=check_return(pkg,[x.model_dump() for x in p.lines]);keys={(cid,pkg['target_dossier'],x) for x in ext}
+    if keys&external:fail('Identifiant ecriture externe deja rapproche.',409)
+    m={'schema':SCHEMA,'kind':ACK,'company_id':cid,'year_id':pkg['year_id'],'source_revision':p.revision,'actor_id':user['id'],'target_dossier':pkg['target_dossier'],'package_id':p.package_id,'package_sha256':pkg['sha256'],'evidence_reference':p.evidence_reference,'lines':rows}
+    if file_sha256 is not None:
+        m['return_file']={'format':'neutral-csv-v1','text_sha256':file_sha256,'rows_sha256':digest(rows),'row_count':len(rows)}
+    return create_receipt(conn,sp,role,user,state,seal(m))
+
 @router.post('/workspaces/{wid}/sage-exchange/reconcile',dependencies=[Depends(c.write_guard)])
 def reconcile(wid:str,p:Reconcile,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role,True);cid=sp['company_id'];packages,acks,_,_,external=verify_receipts(rec)
-        if p.package_id not in packages or packages[p.package_id][0]['company']!=cid:fail('Lot introuvable.',404)
-        _,pkg=packages[p.package_id]
-        if p.package_id in acks:fail('Lot deja rapproche.',409)
-        if user['id']==pkg['actor_id']:fail('Controleur distinct du preparateur requis.',403)
-        if not p.confirm_independent_return or not l.text(p.evidence_reference,500):fail('Attester une source retour independante et documentee.')
-        if p.package_sha256!=pkg['sha256']:fail('Empreinte de lot differente.',409)
-        rows,ext=check_return(pkg,[x.model_dump() for x in p.lines]);keys={(cid,pkg['target_dossier'],x) for x in ext}
-        if keys&external:fail('Identifiant ecriture externe deja rapproche.',409)
-        m=seal({'schema':SCHEMA,'kind':ACK,'company_id':cid,'year_id':pkg['year_id'],'source_revision':p.revision,'actor_id':user['id'],'target_dossier':pkg['target_dossier'],'package_id':p.package_id,'package_sha256':pkg['sha256'],'evidence_reference':p.evidence_reference,'lines':rows})
-        return create_receipt(conn,sp,role,user,state,m)
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role,True)
+        return reconcile_locked(conn,sp,role,user,state,rec,p)

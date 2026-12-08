@@ -13,12 +13,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 from . import unified_projection as u, normalized_bridge as b, collaboration as c
 from . import projection_reconciliation as proof, analytic_projection as analytic
-from . import budget_projection as budget, accounting_ledger as ledger
+from . import budget_projection as budget, accounting_ledger as ledger, migration_readback as migration
 from .pilot_transfer import recipe_url
 from .restore_copy import verify as verify_source
 
-# Only the reference fields used by the journal and the budget reader. The
-# remaining commercial/base values are NOT certified by this reader.
+# Historical reference contract retained for the static architecture audit.
 REFERENCES = {
     'core.company': ('code', 'legal_name', 'currency_code', 'active'),
     'core.fiscal_year': ('label', 'start_date', 'end_date'),
@@ -26,29 +25,6 @@ REFERENCES = {
     'accounting.account': ('code', 'deleted_at'),
     'accounting.journal': ('code', 'name', 'journal_type', 'source_type', 'validation_status', 'deleted_at'),
 }
-
-
-def _reference_checks(conn, plan, ids, company):
-    refs = plan['legacy']['base']['rows'] + plan['journals']
-    verified = 0
-    for table, fields in REFERENCES.items():
-        rows = [r for r in refs if r['table'] == table]
-        scope = 'id' if table == 'core.company' else 'company_id'
-        found = conn.execute(text(f'SELECT id FROM {table} WHERE {scope}=:c'), {'c': company}).scalars().all()
-        if len(found) != len(rows) or set(found) != {ids[r['source_id']] for r in rows}:
-            raise ValueError('Reference SQL hors perimetre ou manquante : ' + table)
-        for row in rows:
-            expected = {**row['values'], **{k: ids[v] for k, v in row['references'].items()}}
-            if table in ('accounting.account','accounting.journal'):
-                expected['deleted_at'] = None
-            if table == 'accounting.journal':
-                expected.update(source_type='import', validation_status='draft')
-            actual = conn.execute(text(f'SELECT {",".join(fields)} FROM {table} WHERE id=:i AND {scope}=:c'),
-                                  {'i': ids[row['source_id']], 'c': company}).mappings().one()
-            if any(not analytic.equal(actual[k], expected[k]) for k in fields):
-                raise ValueError('Reference SQL divergente : ' + table)
-            verified += 1
-    return verified
 
 
 def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal_limit=100):
@@ -71,7 +47,7 @@ def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal
     company = m['company_id']
     plan = u.prepare(state, workspace, revision)
     rows = conn.execute(text('SELECT source_id,target_id,target_table FROM pilot_bridge.source_map WHERE workspace_id=:w'), params).mappings().all()
-    expected = plan['legacy']['base']['rows'] + plan['legacy']['extra'] + plan['journals'] + plan['analytic']['dimensions'] + plan['budget']['rows']
+    expected = migration.mapped_rows(plan)
     wanted = {r['source_id']: r['table'] for r in expected}
     ids = {r['source_id']: r['target_id'] for r in rows}
     if len(ids) != len(rows) or len(wanted) != len(expected) or {r['source_id']: r['target_table'] for r in rows} != wanted:
@@ -79,9 +55,10 @@ def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal
     if ids[plan['legacy']['company_links']['company_source_id']] != company:
         raise ValueError('Societe cible divergente.')
     evidence = proof.verify(conn, plan, c.record_map(state), ids, workspace, revision, company)
-    evidence['reference_rows_verified'] = _reference_checks(conn, plan, ids, company)
     evidence['analytic'] = analytic.verify(conn, plan['analytic'], ids, company)
     evidence['budget'] = budget.verify(conn, plan['budget'], ids, company, workspace, revision)
+    evidence['migration_readback'] = migration.verify(conn, plan, ids, company)
+    evidence['reference_rows_verified'] = evidence['migration_readback']['reference_rows_verified']
     if conn.execute(text('SELECT count(*) FROM accounting.journal_entry WHERE company_id=:c'), {'c': company}).scalar_one():
         raise ValueError('Ecriture officielle inattendue dans la copie.')
     # Read from verified SQL in the same transaction. Reverse-map dimension IDs

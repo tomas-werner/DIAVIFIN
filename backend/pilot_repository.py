@@ -35,7 +35,8 @@ def verify_head(conn, space):
         if checkpoint != rev:
             _reject()
         head = conn.execute(select(c.versions.c.revision, c.versions.c.state).where(c.versions.c.workspace_id == wid).order_by(c.versions.c.revision.desc()).limit(1)).mappings().first()
-        if not head or head['revision'] != rev or _canonical(json.loads(head['state'])) != _canonical(state):
+        canonical_state = _canonical(state)  # validates even a byte-identical snapshot
+        if not head or head['revision'] != rev or (head['state'] != space['state'] and _canonical(json.loads(head['state'])) != canonical_state):
             _reject()
         ev = c.record_events
         latest = select(ev.c.record_id, func.max(ev.c.revision).label('latest_revision')).where(ev.c.workspace_id == wid).group_by(ev.c.record_id).subquery()
@@ -52,10 +53,14 @@ def verify_head(conn, space):
             wanted = c.record_columns(wid, code, row, rr)
             if any(r[k] != wanted[k] for k in wanted if k != 'payload'):
                 _reject()
-            canonical = _canonical(row)
             e = events[rid]
-            if (_canonical(json.loads(r['payload'])) != canonical or e['revision'] != rr or e['form_code'] != code or _canonical(json.loads(e['payload'])) != canonical):
+            if e['revision'] != rr or e['form_code'] != code:
                 _reject()
+            # Exact equality is sufficient for the already validated payload.
+            # Legacy JSON ordering/whitespace is still checked semantically.
+            for payload in (r['payload'], e['payload']):
+                if payload != wanted['payload'] and _canonical(json.loads(payload)) != _canonical(row):
+                    _reject()
             revisions[rid] = rr
         if revisions.keys() != expected.keys():
             _reject()

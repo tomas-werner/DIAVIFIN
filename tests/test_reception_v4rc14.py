@@ -1,0 +1,28 @@
+"""RC14 acceptance coverage gates, without claiming external execution."""
+import sys
+from pathlib import Path
+from copy import deepcopy
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from tools.reception_v3 import local_coverage, DEFERRED_POSTGRES, VERSION, RELEASE
+from tools.recipe_postgres_rc301 import PROFILES, postgres_skip_check
+from run_recipe import PY, JS, UI, PRIVATE_PY, PRIVATE_UI
+names=list(DEFERRED_POSTGRES)
+assert set(names)<=set(PY) and all(profile in PROFILES for _,profile in DEFERRED_POSTGRES.values())
+report={'version':VERSION,'build':RELEASE,'scope':'isolated_local_recipe','production_authorized':False,'manifest_sha256':'a'*64,'passed':len(names),'total':len(names),'explicit_skip_count':len(names),'results':[{'script':n,'status':'passed','explicit_skips':[DEFERRED_POSTGRES[n][0]]} for n in names]}
+def check(r,pg=()):return local_coverage(r,names,'a'*64,pg)
+a=check(report);assert a['local_scope_passed'] and not a['all_steps_covered'] and len(a['deferred_postgres'])==len(names)
+assert set(a['uncovered_postgres'])=={profile for _,profile in DEFERRED_POSTGRES.values()}
+assert not check(report,set(PROFILES)-{'v4-migration'})['all_steps_covered']
+assert check(report,PROFILES)['all_steps_covered']
+for key,value in [('explicit_skip_count',0),('build','wrong'),('scope','isolated_partial_recipe'),('manifest_sha256','b'*64)]:
+ assert not check({**report,key:value},PROFILES)['local_scope_passed'],key
+for bad in (None, 'SKIP missing', ['SKIP configured TLS launch: runtime prerequisites missing'], ['SKIP unrelated']):
+ r=deepcopy(report);r['results'][0]['explicit_skips']=bad
+ assert not check(r,PROFILES)['all_steps_covered']
+listed=set(JS+PY+UI+PRIVATE_PY+PRIVATE_UI+['smoke_shared_browser.py'])
+actual={p.name for p in (Path(__file__).resolve().parents[1]/'tests').glob('test_*') if p.is_file()}
+assert actual-listed=={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py'}
+assert postgres_skip_check('annual:tests/test_annual_close_rc313.py','SKIP SQLite-only restoration in PostgreSQL profile','')==(1,True)
+assert postgres_skip_check('bridge:tests/test_normalized_bridge.py','SKIP PostgreSQL apply: no disposable server configured','')==(1,False)
+assert postgres_skip_check('annual:tests/test_annual_close_rc313.py','','  SKIP unknown')==(1,False)
+print('PASS RC14: partial reports, stale sources, unexpected skips and missing PostgreSQL coverage cannot satisfy acceptance; test inventory checked.')

@@ -1,0 +1,58 @@
+"""Synthetic report shape tests. Never claim actual PostgreSQL execution."""
+from copy import deepcopy
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import final_reception as f
+from tools import recipe_postgres_rc301 as p
+from tools.reception_v3 import DEFERRED_POSTGRES
+
+COMMIT = 'c'*40
+MANIFEST = 'a'*64
+
+def wrap(k, r, **extra):
+    return dict(kind=k, build=f.RELEASE, version=f.RECIPE_VERSION, source_commit=COMMIT,
+                manifest_sha256=MANIFEST, returncode=0, production_authorized=False, result=r, **extra)
+
+def suite(k):
+    names = f.expected(k)
+    browser = k == 'browser'
+    rows = [dict(script=n,status='passed',explicit_skips=[DEFERRED_POSTGRES[n][0]] if n in DEFERRED_POSTGRES else []) for n in names]
+    return wrap(k, dict(build=f.RELEASE,version=f.RECIPE_VERSION,manifest_sha256=MANIFEST,
+                scope='isolated_browser_recipe' if browser else 'isolated_local_recipe',
+                private_mpi_included=False,browser_included=browser,network_browser_included=browser,
+                linux_backup_recipe_included=True,postgresql_executed=False,production_authorized=False,
+                passed=len(names),total=len(names),results=rows,explicit_skip_count=sum(len(r['explicit_skips']) for r in rows)))
+
+def shard(i):
+    names = f.pg.shards()[i]
+    return wrap('postgres',dict(build=f.RELEASE,version=f.RECIPE_VERSION,scope='synthetic_disposable_postgresql',
+                source_commit=COMMIT,shard_index=i,shard_count=f.pg.SHARD_COUNT,profiles_requested=names,
+                profiles_passed=names,postgresql_attempted=True,postgresql_connected=True,cleanup_passed=True,
+                status='passed',production_authorized=False,production_cutover=False,
+                steps=[dict(step=s,status='passed',returncode=0) for s in p.expected_steps(names)]),shard_index=i)
+
+def check(reports):
+    return f.evaluate(reports,MANIFEST,COMMIT)
+
+arch = wrap('architecture',dict(build=f.RELEASE,static_checks_passed=True,errors=[],postgresql_executed=False,production_authorized=False))
+reports = [suite('local'),suite('browser'),arch]+[shard(i) for i in range(f.pg.SHARD_COUNT)]
+assert len(p.PROFILES)==53
+assert p.env_for({},'security-admin',55431,'a'*48,'/tmp')['PGDATABASE']=='diavifin_test_rc19_security'
+assert p.env_for({},'db-runtime',55431,'a'*48,'/tmp')['PGDATABASE']=='diavifin_test_rc10_runtime'
+result = check(reports)
+assert all(result['checks'].values()) and result['production_authorized'] is False
+assert all(g['status']=='not_validated_by_this_tool' for g in result['external_gates'].values())
+for i in range(len(reports)):
+    assert not all(check(reports[:i]+reports[i+1:])['checks'].values())
+    assert not all(check(reports+[reports[i]])['checks'].values())
+    for key,value in [('manifest_sha256','b'*64),('source_commit','d'*40),('returncode',1),('build','old')]:
+        bad=deepcopy(reports);bad[i][key]=value
+        assert not all(check(bad)['checks'].values()), (i,key)
+for i,key,value in [(0,'linux_backup_recipe_included',False),(1,'network_browser_included',False),(1,'browser_included',False),(2,'errors',['error']),(3,'steps',[])]:
+    bad=deepcopy(reports);bad[i]['result'][key]=value
+    assert not all(check(bad)['checks'].values()),(i,key)
+bad=deepcopy(reports);bad[0]['result']['results'][0]['explicit_skips']=['SKIP unknown'];bad[0]['result']['explicit_skip_count']+=1
+assert not check(bad)['checks']['local']
+assert not check(reports+[None])['checks']['report_set']
+print('PASS: 53 profile coverage, single manifest and commit, complete local/browser/PG evidence, missing/duplicate/stale/failed evidence blocked. Simulated reports only; external gates remain open.')

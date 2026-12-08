@@ -1,6 +1,7 @@
 """Cloud4: offline input/target gates and optional actual disposable PostgreSQL tests."""
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from decimal import Decimal
 from pathlib import Path
 from threading import Barrier
 import json
@@ -40,9 +41,24 @@ def offline():
         bad=deepcopy(good);bad['lines'][0][key]=value;fails(lambda:j.parse_submission(json.dumps(bad)))
     bad=deepcopy(good);bad['lines'][1]['account_id']=bad['lines'][0]['account_id'];fails(lambda:j.parse_submission(json.dumps(bad)))
     fails(lambda:j.parse_submission(json.dumps(good).replace('"company_id": 1','"company_id": 1, "company_id": 2')))
+    amendment={k:good[k] for k in ('company_id','request_id','label','lines')};amendment['version']=1
+    parsed=j.parse_amendment(json.dumps(amendment));assert parsed['version']==1 and parsed['lines'].count('123.45')==2
+    exact_amend=json.dumps(amendment).replace('123.45','9999999999999999.99')
+    assert j.parse_amendment(exact_amend)['lines'].count('9999999999999999.99')==2
+    for key,value in [('version',True),('version',0),('version',2**31),('version','1'),('company_id',False),('request_id','../bad'),('label',' '),('lines',[])]:
+        fails(lambda:j.parse_amendment(json.dumps({**amendment,key:value})))
+    for key,value in [('debit',123.451),('credit',1),('account_id',True),('debit','123.45'),('label','')]:
+        bad=deepcopy(amendment);bad['lines'][0][key]=value;fails(lambda:j.parse_amendment(json.dumps(bad)))
+    fails(lambda:j.parse_amendment(json.dumps({**amendment,'posting_state':'posted'})))
+    fails(lambda:j.parse_amendment(json.dumps(amendment).replace('"version": 1','"version": 1, "version": 2')))
+    assert str(j.COMMANDS['amend'])=='SELECT cloud4.amend(:company_id,:request_id,:version,:label,CAST(:lines AS jsonb))'
     sql=(Path(__file__).resolve().parents[1]/'database/migrations/025_cloud4_transaction_recipe.sql').read_text()
     assert 'session_user' in sql and 's.author_id=who' in sql and 'core.rc261_lock(p_company)' in sql
     assert 'REVOKE ALL ON ALL FUNCTIONS IN SCHEMA cloud4 FROM PUBLIC' in sql and 'SECURITY DEFINER SET search_path=pg_catalog' in sql
+    assert 'cloud4.amend(bigint,text,integer,text,jsonb)' in sql
+    assert 'PERFORM cloud4.validate_lines(p_company,p_lines);' in sql
+    assert 'FOR SHARE OF s,u,c,a,m' in sql and 'Cloud4 linked or extended entry cannot be amended' in sql
+    assert 'cloud4.validate_lines(bigint,jsonb)' not in sql.split('GRANT EXECUTE ON FUNCTION')[-1]
     assert 'accounting.journal_entry' in sql and 'accounting.journal_line' in sql and 'CREATE TABLE accounting.journal_entry' not in sql
     from tools.audit_schema import Inventory, parts
     root=Path(__file__).resolve().parents[1]/'database'
@@ -51,8 +67,8 @@ def offline():
     for f in migrations: inventory.feed(root/f)
     report=inventory.report()
     assert not report['errors'] and report['tables']==150 and report['foreign_keys']==727
-    assert len(parts(sql))==21
-    print('PASS cloud4 offline: exact MAD decimals, invalid input, duplicate keys, target/consent/TLS gates, SQL contract markers; no PostgreSQL execution.')
+    assert len(parts(sql))==23
+    print('PASS cloud4 offline: exact MAD decimals, submission and amendment validation, duplicate keys, target/consent/TLS gates, SQL contract markers; no PostgreSQL execution.')
 
 
 def postgres():
@@ -64,7 +80,7 @@ def postgres():
     db=os.environ['PGDATABASE'];port=int(os.environ['PGPORT']);password=secrets.token_hex(24)
     admin=dict(host='127.0.0.1',port=port,dbname=db,user=os.environ['PGUSER'],password=os.environ['PGPASSWORD'])
     def one(conn,q,params=()):return conn.execute(q,params).fetchone()[0]
-    roles={'author':['analyst','reviewer'],'reviewer':['reviewer'],'director':['director'],'outsider':['analyst']}
+    roles={'author':['analyst','reviewer'],'reviewer':['reviewer'],'director':['director'],'outsider':['analyst'],'peer':['analyst']}
     users={}
     with psycopg.connect(**admin) as c:
         assert one(c,'SELECT current_database()')==db and one(c,'SELECT count(*) FROM core.organization')==0
@@ -124,7 +140,59 @@ def postgres():
     raw_denied('reviewer','SELECT cloud4.actor(%s,%s)',(co,['reviewer']))
     denied(lambda:run('director','close-period',{'company_id':co,'period_id':jan,'reason':'Pending'}))
     info=run('reviewer','inspect',{'company_id':co,'request_id':'req1'});assert info['state']=='submitted' and info['version']==1
-    assert run('reviewer','decide',decision('req1'))==eid
+    # Correct a submission before review, preserving its ID and line identities.
+    amended={'company_id':co,'request_id':'req1','version':1,'label':'Corrected synthetic label',
+             'lines':[{'account_id':a1,'label':'Debit corrected','debit':234.56,'credit':0},
+                      {'account_id':a2,'label':'Credit corrected','debit':0,'credit':234.56}]}
+    parsed=j.parse_amendment(json.dumps(amended))
+    with psycopg.connect(**admin) as c:
+        old_ids=c.execute('SELECT id FROM accounting.journal_line WHERE entry_id=%s ORDER BY line_number',(eid,)).fetchall()
+    denied(lambda:run('outsider','amend',parsed))
+    denied(lambda:run('reviewer','amend',parsed))
+    denied(lambda:run('peer','amend',parsed))
+    raw_denied('author','SELECT cloud4.validate_lines(%s,%s)',(co,Jsonb(amended['lines'])))
+    bad=deepcopy(amended['lines']);bad[1]['credit']=1
+    raw_denied('author','SELECT cloud4.amend(%s,%s,%s,%s,%s)',(co,'req1',1,'Bad',Jsonb(bad)))
+    bad=deepcopy(amended['lines']);bad[1]['account_id']=foreign
+    raw_denied('author','SELECT cloud4.amend(%s,%s,%s,%s,%s)',(co,'req1',1,'Foreign',Jsonb(bad)))
+    bad=deepcopy(amended['lines']);bad[0]['debit']=469.12;bad.append(deepcopy(bad[1]))
+    raw_denied('author','SELECT cloud4.amend(%s,%s,%s,%s,%s)',(co,'req1',1,'Extra line',Jsonb(bad)))
+    assert run('author','inspect',{'company_id':co,'request_id':'req1'})['version']==1
+    # Fail on the second line after the first SQL UPDATE. The transaction must
+    # restore the actual lines, header, submission and audit (not sequences).
+    with psycopg.connect(**admin) as c:
+        c.execute("ALTER TABLE accounting.journal_line ADD CONSTRAINT rc22_amend_test_failure CHECK(label<>'Credit corrected')")
+    try:
+        denied(lambda:run('author','amend',parsed))
+        assert run('author','inspect',{'company_id':co,'request_id':'req1'})['version']==1
+        with psycopg.connect(**admin) as c:
+            assert one(c,'SELECT sum(debit) FROM accounting.journal_line WHERE entry_id=%s',(eid,))==Decimal('123.45')
+            assert one(c,"SELECT count(*) FROM audit.change_log WHERE company_id=%s AND action='UPDATE' AND table_name='journal_line' AND (new_data->>'entry_id')::bigint=%s",(co,eid))==0
+    finally:
+        with psycopg.connect(**admin) as c:
+            c.execute('ALTER TABLE accounting.journal_line DROP CONSTRAINT rc22_amend_test_failure')
+    # Two concurrent corrections with the same expected version: one succeeds.
+    from sqlalchemy.exc import DBAPIError
+    barrier=Barrier(2)
+    def concurrent_amend(_):
+        barrier.wait(timeout=10)
+        try:return run('author','amend',parsed)
+        except DBAPIError as exc:
+            assert exc.orig.sqlstate=='55000';return None
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(concurrent_amend,[1,2])).count(eid)==1
+    info=run('reviewer','inspect',{'company_id':co,'request_id':'req1'})
+    assert info['version']==2 and info['state']=='submitted' and info['payload']['lines'][0]['debit']==Decimal('234.56')
+    denied(lambda:run('author','amend',parsed))
+    denied(lambda:run('author','submit',p)) # old payload now conflicts; no duplicate entry
+    denied(lambda:run('reviewer','decide',decision('req1',1)))
+    denied(lambda:run('author','decide',decision('req1',2)))
+    with psycopg.connect(**admin) as c:
+        assert c.execute('SELECT id FROM accounting.journal_line WHERE entry_id=%s ORDER BY line_number',(eid,)).fetchall()==old_ids
+        assert one(c,"SELECT count(*) FROM audit.change_log WHERE company_id=%s AND table_name='journal_entry' AND record_id=%s AND actor_id=%s AND action='UPDATE'",(co,eid,users['author']))==1
+        assert one(c,"SELECT count(*) FROM audit.change_log WHERE company_id=%s AND table_name='journal_line' AND (new_data->>'entry_id')::bigint=%s AND actor_id=%s AND action='UPDATE'",(co,eid,users['author']))==2
+    assert run('reviewer','decide',decision('req1',2))==eid
+    denied(lambda:run('author','amend',{**parsed,'version':3}))
     denied(lambda:run('reviewer','decide',decision('req1')))
     with psycopg.connect(**admin) as c:
         assert one(c,'SELECT posting_state FROM accounting.journal_entry WHERE id=%s',(eid,))=='posted'
@@ -169,7 +237,7 @@ def postgres():
             with c.transaction():c.execute('UPDATE accounting.journal_line SET label=\'tampered\' WHERE entry_id=%s',(eid,))
         except psycopg.Error as e:assert e.sqlstate=='P0001'
         else:raise AssertionError('Posted line mutable')
-    print('PASS cloud4 actual PostgreSQL: atomic submission, authorization, stale review, exact balance, idempotency, concurrent submission/review/closure, posted immutability, period overlap and audit; synthetic only.')
+    print('PASS cloud4 actual PostgreSQL: atomic submission, authorization, stale review, exact balance, author-only versioned amendment with stable line IDs and audit, idempotency, concurrent amendment/submission/review/closure, posted immutability, period overlap and audit; synthetic only.')
 
 
 if __name__=='__main__':

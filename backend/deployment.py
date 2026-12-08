@@ -1,5 +1,5 @@
 """RC4: explicit local or restricted TLS recipe profile, never a production grant."""
-import os,re,threading
+import os,re,threading,hmac
 from urllib.parse import urlsplit
 from starlette.responses import JSONResponse
 
@@ -14,6 +14,9 @@ class Settings:
         self.require_mfa=flag('DIAVIFIN_REQUIRE_MFA')
         self.require_write_policy=flag('DIAVIFIN_REQUIRE_WRITE_POLICY')
         self.require_read_policy=flag('DIAVIFIN_REQUIRE_READ_POLICY')
+        self.proxy_token=os.getenv('DIAVIFIN_INTERNAL_PROXY_TOKEN','')
+        if self.proxy_token and (not self.tls or not re.fullmatch(r'[0-9a-f]{64}',self.proxy_token)):
+            raise RuntimeError('Invalid internal proxy configuration')
         self.origin=None
         self.host=None
         if self.mode not in {'local','tls-pilot'}:
@@ -27,6 +30,8 @@ class Settings:
                 raise RuntimeError('Provide an exact lowercase HTTPS pilot origin without path')
             if u.port is not None and not 1<=u.port<=65535:raise RuntimeError('Invalid pilot port')
             self.origin=value;self.host=u.hostname;self.authority=u.netloc
+    def proxy_authorized(self, token):
+        return not self.proxy_token or (isinstance(token,str) and token.isascii() and hmac.compare_digest(self.proxy_token,token))
     @property
     def hosts(self):
         return [self.host] if self.tls else ['localhost','127.0.0.1','[::1]','testserver']

@@ -12,8 +12,9 @@ from hashlib import sha256
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import Field, StrictBool, StrictInt, StrictStr
+from sqlalchemy import select
 
 from . import accounting_ledger as ledger, collaboration as c
 from .annual_close import locks
@@ -22,7 +23,7 @@ from .statement_builder import digest
 from .write_access import enforce_special
 from .commercial_import import INV, LINE, DUE, PAY, plan_commercial, validate_created
 from . import asset_import
-from . import source_formats as sources
+from . import source_formats as sources, scan_transcription as scans
 
 PERMANENT_IMPORT_FORMS = {'operations.party', asset_import.ASSET}
 PERIOD_IMPORT_KINDS = {'bank', 'invoices', 'payments', 'asset_movements'}
@@ -319,6 +320,24 @@ def verify_receipts(records):
                         or not isinstance(src.get('mapping'),dict)
                         or (src['format']=='pdf' and m['kind']!='bank')):
                     raise ValueError('invalid source proof')
+                if src.get('mode') == 'reviewed_scan_transcription':
+                    scans.validate_proof(src, m['source_sha256'])
+                elif 'mode' in src or 'reviewed_csv' in src or 'scan_last_page' in src:
+                    raise ValueError('invalid scan proof')
+                if 'last_page' in src or 'page_rows' in src:
+                    ranges=src.get('page_rows')
+                    first,last=src.get('page'),src.get('last_page')
+                    if (src['format']!='pdf' or type(first) is not int or type(last) is not int
+                            or not 1<=first<last<=sources.MAX_PAGES or src.get('last_row')!=0
+                            or not isinstance(ranges,list) or len(ranges)!=last-first+1
+                            or any(not isinstance(item,dict) or set(item)!={'page','header_row','last_row','selected_rows'}
+                                   or any(type(v) is not int for v in item.values())
+                                   or item['page']!=number or item['header_row']!=src.get('header_row')
+                                   or not 1<=item['header_row']<item['last_row']<=sources.MAX_ROWS+200
+                                   or item['selected_rows']!=item['last_row']-item['header_row']
+                                   for number,item in enumerate(ranges,first))
+                            or sum(item['selected_rows'] for item in ranges)>sources.MAX_ROWS):
+                        raise ValueError('invalid multipage source proof')
             ctx = m['context']
             if ctx.get('kind') != m['kind'] or ctx.get('year_id') != row['year'] or ctx.get('source_reference') != m['source_reference']:
                 raise ValueError('invalid context')
@@ -405,6 +424,16 @@ def source_inspect(wid: str, body: SourceInspect, user=Depends(c.require_user)):
     return sources.prepare(body,body.kind)[0]
 
 
+@router.post('/workspaces/{wid}/import-center/source/scan', dependencies=[Depends(c.write_guard)])
+def scan_inspect(wid: str, body: SourceInspect, response: Response, user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        _,role=c.indexed_read(conn,wid,user)
+        permission(conn,wid,user,role)
+        enforce_special(conn,wid,user,'vault_deposit')
+    response.headers['Cache-Control']='no-store'
+    return scans.extract(body,body.kind)
+
+
 @router.post('/workspaces/{wid}/import-center/source/convert', dependencies=[Depends(c.write_guard)])
 def source_convert(wid: str, body: SourceConvert, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
@@ -416,6 +445,8 @@ def source_convert(wid: str, body: SourceConvert, user=Depends(c.require_user)):
 def verified_source(body):
     if body.source_file is None:
         return None,None
+    if body.source_file.reviewed_scan:
+        return scans.metadata(body.source_file,body.kind,body.csv_text)
     result,raw=sources.prepare(body.source_file,body.kind,True)
     if result['csv_text']!=body.csv_text:
         fail('CSV normalise different du fichier et du mapping verifies.',409)
@@ -505,6 +536,50 @@ def commit(wid: str, body: Commit, user=Depends(c.require_user)):
     return response
 
 
+LIFECYCLE_FIELDS = frozenset({'status', 'version', 'updated', 'deleted'})
+
+
+def receipt_lifecycle(conn, wid, records, receipts):
+    """Re-read original creation events, not just the current full-row digest.
+
+    Historic baseline imports without their original event remain explicitly
+    unverified. A workflow transition is not a content modification.
+    """
+    expected = {key: (rid, item, m) for rid, m in receipts.items()
+                for key, item in m['created'].items()}
+    events = {}
+    ev = c.record_events
+    ids = list(expected)
+    for offset in range(0, len(ids), 400):
+        q = select(ev.c.record_id, ev.c.form_code, ev.c.revision, ev.c.actor_id, ev.c.payload).where(
+            ev.c.workspace_id == wid, ev.c.action == 'create', ev.c.record_id.in_(ids[offset:offset+400]))
+        for event in conn.execute(q).mappings():
+            key = event['record_id']
+            if key in events:
+                fail('Historique de creation du lot duplique.', 409)
+            events[key] = event
+    result = {rid: [] for rid in receipts}
+    for key, (rid, item, m) in expected.items():
+        current = records[key][1]
+        event = events.get(key)
+        content = 'history_unavailable'
+        if event is not None:
+            try:
+                original = json.loads(event['payload'])
+                if (event['form_code'] != item['form'] or event['revision'] != m['source_revision'] + 1
+                        or event['actor_id'] != m['actor_id'] or digest(original) != item['sha256']):
+                    raise ValueError('creation mismatch')
+            except (ValueError, TypeError, KeyError):
+                fail('Preuve de creation du lot divergente.', 409)
+            strip = lambda row: {k: v for k, v in row.items() if k not in LIFECYCLE_FIELDS}
+            content = 'unchanged' if strip(original) == strip(current) else 'changed'
+        result[rid].append(dict(id=key, form=item['form'], status=current['status'],
+                                deleted=bool(current.get('deleted')), content_state=content,
+                                creation_event_verified=event is not None,
+                                identical_to_creation=digest(current) == item['sha256']))
+    return result
+
+
 @router.get('/workspaces/{wid}/import-center/receipts/{rid}')
 def receipt_detail(wid: str, rid: str, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
@@ -513,8 +588,5 @@ def receipt_detail(wid: str, rid: str, user=Depends(c.require_user)):
         receipt = verify_receipts(records).get(rid)
         if not receipt:
             fail('Recu introuvable.', 404)
-        # Status changes alone are distinguishable from the original immutable receipt.
-        rows = [dict(id=key, form=item['form'], status=records[key][1]['status'],
-                     deleted=bool(records[key][1].get('deleted')), identical_to_creation=digest(records[key][1]) == item['sha256'])
-                for key, item in receipt['created'].items()]
+        rows = receipt_lifecycle(conn, wid, records, {rid: receipt})[rid]
         return dict(receipt=receipt, records=rows, revision=sp['revision'])

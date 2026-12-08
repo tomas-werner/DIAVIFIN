@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from tools.audit_rc304 import audit as previous_audit,MIGRATIONS
 from tools.audit_schema import Inventory
-from backend.legacy_normalization import ALIASES,FIELDS,BLOCKED_TASK
+from backend.legacy_normalization import ALIASES,FIELDS,BLOCKED_TASK,BLOCKED_MISSION
 from backend.normalized_bridge import TABLES
 
 def audit():
@@ -19,7 +19,7 @@ def audit():
    if col not in columns:unmatched.append({'form':code,'field':field,'target':target,'column':col})
   if code in ALIASES:
    if set(field_map)!=FIELDS[code]:errors.append('legacy contract drift: '+code)
-   mapped.append({'source':code,'target':target,'field_map':field_map,'runtime_status':'synthetic_dry_run_and_disposable_projection_prepared','unsupported_nonempty_fields':sorted(BLOCKED_TASK) if code=='workflow.task' else []})
+   mapped.append({'source':code,'target':target,'field_map':field_map,'runtime_status':'synthetic_dry_run_and_disposable_projection_prepared','unsupported_nonempty_fields':sorted(BLOCKED_TASK) if code=='workflow.task' else sorted(BLOCKED_MISSION) if code=='workflow.mission' else []})
  expected=(not sql['errors'] and not sql['company_fk_review'] and not missing and not unmatched and not errors and old['structural_checks_passed'])
  return {'version':'3.0 RC31.1','scope':'static declarations and explicit alias contract','normalized_sql':sql,'pilot_tables':old['pilot_tables'],'catalog':{'forms':len(forms),'forms_with_direct_table':sum(f['code'] in inv.tables for f in forms),'forms_with_declared_target':len(forms)-len(missing),'unmapped_forms':missing,'unmatched_fields':unmatched,'alias_crosswalk':mapped},'bridge':{'existing_tables':len(TABLES),'opt_in_extension_tables':len(ALIASES),'combined_candidate_tables':len(set(TABLES)|set(ALIASES.values())),'full_normalized_migration':False,'runtime_reader_unchanged':True},'api':old['api'],'contract_errors':errors,'structural_checks_passed':expected,'postgresql_executed':False,'production_authorized':False}
 if __name__=='__main__':

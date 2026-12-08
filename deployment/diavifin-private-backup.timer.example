@@ -1,0 +1,8 @@
+[Unit]
+Description=DIAVIFIN V4 private synthetic backup schedule
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=diavifin-private-backup.service
+[Install]
+WantedBy=timers.target

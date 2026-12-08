@@ -1,9 +1,10 @@
-"""Bounded V4 RC7 source conversion. No posting, inference, OCR or formula evaluation."""
+"""Bounded V4 source conversion, including explicit PDF page ranges. No OCR or posting."""
 import base64
 import binascii
 import csv
 import io
 import re
+import unicodedata
 from datetime import date, datetime, time
 from decimal import Decimal
 from hashlib import sha256
@@ -42,6 +43,7 @@ class SourceSelection(StrictModel):
     content_b64: StrictStr = Field(min_length=1, max_length=MAX_ENCODED)
     sheet: StrictStr = Field(default='', max_length=100)
     page: StrictInt = Field(default=1, ge=1, le=MAX_PAGES)
+    last_page: StrictInt = Field(default=0, ge=0, le=MAX_PAGES)
     table: StrictInt = Field(default=1, ge=1, le=30)
     header_row: StrictInt = Field(default=1, ge=1, le=200)
     last_row: StrictInt = Field(default=0, ge=0, le=MAX_ROWS+200)
@@ -50,6 +52,7 @@ class SourceSelection(StrictModel):
 class SourceFile(SourceSelection):
     mapping: dict[str, StrictInt] = Field(max_length=MAX_COLUMNS)
     archive: StrictBool = False
+    reviewed_scan: StrictBool = False
 
 
 def header_for(kind):
@@ -61,6 +64,39 @@ def header_for(kind):
     if kind not in headers:
         fail('Type de lot inconnu.')
     return headers[kind]
+
+
+# Suggestions only, not a financial inference. Exact aliases for bank exports;
+# unknown or colliding columns remain unassigned for the operator.
+BANK_ALIASES = {
+    'operation_date': ('date', 'date operation', 'date d operation', 'date comptable'),
+    'value_date': ('valeur', 'date valeur', 'date de valeur'),
+    'original_label': ('libelle', 'libelle operation', 'description'),
+    'bank_reference': ('reference', 'reference bancaire', 'reference operation'),
+    'cheque_number': ('cheque', 'numero cheque', 'numero de cheque', 'n cheque'),
+    'debit': ('debit', 'montant debit'),
+    'credit': ('credit', 'montant credit'),
+    'reported_balance': ('solde', 'solde declare', 'solde apres operation'),
+    'party_code': ('code tiers',),
+}
+
+
+def column_key(text):
+    text = unicodedata.normalize('NFKD', text.casefold())
+    return ' '.join(re.sub(r'[^a-z0-9]+', ' ', ''.join(c for c in text if not unicodedata.combining(c))).split())
+
+
+def suggest_mapping(columns, header, kind):
+    keys = [column_key(x) for x in columns]
+    candidates = {}
+    for field in header:
+        aliases = {column_key(field)}
+        if kind == 'bank':
+            aliases.update(BANK_ALIASES.get(field, ()))
+        matches = [i for i, key in enumerate(keys, 1) if key in aliases]
+        if len(matches) == 1:
+            candidates[field] = matches[0]
+    return {f: i for f, i in candidates.items() if list(candidates.values()).count(i) == 1}
 
 
 def read_raw(selection):
@@ -173,6 +209,8 @@ def display(cell):
 
 def table_data(raw, fmt, selection, kind):
     if fmt=='xlsx':
+        if selection.last_page:
+            fail('Une plage de pages est reservee aux PDF.')
         from openpyxl import load_workbook
         try:
             wb=load_workbook(io.BytesIO(raw),read_only=True,data_only=False,keep_links=False)
@@ -197,7 +235,7 @@ def table_data(raw, fmt, selection, kind):
             cells=list(ws.iter_rows(min_row=selection.header_row,max_row=end,max_col=ws.max_column))
             if len(cells)<2:
                 fail('Aucune ligne de donnees.')
-            return sheets,name,1,1, cells, end
+            return sheets,name,1,1, cells, end, []
         finally:
             wb.close()
     if kind!='bank':
@@ -207,19 +245,50 @@ def table_data(raw, fmt, selection, kind):
         with fitz.open(stream=raw,filetype='pdf') as doc:
             if doc.needs_pass or not 1<=doc.page_count<=MAX_PAGES or selection.page>doc.page_count:
                 fail('PDF chiffre ou nombre de pages non admissible (20 maximum).')
-            pg=doc[selection.page-1]
-            if pg.rect.width>3000 or pg.rect.height>3000 or not pg.get_text().strip():
-                fail('Page sans texte exploitable ou trop grande : OCR non pris en charge.')
-            tables=pg.find_tables(strategy='lines_strict').tables
-            if not tables or len(tables)>30 or selection.table>len(tables):
-                fail('Aucun tableau PDF structure correspondant. Export CSV/XLSX requis.')
-            data=tables[selection.table-1].extract()
-            if not data or len(data)>MAX_ROWS+200 or max(map(len,data))>MAX_COLUMNS:
-                fail('Dimensions du tableau PDF non admissibles.')
-            end=selection.last_row or len(data)
-            if not selection.header_row<end<=len(data) or end-selection.header_row>MAX_ROWS:
-                fail('Plage du tableau PDF invalide.')
-            return [],'',doc.page_count,len(tables),data[selection.header_row-1:end],end
+            last_page = selection.last_page or selection.page
+            if not selection.page <= last_page <= doc.page_count:
+                fail('Plage de pages PDF invalide.')
+            multi = last_page > selection.page
+            if multi and selection.last_row:
+                fail('PDF multipage : utiliser derniere ligne 0 (fin de chaque tableau).')
+            combined, page_rows = [], []
+            first_header, first_tables = None, 0
+            for number in range(selection.page, last_page+1):
+                pg=doc[number-1]
+                if pg.rect.width>3000 or pg.rect.height>3000 or not pg.get_text().strip():
+                    fail(f'Page {number} sans texte exploitable ou trop grande : OCR non pris en charge.')
+                tables=pg.find_tables(strategy='lines_strict').tables
+                if not tables or len(tables)>30 or selection.table>len(tables):
+                    fail(f'Page {number} : tableau PDF structure introuvable. Export CSV/XLSX requis.')
+                data=tables[selection.table-1].extract()
+                if not data or len(data)>MAX_ROWS+200 or max(map(len,data))>MAX_COLUMNS:
+                    fail(f'Page {number} : dimensions du tableau PDF non admissibles.')
+                end=selection.last_row or len(data)
+                if not selection.header_row<end<=len(data) or end-selection.header_row>MAX_ROWS:
+                    fail(f'Page {number} : plage du tableau PDF invalide.')
+                selected=data[selection.header_row-1:end]
+                if multi:
+                    # No inferred continuation, reordering or dropped footer. Only the
+                    # explicitly selected repeated header may be removed on later pages.
+                    columns=tuple(str(v or '').strip() for v in selected[0])
+                    if (not all(columns) or len(set(columns))!=len(columns)
+                            or any(len(row)!=len(columns) for row in selected)):
+                        fail(f'Page {number} : en-tete ou colonnes ambigus.')
+                    if first_header is not None and columns != first_header:
+                        fail(f'Page {number} : en-tete different, importer separement.')
+                    if any(tuple(str(v or '').strip() for v in row)==columns for row in selected[1:]):
+                        fail(f'Page {number} : en-tete repete dans les donnees.')
+                    first_header=columns
+                if not combined:
+                    combined.extend(selected)
+                    first_tables=len(tables)
+                else:
+                    combined.extend(selected[1:])
+                page_rows.append({'page':number,'header_row':selection.header_row,'last_row':end,'selected_rows':len(selected)-1})
+                if len(combined)-1>MAX_ROWS:
+                    fail('PDF multipage : 2000 lignes au total maximum.',413)
+            # Preserve single-page RC7 metadata and historical restoration semantics.
+            return [],'',doc.page_count,first_tables,combined,page_rows[0]['last_row'],page_rows if multi else []
     except HTTPException:
         raise
     except Exception:
@@ -227,9 +296,11 @@ def table_data(raw, fmt, selection, kind):
 
 
 def prepare(selection,kind,convert=False):
+    if getattr(selection, "reviewed_scan", False):
+        fail("Utiliser la transcription controlee du scan, pas le convertisseur de tableau.")
     header=header_for(kind)
     raw,fmt=read_raw(selection)
-    sheets,sheet,pages,tables,cells,end=table_data(raw,fmt,selection,kind)
+    sheets,sheet,pages,tables,cells,end,page_rows=table_data(raw,fmt,selection,kind)
     def show(row):
         return [display(cell) if fmt=='xlsx' else str(cell or '')[:250] for cell in row]
     columns=show(cells[0]); width=len(columns)
@@ -238,9 +309,12 @@ def prepare(selection,kind,convert=False):
     metadata=dict(format=fmt,filename=selection.filename,raw_sha256=sha256(raw).hexdigest(),sheet=sheet,
                   page=selection.page if fmt=='pdf' else 1,table=selection.table if fmt=='pdf' else 1,
                   header_row=selection.header_row,last_row=end)
+    if page_rows:
+        metadata.update(last_page=page_rows[-1]['page'],page_rows=page_rows,last_row=0)
     result=dict(source=metadata,sheets=sheets,page_count=pages,table_count=tables,columns=columns,
                 sample=[show(r) for r in cells[1:6]],target_columns=list(header),
-                optional_columns=sorted(OPTIONAL[kind]),selected_rows=len(cells)-1)
+                optional_columns=sorted(OPTIONAL[kind]),selected_rows=len(cells)-1,
+                suggested_mapping=suggest_mapping(columns,header,kind))
     if not convert:
         return result,raw
     mapping=selection.mapping

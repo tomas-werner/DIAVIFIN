@@ -1,0 +1,219 @@
+"""RC22: rollback-only replay of controlled journal rows into normalized drafts.
+
+The pilot and sealed bridge remain authoritative. No historical approval is
+recreated, no target posting or production write path is exposed. The recipe
+is restricted to the existing disposable migration database and memory fixtures.
+"""
+import os
+from collections import Counter, defaultdict
+from decimal import Decimal
+from sqlalchemy import text
+from . import accounting_ledger as ledger, normalized_bridge as b
+from . import legacy_normalization as legacy, migration_readback as rb
+from . import unified_projection as unified, unified_read as reader
+from . import accounting_cutover_preflight as preflight
+
+ENTRY='accounting.journal_entry'
+LINE='accounting.journal_line'
+RECON=preflight.RECON
+ENTRY_COLS=('company_id','journal_id','period_id','entry_number','accounting_date','piece_date','piece_reference','label','posting_state','source_type','source_document_id','validation_status','created_by','updated_by','row_version','deleted_at')
+LINE_COLS=('company_id','entry_id','line_number','account_id','auxiliary_code','label','debit','credit','foreign_currency_code','foreign_amount','fx_rate','value_date','due_date',*ledger.AXES,'payment_reference','cheque_number','matching_code','source_type','source_document_id','validation_status','created_by','updated_by','row_version','deleted_at')
+RECON_COLS=('company_id','bank_transaction_id','journal_line_id','matched_on','matched_amount_base','method','comment','source_type','source_document_id','validation_status','created_by','updated_by','row_version','deleted_at')
+ENTRY_FIELDS={'journal_id','period_id','entry_number','accounting_date','piece_date','piece_reference','label','posting_state','source_type'}
+LINE_FIELDS={'entry_id','line_number','account_id','auxiliary_code','label','debit','credit','value_date','due_date','payment_reference','cheque_number','matching_code','source_type',*ledger.AXES}
+META={'source_type':'import','validation_status':'draft','source_document_id':None,'created_by':None,'updated_by':None,'row_version':1,'deleted_at':None}
+
+
+def _known(values, fields):
+    if any(k not in fields and not legacy.blank(v) for k,v in values.items()):
+        raise ValueError('Nonrepresentable journal field')
+    if values.get('source_type') not in ('manual','import','api','calculated',None,''):
+        raise ValueError('Unknown source kind')
+
+
+def _optional_text(v,key):
+    x=v.get(key)
+    if x is None or x=='':return x
+    if not isinstance(x,str) or len(x)>4096 or any(ord(ch)<32 for ch in x):
+        raise ValueError('Invalid optional journal text')
+    return x
+
+
+def prepare(state,workspace,revision):
+    if not isinstance(workspace,str) or not workspace or type(revision) is not int or revision<0:
+        raise ValueError('Invalid journal source context')
+    # No silently overwritten identities, including identities outside the ledger.
+    all_ids=[r['id'] for rows in state['rows'].values() for r in rows]
+    if any(not isinstance(i,str) or not i for i in all_ids) or len(set(all_ids))!=len(all_ids):
+        raise ValueError('Duplicate or invalid source identity')
+    combined=unified.prepare(state,workspace,revision)
+    plan=combined['ledger']; source={r['id']:r for f in (ENTRY,LINE) for r in state['rows'].get(f,[])}
+    refs={r['source_id']:r for r in rb.mapped_rows(combined)}
+    def ref(sid,table):
+        if not isinstance(sid,str) or sid not in refs or refs[sid]['table']!=table:
+            raise ValueError('Missing normalized journal reference')
+        return sid
+    by_entry=defaultdict(list)
+    for line in plan['lines']:by_entry[line['source_entry_id']].append(line)
+    # Neither half of an approved reversal pair is rehearsed independently:
+    # the target schema has no durable original/reversal relation.
+    reversal_pairs={sid for e in plan['entries'] if e['reversal_of'] for sid in (e['source_entry_id'],e['reversal_of'])}
+    natural=Counter((source[e['source_entry_id']]['values']['journal_id'],source[e['source_entry_id']]['values']['period_id'],e['entry_number']) for e in plan['entries'])
+    candidates=[]; reasons=Counter(); excluded_lines=0
+    for e in plan['entries']:
+        eid=e['source_entry_id'];v=source[eid]['values'];ls=by_entry[eid];reason=None
+        if eid in reversal_pairs:reason='reversal_pair_preserve'
+        elif natural[(v['journal_id'],v['period_id'],e['entry_number'])]!=1:reason='duplicate_natural_key_preserve'
+        if reason is None:
+            try:
+                _known(v,ENTRY_FIELDS)
+                entry={**META,'posting_state':'draft','journal_id':ref(v['journal_id'],'accounting.journal'),'period_id':ref(v['period_id'],'core.period'),'entry_number':e['entry_number'],'accounting_date':b.dt(v,'accounting_date'),'piece_date':b.dt(v,'piece_date',optional=True),'piece_reference':e['piece_reference'],'label':e['label']}
+                lines=[]
+                for l in ls:
+                    lid=l['source_line_id'];w=source[lid]['values'];_known(w,LINE_FIELDS)
+                    vals={**META,'line_number':l['line_number'],'account_id':ref(w['account_id'],'accounting.account'),'label':l['label'],'debit':l['debit'],'credit':l['credit'],'foreign_currency_code':None,'foreign_amount':None,'fx_rate':None}
+                    for k in ('auxiliary_code','payment_reference','cheque_number','matching_code'):vals[k]=_optional_text(w,k)
+                    for k in ('value_date','due_date'):vals[k]=b.dt(w,k,optional=True)
+                    for k,t in ledger.AXES.items():vals[k]=None if legacy.blank(w.get(k)) else ref(w[k],t)
+                    lines.append((lid,vals))
+                if len(lines)<2 or sum((x['debit']-x['credit'] for _,x in lines),Decimal(0))!=0 or len({x['account_id'] for _,x in lines})<2:
+                    raise ValueError('Unbalanced normalized journal candidate')
+            except (ValueError,TypeError,KeyError,ArithmeticError):reason='unrepresented_or_unmapped_field_preserve'
+        if reason:
+            reasons[reason]+=1;excluded_lines+=len(ls);continue
+        candidates.append((eid,entry,lines));reasons['candidate_draft']+=1
+    n_lines=sum(len(ls) for _,_,ls in candidates)
+    if n_lines+excluded_lines!=plan['line_count'] or sum(reasons.values())!=plan['entry_count']:
+        raise ValueError('Incomplete normalized journal inventory')
+    totals={k:sum((v[k] for _,_,ls in candidates for _,v in ls),Decimal(0)) for k in ('debit','credit')}
+    bank_rows,bank_report=_bank_plan(state,workspace,revision,combined,candidates)
+    return {'workspace_id':workspace,'revision':revision,'source_sha256':b.state_digest(state),'candidates':candidates,'bank_rows':bank_rows,
+            'report':{'bridge_entries':plan['entry_count'],'bridge_lines':plan['line_count'],'candidate_entries':len(candidates),'candidate_lines':n_lines,'preserved_bridge_entries':plan['entry_count']-len(candidates),'preserved_bridge_lines':excluded_lines,'counts':dict(sorted(reasons.items())), 'total_debit':str(totals['debit']),'total_credit':str(totals['credit']), 'source_metadata_preserved_in_pilot':True,'approvals_transferred':False,'production_authorized':False,'bank_reconciliation':bank_report}}
+
+
+def _bank_plan(state,workspace,revision,combined,candidates):
+    """Conservative all-or-nothing active bank allocations within one dossier.
+
+    The read-only preflight checks both endpoints and cumulative capacities,
+    including unresolved allocations. We additionally require every source
+    journal line to be in this draft recipe. No selective partial matching.
+    """
+    rows=state['rows'].get(RECON,[])
+    active=[r for r in rows if not r.get('deleted')]
+    counts=preflight.inspect(state,workspace,revision,plan=combined)['bank_reconciliation']['counts']
+    available={lid for _,_,lines in candidates for lid,_ in lines}
+    reason=None; values=[]; seen=set()
+    if counts.get('source_dependencies_consistent_normalized_journal_required',0)!=len(active):
+        reason='source_preflight_unresolved_preserve'
+    else:
+        for r in active:
+            v=r['values']
+            if v['journal_line_id'] not in available:
+                reason='journal_line_not_rehearsed_preserve';break
+            # Missing methods are not silently interpreted as manual matching.
+            if v.get('method') not in ('manual','automatic','suggested') or v.get('source_type') not in (None,'','manual','import','api','calculated'):
+                reason='matching_metadata_unresolved_preserve';break
+            comment=v.get('comment')
+            if comment is not None and (not isinstance(comment,str) or '\x00' in comment or len(comment)>16384):
+                reason='matching_metadata_unresolved_preserve';break
+            when=b.dt(v,'matched_on');amount=b.amt(v,'matched_amount_base',positive=True)
+            key=(v['bank_transaction_id'],v['journal_line_id'],when,amount,v['method'])
+            if key in seen:reason='duplicate_matching_identity_preserve';break
+            seen.add(key)
+            values.append({'bank_transaction_id':key[0],'journal_line_id':key[1],'matched_on':when,'matched_amount_base':amount,'method':key[4],'comment':comment,**META})
+    if reason:values=[]
+    return values,{'source_rows':len(rows),'archived_rows':len(rows)-len(active),'candidate_rows':len(values),'active_rows_preserved':len(active)-len(values),'preservation_reason':reason,'preflight_counts':counts,'official_matching':False}
+
+
+def _guard(conn):
+    if not conn.in_transaction():raise ValueError('Outer recipe transaction required')
+    if conn.dialect.name=='sqlite':
+        if conn.engine.url.database not in (None,'',':memory:') or any(row[2] for row in conn.exec_driver_sql('PRAGMA database_list')):
+            raise ValueError('Memory-only SQLite recipe required')
+    elif conn.dialect.name=='postgresql':
+        url=conn.engine.url
+        if os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1' or url.host!='127.0.0.1' or url.database!='diavifin_test_rc301_v4_migration' or url.query:
+            raise ValueError('Dedicated local PostgreSQL recipe required')
+        db,version,isolation=conn.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('transaction_isolation')")).one()
+        if db!=url.database or isolation!='repeatable read':
+            raise ValueError('Consistent PostgreSQL recipe transaction required')
+        if version<150000 or conn.execute(text("SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND left(c.relname,6)='pilot_'")).scalar_one():
+            raise ValueError('Invalid disposable PostgreSQL target')
+    else:raise ValueError('Unsupported recipe backend')
+
+
+def _empty(conn):
+    for table in (ENTRY,LINE,RECON):
+        if conn.execute(text(f'SELECT count(*) FROM {table}')).scalar_one():
+            raise ValueError('Normalized journal target must be empty')
+
+
+def _insert(conn,table,values):
+    cols={ENTRY:ENTRY_COLS,LINE:LINE_COLS,RECON:RECON_COLS}[table]
+    if set(values)!=set(cols):raise ValueError('Unexpected normalized journal columns')
+    params={k:str(v) if isinstance(v,Decimal) and conn.dialect.name=='sqlite' else v for k,v in values.items()}
+    return conn.execute(text(f'INSERT INTO {table} ({",".join(cols)}) VALUES ({",".join(":"+k for k in cols)}) RETURNING id'),params).scalar_one()
+
+
+def verify(conn,expected_entries,expected_lines):
+    """Exact independent readback; reject extra rows, changed values and imbalance."""
+    totals=defaultdict(lambda:[Decimal(0),Decimal(0),set(),set()])
+    for table,cols,expected in ((ENTRY,ENTRY_COLS,expected_entries),(LINE,LINE_COLS,expected_lines)):
+        actual=conn.execute(text(f'SELECT id,{",".join(cols)} FROM {table}')).mappings().all()
+        if len(actual)!=len(expected) or {r['id'] for r in actual}!=set(expected):raise ValueError('Normalized journal cardinality mismatch: '+table)
+        for row in actual:
+            if any(not rb.equal(row[k],expected[row['id']][k]) for k in cols):raise ValueError('Normalized journal field mismatch: '+table)
+            if row['validation_status']!='draft' or (table==ENTRY and row['posting_state']!='draft'):
+                raise ValueError('Official posting prohibited')
+            if table==LINE:
+                d,cr=Decimal(str(row['debit'])),Decimal(str(row['credit']))
+                if not d.is_finite() or not cr.is_finite() or not ((d>0 and cr==0) or (cr>0 and d==0)) or row['entry_id'] not in expected_entries or row['company_id']!=expected_entries[row['entry_id']]['company_id']:
+                    raise ValueError('Invalid normalized journal line')
+                a=totals[row['entry_id']];a[0]+=d;a[1]+=cr;a[2].add(row['account_id']);a[3].add(row['line_number'])
+    if set(totals)!=set(expected_entries) or any(d!=cr or d<=0 or len(ac)<2 or nums!=set(range(1,len(nums)+1)) for d,cr,ac,nums in totals.values()):
+        raise ValueError('Normalized journal balance mismatch')
+    return {'entries_verified':len(expected_entries),'lines_verified':len(expected_lines),'fields_verified':len(expected_entries)*len(ENTRY_COLS)+len(expected_lines)*len(LINE_COLS)}
+
+
+def verify_bank(conn,expected):
+    rows=conn.execute(text(f'SELECT id,{",".join(RECON_COLS)} FROM {RECON}')).mappings().all()
+    if len(rows)!=len(expected) or {r['id'] for r in rows}!=set(expected):raise ValueError('Bank rehearsal cardinality mismatch')
+    for r in rows:
+        if r['validation_status']!='draft' or any(not rb.equal(r[k],expected[r['id']][k]) for k in RECON_COLS):
+            raise ValueError('Bank rehearsal field mismatch')
+    return {'bank_rows_verified':len(rows),'bank_fields_verified':len(rows)*len(RECON_COLS)}
+
+
+def _stage(conn,plan,company,ids):
+    """Private staging helper. Caller owns rollback-only savepoint and verifies."""
+    _guard(conn);_empty(conn)
+    if not conn.in_nested_transaction():raise ValueError('Rollback-only savepoint required')
+    entries={};lines={};source_line_ids={};bank_expected={}
+    for _,entry,source_lines in plan['candidates']:
+        ev={**entry,'company_id':company,'journal_id':ids[entry['journal_id']],'period_id':ids[entry['period_id']]}
+        eid=_insert(conn,ENTRY,ev);entries[eid]=ev
+        for source_line_id,line in source_lines:
+            lv={**line,'company_id':company,'entry_id':eid,'account_id':ids[line['account_id']],**{k:ids[line[k]] if line[k] is not None else None for k in ledger.AXES}}
+            lid=_insert(conn,LINE,lv);lines[lid]=lv;source_line_ids[source_line_id]=lid
+    for bank in plan['bank_rows']:
+        bv={**bank,'company_id':company,'bank_transaction_id':ids[bank['bank_transaction_id']],'journal_line_id':source_line_ids[bank['journal_line_id']]}
+        bid=_insert(conn,RECON,bv);bank_expected[bid]=bv
+    return entries,lines,bank_expected
+
+
+def rehearse(conn,state,workspace,revision):
+    """Rebuild from source, reconcile sealed SQL, insert drafts then always rollback.
+    No public or HTTP entry point. PG identity sequences can advance in the disposable DB.
+    """
+    _guard(conn);plan=prepare(state,workspace,revision)
+    reader.read_verified(conn,state,workspace,revision);_empty(conn)
+    company=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),{'w':workspace}).scalar_one()
+    ids={r['source_id']:r['target_id'] for r in conn.execute(text('SELECT source_id,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r'),{'w':workspace,'r':revision}).mappings()}
+    sp=conn.begin_nested()
+    try:
+        entries,lines,bank_expected=_stage(conn,plan,company,ids)
+        if conn.dialect.name=='postgresql':conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
+        proof={**verify(conn,entries,lines),**verify_bank(conn,bank_expected)}
+    finally:sp.rollback()
+    _empty(conn);reader.read_verified(conn,state,workspace,revision)
+    return {**plan['report'],**proof,'rolled_back':True,'normalized_rows_persisted':0,'postgresql_executed':conn.dialect.name=='postgresql','official_posting':False}

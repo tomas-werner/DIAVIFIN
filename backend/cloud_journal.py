@@ -64,11 +64,16 @@ def parse_submission(raw):
     if not isinstance(obj['accounting_date'],str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',obj['accounting_date']):
         raise JournalRecipeError('Date ISO requise.')
     obj['accounting_date']=date.fromisoformat(obj['accounting_date'])
-    if not isinstance(obj['lines'],list) or not 2 <= len(obj['lines']) <= 500:
+    obj['lines']=parse_lines(obj['lines'])
+    return obj
+
+
+def parse_lines(raw_lines):
+    if not isinstance(raw_lines,list) or not 2 <= len(raw_lines) <= 500:
         raise JournalRecipeError('Nombre de lignes invalide.')
     lines=[]
     td=tc=Decimal(0); accounts=set()
-    for line in obj['lines']:
+    for line in raw_lines:
         if not isinstance(line,dict) or set(line)!={'account_id','label','debit','credit'} or type(line['account_id']) is not int or not 1<=line['account_id']<10**18:
             raise JournalRecipeError('Ligne invalide.')
         if not isinstance(line['label'],str) or not line['label'].strip() or len(line['label'])>240 or '\0' in line['label']:
@@ -89,12 +94,31 @@ def parse_submission(raw):
         lines.append('{"account_id":'+str(line['account_id'])+',"label":'+json.dumps(line['label'],ensure_ascii=True)+',"debit":'+format(d,'f')+',"credit":'+format(c,'f')+'}')
     if td!=tc or len(accounts)<2:
         raise JournalRecipeError('Ecriture desequilibree ou contrepartie manquante.')
-    obj['lines']='['+','.join(lines)+']'
+    return '['+','.join(lines)+']'
+
+
+def parse_amendment(raw):
+    """A correction preserves the original request and all line identities."""
+    if len(raw.encode('utf-8')) > 512_000:
+        raise JournalRecipeError('Fichier de saisie trop volumineux.')
+    obj=json.loads(raw,parse_float=Decimal,parse_constant=bad_constant,object_pairs_hook=unique_object)
+    if not isinstance(obj,dict) or set(obj)!={'company_id','request_id','version','label','lines'}:
+        raise JournalRecipeError('Champs de correction invalides.')
+    if type(obj['company_id']) is not int or not 1<=obj['company_id']<10**18:
+        raise JournalRecipeError('Identifiant invalide.')
+    if type(obj['version']) is not int or not 1<=obj['version']<2**31:
+        raise JournalRecipeError('Version invalide.')
+    if not isinstance(obj['request_id'],str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',obj['request_id']):
+        raise JournalRecipeError('Identifiant de demande invalide.')
+    if not isinstance(obj['label'],str) or not obj['label'].strip() or len(obj['label'])>240 or '\0' in obj['label']:
+        raise JournalRecipeError('Libelle de correction invalide.')
+    obj['lines']=parse_lines(obj['lines'])
     return obj
 
 
 COMMANDS={
     'submit': 'SELECT cloud4.submit(:company_id,:request_id,:journal_id,:period_id,:accounting_date,:entry_number,:label,CAST(:lines AS jsonb))',
+    'amend': 'SELECT cloud4.amend(:company_id,:request_id,:version,:label,CAST(:lines AS jsonb))',
     'inspect': 'SELECT cloud4.inspect(:company_id,:request_id)',
     'decide': 'SELECT cloud4.decide(:company_id,:request_id,:version,:decision,:reason)',
     'close-period': 'SELECT cloud4.close_period(:company_id,:period_id,:reason)',
@@ -103,7 +127,7 @@ COMMANDS={
 
 def execute(action,params,env=None):
     target=target_url(env)
-    engine=create_engine(target,poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':5})
+    engine=create_engine(target,poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':5},json_deserializer=lambda v:json.loads(v,parse_float=Decimal))
     try:
         with engine.begin() as conn:
             conn.execute(text("SET LOCAL statement_timeout='30s'"))
@@ -124,15 +148,16 @@ def main():
     parser.add_argument('--recipe-only',action='store_true',required=True)
     sub=parser.add_subparsers(dest='action',required=True)
     submit=sub.add_parser('submit');submit.add_argument('--input',type=Path,required=True)
+    amend=sub.add_parser('amend');amend.add_argument('--input',type=Path,required=True)
     inspect=sub.add_parser('inspect');inspect.add_argument('--company',type=int,required=True);inspect.add_argument('--request',required=True)
     decide=sub.add_parser('decide');decide.add_argument('--company',type=int,required=True);decide.add_argument('--request',required=True);decide.add_argument('--version',type=int,required=True);decide.add_argument('--decision',choices=['approve','reject'],required=True);decide.add_argument('--reason',required=True)
     close=sub.add_parser('close-period');close.add_argument('--company',type=int,required=True);close.add_argument('--period',type=int,required=True);close.add_argument('--reason',required=True)
     a=parser.parse_args()
     try:
         load_project_env(ROOT/'.env')
-        if a.action=='submit':
+        if a.action in ('submit','amend'):
             if not a.input.is_file() or a.input.stat().st_size>512_000: raise JournalRecipeError('Fichier de recette invalide.')
-            params=parse_submission(a.input.read_text(encoding='utf-8'))
+            params=(parse_submission if a.action=='submit' else parse_amendment)(a.input.read_text(encoding='utf-8'))
         else:
             params={'company_id':a.company}
             if a.action in ('inspect','decide'):params['request_id']=a.request

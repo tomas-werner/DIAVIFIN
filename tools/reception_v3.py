@@ -18,14 +18,71 @@ def expected_scripts(private=False,browser=True,network=False):
 
 
 def local_complete(report, expected, manifest_sha256=None):
+    if not isinstance(report,dict):return False
     rows=report.get('results',[])
     if not isinstance(rows,list) or any(not isinstance(x,dict) for x in rows):return False
     names=[r.get('script') for r in rows]
+    if any(not isinstance(n,str) for n in names):return False
     return (report.get('version')==VERSION and report.get('build')==RELEASE
             and (manifest_sha256 is None or report.get('manifest_sha256')==manifest_sha256)
             and report.get('scope')=='isolated_local_recipe' and report.get('production_authorized') is False
             and len(names)==len(expected) and set(names)==set(expected) and len(names)==len(set(names))
             and report.get('passed')==report.get('total')==len(expected) and all(r.get('status')=='passed' for r in rows))
+
+
+# Each known local omission has a dedicated PostgreSQL profile. Never treat
+# unrelated, new or malformed skips as a successful acceptance.
+DEFERRED_POSTGRES = {
+    'test_federated_transaction_rehearsal_v4rc22.py': ('SKIP PostgreSQL federated transaction: run isolated v4-migration profile', 'v4-migration'),
+    'test_global_transaction_rehearsal_v4rc22.py': ('SKIP PostgreSQL global combined transaction: run isolated v4-migration profile', 'v4-migration'),
+    'test_analysis_basis_rehearsal_v4rc22.py': ('SKIP PostgreSQL analysis selection: run isolated v4-migration profile', 'v4-migration'),
+    'test_combined_transaction_rehearsal_v4rc22.py': ('SKIP PostgreSQL combined transaction: run isolated v4-migration profile', 'v4-migration'),
+    'test_normalized_journal_rehearsal_v4rc22.py': ('SKIP PostgreSQL normalized journal rehearsal: run isolated v4-migration profile', 'v4-migration'),
+    'test_report_snapshot_migration_v4rc22.py': ('SKIP PostgreSQL report snapshot recipe: run isolated v4-migration profile', 'v4-migration'),
+    'test_intercompany_migration_v4rc22.py': ('SKIP PostgreSQL intercompany recipe: run isolated v4-migration profile', 'v4-migration'),
+    'test_budget_projection_rc321f.py': ('SKIP PostgreSQL budget projection and post-commit reader: run isolated budget-unified profile', 'budget-unified'),
+    'test_cloud_projection_rc325a.py': ('SKIP PostgreSQL: isolated cloud-projection profile required', 'cloud-projection'),
+    'test_commercial_projection_rc21.py': ('SKIP actual PostgreSQL transfer and RLS (no disposable server configured)', 'commercial'),
+    'test_legacy_normalization_rc311.py': ('SKIP PostgreSQL legacy extension: disposable target unavailable', 'legacy'),
+    'test_migration_v4rc11.py': ('SKIP PostgreSQL V4 migration: dedicated profile not executed', 'v4-migration'),
+    'test_normalized_bridge.py': ('SKIP PostgreSQL apply: no disposable server configured', 'bridge'),
+    'test_projection_rc13.py': ('SKIP PostgreSQL apply/RLS: no disposable server configured; actual SQLite query fixture only', 'projection'),
+    'test_unified_projection_rc312.py': ('SKIP PostgreSQL combined transaction: run isolated unified profile', 'unified'),
+}
+
+
+def local_coverage(report, expected, manifest_sha256, verified_pg=()):
+    """Strict evidence gate in addition to the legacy report-shape checker."""
+    complete = local_complete(report, expected, manifest_sha256)
+    if not isinstance(report,dict):report={}
+    rows = report.get('results', [])
+    deferred, unexpected = [], []
+    count = 0
+    if not isinstance(rows, list):
+        rows = []
+        complete = False
+    for row in rows:
+        if not isinstance(row, dict):
+            complete = False
+            continue
+        name, skips = row.get('script'), row.get('explicit_skips')
+        if not isinstance(name, str) or not isinstance(skips, list) or any(not isinstance(x, str) for x in skips):
+            complete = False
+            continue
+        count += len(skips)
+        if len(skips)!=len(set(skips)):complete=False
+        for skip in skips:
+            known = DEFERRED_POSTGRES.get(name)
+            if known and known[0] == skip:
+                deferred.append({'script': name, 'profile': known[1], 'covered': known[1] in verified_pg})
+            else:
+                unexpected.append({'script': name, 'reason': skip})
+    if type(report.get('explicit_skip_count')) is not int or count != report['explicit_skip_count']:
+        complete = False
+    return {'report_complete': complete, 'deferred_postgres': deferred, 'unexpected_skips': unexpected,
+            'uncovered_postgres': sorted({x['profile'] for x in deferred if not x['covered']}),
+            'local_scope_passed': complete and not unexpected,
+            'all_steps_covered': complete and not unexpected and all(x['covered'] for x in deferred)}
 
 
 def postgres_complete(report):
@@ -73,7 +130,10 @@ def run(execute=False,private=False,browser=True,network=False,timeout=120):
         audit=launch([sys.executable,'tools/audit_cloud7.py','--output',str(audit_path)]+(['--private-mpi'] if private else []),stage,env,audit_path)
         pg=launch([sys.executable,'tools/recipe_postgres_rc301.py','--execute','--report',str(pg_path)],stage,env,pg_path)
         out.update(local=local,architecture=audit,postgresql=pg)
-        checks={'local_complete':local['returncode']==0 and local_complete(local['report'],expected,integrity['manifest_sha256']),'architecture_static_passed':audit['returncode']==0 and audit['report'].get('static_checks_passed') is True and audit['report'].get('build')==RELEASE,'postgresql_complete':pg['returncode']==0 and postgres_complete(pg['report'])}
+        pg_ok=pg['returncode']==0 and postgres_complete(pg['report'])
+        coverage=local_coverage(local['report'],expected,integrity['manifest_sha256'],list(PROFILES) if pg_ok else [])
+        out['local_coverage']=coverage
+        checks={'local_complete':local['returncode']==0 and coverage['local_scope_passed'],'local_steps_covered':coverage['all_steps_covered'],'architecture_static_passed':audit['returncode']==0 and audit['report'].get('static_checks_passed') is True and audit['report'].get('build')==RELEASE,'postgresql_complete':pg_ok,'browser_suite_requested':browser}
         out['checks']=checks;out['status']='technical_recipe_passed_external_acceptance_required' if all(checks.values()) else 'blocked_or_incomplete'
         out['explicit_local_skips']=local['report'].get('explicit_skip_count')
     # The original archive should still verify after tests.

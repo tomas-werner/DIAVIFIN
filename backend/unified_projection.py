@@ -1,5 +1,5 @@
 """RC31.2: shared source, atomic disposable SQL recipe, no production posting.
-The canonical pilot is not changed. Legacy and Sage histories remain excluded.
+The canonical pilot is not changed. Documentary subsets are projected; excluded data remain in the pilot.
 """
 import collections, json, os, re
 from decimal import Decimal
@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import text
 from . import collaboration as c, normalized_bridge as b, legacy_normalization as legacy, accounting_ledger as l, ledger_bridge as ledger, accounting_proposals as ap
 
-from . import projection_reconciliation as reconciliation, analytic_projection as analytic, budget_projection as budget
+from . import projection_reconciliation as reconciliation, analytic_projection as analytic, budget_projection as budget, migration_readback as migration, asset_projection as assets, import_projection as imports, treasury_projection as treasury, analysis_projection as analysis
 
 router=APIRouter(prefix='/api/collab',tags=['unified-projection'])
 JOURNAL_TYPES={'purchase','sale','bank','cash','general','opening'}
@@ -18,6 +18,10 @@ def prepare(state,wid,revision):
     cid=p['company_links']['company_source_id']; rec=c.record_map(state)
     analytic_plan=analytic.prepare(state,p['base'],cid)
     budget_plan=budget.prepare(state,p['base'],analytic_plan['dimensions'],cid,revision)
+    asset_plan=assets.prepare(state,p['base'],analytic_plan['dimensions'],cid)
+    import_plan=imports.prepare(state,p['base'],cid)
+    treasury_plan=treasury.prepare(state,p['base'],cid)
+    analysis_plan=analysis.prepare(state,p['base'],analytic_plan['dimensions'],cid,budget_plan['rows']+treasury_plan['rows'])
     try: lp=ledger.approved_plan(state,cid)
     except HTTPException as exc: raise ValueError('Écriture contrôlée invalide : '+str(exc.detail)) from None
     analytic.extend_journal(analytic_plan,lp)
@@ -37,7 +41,7 @@ def prepare(state,wid,revision):
             if rid not in refs or refs[rid]['table']!=kind:raise ValueError('Référence du journal non couverte par la passerelle commerciale.')
     # Reconcile the exact source IDs, not labels, across every plan. A proposal link
     # is evidence only; it is not another entry and must never add to ledger totals.
-    projected={r['source_id'] for r in p['base']['rows']+p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']}
+    projected={r['source_id'] for r in p['base']['rows']+p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+asset_plan['rows']+import_plan['rows']+treasury_plan['rows']+analysis_plan['rows']}
     book_ids={x['source_entry_id'] for x in lp['entries']}|{x['source_line_id'] for x in lp['lines']}
     if projected&book_ids:raise ValueError('Double comptage des identifiants source.')
     links=[];seen=set()
@@ -48,7 +52,7 @@ def prepare(state,wid,revision):
         kind=marker['source_kind'];rid=marker.get('source_id');form={'invoice':'operations.invoice','payment':'treasury.payment'}[kind]
         if rid not in refs or refs[rid]['table']!=form or (kind,rid) in seen:raise ValueError('Pièce source non projetée ou liée plusieurs fois.')
         seen.add((kind,rid));links.append({'source_id':rid,'source_form':form,'entry_id':eid})
-    coverage=legacy.coverage(state,p['base'],p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+[{'source_id':rid,'table':rec[rid][0]} for rid in sorted(book_ids)])
+    coverage=legacy.coverage(state,p['base'],p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+asset_plan['rows']+import_plan['rows']+treasury_plan['rows']+analysis_plan['rows']+[{'source_id':rid,'table':rec[rid][0]} for rid in sorted(book_ids)])
     # The source record hash identifies one complete revision, not official balances.
     report={'status':'dry_run_completed','workspace_id':wid,'source_revision':revision,'source_state_sha256':b.state_digest(state),'coverage':coverage,'commercial_and_directory_rows':len(p['base']['rows'])+len(p['extra'])+len(analytic_plan['dimensions']),'journal_references':len(journals),'approved_entries':lp['entry_count'],'approved_lines':lp['line_count'],'total_debit':str(lp['total_debit']),'total_credit':str(lp['total_credit']),'explicit_proposal_links':len(links),'ledger_excluded_entries':sum(1 for code,r in rec.values() if code==l.ENTRY and l.active(r))-lp['entry_count'],'ledger_excluded_lines':sum(1 for code,r in rec.values() if code==l.LINE and l.active(r))-lp['line_count'],'official_posting':False,'production_authorized':False,'full_migration':False}
     # Coverage is not migration readiness: preserve the omitted-field inventory and
@@ -57,11 +61,17 @@ def prepare(state,wid,revision):
     for field,count in analytic_plan['report']['recovered_base_fields'].items():
         if omitted.get(field)!=count:raise ValueError('Couverture des champs analytiques incoherente.')
         del omitted[field]
+    report['mission_projection']=p['report']['mission_projection']
     report['analytic']=analytic_plan['report']
     report['budget']=budget_plan['report']
+    report['assets']=asset_plan['report']
+    report['import_history']=import_plan['report']
+    report['treasury_history']=treasury_plan['report']
+    report['analysis_history']=analysis_plan['report']
     report['cutover']={'source_of_truth':'pilot_register','status':'blocked',
         'unmapped_active_rows':coverage['unmapped'],'archived_rows':coverage['archived'],
         'excluded_import_batches':coverage['excluded_import_batches'],
+        'import_receipt_rows_outside_projection':coverage['import_receipt_rows_outside_projection'],
         'base_nonempty_fields_not_projected':omitted,
         'base_nonempty_field_occurrences':sum(omitted.values()),
         'ledger_excluded_entries':report['ledger_excluded_entries'],
@@ -71,7 +81,7 @@ def prepare(state,wid,revision):
         'production_cutover':False,'exact_readback':'required_on_disposable_target'}
     p['base']['summary']['rc312_unified']=report
     p['base']['summary']['rc312_lineage']=links
-    return {'legacy':p,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'report':report}
+    return {'legacy':p,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'report':report}
 
 
 def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
@@ -83,6 +93,10 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
         legacy.insert_extension(conn,q,ids,org,company)
         analytic.insert(conn,p['analytic'],ids,company,wid,revision)
         budget.insert(conn,p['budget'],ids,company,wid,revision)
+        assets.insert(conn,p['assets'],ids,company,wid,revision)
+        imports.insert(conn,p['import_history'],ids,company,wid,revision)
+        treasury.insert(conn,p['treasury_history'],ids,company,wid,revision)
+        analysis.insert(conn,p['analysis_history'],ids,company,wid,revision)
         for r in p['journals']:
             v={**r['values'],'company_id':company,'source_type':'import','validation_status':'draft'}
             out=conn.execute(text('INSERT INTO accounting.journal(company_id,code,name,journal_type,source_type,validation_status) VALUES(:company_id,:code,:name,:journal_type,:source_type,:validation_status) RETURNING id,company_id,code,name,journal_type,source_type,validation_status'),v).mappings().one()
@@ -97,6 +111,7 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
         report['exact_readback']=result
         report['analytic_readback']=analytic.verify(conn,p['analytic'],ids,company)
         report['budget_readback']=budget.verify(conn,p['budget'],ids,company,wid,revision)
+        report['migration_readback']=migration.verify(conn,p,ids,company,organization=org)
         expected_e={x['source_entry_id'] for x in p['ledger']['entries']}
         for link in p['links']:
             actual=conn.execute(text('SELECT target_table,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r AND source_id=:s'),{'w':wid,'r':revision,'s':link['source_id']}).one()

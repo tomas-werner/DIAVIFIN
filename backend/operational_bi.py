@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import zipfile
+from hashlib import sha256
 from collections import Counter
 from decimal import Decimal
 from fastapi import APIRouter, Depends, Response
@@ -258,6 +259,7 @@ def report(body:Request,response:Response,user=Depends(c.require_user)):
 
 def archive(d):
     buf=io.BytesIO()
+    hashes={}
     with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
         for name,fields in SCHEMA.items():
             stream=io.StringIO(newline='');writer=csv.writer(stream,delimiter=';',lineterminator='\r\n',quoting=csv.QUOTE_ALL)
@@ -272,8 +274,10 @@ def archive(d):
                         vals.append(format(n,'f'))
                     else:vals.append(bi.csv_cell(v))
                 writer.writerow([d['digest'],*vals])
-            z.writestr(name+'.csv',('\ufeff'+stream.getvalue()).encode('utf-8'))
-        z.writestr('manifest.json',json.dumps(dict(version=VERSION,digest=d['digest'],note=NOTE,row_counts=d['row_counts'],schema=SCHEMA,keys=KEYS,relationships=RELATIONS,exact_decimal_columns=AMOUNTS),ensure_ascii=False,indent=2))
+            payload=('\ufeff'+stream.getvalue()).encode('utf-8')
+            hashes[name+'.csv']=sha256(payload).hexdigest()
+            z.writestr(name+'.csv',payload)
+        z.writestr('manifest.json',json.dumps(dict(version=VERSION,digest=d['digest'],note=NOTE,row_counts=d['row_counts'],schema=SCHEMA,keys=KEYS,relationships=RELATIONS,exact_decimal_columns=AMOUNTS,csv_sha256=hashes),ensure_ascii=False,indent=2))
     return buf.getvalue()
 
 

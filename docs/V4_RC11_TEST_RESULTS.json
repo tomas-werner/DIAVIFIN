@@ -1,0 +1,126 @@
+{
+  "build": "4.0-rc11",
+  "scope": "targeted_local_synthetic_scripts",
+  "passed": 18,
+  "total": 18,
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_migration_v4rc11.py",
+      "returncode": 0,
+      "seconds": 5.694,
+      "output": "PASS injected corruptions rejected with atomic rollback: 12\nPASS RC11 independent mapped readback: 28 tables; 34 rows; 548 fields\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL V4 migration: dedicated profile not executed\nPASS RC11 real V4 imports: active 50 projected 43 preserved import receipts 7 asset rows {'operations.fixed_asset': 2, 'operations.asset_movement': 1} journal lines 6\n"
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "returncode": 0,
+      "seconds": 4.761,
+      "output": "PASS eight invalid analytic source cases rejected\nPASS injected corruptions rejected with atomic rollback: 17\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL combined transaction: run isolated unified profile\nPASS RC31.2 API, single source revision, exact proposal provenance, exclusion of draft, no duplicate IDs, stale and authorization controls\n"
+    },
+    {
+      "script": "test_unified_read_rc321g.py",
+      "returncode": 0,
+      "seconds": 6.306,
+      "output": "PASS injected corruptions rejected with atomic rollback: 26\nPASS read-only SQL reconciliation; 4 invalid requests rejected; post-commit corruptions rejected: 22\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS frozen source, journal pagination, analytic axes, six SQL budget slices, no official posting\n"
+    },
+    {
+      "script": "test_cutover_readiness_rc321h.py",
+      "returncode": 0,
+      "seconds": 6.223,
+      "output": "PASS injected corruptions rejected with atomic rollback: 26\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS RC32.1H: coverage and exclusions, real isolated restore, all non-session tables, source unchanged, no overwrite, blocked invalid source, simulated target binding; PostgreSQL NOT executed.\nSynthetic inventory: {'projection_candidate': 68, 'unmapped_preserve': 4, 'ledger_excluded_preserve': 6} tables compared: 18 rows compared: 265\n"
+    },
+    {
+      "script": "test_cloud_projection_rc325a.py",
+      "returncode": 0,
+      "seconds": 5.211,
+      "output": "PASS injected corruptions rejected with atomic rollback: 17\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL: isolated cloud-projection profile required\nPASS authenticated archive, controlled journal and Sage partition, incoming receipt, privacy, stale digest, damaged archive, distinct target, no source writes\n"
+    },
+    {
+      "script": "test_budget_projection_rc321f.py",
+      "returncode": 0,
+      "seconds": 5.427,
+      "output": "PASS invalid budget source cases rejected: 8\nPASS injected corruptions rejected with atomic rollback: 26\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL budget projection and post-commit reader: run isolated budget-unified profile\nPASS RC32.1F scenario/budget projection, exact six comparisons including approved/working and budget/forecast, source approvals preserved only as metadata\n"
+    },
+    {
+      "script": "test_legacy_normalization_rc311.py",
+      "returncode": 0,
+      "seconds": 2.913,
+      "output": "SKIP PostgreSQL legacy extension: disposable target unavailable\nPASS RC31.1 legacy crosswalk, exact references and decimals, fail-closed data and verified snapshot\n"
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "returncode": 0,
+      "seconds": 7.669,
+      "output": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n"
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "returncode": 0,
+      "seconds": 1.253,
+      "output": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_cloud8_recipe.py",
+      "returncode": 0,
+      "seconds": 2.364,
+      "output": "PASS RC11: 51 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.\n"
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "returncode": 0,
+      "seconds": 5.532,
+      "output": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n"
+    },
+    {
+      "script": "test_asset_import_v4rc5.py",
+      "returncode": 0,
+      "seconds": 5.007,
+      "output": "PASS V4 RC5: two asset cards, one disposal movement, permanent/year grain, exact schedule, balanced depreciation draft, SQL index, receipt, rights and restoration.\n"
+    },
+    {
+      "script": "test_commercial_import_v4rc3.py",
+      "returncode": 0,
+      "seconds": 3.988,
+      "output": "PASS RC3: 2 invoices, 3 details, 2 due dates, 2 pending payments; exact totals, references, replay prevention, approval and restored exposure.\n"
+    },
+    {
+      "script": "test_operational_bi_v4rc8.py",
+      "returncode": 0,
+      "seconds": 5.938,
+      "output": "PASS V4 RC8: imported journal, balance, invoices, payments, VAT, bank and receipts; approved versus pending; exact CSV, cross-dossier keys, stale/revoked denial and analytical sources.\n"
+    },
+    {
+      "script": "test_db_runtime_v4rc10.py",
+      "returncode": 0,
+      "seconds": 4.681,
+      "output": "PASS RC10 {\"backend\": \"sqlite\", \"event_insert_calls\": 8, \"final_records\": 1261, \"initial_records\": 1001, \"insert_dbapi_calls\": 16, \"legacy_payload_accepted\": true, \"lock_503\": true, \"pool_503\": true, \"previous_algorithm_calls\": 2002, \"production_authorized\": false, \"record_insert_calls\": 8, \"rollback_after_second_batch\": true}\n"
+    },
+    {
+      "script": "test_project_config_v4rc9.py",
+      "returncode": 0,
+      "seconds": null,
+      "output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.830s\n\nOK\n",
+      "initial_attempt": {
+        "returncode": 1,
+        "output": "..E.\n======================================================================\nERROR: test_packaging_allowlist (__main__.ProjectConfigTests.test_packaging_allowlist)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/mnt/data/work/DIAVIFIN_V4_RC9/tests/test_project_config_v4rc9.py\", line 83, in test_packaging_allowlist\n    files={f.as_posix() for f in safe_files()}\n                                 ~~~~~~~~~~^^\n  File \"/mnt/data/work/DIAVIFIN_V4_RC9/tools/package_release.py\", line 185, in safe_files\n    if missing:raise RuntimeError('Missing release assets: '+', '.join(sorted(missing)))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: Missing release assets: LISEZ_MOI_V4_RC11.md, docs/V4_RC11_AUDIT.json, docs/V4_RC11_TEST_RESULTS.json\n\n----------------------------------------------------------------------\nRan 4 tests in 0.790s\n\nFAILED (errors=1)\n",
+        "seconds": 2.203
+      },
+      "rerun_reason": "Release allowlist required RC11 documentation and reports; created before rerun."
+    },
+    {
+      "script": "smoke_unified_projection_rc312.py",
+      "returncode": 0,
+      "seconds": 4.97,
+      "output": "PASS RC31.2 common diagnostic browser, actual API, mobile, clearing after denial\n"
+    },
+    {
+      "script": "smoke_project_config_v4rc9.py",
+      "returncode": 0,
+      "seconds": 6.776,
+      "output": "PASS RC9: real dotenv startup, read-only config diagnostic, secret paths denied, UI with simulated browser transport, offline fallback and unauthenticated data denied.\n"
+    }
+  ],
+  "postgresql_profiles_planned": 51,
+  "postgresql_profiles_executed": 0
+}

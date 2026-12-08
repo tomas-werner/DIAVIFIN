@@ -1,0 +1,127 @@
+{
+  "release": "4.0-rc10",
+  "status": "targeted local recipe passed",
+  "tests": 17,
+  "passed": 17,
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "baseline_rc9_serial_benchmark": {
+    "editors": 8,
+    "records": 501,
+    "write_median_ms": 564.2,
+    "paginated_read_median_ms": 146.4,
+    "elapsed_s": 2.8
+  },
+  "rc10_serial_benchmark": {
+    "editors": 8,
+    "records": 501,
+    "write_median_ms": 306.9,
+    "paginated_read_median_ms": 98.9,
+    "elapsed_s": 2.25
+  },
+  "benchmark_note": "Single local run per version before and after modifications; not a controlled capacity benchmark. Parallel regression run recorded in tests. DBAPI call count is not a count of server SQL statements.",
+  "results": [
+    {
+      "script": "test_db_runtime_v4rc10.py",
+      "returncode": 0,
+      "seconds": 4.41,
+      "output": "PASS RC10 {\"backend\": \"sqlite\", \"event_insert_calls\": 8, \"final_records\": 1261, \"initial_records\": 1001, \"insert_dbapi_calls\": 16, \"legacy_payload_accepted\": true, \"lock_503\": true, \"pool_503\": true, \"previous_algorithm_calls\": 2002, \"production_authorized\": false, \"record_insert_calls\": 8, \"rollback_after_second_batch\": true}\n"
+    },
+    {
+      "script": "test_load_rc303.py",
+      "returncode": 0,
+      "seconds": 6.98,
+      "output": "PASS RC30.3 benchmark {\"collision_latency\": {\"max_ms\": 473.7, \"median_ms\": 194.4, \"p95_ms\": 473.7}, \"collision_rejections\": 7, \"collision_successes\": 1, \"concurrent_editors\": 8, \"disjoint_writes\": 16, \"elapsed_s\": 2.49, \"lost_updates\": 0, \"paginated_read_latency\": {\"max_ms\": 223.9, \"median_ms\": 106.0, \"p95_ms\": 223.9}, \"scope\": \"SQLite; in-process HTTP API; synthetic, no TLS network or actual business load\", \"scope_index_used_for_sample_query\": true, \"synthetic_records\": 501, \"write_latency\": {\"max_ms\": 840.7, \"median_ms\": 369.1, \"p95_ms\": 840.7}}\n"
+    },
+    {
+      "script": "test_pilot_repository_rc321b.py",
+      "returncode": 0,
+      "seconds": 2.93,
+      "output": "PASS: nine preexisting corruptions rejected, one post-write fault rolled back, filtered draft protection, revision-bound pagination, clean recovery; sqlite\n"
+    },
+    {
+      "script": "test_records.py",
+      "returncode": 0,
+      "seconds": 3.68,
+      "output": "PASS: baseline migration, pagination, permission checks, concurrent disjoint row saves\nPASS: atomic rollback, same-row conflict, archive/restore, audit authors, approval and immutable approved rows\nPASS: stale context guard, persisted index, full index verification after mixed snapshot/delta writes\n"
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "returncode": 0,
+      "seconds": 3.3,
+      "output": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n"
+    },
+    {
+      "script": "test_write_access_rc5.py",
+      "returncode": 0,
+      "seconds": 3.46,
+      "output": "PASS RC5 ACL: whole snapshot, atomic batch, value edits on submission, review separation, role changes, generated reports, imports/configuration, vault, strict defaults, revoked membership, restore and audit.\n"
+    },
+    {
+      "script": "test_workflow_cloud10.py",
+      "returncode": 0,
+      "seconds": 4.3,
+      "output": "PASS cloud10: contributors of lines/dues, locked financial content, rollback, independent child status, live routing diagnostic.\n"
+    },
+    {
+      "script": "test_collaboration.py",
+      "returncode": 0,
+      "seconds": 3.64,
+      "output": "PASS: authentication, CSRF header, membership, reader rights, stale revisions, company boundaries, no hard deletion, approval separation, history, revocation, persistent restart\nPASS: password rotation, account deactivation, independent SQLite backup\n"
+    },
+    {
+      "script": "test_project_config_v4rc9.py",
+      "returncode": 0,
+      "seconds": 2.32,
+      "output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.984s\n\nOK\n"
+    },
+    {
+      "script": "smoke_project_config_v4rc9.py",
+      "returncode": 0,
+      "seconds": 7.34,
+      "output": "PASS RC9: real dotenv startup, read-only config diagnostic, secret paths denied, UI with simulated browser transport, offline fallback and unauthenticated data denied.\n"
+    },
+    {
+      "script": "test_cloud6_deployment.py",
+      "returncode": 0,
+      "seconds": 5.26,
+      "output": "PASS deployment profile, loopback mapping, secret isolation and Neon diagnostic failure path\nPASS real verified TLS, proxy headers, MFA, secure session, cross-workspace isolation, logout, rejected untrusted certificate and direct HTTP\n"
+    },
+    {
+      "script": "test_import_center_v4rc2.py",
+      "returncode": 0,
+      "seconds": 3.46,
+      "output": "PASS V4 RC2: 3 parties, one statement, 3 bank movements persisted and indexed; exact balances, rights, duplicate/conflict protection, explicit links, receipt protection, workflow and isolated restoration.\n"
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "returncode": 0,
+      "seconds": 4.63,
+      "output": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n"
+    },
+    {
+      "script": "test_operational_bi_v4rc8.py",
+      "returncode": 0,
+      "seconds": 5.46,
+      "output": "PASS V4 RC8: imported journal, balance, invoices, payments, VAT, bank and receipts; approved versus pending; exact CSV, cross-dossier keys, stale/revoked denial and analytical sources.\n"
+    },
+    {
+      "script": "test_source_formats_v4rc7.py",
+      "returncode": 0,
+      "seconds": 3.62,
+      "output": "Consider using the pymupdf_layout package for a greatly improved page layout analysis.\nPASS RC7: XLSX mapping, leading zeros, formula and rights rejection, atomic encrypted original, structured PDF bank movements, receipt verification and isolated restore.\n"
+    },
+    {
+      "script": "test_restore_copy.py",
+      "returncode": 0,
+      "seconds": 2.27,
+      "output": "PASS restore: verified backup/candidate, original untouched, sessions revoked, no overwrite, logical mismatch rejected.\n"
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "returncode": 0,
+      "seconds": 5.62,
+      "output": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n"
+    }
+  ]
+}

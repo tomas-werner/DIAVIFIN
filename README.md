@@ -1,3 +1,63 @@
+# DIAVIFIN V4.0 RC22 — Analyse des tableaux et relations
+
+Voir [LISEZ_MOI_RC22_ANALYSE_TABLEAUX.md](LISEZ_MOI_RC22_ANALYSE_TABLEAUX.md). Filtres combinés, pivot documentaire exact, navigation maître-détail et vues personnelles locales. Aucune migration SQL nouvelle. NO-GO production.
+
+# DIAVIFIN V4.0 RC22 — Consolidation structurelle des tableaux
+
+**NO-GO production.** Registre SQL paginé avec filtres typés, ordre des colonnes, dictionnaire paginé. Aucun DDL ni changement `.env`. Voir [LISEZ_MOI_RC22_STRUCTURE.md](LISEZ_MOI_RC22_STRUCTURE.md). Le pilote reste la source opérationnelle.
+
+# DIAVIFIN V4.0 RC22 — Candidat de préproduction
+
+Voir [LISEZ_MOI_V4_RC22.md](LISEZ_MOI_V4_RC22.md). Périmètre gelé ; assistance OCR, transcription bancaire contrôlée et consolidation de la projection de trésorerie (six formulaires), juridique, stratégie et risques (seize formulaires), fiscalité, FP&A, valorisation et notes (dix-huit formulaires). La réception finale reste obligatoire. Production interdite tant que les conditions de réception demeurent ouvertes.
+
+# DIAVIFIN V4.0 RC20 — Réception finale
+
+Voir [LISEZ_MOI_V4_RC20.md](LISEZ_MOI_V4_RC20.md). Périmètre gelé. Chaîne de réception commune sur un paquet unique : 53 profils PostgreSQL, suites locales et navigateur, audit et rapport consolidé. NO-GO production tant que les conditions de réception ne sont pas remplies. Les sections suivantes sont historiques.
+
+# DIAVIFIN V4.0 RC19 — Sécurité et administration
+
+Voir [LISEZ_MOI_V4_RC19.md](LISEZ_MOI_V4_RC19.md). Révocation globale des sessions, journal administratif, mutations sensibles revérifiées sous verrou et créations atomiques. NO-GO production.
+
+# DIAVIFIN V4.0 RC18 - Imports PDF multipages et lettrage partiel
+
+Voir [LISEZ_MOI_V4_RC18.md](LISEZ_MOI_V4_RC18.md). Plages de pages explicites, suggestions de mapping bancaire et affectations partielles/groupees sur facture unique. NO-GO production.
+
+# DIAVIFIN V4.0 RC17 - Integrations externes
+
+Voir [LISEZ_MOI_V4_RC17.md](LISEZ_MOI_V4_RC17.md). Diagnostics cloud explicites, canari Cloudinary synthetique et verification des exports BI. NO-GO production.
+
+# DIAVIFIN V4.0 RC16 - Suivi des alimentations
+
+Voir [LISEZ_MOI_V4_RC16.md](LISEZ_MOI_V4_RC16.md). Inventaire des 115 formulaires, provenance des imports et preuves de création, navigation directe. NO-GO production.
+
+# DIAVIFIN V4.0 RC15 - Conservation globale avant migration
+
+Voir [LISEZ_MOI_V4_RC15.md](LISEZ_MOI_V4_RC15.md). Sauvegarde chiffrée, restauration et inventaire de tous les dossiers ; le registre pilote reste l'unique source opérationnelle. Aucune bascule ni autorisation de production.
+
+# DIAVIFIN V4.0 RC14 — Réception technique générale
+
+Voir [LISEZ_MOI_V4_RC14.md](LISEZ_MOI_V4_RC14.md). Recettes locales, navigateur et PostgreSQL séparées ; aucune autorisation de production. Les rapports d'exécution sont conservés hors du ZIP pour pouvoir les rattacher à son manifeste exact.
+
+# DIAVIFIN V4.0 RC13 — Hébergement privé de recette
+
+Voir [LISEZ_MOI_V4_RC13.md](LISEZ_MOI_V4_RC13.md) pour le lanceur HTTPS privé, le tunnel SSH, les services systemd et les diagnostics cloud séparés. Profil synthétique SQLite seulement pour l’hébergement privé, aucune mise en production.
+
+# DIAVIFIN V4.0 RC12 — Échanges Sage contrôlés
+
+Voir [LISEZ_MOI_V4_RC12.md](LISEZ_MOI_V4_RC12.md) pour le retour CSV neutre, les conflits d’identité et les compteurs d’export. Aucun connecteur Sage natif ni autorisation de production.
+
+# DIAVIFIN V4.0 RC11 — Préparation de migration relationnelle
+
+Voir [LISEZ_MOI_V4_RC11.md](LISEZ_MOI_V4_RC11.md) pour le contrôle indépendant des données mappées, la projection des actifs et des mouvements et les exclusions. La source opérationnelle reste le pilote. Aucun changement de `.env`, aucune autorisation de production.
+
+# DIAVIFIN V4.0 RC10 — Performance et concurrence
+
+Voir [LISEZ_MOI_V4_RC10.md](LISEZ_MOI_V4_RC10.md) pour les limites du pool SQL, les mesures locales et le circuit de recette. Les profils RC9 restent compatibles et aucune autorisation de production n'est accordee.
+
+# DIAVIFIN V4.0 RC9 — Configuration unifiee
+
+Voir [LISEZ_MOI_V4_RC9.md](LISEZ_MOI_V4_RC9.md) pour les profils `.env`, le contrat public frontend et le diagnostic hors connexion. Ne pas ecraser un `.env` existant ni les cles. Recette uniquement.
+
 # DIAVIFIN V4.0 RC8 — données BI opérationnelles
 
 **Build `4.0-rc8` — NO-GO production.** Extraction cohérente de 13 tables par dossier et exercice, contrôles des clés et révisions, export CSV/ZIP, requête Power Query. Voir [LISEZ_MOI_V4_RC8.md](LISEZ_MOI_V4_RC8.md). Aucun changement DDL ni paramètre `.env`. Power BI Desktop et PostgreSQL réel restent à recetter.

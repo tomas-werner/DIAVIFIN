@@ -1,0 +1,22 @@
+# Requires private backup and scratch volumes separate from keys and source.
+[Unit]
+Description=DIAVIFIN V4 private encrypted backup and recovery verification
+
+[Service]
+Type=oneshot
+User=diavifin-recipe
+Group=diavifin-recipe
+WorkingDirectory=/opt/diavifin-recipe
+EnvironmentFile=/etc/diavifin-private/host.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=TMPDIR=/srv/diavifin-private/scratch
+ExecStart=/opt/diavifin-recipe/.venv/bin/python -m backend.backup_job create --recipe-only --source /srv/diavifin-private/data/recipe.sqlite3 --repository /srv/diavifin-private/backups --scratch /srv/diavifin-private/scratch
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/srv/diavifin-private/backups /srv/diavifin-private/scratch
+TimeoutStartSec=15min

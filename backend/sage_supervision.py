@@ -3,9 +3,10 @@ No native connector, network call, new accounting record, or automatic resend.
 """
 from collections import defaultdict, Counter
 from decimal import Decimal
-import json
+import csv, io, json
+from hashlib import sha256
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import Field, StrictBool, StrictInt, StrictStr
+from pydantic import Field, StrictBool, StrictInt, StrictStr, ValidationError
 from . import collaboration as c, accounting_ledger as l, sage_exchange as sx
 
 router = APIRouter(prefix='/api/collab', tags=['sage-supervision'])
@@ -16,11 +17,50 @@ MAX_ACCOUNTS = 2000
 AMOUNT = r'^\d{1,16}(?:\.\d{1,2})?$'
 
 
-class ReturnPreview(l.StrictModel):
+class ReturnScope(l.StrictModel):
     revision: StrictInt = Field(ge=0, le=2147483646)
     package_id: StrictStr = Field(min_length=1, max_length=128)
     package_sha256: StrictStr = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+class ReturnPreview(ReturnScope):
     lines: list[sx.ReturnedLine] = Field(min_length=1, max_length=sx.MAX_LINES)
+
+
+MAX_RETURN_BYTES=1024*1024
+RETURN_COLUMNS=('source_line_id','external_entry_id','external_line_id',*RETURN_FIELDS)
+
+
+class ReturnFilePreview(ReturnScope):
+    file_text: StrictStr = Field(min_length=1,max_length=MAX_RETURN_BYTES)
+
+
+class ReturnFileCommit(ReturnFilePreview):
+    preview_sha256: StrictStr = Field(pattern=r'^[0-9a-f]{64}$')
+    evidence_reference: StrictStr = Field(min_length=1,max_length=500)
+    confirm_independent_return: StrictBool
+
+
+def parse_return_file(text):
+    """Neutral semicolon CSV, exact string IDs, no inference or locale conversion."""
+    try: raw=text.encode('utf-8')
+    except UnicodeError:l.fail('Encodage UTF-8 invalide.')
+    if len(raw)>MAX_RETURN_BYTES:l.fail('Retour CSV limite a 1 Mio.',413)
+    if '\x00' in text:l.fail('Caractere NUL interdit.')
+    reader=csv.reader(io.StringIO(text.removeprefix('\ufeff'),newline=''),delimiter=';',strict=True)
+    rows=[]
+    try:
+        cols=next(reader,[])
+        if len(cols)!=len(RETURN_COLUMNS) or set(cols)!=set(RETURN_COLUMNS):l.fail('Entetes CSV neutres exactes requises.')
+        for values in reader:
+            if len(rows)>=sx.MAX_LINES:l.fail('Retour limite a 1000 lignes.',413)
+            if len(values)!=len(cols) or any(any(ord(ch)<32 or ord(ch)==127 for ch in v) for v in values):l.fail(f'Ligne CSV {reader.line_num} invalide.')
+            try:rows.append(sx.ReturnedLine.model_validate(dict(zip(cols,values))))
+            except ValidationError:l.fail(f'Ligne CSV {reader.line_num} : format ou montant invalide.')
+    except csv.Error:l.fail('Structure CSV invalide.')
+    if not rows:l.fail('Retour CSV vide.')
+    return rows,sha256(raw).hexdigest()
+
 
 
 class BalanceLine(l.StrictModel):
@@ -75,6 +115,7 @@ def overview(rec, cid):
     from .external_adapter import receipts
     events, decisions, _, _, dossiers = receipts(rec)
     es, ls = l.group(rec)
+    acknowledged={eid for pid,(r,m) in packages.items() if pid in acks and r['company']==cid for eid in m['entry_hashes']}
     years = []
     for code, row in rec.values():
         if code == l.FY and l.active(row) and row['company'] == cid:
@@ -87,9 +128,11 @@ def overview(rec, cid):
             periods = [{'id': r['id'], 'label': l.val(r, 'label'), 'end': l.val(r, 'end_date')}
                        for k, r in rec.values() if k == l.PERIOD and l.active(r) and r['company'] == cid and r['year'] == y
                        and l.val(r, 'start_date') == l.val(row, 'start_date') and l.iso(l.val(r, 'end_date')) and l.iso(l.val(row, 'end_date')) and l.iso(l.val(r, 'end_date')) <= l.iso(l.val(row, 'end_date'))]
+            states=Counter(sx.exportability(e,es,reserved,acknowledged) for e in posted)
             years.append({'id': y, 'label': l.val(row, 'label'), 'periods': sorted(periods, key=lambda x: (x['end'], x['id'])),
                           'approved': len(posted), 'pending': len(entries)-len(posted), 'unreserved': sum((cid,e['id']) not in reserved for e in posted),
-                          'waiting_return': waiting, 'reconciled': confirmed})
+                          'waiting_return': waiting, 'reconciled': confirmed, 'exportable':states['exportable'],
+                          'sage_imported':states['sage_imported'], 'blocked_reversal':states['blocked_reversal']})
     lots = []
     for pid, (r, p) in sorted(packages.items()):
         if r['company'] != cid:
@@ -262,3 +305,34 @@ def preview_balance(wid:str,req:BalancePreview,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
         return balance_preview(rec,sp['company_id'],req)
+
+
+def file_preview(rec,cid,actor,req):
+    rows,file_hash=parse_return_file(req.file_text)
+    scope=ReturnPreview(revision=req.revision,package_id=req.package_id,package_sha256=req.package_sha256,lines=rows)
+    report=return_preview(rec,cid,actor,scope)
+    report.pop('sha256')
+    report.update(return_format='neutral-csv-v1',text_sha256=file_hash)
+    # Bind the diagnostic to the reviewer, exact text, lot and workspace revision.
+    report['preview_sha256']=sx.digest({'actor_id':actor,'report':report})
+    return report,rows
+
+
+@router.post('/workspaces/{wid}/sage-exchange/return-file-preview',dependencies=[Depends(c.write_guard)])
+def preview_return_file(wid:str,req:ReturnFilePreview,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        report,_=file_preview(rec,sp['company_id'],user['id'],req)
+        return report
+
+
+@router.post('/workspaces/{wid}/sage-exchange/return-file-reconcile',dependencies=[Depends(c.write_guard)])
+def reconcile_return_file(wid:str,req:ReturnFileCommit,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        report,rows=file_preview(rec,sp['company_id'],user['id'],req)
+        if not report['ready_for_independent_attestation'] or report['preview_sha256']!=req.preview_sha256:
+            l.fail('Retour divergent ou apercu obsolete : refaire le diagnostic.',409)
+        body=sx.Reconcile(revision=req.revision,package_id=req.package_id,package_sha256=req.package_sha256,
+                          evidence_reference=req.evidence_reference,confirm_independent_return=req.confirm_independent_return,lines=rows)
+        return sx.reconcile_locked(conn,sp,role,user,state,rec,body,file_sha256=report['text_sha256'])

@@ -1,5 +1,6 @@
 """Explicit cloud recipe configuration; never imports .env during test/CLI imports."""
 import os
+import re
 from pathlib import Path
 from sqlalchemy.engine import make_url
 
@@ -11,14 +12,35 @@ class ConfigError(ValueError):
 
 
 def load_project_env(path=None):
-    from dotenv import load_dotenv
+    from dotenv.parser import parse_stream
     selected = Path(path or ROOT / '.env')
     # A synthetic test launcher must never load a real project's secrets.
     # Explicit temporary dotenv fixtures remain available for unit tests.
     if os.getenv('DIAVIFIN_RECIPE_NO_DOTENV') == '1' and selected.resolve() == (ROOT / '.env').resolve():
         return False
-    # OS/hosting secrets take precedence, and $ in passwords is literal.
-    return load_dotenv(selected, override=False, interpolate=False)
+    # A malformed or duplicated setting must not quietly select another database.
+    if selected.is_symlink():
+        raise ConfigError('Le fichier .env doit etre un fichier ordinaire, non un lien.')
+    if not selected.exists():
+        return False
+    if not selected.is_file():
+        raise ConfigError('Le chemin .env doit etre un fichier ordinaire.')
+    try:
+        with selected.open(encoding='utf-8-sig') as handle:
+            values = {}
+            for binding in parse_stream(handle):
+                if binding.error or (binding.key is not None and (binding.key in values or binding.value is None)):
+                    raise ConfigError('Syntaxe ou variable dupliquee dans .env, ligne '+str(binding.original.line)+'.')
+                if binding.key is not None:
+                    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", binding.key) or "\x00" in binding.value:
+                        raise ConfigError('Caractere non autorise dans .env.')
+                    values[binding.key] = binding.value
+        # OS/hosting secrets take precedence, and $ in passwords is literal.
+        for key, value in values.items():
+            os.environ.setdefault(key, value)
+        return bool(values)
+    except (OSError, UnicodeError):
+        raise ConfigError('Fichier .env illisible ou encodage non UTF-8.') from None
 
 
 def database_url(env=None):

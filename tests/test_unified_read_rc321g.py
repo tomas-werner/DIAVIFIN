@@ -14,6 +14,7 @@ def assert_reader(conn,state,wid,rev):
     result=reader.read_verified(conn,state,wid,rev,journal_limit=2)
     assert not result['production_authorized'] and not result['http_enabled'] and not result['official_posting']
     assert result['evidence']['budget']['comparisons_verified']==6
+    assert result['evidence']['migration_readback']['tables_checked']==99
     assert result['journal_total']==9 and result['next_offset']==2, result['journal_total']
     full=reader.read_verified(conn,state,wid,rev)
     assert len(full['journal'])==9 and full['next_offset'] is None
@@ -58,6 +59,14 @@ def local_checks(engine,state,wid,rev):
       "UPDATE ledger_projection.line SET debit=999 WHERE debit>0",
       "UPDATE ledger_projection.line SET project_id=NULL WHERE project_id IS NOT NULL",
       "DELETE FROM ledger_projection.seal",
+      "UPDATE operations.invoice_line SET gross_amount='999'",
+      "UPDATE treasury.payment SET payment_state='pending'",
+      "UPDATE operations.invoice SET party_id=999",
+      "UPDATE operations.party SET deleted_at='2026-03-01'",
+      "UPDATE accounting.account SET parent_id=999",
+      "INSERT INTO treasury.bank_statement(company_id) VALUES(1)",
+      "UPDATE core.company SET group_id=999",
+
       "INSERT INTO accounting.journal_entry SELECT company_id FROM pilot_bridge.projection_manifest",
     ]
     for stmt in mutations:

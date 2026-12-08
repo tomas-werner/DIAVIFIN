@@ -10,9 +10,12 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('module',choices=['collaboration','mfa','archive_key','encrypted_backup','backup','migrate_records','restore_copy'])
     args,rest=p.parse_known_args()
-    os.chdir(ROOT);load_project_env()
+    os.chdir(ROOT)
     try:
-        url=database_url()
+        load_project_env()
+        # Key initialization is independent of an incomplete Neon connection.
+        key_only=args.module=='archive_key' or (args.module=='encrypted_backup' and rest[:1]==['init-key'])
+        url=None if key_only else database_url()
         if url and url.startswith('postgresql') and (args.module=='backup' or (args.module=='encrypted_backup' and rest[:1]==['seal'])):
             raise ConfigError('Sauvegarde SQLite incompatible avec Neon. Utiliser pg_dump et verifier la restauration isolee.')
         # Legacy implicit backup only knows the default local database. Refuse rather than select the wrong file.

@@ -1,0 +1,10 @@
+{
+  "company_id": 1,
+  "request_id": "synthetic-001",
+  "version": 1,
+  "label": "Correction fictive de recette",
+  "lines": [
+    {"account_id": 4, "label": "Debit fictif", "debit": 234.56, "credit": 0},
+    {"account_id": 5, "label": "Credit fictif", "debit": 0, "credit": 234.56}
+  ]
+}

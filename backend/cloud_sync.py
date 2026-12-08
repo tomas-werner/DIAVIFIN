@@ -18,7 +18,8 @@ def sync(engine, mirror, documents, key, decrypt):
             for row in rows:
                 try:
                     decrypt(row,key)
-                    mirror.put_verified(envelope(row['nonce'],row['ciphertext']))
+                    if mirror.put_verified(envelope(row['nonce'],row['ciphertext']))!='verified':
+                        raise MirrorError('Verification distante absente.')
                     counts['verified']+=1
                 except (ValueError,MirrorError):
                     counts['failed']+=1

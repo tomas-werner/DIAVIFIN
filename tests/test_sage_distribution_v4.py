@@ -67,6 +67,8 @@ def main():
         assert e.get(base+'?view=ledger').json()['total']==6
         b=e.get(base+'?view=balance').json();assert b['total']==3 and sum(Decimal(x['closing_debit']) for x in b['items'])==Decimal('1000')
         assert e.get(url+'/sage-exchange').json()['candidate_count']==0
+        y=next(y for y in e.get(url+'/sage-exchange/supervision').json()['years'] if y['id']=='fy')
+        assert y['sage_imported']==3 and y['exportable']==0 and y['approved']==3
         assert e.get(url+'/accounting-review',params={'snapshot_id':old['snapshot_id']}).json()['posted_entries']==3
         assert restore_copy(db,Path(td)/'restored.sqlite3')['status']=='verified_isolated_candidate'
     c._engine.dispose();c._engine=None

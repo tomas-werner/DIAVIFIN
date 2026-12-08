@@ -1,0 +1,125 @@
+{
+  "build": "4.0-rc9",
+  "scripts_executed": 14,
+  "scripts_passed": 14,
+  "scope": "local synthetic SQLite, real loopback HTTP, TLS recipe, Chromium via simulated browser transport, static SQL and mocked cloud contracts",
+  "postgresql_executed": false,
+  "neon_verified": false,
+  "cloudinary_live_verified": false,
+  "windows_launchers_executed": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_project_config_v4rc9.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 3.23,
+      "explicit_skips": [],
+      "output_tail": "....\n----------------------------------------------------------------------\nRan 4 tests in 1.189s\n\nOK\n"
+    },
+    {
+      "script": "smoke_project_config_v4rc9.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 9.46,
+      "explicit_skips": [],
+      "output_tail": "PASS RC9: real dotenv startup, read-only config diagnostic, secret paths denied, UI with simulated browser transport, offline fallback and unauthenticated data denied.\n"
+    },
+    {
+      "script": "test_cloud_config_rc325a.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.76,
+      "explicit_skips": [],
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.013s\n\nOK\n"
+    },
+    {
+      "script": "test_server_entrypoint_rc17.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 4.07,
+      "explicit_skips": [],
+      "output_tail": "PASS RC17 entrypoint: real loopback HTTP, RC15/16/17/18 routes registered, unauthenticated API denied.\n"
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 3.57,
+      "explicit_skips": [],
+      "output_tail": "PASS RC4 TLS profile: peer/host/origin/protocol, cookie security, authenticated auxiliary tools, admin-only status, body limits, logout and fail-closed configuration.\n"
+    },
+    {
+      "script": "test_cloud6_deployment.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 6.4,
+      "explicit_skips": [],
+      "output_tail": "PASS deployment profile, loopback mapping, secret isolation and Neon diagnostic failure path\nPASS real verified TLS, proxy headers, MFA, secure session, cross-workspace isolation, logout, rejected untrusted certificate and direct HTTP\n"
+    },
+    {
+      "script": "test_cloud_vault_rc325a.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.94,
+      "explicit_skips": [],
+      "output_tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.587s\n\nOK\n"
+    },
+    {
+      "script": "test_encrypted_backup.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 3.21,
+      "explicit_skips": [],
+      "output_tail": "PASS RC4 encrypted full backup: actual vault blob and metadata, independent keys, tag validation, tamper rejection, original intact, sessions revoked, no overwrite.\n"
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 6.81,
+      "explicit_skips": [],
+      "output_tail": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n"
+    },
+    {
+      "script": "test_audit_rc304.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.28,
+      "explicit_skips": [],
+      "output_tail": "PASS RC30.4 static relationship, form, bridge and API route inventory; known gaps retained\n"
+    },
+    {
+      "script": "test_operational_bi_v4rc8.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 5.77,
+      "explicit_skips": [],
+      "output_tail": "PASS V4 RC8: imported journal, balance, invoices, payments, VAT, bank and receipts; approved versus pending; exact CSV, cross-dossier keys, stale/revoked denial and analytical sources.\n"
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 4.83,
+      "explicit_skips": [],
+      "output_tail": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n"
+    },
+    {
+      "script": "test_source_formats_v4rc7.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 4.0,
+      "explicit_skips": [],
+      "output_tail": "Consider using the pymupdf_layout package for a greatly improved page layout analysis.\nPASS RC7: XLSX mapping, leading zeros, formula and rights rejection, atomic encrypted original, structured PDF bank movements, receipt verification and isolated restore.\n"
+    },
+    {
+      "script": "smoke_browser.py",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 17.33,
+      "explicit_skips": [],
+      "output_tail": "browser errors []\n"
+    }
+  ]
+}

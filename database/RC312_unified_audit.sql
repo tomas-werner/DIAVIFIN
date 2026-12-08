@@ -38,7 +38,15 @@ BEGIN
   END IF;
   expected := (m.summary->'rc312_unified'->>'commercial_and_directory_rows')::integer + (m.summary->'rc312_unified'->>'journal_references')::integer
     + coalesce((m.summary->'rc312_unified'->'budget'->>'scenario_rows')::integer,0)
-    + coalesce((m.summary->'rc312_unified'->'budget'->>'budget_rows')::integer,0);
+    + coalesce((m.summary->'rc312_unified'->'budget'->>'budget_rows')::integer,0)
+    + coalesce((m.summary->'rc312_unified'->'assets'->'counts'->>'operations.fixed_asset')::integer,0)
+    + coalesce((m.summary->'rc312_unified'->'assets'->'counts'->>'operations.asset_movement')::integer,0)
+    + (SELECT coalesce(sum(value::integer),0) FROM jsonb_each_text(coalesce(m.summary->'rc312_unified'->'import_history'->'counts','{}'::jsonb)))
+    + (SELECT coalesce(sum(value::integer),0) FROM jsonb_each_text(coalesce(m.summary->'rc312_unified'->'treasury_history'->'counts','{}'::jsonb)))
+    + (SELECT coalesce(sum(value::integer),0) FROM jsonb_each_text(coalesce(m.summary->'rc312_unified'->'analysis_history'->'counts','{}'::jsonb)));
+  IF expected IS DISTINCT FROM ((m.summary->'rc312_unified'->'coverage'->>'projected')::integer - s.entry_count - s.line_count) THEN
+   RAISE EXCEPTION 'Combined coverage count mismatch';
+  END IF;
   SELECT count(*) INTO n FROM pilot_bridge.source_map WHERE workspace_id=m.workspace_id AND source_revision=m.source_revision;
   IF n IS DISTINCT FROM expected::bigint THEN RAISE EXCEPTION 'Source map count mismatch'; END IF;
   IF EXISTS (SELECT 1 FROM pilot_bridge.source_map WHERE workspace_id=m.workspace_id AND source_revision<>m.source_revision) THEN RAISE EXCEPTION 'Mixed source revisions'; END IF;

@@ -39,3 +39,7 @@
 **/.neon/**
 **/cloud6-recipe-data/**
 **/cloud6-recipe-tls/**
+
+# Private operator configuration must never enter the build context.
+**/secrets/**
+**/*.secret

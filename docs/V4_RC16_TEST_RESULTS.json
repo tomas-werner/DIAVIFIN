@@ -1,0 +1,151 @@
+{
+  "build": "4.0-rc16",
+  "scope": "targeted synthetic local SQLite and Chromium in-process API transport",
+  "local_scripts": 14,
+  "browser_scripts": 3,
+  "passed": 17,
+  "failed": 0,
+  "skip_lines": [],
+  "postgresql_profiles_planned": 51,
+  "postgresql_profiles_executed": 0,
+  "cloud_accounts_tested": false,
+  "production_authorized": false,
+  "results": [
+    {
+      "script": "test_import_followup_v4rc16.py",
+      "exit_code": 0,
+      "seconds": 5.57,
+      "stdout": "PASS RC16: 115 declared forms, 44 pilot records, 33 distinct links, 15 creation events; lifecycle approval versus content change, archive, historical corruption/missing proof, revision and access guards.\nPASS RC16: Sage recovery does not double count balance; 43 sealed analytical rows linked; source freshness remains separate.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_import_center_v4rc2.py",
+      "exit_code": 0,
+      "seconds": 3.8,
+      "stdout": "PASS V4 RC2: 3 parties, one statement, 3 bank movements persisted and indexed; exact balances, rights, duplicate/conflict protection, explicit links, receipt protection, workflow and isolated restoration.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_commercial_import_v4rc3.py",
+      "exit_code": 0,
+      "seconds": 3.74,
+      "stdout": "PASS RC3: 2 invoices, 3 details, 2 due dates, 2 pending payments; exact totals, references, replay prevention, approval and restored exposure.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "exit_code": 0,
+      "seconds": 5.02,
+      "stdout": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_asset_import_v4rc5.py",
+      "exit_code": 0,
+      "seconds": 4.55,
+      "stdout": "PASS V4 RC5: two asset cards, one disposal movement, permanent/year grain, exact schedule, balanced depreciation draft, SQL index, receipt, rights and restoration.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_source_formats_v4rc7.py",
+      "exit_code": 0,
+      "seconds": 3.72,
+      "stdout": "Consider using the pymupdf_layout package for a greatly improved page layout analysis.\nPASS RC7: XLSX mapping, leading zeros, formula and rights rejection, atomic encrypted original, structured PDF bank movements, receipt verification and isolated restore.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_matching_v4rc4.py",
+      "exit_code": 0,
+      "seconds": 4.05,
+      "stdout": "Candidate counts: {'allocation': 1, 'bank': 1, 'cheque': 1}\nPASS RC4: exact full allocation, bank ledger match, cheque date and leading zero, ambiguity, closed period, reserved capacity, role guards, atomic competing commits, approval, restoration.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_operational_bi_v4rc8.py",
+      "exit_code": 0,
+      "seconds": 5.62,
+      "stdout": "PASS V4 RC8: imported journal, balance, invoices, payments, VAT, bank and receipts; approved versus pending; exact CSV, cross-dossier keys, stale/revoked denial and analytical sources.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_vat_register_v4rc6.py",
+      "exit_code": 0,
+      "seconds": 6.53,
+      "stdout": "PASS V4 RC6: imported invoices auto-populate documentary register; pending/approved separation, exact signed VAT, export, revision, scope, and existing ledger reconciliation.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_migration_preservation_v4rc15.py",
+      "exit_code": 0,
+      "seconds": 7.63,
+      "stdout": "{\"blocked\": 1, \"documents_verified\": 1, \"prepared\": 2, \"record_counts\": {\"blocked_preserve\": 0, \"ledger_excluded_preserve\": 9, \"projection_candidate\": 29, \"unmapped_preserve\": 7}, \"record_events\": 46, \"records\": 45, \"rows_compared\": 127, \"sessions_revoked\": 4, \"tables_compared\": 18, \"versions\": 12, \"workspaces\": 3}\nPASS RC15: all workspaces, exact non-session table parity, encrypted documents, policies, blocked projection coverage, portable backup, stale source and tamper rejection; no PostgreSQL or normalized writes.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "exit_code": 0,
+      "seconds": 6.72,
+      "stdout": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "exit_code": 0,
+      "seconds": 3.34,
+      "stdout": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_reception_v4rc14.py",
+      "exit_code": 0,
+      "seconds": 0.8,
+      "stdout": "PASS RC14: partial reports, stale sources, unexpected skips and missing PostgreSQL coverage cannot satisfy acceptance; test inventory checked.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "test_project_config_v4rc9.py",
+      "exit_code": 0,
+      "seconds": 2.07,
+      "stdout": "",
+      "stderr": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.799s\n\nOK\n",
+      "skips": []
+    },
+    {
+      "script": "smoke_import_followup_v4rc16.py",
+      "exit_code": 0,
+      "seconds": 4.99,
+      "stdout": "PASS RC16 Chromium: 115 form rows, filters, new direct balance form link, mobile layout and stale report suppression.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "smoke_import_center_v4rc2.py",
+      "exit_code": 0,
+      "seconds": 5.4,
+      "stdout": "PASS V4 RC2 Chromium: party and bank import, persisted destination forms and mobile layout.\n",
+      "stderr": "",
+      "skips": []
+    },
+    {
+      "script": "smoke_commercial_import_v4rc3.py",
+      "exit_code": 0,
+      "seconds": 6.09,
+      "stdout": "PASS V4 RC3 Chromium: party, invoices, payment imports and persisted destination forms.\n",
+      "stderr": "",
+      "skips": []
+    }
+  ]
+}

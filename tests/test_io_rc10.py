@@ -8,11 +8,12 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 from pptx import Presentation
 from backend.server import app, validate_report, Report
+from backend.release import RELEASE
 from fastapi import HTTPException
 
 c=TestClient(app)
 assert c.get('/api/health').json()['version']=='3.0-rc32.0'
-assert 'DIAVIFIN V3.0 RC32.1B | Finance Workspace' in c.get('/').text
+assert 'DIAVIFIN V'+RELEASE.replace('-rc',' RC')+' | Finance Workspace' in c.get('/').text
 
 def workbook():
     w=Workbook();s=w.active;s.append(['code','amount','note']);s.append(['001',0,None]);s['C4']='last';b=BytesIO();w.save(b);w.close();return b.getvalue()

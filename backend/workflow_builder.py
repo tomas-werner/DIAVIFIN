@@ -5,9 +5,9 @@ Cloud10 protects invoice details and checks contribution history across linked r
 """
 import hashlib,json,time
 from decimal import Decimal
-from fastapi import APIRouter,Depends,HTTPException
+from fastapi import APIRouter,Depends,HTTPException,Request
 from pydantic import BaseModel,ConfigDict,Field,StrictInt,StrictBool
-from sqlalchemy import select,insert,update
+from sqlalchemy import select,insert
 from . import collaboration as c
 from .write_access import get_policy,catalog
 from .read_access import get_policy as read_policy
@@ -219,7 +219,7 @@ def roster(conn,wid):
     return [dict(r) for r in conn.execute(select(c.users.c.id,c.users.c.name,c.users.c.active,c.members.c.role).join(c.members,c.members.c.user_id==c.users.c.id).where(c.members.c.workspace_id==wid).order_by(c.users.c.name)).mappings()]
 
 def admin_lock(conn,wid,user):
-    if conn.execute(update(c.spaces).where(c.spaces.c.id==wid).values(revision=c.spaces.c.revision)).rowcount!=1:reject('Dossier inconnu.',404)
+    c.serialize_workspace(conn,wid)
     if not conn.execute(select(c.users.c.id).where(c.users.c.id==user['id'],c.users.c.active==True,c.users.c.admin==True).with_for_update(read=True)).scalar_one_or_none():reject('Administration requise.',403)
     return conn.execute(select(c.spaces).where(c.spaces.c.id==wid)).mappings().one()
 
@@ -233,12 +233,17 @@ def get_admin(wid:str,user=Depends(c.require_admin)):
                 'readiness':routing_readiness(conn,wid,p['rules'],int(time.time()))}
 
 @router.put('/admin/workspaces/{wid}/workflow-policy',dependencies=[Depends(c.write_guard)])
-def set_admin(wid:str,b:Change,user=Depends(c.require_admin)):
+def set_admin(wid:str,b:Change,request:Request,user=Depends(c.require_admin)):
     try:rules=canonical({k:v.model_dump() for k,v in b.rules.items()})
     except ValueError as e:reject(str(e))
     if not 8<=len(b.reason.strip())<=500:reject('Motif documente obligatoire.')
     with c.engine().begin() as conn:
-        space=admin_lock(conn,wid,user);old=current(conn,wid)
+        c.serialize_workspace(conn,wid)
+        ids={uid for r in rules.values() for k in SLOTS for uid in r[k]} | {g['delegate_id'] for r in rules.values() for g in r.get('delegations',[])}
+        if ids and set(conn.execute(select(c.users.c.id).where(c.users.c.id.in_(ids))).scalars())!=ids:reject('Membre ou delegue inconnu.')
+        c.lock_accounts(conn,user['id'],*ids)
+        c.live_session(conn,request,user,admin=True)
+        space=conn.execute(select(c.spaces).where(c.spaces.c.id==wid)).mappings().one();old=current(conn,wid)
         if old['version']!=b.expected_version:reject('Version de politique modifiee.',409)
         state=json.loads(space['state']);records=c.record_map(state)
         changed={k for k in set(rules)|set(old['rules']) if rules.get(k)!=old['rules'].get(k)}
@@ -251,9 +256,7 @@ def set_admin(wid:str,b:Change,user=Depends(c.require_admin)):
             return ({k:v for k,v in before.items() if k!='delegations'}=={k:v for k,v in after.items() if k!='delegations'}
                     and all(g in before.get('delegations',[]) for g in after.get('delegations',[])))
         if any(code in changed and not withdrawal_only(code) and not r.get('deleted') and r['status'] in ('submitted','reviewed') for code,r in records.values()):reject('Retourner ou terminer les dossiers en cours avant de changer leur circuit (sauf retrait pur de delegation).',409)
-        # Lock user rows in stable order before checking their current rights.
-        ids=sorted({uid for r in rules.values() for k in SLOTS for uid in r[k]} | {g['delegate_id'] for r in rules.values() for g in r.get('delegations',[])})
-        if ids:conn.execute(select(c.users.c.id).where(c.users.c.id.in_(ids)).order_by(c.users.c.id).with_for_update(read=True)).all()
+        # Account locks above cover all routing principals and delegates.
         for code,r in rules.items():
             for k,act in [('reviewers','review'),('approvers','approve'),('senior_approvers','approve')]:
                 if any(not eligible(conn,wid,uid,code,act) for uid in r[k]):reject('Membre inactif, non controleur, lecture filtree ou action non habilitee.')

@@ -17,7 +17,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import (Boolean, Column, ForeignKey, Integer, MetaData, String,
                         Table, Text, Index, LargeBinary, ForeignKeyConstraint, func, case, create_engine, delete, insert, select, update, event)
 from sqlalchemy.exc import IntegrityError
@@ -134,16 +134,16 @@ def _initialize_engine():
         # Register the whole pilot schema even for standalone CLI commands.
         from . import document_vault, financial_server
         if len(meta.tables)!=19:raise RuntimeError('Incomplete pilot model.')
+        from .db_runtime import runtime_limits
+        limits=runtime_limits()
         if url.startswith('postgresql+psycopg:'):
             from .pg_recipe_url import recipe_url
             url=recipe_url(url)
-            candidate=create_engine(url,pool_pre_ping=True,hide_parameters=True,connect_args={'connect_timeout':5})
-        else:
-            candidate=create_engine(url,pool_pre_ping=True,hide_parameters=True)
+        candidate=create_engine(url,**limits.engine_options(url))
         if candidate.dialect.name == 'sqlite':
             @event.listens_for(candidate, 'connect')
             def sqlite_setup(dbapi_connection, _):
-                cur = dbapi_connection.cursor(); cur.execute('PRAGMA foreign_keys=ON'); cur.execute('PRAGMA busy_timeout=10000'); cur.close()
+                cur = dbapi_connection.cursor(); cur.execute('PRAGMA foreign_keys=ON'); cur.execute(f'PRAGMA busy_timeout={limits.lock_timeout_ms}'); cur.close()
         from .schema_guard import bootstrap
         try:
             bootstrap(candidate,meta)
@@ -180,15 +180,19 @@ def check_password(password, encoded):
     return hmac.compare_digest(result,expected)
 
 
-def create_account(login,name,password,admin=False):
+def account_values(login,name,password,admin=False):
     login=clean_login(login); name=name.strip()
     if not 1<=len(name)<=160: raise HTTPException(422,'Nom invalide.')
-    uid=str(uuid4())
+    return dict(id=str(uuid4()),login=login,name=name,password=password_hash(password),admin=admin,active=True)
+
+
+def create_account(login,name,password,admin=False):
+    values=account_values(login,name,password,admin)
     try:
         with engine().begin() as c:
-            c.execute(insert(users).values(id=uid,login=login,name=name,password=password_hash(password),admin=admin,active=True))
+            c.execute(insert(users).values(**values))
     except IntegrityError: raise HTTPException(409,'Identifiant déjà utilisé.')
-    return uid
+    return values['id']
 
 
 def token_digest(token): return hashlib.sha256(token.encode()).hexdigest()
@@ -205,6 +209,37 @@ def require_user(request: Request):
         else:enabled=False
     if not u or (settings.require_mfa and not enabled): raise HTTPException(401,'Session expirée ou invalide.')
     return dict(u,mfa_enabled=enabled)
+
+
+def lock_accounts(conn, *uids):
+    """Lock accounts in deterministic order; callers retain the transaction.
+
+    This is the same account-row serialization boundary used by login and MFA.
+    For workspace operations acquire the workspace lock before account locks.
+    """
+    for uid in sorted(set(uids)):
+        if conn.dialect.name=='postgresql':
+            found=conn.execute(select(users.c.id).where(users.c.id==uid).with_for_update()).scalar_one_or_none()
+        else:
+            found=uid if conn.execute(update(users).where(users.c.id==uid).values(active=users.c.active)).rowcount==1 else None
+        if found is None:raise HTTPException(404,'Compte inconnu.')
+
+
+def live_session(conn, request, user, admin=False):
+    """Recheck an authenticated request AFTER account locking, before mutation."""
+    token=request.cookies.get(COOKIE,'')
+    if not token or len(token)>128:raise HTTPException(401,'Session expirée ou invalide.')
+    row=conn.execute(select(users.c.admin).join(sessions,users.c.id==sessions.c.user_id).where(
+        users.c.id==user['id'],users.c.active==True,sessions.c.digest==token_digest(token),sessions.c.expires>int(time.time()))).first()
+    if row is None or (settings.require_mfa and conn.execute(select(mfa_credentials.c.user_id).where(mfa_credentials.c.user_id==user['id'])).scalar_one_or_none() is None):
+        raise HTTPException(401,'Session expirée ou invalide.')
+    if admin and not row[0]:raise HTTPException(403,'Administration requise.')
+
+
+def session_summary(conn, uid, now=None):
+    now=int(time.time()) if now is None else now
+    count,expiry=conn.execute(select(func.count(),func.max(sessions.c.expires)).where(sessions.c.user_id==uid,sessions.c.expires>now)).one()
+    return {'active_sessions':count,'latest_expiry':expiry}
 
 
 def require_admin(user=Depends(require_user)):
@@ -328,6 +363,8 @@ class PasswordChange(BaseModel):
     new_password: str=Field(min_length=12,max_length=256)
 class ActiveChange(BaseModel):
     active: bool
+class SessionRevocation(BaseModel):
+    confirm: StrictBool
 class Save(BaseModel):
     revision: int=Field(ge=0,le=2147483646)
     state: dict
@@ -369,8 +406,10 @@ def logout(request: Request,response: Response):
 def me(user=Depends(require_user)): return user
 
 @router.post('/me/password',dependencies=[Depends(write_guard)])
-def change_password(body: PasswordChange,response:Response,user=Depends(require_user)):
+def change_password(body: PasswordChange,response:Response,request:Request,user=Depends(require_user)):
     with engine().begin() as c:
+        lock_accounts(c,user['id'])
+        live_session(c,request,user)
         old=c.execute(select(users.c.password).where(users.c.id==user['id'])).scalar_one()
         if not check_password(body.current_password,old): raise HTTPException(403,'Mot de passe actuel incorrect.')
         replacement=password_hash(body.new_password)
@@ -381,9 +420,11 @@ def change_password(body: PasswordChange,response:Response,user=Depends(require_
     response.delete_cookie(COOKIE,path='/',secure=settings.tls,httponly=True,samesite='strict');return {'ok':True}
 
 @router.put('/admin/users/{uid}/active',dependencies=[Depends(write_guard)])
-def change_active(uid:str,body:ActiveChange,user=Depends(require_admin)):
+def change_active(uid:str,body:ActiveChange,request:Request,user=Depends(require_admin)):
     if uid==user['id']: raise HTTPException(422,'Impossible de désactiver votre propre compte.')
     with engine().begin() as c:
+        lock_accounts(c,user['id'],uid)
+        live_session(c,request,user,admin=True)
         target=c.execute(select(users.c.id,users.c.admin).where(users.c.id==uid)).mappings().first()
         if not target: raise HTTPException(404,'Compte inconnu.')
         if target['admin']: raise HTTPException(403,'Administrateur protégé dans ce pilote.')
@@ -391,6 +432,48 @@ def change_active(uid:str,body:ActiveChange,user=Depends(require_admin)):
         if not body.active:c.execute(delete(sessions).where(sessions.c.user_id==uid))
         admin_event(c,user['id'],'activate_user' if body.active else 'deactivate_user',uid)
     return {'ok':True}
+
+@router.get('/me/sessions')
+def my_sessions(request:Request,user=Depends(require_user)):
+    with engine().connect() as conn:
+        live_session(conn,request,user)
+        return session_summary(conn,user['id'])
+
+
+@router.post('/me/sessions/revoke',dependencies=[Depends(write_guard)])
+def revoke_my_sessions(body:SessionRevocation,request:Request,response:Response,user=Depends(require_user)):
+    if not body.confirm:raise HTTPException(422,'Confirmation explicite requise.')
+    with engine().begin() as conn:
+        lock_accounts(conn,user['id'])
+        live_session(conn,request,user)
+        count=conn.execute(delete(sessions).where(sessions.c.user_id==user['id'])).rowcount
+        admin_event(conn,user['id'],'revoke_own_sessions',user['id'])
+    response.delete_cookie(COOKIE,path='/',secure=settings.tls,httponly=True,samesite='strict')
+    return {'revoked_sessions':count}
+
+
+@router.post('/admin/users/{uid}/sessions/revoke',dependencies=[Depends(write_guard)])
+def revoke_user_sessions(uid:str,body:SessionRevocation,request:Request,user=Depends(require_admin)):
+    if not body.confirm:raise HTTPException(422,'Confirmation explicite requise.')
+    if uid==user['id']:raise HTTPException(422,'Utiliser la révocation de vos propres sessions.')
+    with engine().begin() as conn:
+        lock_accounts(conn,user['id'],uid)
+        live_session(conn,request,user,admin=True)
+        if conn.execute(select(users.c.admin).where(users.c.id==uid)).scalar_one():
+            raise HTTPException(403,'Administrateur protégé dans ce pilote.')
+        count=conn.execute(delete(sessions).where(sessions.c.user_id==uid)).rowcount
+        admin_event(conn,user['id'],'revoke_user_sessions',uid)
+    return {'revoked_sessions':count}
+
+
+@router.get('/admin/events')
+def admin_events(request:Request,offset:int=Query(0,ge=0,le=1000000),limit:int=Query(50,ge=1,le=100),user=Depends(require_admin)):
+    with engine().connect() as conn:
+        live_session(conn,request,user,admin=True)
+        q=select(actions.c.id,actions.c.created,actions.c.action,actions.c.target,actions.c.actor_id,users.c.login.label('actor_login')).join(users,users.c.id==actions.c.actor_id)
+        rows=[dict(row) for row in conn.execute(q.order_by(actions.c.created.desc(),actions.c.id.desc()).offset(offset).limit(limit+1)).mappings()]
+        return {'offset':offset,'limit':limit,'has_more':len(rows)>limit,'events':rows[:limit]}
+
 
 @router.get('/workspaces')
 def list_workspaces(user=Depends(require_user)):
@@ -408,22 +491,31 @@ def list_workspaces(user=Depends(require_user)):
 def admin_panel(user=Depends(require_admin)):
     with engine().connect() as c:
         enrolled=set(c.execute(select(mfa_credentials.c.user_id)).scalars())
-        return {'users':[dict(r,mfa_enabled=r['id'] in enrolled) for r in c.execute(select(users.c.id,users.c.name,users.c.login,users.c.admin,users.c.active)).mappings()],
+        counts=dict(c.execute(select(sessions.c.user_id,func.count()).where(sessions.c.expires>int(time.time())).group_by(sessions.c.user_id)).all())
+        return {'users':[dict(r,mfa_enabled=r['id'] in enrolled,active_sessions=counts.get(r['id'],0) if r['active'] else 0) for r in c.execute(select(users.c.id,users.c.name,users.c.login,users.c.admin,users.c.active)).mappings()],
                 'workspaces':[dict(r) for r in c.execute(select(spaces.c.id,spaces.c.label,spaces.c.revision)).mappings()],
                 'memberships':[dict(r) for r in c.execute(select(members)).mappings()]}
 
 @router.post('/admin/users',dependencies=[Depends(write_guard)])
-def add_account(body: Account,user=Depends(require_admin)):
-    uid=create_account(body.login,body.name,body.password)
-    with engine().begin() as c: admin_event(c,user['id'],'create_user',uid)
-    return {'id':uid}
+def add_account(body: Account,request:Request,user=Depends(require_admin)):
+    values=account_values(body.login,body.name,body.password)
+    try:
+        with engine().begin() as c:
+            lock_accounts(c,user['id'])
+            live_session(c,request,user,admin=True)
+            c.execute(insert(users).values(**values))
+            admin_event(c,user['id'],'create_user',values['id'])
+    except IntegrityError:raise HTTPException(409,'Création du compte impossible ou identifiant déjà utilisé.')
+    return {'id':values['id']}
 
 @router.post('/admin/workspaces',dependencies=[Depends(write_guard)])
-def add_space(body: Space,user=Depends(require_admin)):
+def add_space(body: Space,request:Request,user=Depends(require_admin)):
     label=body.label.strip()
     if not label: raise HTTPException(422,'Libellé obligatoire.')
     wid=str(uuid4()); initial=dumps(empty_state())
     with engine().begin() as c:
+        lock_accounts(c,user['id'])
+        live_session(c,request,user,admin=True)
         c.execute(insert(spaces).values(id=wid,label=label,revision=0,state=initial,editors='{}',company_id=None))
         c.execute(insert(members).values(workspace_id=wid,user_id=user['id'],role='reviewer'))
         c.execute(insert(versions).values(workspace_id=wid,revision=0,actor_id=user['id'],created=int(time.time()),state=initial,summary='Création du dossier'))
@@ -432,10 +524,12 @@ def add_space(body: Space,user=Depends(require_admin)):
     return {'id':wid}
 
 @router.put('/admin/workspaces/{wid}/members',dependencies=[Depends(write_guard)])
-def set_member(wid: str,body: Member,user=Depends(require_admin)):
+def set_member(wid: str,body: Member,request:Request,user=Depends(require_admin)):
     with engine().begin() as c:
-        if not c.execute(select(spaces.c.id).where(spaces.c.id==wid)).scalar() or not c.execute(select(users.c.id).where(users.c.id==body.user_id,users.c.active==True)).scalar(): raise HTTPException(404,'Dossier ou utilisateur inconnu.')
-        c.execute(update(spaces).where(spaces.c.id==wid).values(revision=spaces.c.revision))
+        serialize_workspace(c,wid)
+        lock_accounts(c,user['id'],body.user_id)
+        live_session(c,request,user,admin=True)
+        if body.role!='none' and not c.execute(select(users.c.id).where(users.c.id==body.user_id,users.c.active==True)).scalar():raise HTTPException(404,'Utilisateur inactif ou inconnu.')
         cond=(members.c.workspace_id==wid,members.c.user_id==body.user_id)
         if body.role=='none': c.execute(delete(members).where(*cond))
         elif c.execute(update(members).where(*cond).values(role=body.role)).rowcount==0:
@@ -447,11 +541,30 @@ def record_map(state):
     return {r['id']:(code,r) for code, rows in state['rows'].items() for r in rows}
 
 
+def serialize_workspace(c, wid):
+    """One serialization boundary for data, policies and migration.
+
+    PostgreSQL NO KEY UPDATE row lock avoids generating a new MVCC tuple for a read.
+    SQLite retains the no-op UPDATE to acquire its database writer lock.
+    All callers must retain the transaction until their checks are finished.
+    """
+    if c.dialect.name=='postgresql':
+        found=c.execute(select(spaces.c.id).where(spaces.c.id==wid).with_for_update(key_share=True)).scalar_one_or_none()
+        exists=found is not None
+    else:
+        exists=c.execute(update(spaces).where(spaces.c.id==wid).values(revision=spaces.c.revision)).rowcount==1
+    if not exists:raise HTTPException(404,'Dossier inconnu.')
+
+
 def lock_workspace(c, wid, user):
-    # Check membership before taking a write lock. A no-op UPDATE serializes
-    # all workspace writers on both SQLite and PostgreSQL. Re-read after locking.
-    access(c,wid,user)
-    c.execute(update(spaces).where(spaces.c.id==wid).values(revision=spaces.c.revision))
+    # Precheck without fetching the potentially 24 MiB snapshot. Re-read all
+    # authorization and data after locking, never trust the first check.
+    if c.execute(select(members.c.role).where(members.c.workspace_id==wid,members.c.user_id==user['id'])).scalar_one_or_none() is None:
+        raise HTTPException(404,'Dossier introuvable ou non affecté.')
+    from .read_access import get_policy
+    if get_policy(c,wid,user['id'])['mode']!='full':
+        raise HTTPException(403,'Consultation filtrée : utiliser le registre de lecture autorisé.')
+    serialize_workspace(c,wid)
     return access(c,wid,user)
 
 
@@ -473,9 +586,14 @@ def ensure_record_index(c, space):
     baseline=c.execute(select(versions.c.actor_id,versions.c.created).where(versions.c.workspace_id==wid,versions.c.revision==revision)).mappings().first()
     if baseline is None:raise HTTPException(503,'Historique de reprise absent : contrôle administrateur requis.')
     items=record_map(json.loads(space['state']))
+    batch=[];events=[]
     for code,row in items.values():
-        c.execute(insert(record_index).values(**record_columns(wid,code,row,revision)))
-        c.execute(insert(record_events).values(workspace_id=wid,record_id=row['id'],revision=revision,form_code=code,actor_id=baseline['actor_id'],created=baseline['created'],action='baseline',payload=dumps(row)))
+        data=record_columns(wid,code,row,revision)
+        batch.append(data)
+        events.append(dict(workspace_id=wid,record_id=row['id'],revision=revision,form_code=code,actor_id=baseline['actor_id'],created=baseline['created'],action='baseline',payload=data['payload']))
+        if len(batch)>=RECORD_BATCH_SIZE:
+            flush_record_batch(c,batch,events)
+    flush_record_batch(c,batch,events)
     c.execute(insert(index_checkpoints).values(workspace_id=wid,revision=revision))
     return verify_head(c,space)
 
@@ -484,20 +602,33 @@ def row_revisions(c,wid):
     return dict(c.execute(select(record_index.c.record_id,record_index.c.revision).where(record_index.c.workspace_id==wid)).all())
 
 
+# Limit parameter memory while using DBAPI executemany for new rows and events.
+RECORD_BATCH_SIZE=128
+
+
+def flush_record_batch(c, records, events):
+    if records:c.execute(insert(record_index),records);records.clear()
+    if events:c.execute(insert(record_events),events);events.clear()
+
+
 def index_changes(c,wid,old_records,new_records,revision,actor,now=None,previous_revisions=None):
     now=int(time.time()) if now is None else now
+    batch=[];events=[]
     for rid,(code,row) in new_records.items():
         previous=old_records.get(rid)
         if previous and previous==(code,row):continue
         data=record_columns(wid,code,row,revision)
         if previous:
+            # Preserve individual optimistic compare-and-swap and rowcount checks.
             res=c.execute(update(record_index).where(record_index.c.workspace_id==wid,record_index.c.record_id==rid,record_index.c.revision==previous_revisions[rid]).values(**{k:v for k,v in data.items() if k not in ('workspace_id','record_id')}))
             if res.rowcount!=1: raise HTTPException(503,'Index incomplet : contrôle administrateur requis.')
             p=previous[1]
             action=('archive' if row.get('deleted') and not p.get('deleted') else 'restore' if p.get('deleted') and not row.get('deleted') else row['status'] if row['status']!=p['status'] else 'update')
         else:
-            c.execute(insert(record_index).values(**data));action='create'
-        c.execute(insert(record_events).values(workspace_id=wid,record_id=rid,revision=revision,form_code=code,actor_id=actor,created=now,action=action,payload=data['payload']))
+            batch.append(data);action='create'
+        events.append(dict(workspace_id=wid,record_id=rid,revision=revision,form_code=code,actor_id=actor,created=now,action=action,payload=data['payload']))
+        if len(events)>=RECORD_BATCH_SIZE:flush_record_batch(c,batch,events)
+    flush_record_batch(c,batch,events)
     checkpoint=c.execute(update(index_checkpoints).where(index_checkpoints.c.workspace_id==wid,index_checkpoints.c.revision==revision-1).values(revision=revision))
     if checkpoint.rowcount!=1:raise HTTPException(503,'Point de migration incohérent : transaction annulée.')
 
@@ -658,11 +789,13 @@ def patch_records(wid:str,body:RecordBatch,user=Depends(require_user)):
             raise HTTPException(409,{'message':'Conflit sur une ou plusieurs lignes. Aucun changement enregistré.','record_ids':conflicts,'current_revision':old['revision']})
         # All rows checked before changes. Cross-row checks and transitions run
         # on the merged latest state, not on the stale client snapshot.
+        positions={}
         for change in body.changes:
             row=change.record;code=change.form_code;rid=row['id'];items=state['rows'].setdefault(code,[])
-            for i,item in enumerate(items):
-                if item['id']==rid:items[i]=row;break
-            else:items.append(row)
+            if code not in positions:positions[code]={item['id']:i for i,item in enumerate(items)}
+            index=positions[code].get(rid)
+            if index is None:items.append(row)
+            else:items[index]=row
         # The server record audit is authoritative; preserve older informative
         # client audit entries, add a server-generated summary for each change.
         from datetime import datetime,timezone
@@ -673,8 +806,80 @@ def patch_records(wid:str,body:RecordBatch,user=Depends(require_user)):
         return commit_workspace(c,old,role,user,state)
 
 
+class GridFilter(BaseModel):
+    model_config={'extra':'forbid'}
+    field:str=Field(min_length=1,max_length=100)
+    operator:str=Field(min_length=1,max_length=20)
+    value:str|None=Field(None,max_length=500)
+
+
+class GridQuery(BaseModel):
+    model_config = {'extra': 'forbid'}
+    form_code: str | None = Field(None, max_length=200)
+    year_id: str | None = Field(None, max_length=128)
+    status: str | None = Field(None, max_length=16)
+    include_deleted: StrictBool = False
+    offset: int = Field(0, ge=0, le=150000)
+    limit: int = Field(30, ge=1, le=200)
+    expected_workspace_revision: int | None = Field(None, ge=0, le=2147483646)
+    field: str | None = Field(None, max_length=100)
+    operator: str | None = Field(None, max_length=20)
+    value: str | None = Field(None, max_length=500)
+    sort_field: str | None = Field(None, max_length=100)
+    descending: StrictBool = False
+    details: StrictBool = False
+    filters: list[GridFilter] = Field(default_factory=list,max_length=8)
+    filter_mode: Literal['all','any']='all'
+
+
+class GridPivot(BaseModel):
+    model_config={'extra':'forbid'}
+    form_code:str=Field(min_length=1,max_length=200)
+    year_id:str|None=Field(None,max_length=128)
+    status:str|None=Field(None,max_length=16)
+    expected_workspace_revision:int=Field(ge=0,le=2147483646)
+    row_field:str=Field(min_length=1,max_length=100)
+    column_field:str|None=Field(None,max_length=100)
+    measure:str|None=Field(None,max_length=100)
+    metric:Literal['count','sum','min','max']='count'
+    filters:list[GridFilter]=Field(default_factory=list,max_length=8)
+    filter_mode:Literal['all','any']='all'
+    confirm_comparable:StrictBool=False
+
+
+@router.post('/workspaces/{wid}/records/pivot',dependencies=[Depends(write_guard)])
+def pivot_records(wid:str,body:GridPivot,user=Depends(require_user)):
+    from . import grid_query
+    with engine().begin() as c:
+        space,_=indexed_read(c,wid,user)
+        if body.expected_workspace_revision!=space['revision']:
+            raise HTTPException(409,'Le registre a changé : actualiser les critères.')
+        state=json.loads(space['state'])
+        fields=grid_query.form_fields(state,body.form_code)
+        form=next(f for f in [*grid_query.catalog()['forms'],*state.get('customForms',[])] if f['code']==body.form_code)
+        if form.get('company') and body.form_code not in PERMANENT_FORMS and not body.year_id:
+            raise HTTPException(422,'Sélectionner un exercice pour ce formulaire périodique.')
+        cond=[record_index.c.workspace_id==wid,record_index.c.form_code==body.form_code,record_index.c.deleted==False]
+        if body.year_id:cond.append(record_index.c.fiscal_year_id==body.year_id)
+        if body.status is not None:
+            if body.status not in STAGES:raise HTTPException(422,'Statut inconnu.')
+            cond.append(record_index.c.status==body.status)
+        p=body.model_dump(exclude={'form_code','year_id','status','expected_workspace_revision'})
+        return {'workspace_revision':space['revision'],**grid_query.pivot(c,record_index,cond,fields=fields,**p)}
+
+
 @router.get('/workspaces/{wid}/records')
 def list_records(wid:str,form_code:str|None=None,year_id:str|None=None,status:str|None=None,include_deleted:bool=False,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=200),expected_workspace_revision:int|None=Query(None,ge=0,le=2147483646),user=Depends(require_user)):
+    return _records_page(wid,user,form_code=form_code,year_id=year_id,status=status,include_deleted=include_deleted,offset=offset,limit=limit,expected_workspace_revision=expected_workspace_revision)
+
+
+@router.post('/workspaces/{wid}/records/query',dependencies=[Depends(write_guard)])
+def query_records(wid: str, body: GridQuery, user=Depends(require_user)):
+    # Read only: POST keeps financial filter values out of normal URL access logs.
+    return _records_page(wid,user,**body.model_dump())
+
+
+def _records_page(wid,user,*,form_code=None,year_id=None,status=None,include_deleted=False,offset=0,limit=30,expected_workspace_revision=None,field=None,operator=None,value=None,sort_field=None,descending=False,details=False,filters=None,filter_mode='all'):
     with engine().begin() as c:
         space,_=indexed_read(c,wid,user)
         if expected_workspace_revision is not None and expected_workspace_revision!=space['revision']:
@@ -686,9 +891,35 @@ def list_records(wid:str,form_code:str|None=None,year_id:str|None=None,status:st
             if status not in STAGES:raise HTTPException(422,'Statut inconnu.')
             cond.append(record_index.c.status==status)
         if not include_deleted:cond.append(record_index.c.deleted==False)
-        total=c.execute(select(func.count()).select_from(record_index).where(*cond)).scalar_one()
-        result=c.execute(select(record_index).where(*cond).order_by(record_index.c.form_code,record_index.c.record_id).offset(offset).limit(limit)).mappings()
-        return {'workspace_revision':space['revision'],'total':total,'offset':offset,'limit':limit,'records':[dict(form_code=r['form_code'],revision=r['revision'],record=json.loads(r['payload'])) for r in result]}
+        from . import grid_query
+        typed_query=any(x is not None for x in (field,operator,value,sort_field)) or descending or bool(filters)
+        fields=None
+        if typed_query or details:
+            if not form_code:raise HTTPException(422,'Sélectionner un formulaire pour les colonnes détaillées, le filtre ou le tri.')
+            fields=grid_query.form_fields(json.loads(space['state']),form_code)
+        if descending and not sort_field:raise HTTPException(422,'Sélectionner une colonne de tri.')
+        if typed_query:
+            total,result=grid_query.select_page(c,record_index,cond,fields=fields,field=field,operator=operator,value=value,sort_field=sort_field,descending=descending,offset=offset,limit=limit,filters=filters,filter_mode=filter_mode)
+        else:
+            total=c.execute(select(func.count()).select_from(record_index).where(*cond)).scalar_one()
+            result=c.execute(select(record_index).where(*cond).order_by(record_index.c.form_code,record_index.c.record_id).offset(offset).limit(limit)).mappings()
+        return {'workspace_revision':space['revision'],'total':total,'offset':offset,'limit':limit,'records':[grid_query.serialize_record(r,fields if details else None) for r in result]}
+
+
+class GridRelated(BaseModel):
+    model_config={'extra':'forbid'}
+    record_id:str=Field(min_length=1,max_length=128)
+    expected_workspace_revision:int=Field(ge=0,le=2147483646)
+
+
+@router.post('/workspaces/{wid}/records/related',dependencies=[Depends(write_guard)])
+def related_records(wid:str,body:GridRelated,user=Depends(require_user)):
+    from . import grid_query
+    with engine().begin() as c:
+        space,_=indexed_read(c,wid,user)
+        if body.expected_workspace_revision!=space['revision']:
+            raise HTTPException(409,'Le registre a changé : actualiser les critères.')
+        return {'workspace_revision':space['revision'],**grid_query.related(c,record_index,wid,body.record_id,json.loads(space['state']))}
 
 
 @router.get('/workspaces/{wid}/records/{rid}/history')

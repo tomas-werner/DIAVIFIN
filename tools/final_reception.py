@@ -1,0 +1,226 @@
+"""Final V4 reception: run isolated recipes on a single verified public package.
+Never connects to real services, never activates production. Reports are structural
+proof of the supplied recipe outputs, not signed attestations or external approval.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from backend.release import RELEASE, RECIPE_VERSION
+from run_recipe import JS, PY, UI
+from tools.package_release import safe_files
+from tools.verify_release import verify_manifest
+from tools.reception_v3 import local_coverage
+from tools.recipe_postgres_rc301 import PROFILES, clean_environment
+from tools import cloud8_recipe as pg
+
+EXTERNAL = {
+    'normalized_cutover': 'Migration complete des formulaires, historiques, documents, droits et ecritures; reconciliation et bascule a source unique.',
+    'neon': 'Recette PostgreSQL sur branche Neon isolee, TLS, droits et restauration.',
+    'cloudinary': 'Archivage chiffre, relecture et restauration hors site.',
+    'sage': 'Edition Sage identifiee, connecteur natif et rapprochement reel.',
+    'power_bi': 'Validation Power BI Desktop/Service et confidentialite.',
+    'imports': 'OCR de scans, volumes cibles et affectations multi-factures si requis par le perimetre final.',
+    'accounting': 'Validation CGNC, fiscalite et calculs sur donnees autorisees par les responsables.',
+    'security': 'Audit independant, protection des donnees et revue des habilitations.',
+    'hosting': 'Serveur cible, domaine, HTTPS, supervision, capacite, exercice de retour arriere.',
+    'approval': 'Recette utilisateurs, formation et autorisation formelle de production.'
+}
+
+
+def expected(kind):
+    if kind == 'local':
+        return JS + PY
+    if kind == 'browser':
+        return UI + ['smoke_shared_browser.py']
+    raise ValueError('Unknown suite')
+
+
+def identity(commit):
+    pg.validate_commit(commit)
+    if os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('GITHUB_SHA') != commit:
+        raise ValueError('CI commit mismatch')
+    if (ROOT / 'private').exists():
+        raise ValueError('Public recipe only')
+    return verify_manifest(ROOT, {p.as_posix() for p in safe_files()})['manifest_sha256']
+
+
+@contextmanager
+def stage_package():
+    # Copy only the allowlisted package; the test process never sees local data,
+    # secrets or a .env. The caller retains the original verified source.
+    with tempfile.TemporaryDirectory(prefix='diavifin-final-') as td:
+        target = Path(td) / 'source'
+        target.mkdir(mode=0o700)
+        assets = safe_files()
+        for p in [*assets, Path('SHA256SUMS.txt')]:
+            dst = target / p
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / p, dst)
+        verify_manifest(target, {p.as_posix() for p in assets})
+        yield target, Path(td)
+
+
+def write(path, report):
+    with Path(path).open('x', encoding='utf-8') as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+        f.write('\n')
+
+
+def run_phase(kind, commit, *, shard=None, timeout=120):
+    manifest = identity(commit)
+    if not 10 <= timeout <= 600:
+        raise ValueError('Invalid timeout')
+    if kind not in ('local', 'browser', 'architecture', 'postgres'):
+        raise ValueError('Unknown phase')
+    if (kind == 'postgres') != (type(shard) is int and 0 <= shard < pg.SHARD_COUNT):
+        raise ValueError('Invalid shard')
+    with stage_package() as (target, td):
+        report_file = td / 'result.json'
+        if kind == 'architecture':
+            args = ['tools/audit_cloud7.py', '--output', str(report_file)]
+        elif kind == 'postgres':
+            args = ['tools/cloud8_recipe.py', 'run', '--execute', '--shard', str(shard), '--commit', commit,
+                    '--timeout', '600', '--report', str(report_file)]
+        else:
+            args = ['run_recipe.py', '--timeout', str(timeout), '--report', str(report_file)]
+            args += ['--jobs', '4'] if kind == 'local' else ['--browser-only', '--network-browser']
+        env = clean_environment(os.environ)
+        env.update(DIAVIFIN_RECIPE_NO_DOTENV='1', DIAVIFIN_CLOUD_MIRROR='0', PYTHONDONTWRITEBYTECODE='1')
+        result = subprocess.run([sys.executable, *args], cwd=target, env=env, check=False)
+        report = json.loads(report_file.read_text(encoding='utf-8')) if report_file.is_file() else {}
+    if identity(commit) != manifest:
+        raise ValueError('Package modified during recipe')
+    # The underlying local runner already records its manifest. Reject a mismatch
+    # instead of overwriting it. Other phases ran in the verified isolated copy.
+    if kind in ('local', 'browser') and report.get('manifest_sha256') != manifest:
+        raise ValueError('Recipe source mismatch')
+    if report.get('build') not in (None, RELEASE):
+        raise ValueError('Recipe build mismatch')
+    return {'build': RELEASE, 'version': RECIPE_VERSION, 'kind': kind,
+            'source_commit': commit, 'manifest_sha256': manifest, 'returncode': result.returncode,
+            'production_authorized': False, 'result': report,
+            **({'shard_index': shard} if kind == 'postgres' else {})}
+
+
+def bound(envelope, kind, manifest, commit):
+    return (isinstance(envelope, dict) and envelope.get('kind') == kind
+            and envelope.get('build') == RELEASE and envelope.get('version') == RECIPE_VERSION
+            and envelope.get('source_commit') == commit and envelope.get('manifest_sha256') == manifest
+            and type(envelope.get('returncode')) is int and envelope['returncode'] == 0
+            and envelope.get('production_authorized') is False and isinstance(envelope.get('result'), dict))
+
+
+def evaluate(reports, manifest, commit):
+    """Fail closed on missing, stale, duplicate, skipped or mismatched evidence."""
+    pg.validate_commit(commit)
+    if not isinstance(manifest, str) or len(manifest) != 64 or any(c not in '0123456789abcdef' for c in manifest):
+        raise ValueError('Invalid package digest')
+    by_kind = {k: [] for k in ('local', 'browser', 'architecture', 'postgres')}
+    malformed = 0
+    for report in reports:
+        if not isinstance(report, dict) or not isinstance(report.get('kind'), str) or report['kind'] not in by_kind:
+            malformed += 1
+        else:
+            by_kind[report['kind']].append(report)
+    valid_pg = []
+    for r in by_kind['postgres']:
+        if (bound(r, 'postgres', manifest, commit) and type(r.get('shard_index')) is int
+                and r['result'].get('shard_index') == r['shard_index']):
+            valid_pg.append(r['result'])
+        else:
+            # Include an invalid entry so a valid duplicate cannot hide it.
+            valid_pg.append(None)
+    consolidated = pg.aggregate(valid_pg, commit)
+    verified_pg = consolidated['profiles_verified'] if consolidated['all_profiles_passed'] else []
+    coverage = {}
+    for k in ('local', 'browser'):
+        rows = by_kind[k]
+        if len(rows) != 1 or not bound(rows[0], k, manifest, commit):
+            coverage[k] = {'status': 'missing_duplicate_or_invalid', 'passed': False, 'expected': len(expected(k))}
+            continue
+        r = rows[0]['result']
+        scope = 'isolated_local_recipe' if k == 'local' else 'isolated_browser_recipe'
+        flag = k == 'browser'
+        scope_ok = (r.get('scope') == scope and r.get('private_mpi_included') is False
+                    and r.get('browser_included') is flag and r.get('network_browser_included') is flag
+                    and r.get('linux_backup_recipe_included') is True
+                    and r.get('postgresql_executed') is False)
+        check = local_coverage({**r, 'scope': 'isolated_local_recipe'}, expected(k), manifest, verified_pg)
+        coverage[k] = {**check, 'status': 'checked', 'expected': len(expected(k)),
+                       'reported_passed': r.get('passed'), 'passed': scope_ok and check['all_steps_covered']}
+    a = by_kind['architecture']
+    arch = len(a) == 1 and bound(a[0], 'architecture', manifest, commit)
+    if arch:
+        r = a[0]['result']
+        arch = (r.get('build') == RELEASE and r.get('static_checks_passed') is True and r.get('errors') == []
+                and r.get('postgresql_executed') is False and r.get('production_authorized') is False)
+    checks = {'local': coverage['local']['passed'], 'browser': coverage['browser']['passed'],
+              'static_architecture': bool(arch), 'postgresql': consolidated['all_profiles_passed'],
+              'report_set': malformed == 0 and len(by_kind['postgres']) == pg.SHARD_COUNT}
+    return {'build': RELEASE, 'version': RECIPE_VERSION, 'manifest_sha256': manifest, 'source_commit': commit,
+            'scope': 'final_technical_reception_not_production', 'checks': checks, 'coverage': coverage,
+            'postgresql': consolidated, 'malformed_reports': malformed,
+            'status': 'technical_recipe_passed_external_gates_required' if all(checks.values()) else 'blocked_or_incomplete',
+            'external_gates': {k: {'status': 'not_validated_by_this_tool', 'requirement': v} for k, v in EXTERNAL.items()},
+            'production_authorized': False, 'production_cutover': False,
+            'note': 'Reports structurally checked, not digitally signed; independent review and external acceptance remain mandatory.'}
+
+
+def read_reports(directory):
+    reports = []
+    for p in sorted(Path(directory).rglob('phase-*.json')):
+        try:
+            if p.is_symlink() or not p.is_file() or p.stat().st_size > 8_000_000:
+                raise ValueError('Invalid report file')
+            reports.append(json.loads(p.read_text(encoding='utf-8')))
+        except (ValueError, OSError):
+            reports.append(None)
+    return reports
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('action', choices=['plan', 'local', 'browser', 'architecture', 'postgres', 'merge'])
+    p.add_argument('--commit', required=True)
+    p.add_argument('--shard', type=int)
+    p.add_argument('--report', required=True, type=Path)
+    p.add_argument('--reports', type=Path)
+    p.add_argument('--timeout', type=int, default=120)
+    a = p.parse_args()
+    if a.report.exists() or a.report.resolve().is_relative_to(ROOT.resolve()):
+        p.error('Choose a new report outside the source package')
+    if (a.action == 'merge') != (a.reports is not None):
+        p.error('--reports required for merge only')
+    try:
+        manifest = identity(a.commit)
+        if a.action == 'plan':
+            report = {'build': RELEASE, 'manifest_sha256': manifest, 'source_commit': a.commit,
+                      'local_scripts': expected('local'), 'browser_scripts': expected('browser'),
+                      'postgresql_shards': pg.shards(), 'external_gates': EXTERNAL,
+                      'status': 'plan_only', 'production_authorized': False}
+            ok = True
+        elif a.action == 'merge':
+            report = evaluate(read_reports(a.reports), manifest, a.commit)
+            ok = all(report['checks'].values())
+        else:
+            report = run_phase(a.action, a.commit, shard=a.shard, timeout=a.timeout)
+            ok = report['returncode'] == 0
+        write(a.report, report)
+        print(report.get('status', a.action), '| production_authorized=false')
+        return 0 if ok else 1
+    except (OSError, ValueError, RuntimeError) as exc:
+        write(a.report, {'build': RELEASE, 'status': 'blocked_precondition', 'error_type': type(exc).__name__, 'production_authorized': False})
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

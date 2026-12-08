@@ -35,7 +35,7 @@ REQUIRED.update({'backend/fpa_review.py','frontend/fpa_review.html','tests/test_
 REQUIRED.update({'backend/group_review.py','frontend/group_review.html','tests/test_group_review_rc293.py','tests/smoke_group_review_rc293.py','docs/V30_RC293_RELEASE.md','docs/TEST_RESULTS_RC293.json','LISEZ_MOI_RC293.md'})
 REQUIRED.update({'backend/management_reporting.py','frontend/management_reporting.html','tests/test_management_reporting_rc294.py','tests/smoke_management_reporting_rc294.py','docs/V30_RC294_RELEASE.md','docs/TEST_RESULTS_RC294.json','integrations/powerbi/Management_Dataset.pq','LISEZ_MOI_RC294.md'})
 REQUIRED.update({'compose.rc301.yaml','tools/recipe_postgres_rc301.py','database/RC301_catalog_audit.sql','tests/test_postgres_orchestrator_rc301.py','docs/V30_RC301_RELEASE.md','docs/TEST_RESULTS_RC301.json','docs/POSTGRES_STATUS_RC301.json','LISEZ_MOI_RC301.md','.github/workflows/postgres-rc301.yml'})
-EXCLUDED={'__pycache__','.venv','venv','node_modules','data','private','secrets','uploads','backups','.git','.pytest_cache'}
+EXCLUDED={'__pycache__','.venv','venv','node_modules','data','private','secrets','uploads','backups','.git','.pytest_cache','.neon'}
 REQUIRED.update({'backend/workflow_builder.py','frontend/workflow_builder.html','tests/test_workflow_builder_rc302.py','database/pilot_schema_RC302.sql','docs/V30_RC302_RELEASE.md','LISEZ_MOI_RC302.md','docs/TEST_RESULTS_RC302.json','docs/POSTGRES_STATUS_RC302.json','tests/smoke_workflow_builder_rc302.py'})
 
 REQUIRED.update({'backend/backup_job.py','tests/test_backup_job_rc303.py','tests/test_load_rc303.py','database/RC303_performance_readonly.sql','deployment/diavifin-backup.recipe.service.example','deployment/diavifin-backup.recipe.timer.example','docs/V30_RC303_RELEASE.md','docs/TEST_RESULTS_RC303.json','docs/POSTGRES_STATUS_RC303.json','LISEZ_MOI_RC303.md'})
@@ -163,17 +163,58 @@ REQUIRED.update({'LISEZ_MOI_V4_RC6.md','backend/vat_register.py','tests/test_vat
 ROOT_NAMES.add('LISEZ_MOI_V4_RC7.md')
 REQUIRED.update({'LISEZ_MOI_V4_RC7.md','backend/source_formats.py','tests/test_source_formats_v4rc7.py','tests/smoke_source_formats_v4rc7.py','docs/V4_RC7_AUDIT.json','docs/V4_RC7_TEST_RESULTS.json'})
 ROOT_NAMES.add('LISEZ_MOI_V4_RC8.md')
+ROOT_NAMES.update({'.env.neon.example','LISEZ_MOI_V4_RC9.md'})
 REQUIRED.update({'LISEZ_MOI_V4_RC8.md','backend/operational_bi.py','frontend/operational_bi.html','integrations/powerbi/Operational_Dataset.pq','tests/test_operational_bi_v4rc8.py','tests/smoke_operational_bi_v4rc8.py','docs/V4_RC8_AUDIT.json','docs/V4_RC8_TEST_RESULTS.json'})
+REQUIRED.update({'.env.example','.env.neon.example','LISEZ_MOI_V4_RC9.md','backend/project_config.py','backend/configure_env.py','frontend/runtime-config.js','CONFIGURE_WINDOWS.bat','CONFIGURE_LINUX.sh','CHECK_CONFIG_WINDOWS.bat','tests/test_project_config_v4rc9.py','tests/smoke_project_config_v4rc9.py','docs/V4_RC9_AUDIT.json','docs/V4_RC9_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC10.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC10.md','backend/db_runtime.py','tests/test_db_runtime_v4rc10.py','docs/V4_RC10_AUDIT.json','docs/V4_RC10_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC11.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC11.md','backend/asset_projection.py','backend/migration_readback.py','tests/test_migration_v4rc11.py','database/RC_V4_RC11_migration_audit.sql','docs/V4_RC11_AUDIT.json','docs/V4_RC11_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC12.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC12.md','tests/test_sage_sync_v4rc12.py','tests/smoke_sage_sync_v4rc12.py','integrations/neutral/sage_return_v4.csv','docs/V4_RC12_AUDIT.json','docs/V4_RC12_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC13.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC13.md','backend/private_host.py','tests/test_private_host_v4rc13.py','deployment/private-host.env.example','deployment/diavifin-private.service.example','deployment/diavifin-private-backup.service.example','deployment/diavifin-private-backup.timer.example','deployment/sshd-private.conf.example','docs/V4_RC13_AUDIT.json','docs/V4_RC13_TEST_RESULTS.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC14.md')
+ROOT_NAMES.add('LISEZ_MOI_V4_RC15.md')
+ROOT_NAMES.add('LISEZ_MOI_V4_RC16.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC16.md','backend/import_followup.py','tests/test_import_followup_v4rc16.py','tests/smoke_import_followup_v4rc16.py','docs/V4_RC16_AUDIT.json','docs/V4_RC16_TEST_RESULTS.json'})
+REQUIRED.update({'LISEZ_MOI_V4_RC15.md','backend/migration_preservation.py','tests/test_migration_preservation_v4rc15.py','docs/V4_RC15_AUDIT.json'})
+REQUIRED.update({'LISEZ_MOI_V4_RC14.md','tests/test_reception_v4rc14.py','docs/V4_RC14_AUDIT.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC17.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC17.md','backend/integration_readiness.py','backend/bi_bundle_verify.py','tests/test_integrations_v4rc17.py','docs/V4_RC17_AUDIT.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC18.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC18.md','tests/test_advanced_import_v4rc18.py','tests/smoke_advanced_import_v4rc18.py','docs/V4_RC18_AUDIT.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC19.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC19.md','tests/test_security_admin_v4rc19.py','tests/smoke_security_admin_v4rc19.py','docs/V4_RC19_AUDIT.json'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC20.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC20.md','tools/final_reception.py','tests/test_final_reception_v4rc20.py','.github/workflows/final-reception.yml'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC21.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC21.md','backend/import_projection.py','tests/test_import_projection_v4rc21.py'})
+ROOT_NAMES.add('LISEZ_MOI_V4_RC22.md')
+REQUIRED.update({'LISEZ_MOI_V4_RC22.md','backend/scan_transcription.py','tests/test_scan_transcription_v4rc22.py','tests/smoke_scan_transcription_v4rc22.py','backend/treasury_projection.py','tests/test_treasury_projection_v4rc22.py','backend/analysis_projection.py','tests/test_analysis_projection_v4rc22.py','tests/test_financial_projection_v4rc22.py','tests/test_commercial_projection_v4rc22.py','tests/test_governance_projection_v4rc22.py','tests/test_property_projection_v4rc22.py','tests/test_reporting_projection_v4rc22.py','tests/test_accounting_projection_v4rc22.py','backend/reference_migration.py','tests/test_reference_migration_v4rc22.py','tests/test_mission_projection_v4rc22.py','backend/identity_migration.py','tests/test_identity_migration_v4rc22.py','backend/document_migration.py','tests/test_document_migration_v4rc22.py'})
+REQUIRED.update({'backend/review_migration.py','tests/test_review_migration_v4rc22.py'})
+REQUIRED.update({'backend/accounting_cutover_preflight.py','tests/test_accounting_cutover_preflight_v4rc22.py'})
+REQUIRED.update({'backend/intercompany_migration.py','tests/test_intercompany_migration_v4rc22.py'})
+REQUIRED.update({'backend/report_snapshot_migration.py','tests/test_report_snapshot_migration_v4rc22.py'})
+REQUIRED.update({'backend/normalized_journal_rehearsal.py','tests/test_normalized_journal_rehearsal_v4rc22.py','backend/analysis_basis_rehearsal.py','tests/test_analysis_basis_rehearsal_v4rc22.py','database/RC22_analysis_basis_rehearsal.sql'})
+REQUIRED.update({'backend/combined_transaction_rehearsal.py','tests/test_combined_transaction_rehearsal_v4rc22.py','backend/global_transaction_rehearsal.py','tests/test_global_transaction_rehearsal_v4rc22.py','docs/V4_RC22_PRODUCTION_GATES.md'})
+REQUIRED.update({'backend/federated_transaction_rehearsal.py','tests/test_federated_transaction_rehearsal_v4rc22.py'})
+REQUIRED.add('integrations/neutral/cloud4_amendment.example.json')
+ROOT_NAMES.add('LISEZ_MOI_RC22_STRUCTURE.md')
+REQUIRED.update({'LISEZ_MOI_RC22_STRUCTURE.md','backend/grid_query.py','tests/test_grid_structure_v4rc22.py','tests/smoke_grid_structure_v4rc22.py'})
+ROOT_NAMES.add('LISEZ_MOI_RC22_ANALYSE_TABLEAUX.md')
+REQUIRED.update({'LISEZ_MOI_RC22_ANALYSE_TABLEAUX.md','tests/test_grid_analysis_v4rc22.py','tests/smoke_grid_analysis_v4rc22.py'})
 def safe_files():
     files=[]
     for p in ROOT.rglob('*'):
         if not p.is_file() or p.is_symlink():continue
         r=p.relative_to(ROOT);parts=r.parts
         if any(x in EXCLUDED for x in parts):continue
+        if any(x=='.env' or x.startswith('.env.') or x.endswith('.env') for x in parts) and r.as_posix() not in {'.env.example','.env.neon.example'}:continue
         if len(parts)==1:
             if p.name in ROOT_NAMES or p.suffix in {'.bat','.sh'}:files.append(r)
         elif parts[0] in DIRS:
-            if p.suffix in EXTS or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt','requirements-cloud.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh'}):files.append(r)
+            if p.suffix in EXTS or r.as_posix()=='integrations/neutral/sage_return_v4.csv' or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt','requirements-cloud.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh'}):files.append(r)
     names={x.as_posix() for x in files};missing=REQUIRED-names
     if missing:raise RuntimeError('Missing release assets: '+', '.join(sorted(missing)))
     return sorted(files,key=lambda p:p.as_posix())
@@ -185,7 +226,7 @@ def private_files():
         if not f.is_file() or any(q.is_symlink() for q in [f,*f.parents] if q==ROOT or ROOT in q.parents):raise RuntimeError('Missing or linked private asset: '+str(p))
     return paths
 def package(output,include_private=False):
-    files=sorted(safe_files()+(private_files() if include_private else []),key=lambda p:p.as_posix());prefix='DIAVIFIN_V4_RC8'
+    files=sorted(safe_files()+(private_files() if include_private else []),key=lambda p:p.as_posix());prefix='DIAVIFIN_V4_RC22'
     manifest=''.join(hashlib.sha256((ROOT/p).read_bytes()).hexdigest()+'  '+p.as_posix()+'\n' for p in files)
     with ZipFile(output,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
         for p in files:z.write(ROOT/p,prefix+'/'+p.as_posix())

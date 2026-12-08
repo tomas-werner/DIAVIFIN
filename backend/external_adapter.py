@@ -185,6 +185,12 @@ def plan_event(rec,cid,year_id,e,registry):
         rid,last=max(past,key=lambda x:x[1]['event']['external_version'])
         if e['external_version']<=last['event']['external_version'] or rid not in dec:fail('Version obsolete ou evenement precedent non traite.',409)
     if bnd.get((cid,*key(e)),e['local_id'])!=e['local_id'] or rev.get((cid,e['system'],e['dossier'],e['entity'],e['local_id']),e['external_id'])!=e['external_id']:fail('Correspondance historique ambigue.',409)
+    # Reserve identity across both single and batch reception, including pending
+    # events. A rejected event does not reserve a new identity.
+    for rid,m in ev.items():
+        old=m['event'];d=dec.get(rid)
+        if m['company_id']!=cid or (old['system'],old['dossier'],old['entity'])!=(e['system'],e['dossier'],e['entity']) or (d and d['decision']=='reject'):continue
+        if (old['local_id']==e['local_id'])!=(old['external_id']==e['external_id']):fail('Correspondance externe historique ambigue.',409)
     local=snapshot(rec,cid,e)
     if local['year_id'] and local['year_id']!=year_id:fail('Piece hors exercice.')
     return {'replay_id':None,'local':local,'differences':compare(local,e)}
@@ -211,12 +217,6 @@ def batch_plan(sp,p,user,rec):
             event_ids.add(ek);keys.add(k);local_ids.add(lk)
             q=plan_event(rec,cid,p.year_id,e,registry)
             if not q['replay_id']:
-                # A pending unmatched historical event must not introduce a
-                # second identity for the same local record or vice versa.
-                for rid,m in registry[0].items():
-                    old=m['event'];d=registry[1].get(rid)
-                    if m['company_id']!=cid or (old['system'],old['dossier'])!=stream or old['entity']!=e['entity'] or (d and d['decision']=='reject'):continue
-                    if (old['local_id']==e['local_id'])!=(old['external_id']==e['external_id']):fail('Correspondance externe historique ambigue.',409)
                 new_count+=1
                 if len(registry[0])+new_count>MAX_EVENTS:fail('Limite de recette du registre atteinte.',413)
             events.append({'row':i,'event':e,'plan':q})

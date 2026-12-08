@@ -1,0 +1,124 @@
+{
+  "build": "4.0-rc12",
+  "scope": "targeted_local_synthetic_scripts",
+  "passed": 16,
+  "total": 16,
+  "postgresql_executed": false,
+  "native_sage_executed": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_sage_sync_v4rc12.py",
+      "returncode": 0,
+      "seconds": 5.425,
+      "output": "PASS RC12: single/batch identity conflict, idempotent replay, CSV exact columns, cents, incomplete/duplicate rows, stale file and revision, independent approval, 2 zero-padded IDs, immutable proof, no journal mutation, reused external entry refusal, reversal blocked until original reconciled, restore.\n"
+    },
+    {
+      "script": "smoke_sage_sync_v4rc12.py",
+      "returncode": 0,
+      "seconds": 5.847,
+      "output": "PASS RC12 Chromium: neutral file template, UTF-8 upload, required diagnostic, edit invalidation, divergence, independent receipt, mobile.\n"
+    },
+    {
+      "script": "test_sage_exchange_rc281.py",
+      "returncode": 0,
+      "seconds": 5.132,
+      "output": "PASS RC28.1: controlled mapping, duplicate reservation, stale revision, exact reconciliation, distinct reviewer, immutable receipt, external ID uniqueness, restore, permissions.\n"
+    },
+    {
+      "script": "test_sage_supervision_cloud5.py",
+      "returncode": 0,
+      "seconds": 5.366,
+      "output": "PASS Cloud5: supervision, historical mappings, exact balance, absent/extra accounts, stale revisions, independent return diagnostics, existing receipt, access, no business writes.\n"
+    },
+    {
+      "script": "test_external_adapter_rc283.py",
+      "returncode": 0,
+      "seconds": 8.02,
+      "output": "PASS RC28.3: strict envelope, scope, replay, version conflicts, one-to-one mapping, independent review, drift, immutable receipts, restoration, permissions.\nPASS RC28.3 business: explicit payment decimals, property title, invoice header and party references.\nPASS RC28.3 Sage: external dossier consistency with RC28.1; no native transmission.\n"
+    },
+    {
+      "script": "test_external_batches_rc315.py",
+      "returncode": 0,
+      "seconds": 4.168,
+      "output": "PASS RC31.5: preflight without writes, row conflicts, identity isolation, actor/revision/hash, transactional rollback, exact replay, mixed lots, review, immutability, complete groups, restore and revocation.\n"
+    },
+    {
+      "script": "test_sage_distribution_v4.py",
+      "returncode": 0,
+      "seconds": 4.805,
+      "output": "PASS V4: 3 entries/6 lines recovery, no duplicate balance or posting; review/approval, ledger, balance, no reexport, receipt integrity and restore; second import generated 43 analytical rows and financial analysis.\n"
+    },
+    {
+      "script": "test_sage_intake_rc11.py",
+      "returncode": 0,
+      "seconds": 3.244,
+      "output": "PASS RC11: strict source format, exact decimals, net RAN, atomic balance draft, permissions, duplicate/replay, immutable receipts, provenance and changed draft detection.\n"
+    },
+    {
+      "script": "smoke_sage_exchange_rc281.py",
+      "returncode": 0,
+      "seconds": 6.906,
+      "output": "Bundle scope: public demo\nPASS RC28.1 Chromium: mapping, preview, stale form, reservation, download, independent reconciliation, local status and mobile.\n"
+    },
+    {
+      "script": "smoke_sage_supervision_cloud5.py",
+      "returncode": 0,
+      "seconds": 5.877,
+      "output": "PASS Cloud5 Chromium: supervision, mappings, comparison, export, invalidation and mobile width.\n"
+    },
+    {
+      "script": "smoke_external_batches_rc315.py",
+      "returncode": 0,
+      "seconds": 5.964,
+      "output": "PASS RC31.5 browser: JSON file, blocked duplicate, preview comparison, diagnostic export, atomic receipt, replay, input invalidation, mobile, revoked access cleared.\n"
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "returncode": 0,
+      "seconds": 5.011,
+      "output": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n"
+    },
+    {
+      "script": "test_migration_v4rc11.py",
+      "returncode": 0,
+      "seconds": 4.733,
+      "output": "PASS injected corruptions rejected with atomic rollback: 12\nPASS RC11 independent mapped readback: 28 tables; 34 rows; 548 fields\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL V4 migration: dedicated profile not executed\nPASS RC11 real V4 imports: active 50 projected 43 preserved import receipts 7 asset rows {'operations.fixed_asset': 2, 'operations.asset_movement': 1} journal lines 6\n"
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "returncode": 0,
+      "seconds": 6.511,
+      "output": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n"
+    },
+    {
+      "script": "test_project_config_v4rc9.py",
+      "returncode": 0,
+      "seconds": 2.059,
+      "output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.929s\n\nOK\n"
+    },
+    {
+      "script": "test_cloud8_recipe.py",
+      "returncode": 0,
+      "seconds": 1.953,
+      "output": "PASS RC11: 51 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.\n"
+    }
+  ],
+  "blocked": [
+    {
+      "script": "test_sage_security_rc25.py",
+      "returncode": 1,
+      "seconds": 1.067,
+      "output": "Explicit disposable database opt-in required; not executed.\n",
+      "status": "blocked_not_executed"
+    }
+  ],
+  "initial_failures": [
+    {
+      "script": "test_project_config_v4rc9.py",
+      "returncode": 1,
+      "seconds": 2.331,
+      "output": "..E.\n======================================================================\nERROR: test_packaging_allowlist (__main__.ProjectConfigTests.test_packaging_allowlist)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/mnt/data/work/DIAVIFIN_V4_RC9/tests/test_project_config_v4rc9.py\", line 83, in test_packaging_allowlist\n    files={f.as_posix() for f in safe_files()}\n                                 ~~~~~~~~~~^^\n  File \"/mnt/data/work/DIAVIFIN_V4_RC9/tools/package_release.py\", line 187, in safe_files\n    if missing:raise RuntimeError('Missing release assets: '+', '.join(sorted(missing)))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: Missing release assets: docs/V4_RC12_AUDIT.json, docs/V4_RC12_TEST_RESULTS.json\n\n----------------------------------------------------------------------\nRan 4 tests in 1.075s\n\nFAILED (errors=1)\n"
+    }
+  ]
+}

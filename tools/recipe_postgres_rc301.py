@@ -57,6 +57,17 @@ PROFILES = {
         ('psql','database/RC312_unified_audit.sql'),
         ('psql','database/RC321_reconciliation_audit.sql'),
         ('psql','database/RC321C_analytic_audit.sql'),('psql','database/RC321D_journal_analytic_audit.sql'))),
+    'v4-migration': (False, (('bash','database/recipe_normalized.sh'),
+        *NORMALIZED_UPGRADES,
+        ('python','tests/test_migration_v4rc11.py','--postgres'),
+        ('python','tests/test_reference_migration_v4rc22.py','--postgres'),
+        ('python','tests/test_intercompany_migration_v4rc22.py','--postgres'),
+        ('python','tests/test_report_snapshot_migration_v4rc22.py','--postgres'),
+        ('python','tests/test_global_transaction_rehearsal_v4rc22.py','--postgres'),
+        ('psql','database/RC22_analysis_basis_rehearsal.sql'),
+        ('psql','database/RC312_unified_audit.sql'),
+        ('psql','database/RC321_reconciliation_audit.sql'),
+        ('psql','database/RC_V4_RC11_migration_audit.sql'))),
     'budget-unified': (False, (('bash','database/recipe_normalized.sh'),
         *NORMALIZED_UPGRADES,
         ('python','tests/test_budget_projection_rc321f.py','--postgres'),
@@ -119,6 +130,8 @@ PROFILES = {
     'financial-quality': (True, (('python','tests/test_financial_quality_rc324a.py'),)),
     'advanced-finance': (True, (('python','tests/test_advanced_finance_rc320.py'),)),
     'vat-review': (True, (('python', 'tests/test_vat_reconciliation_rc317.py'),)),
+    'db-runtime': (True, (('python', 'tests/test_db_runtime_v4rc10.py'),)),
+    'security-admin': (True, (('python', 'tests/test_security_admin_v4rc19.py'),)),
 }
 
 
@@ -138,7 +151,8 @@ def steps_complete(report, profiles):
     steps = report.get('steps')
     return (isinstance(steps, list)
             and all(isinstance(s, dict) and s.get('status') == 'passed'
-                    and type(s.get('returncode')) is int and s['returncode'] == 0 for s in steps)
+                    and type(s.get('returncode')) is int and s['returncode'] == 0
+                    and s.get('unexpected_skip', False) is False for s in steps)
             and [s.get('step') for s in steps] == expected_steps(profiles))
 
 
@@ -150,7 +164,7 @@ def clean_environment(source):
 def env_for(base, profile, port, password, tempdir):
     if profile != 'admin' and profile not in PROFILES:
         raise ValueError('Unknown profile')
-    db = {'cloud-projection':'diavifin_test_normalized_cloud3','cloud-journal':'diavifin_test_normalized_cloud4'}.get(profile,'diavifin_test_rc301_' + profile.replace('-', '_'))
+    db = {'cloud-projection':'diavifin_test_normalized_cloud3','cloud-journal':'diavifin_test_normalized_cloud4','db-runtime':'diavifin_test_rc10_runtime','security-admin':'diavifin_test_rc19_security'}.get(profile,'diavifin_test_rc301_' + profile.replace('-', '_'))
     if not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', db):
         raise ValueError('Invalid generated database identifier')
     if not 1024 <= port <= 65535 or not re.fullmatch(r'[0-9a-f]{48}', password):
@@ -207,13 +221,32 @@ def launch(cmd, env, timeout):
         return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
+# Known exclusions are SQLite-only assertions already covered by the local
+# recipe. An unexpected SKIP in a PostgreSQL step is a failed profile.
+LOCAL_ONLY_SKIPS = {
+    'tests/test_annual_close_rc313.py': {'SKIP SQLite-only restoration in PostgreSQL profile'},
+    'tests/test_chart_import_rc313.py': {'SKIP SQLite-only restoration in PostgreSQL profile'},
+    'tests/test_external_batches_rc315.py': {'SKIP SQLite copy restore in PostgreSQL profile'},
+    'tests/test_partial_disposal_rc322d.py': {'SKIP SQLite-only restoration in PostgreSQL profile', 'SKIP additional isolated SQLite fixture variants in PostgreSQL profile'},
+    'tests/test_year_end_operations_rc318.py': {'SKIP SQLite-only restoration in PostgreSQL profile'},
+}
+
+
+def postgres_skip_check(label, stdout, stderr):
+    skips = [line.strip() for line in (stdout+'\n'+stderr).splitlines() if line.strip().startswith('SKIP')]
+    allowed = LOCAL_ONLY_SKIPS.get(label.partition(':')[2], set())
+    return len(skips), all(s in allowed for s in skips) and len(skips)==len(set(skips))
+
+
 def task(report, label, cmd, env, timeout, check=None):
     start = time.monotonic()
     entry = {'step': label}
     try:
         r = launch(cmd, env, timeout)
         entry['returncode'] = r.returncode
-        entry['status'] = 'passed' if r.returncode == 0 and (check is None or check(r.stdout)) else 'failed'
+        entry['explicit_skip_count'], skips_ok = postgres_skip_check(label, r.stdout, r.stderr)
+        entry['unexpected_skip'] = not skips_ok
+        entry['status'] = 'passed' if r.returncode == 0 and skips_ok and (check is None or check(r.stdout)) else 'failed'
     except subprocess.TimeoutExpired:
         entry['status'] = 'timeout'
     except (OSError, ValueError, TypeError, KeyError):
@@ -287,12 +320,18 @@ def execute(report, profiles, timeout):
                         sql = 'SELECT count(*) FROM ledger_projection.snapshot'
                     elif profile == 'budget-unified':
                         sql = "SELECT count(*) FROM planning.budget_line b JOIN pilot_bridge.source_map m ON m.target_table='planning.budget_line' AND m.target_id=b.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=m.workspace_id AND p.company_id=b.company_id AND p.source_revision=m.source_revision"
+                    elif profile == 'v4-migration':
+                        sql = "SELECT count(*) FROM operations.asset_movement m JOIN operations.fixed_asset a ON (m.company_id,m.asset_id)=(a.company_id,a.id) JOIN pilot_bridge.source_map s ON s.target_table='operations.asset_movement' AND s.target_id=m.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=s.workspace_id AND p.company_id=m.company_id AND p.source_revision=s.source_revision"
                     elif profile == 'cloud-journal':
                         sql = "SELECT count(*) FROM cloud4.submission s JOIN accounting.journal_entry e ON (e.company_id,e.id)=(s.company_id,s.entry_id) WHERE s.state='approved' AND e.posting_state='posted' AND e.validation_status='validated'"
                     elif profile in {'unified','cloud-projection'}:
                         sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON m.workspace_id=s.workspace_id AND m.company_id=s.company_id AND m.source_revision=s.revision AND m.source_state_sha256=s.source_sha256 JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
                     elif profile in {'bridge', 'projection', 'commercial', 'legacy'}:
                         sql = 'SELECT count(*) FROM pilot_bridge.source_map'
+                    elif profile == 'db-runtime':
+                        sql = 'SELECT count(*) FROM public.pilot_records'
+                    elif profile == 'security-admin':
+                        sql = 'SELECT count(*) FROM public.pilot_admin_events'
                     else:
                         sql = 'SELECT count(*) FROM public.pilot_workspaces'
                     if task(report, profile + ':physical-readback', psql + ['-c', sql], env, 20,

@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from sqlalchemy import text
 from .accounting_ledger import AXES
+from .migration_readback import mapped_rows
 
 
 ENTRY_FIELDS = ('source_entry_id','journal_code','fiscal_year_label','accounting_date',
@@ -42,7 +43,7 @@ def compare_rows(actual, expected, key, fields, category):
 
 def verify(conn, plan, records, ids, workspace, revision, company):
     q=plan['legacy']; ledger=plan['ledger']; report=plan['report']
-    mapped=q['base']['rows']+q['extra']+plan['journals']+plan.get('analytic',{}).get('dimensions',[])+plan.get('budget',{}).get('rows',[])
+    mapped=mapped_rows(plan)
     expected_map=[dict(source_revision=revision,source_id=r['source_id'],target_table=r['table'],
                        target_id=ids[r['source_id']],source_status=r['source_status'],row_sha256=r['sha256']) for r in mapped]
     if len({(r['target_table'],r['target_id']) for r in expected_map})!=len(expected_map):

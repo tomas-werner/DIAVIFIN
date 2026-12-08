@@ -1,0 +1,126 @@
+"""Real pilot fixture, disposable normalized SQL draft replay and rollback."""
+import copy
+import tempfile
+import sys
+from pathlib import Path
+from decimal import Decimal
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from sqlalchemy import create_engine,text
+from backend import collaboration as c, normalized_journal_rehearsal as j
+from tests.test_unified_projection_rc312 import setup,local_transaction_adapter
+from tests.test_records import H
+
+
+def reject(fn,*args):
+    try:fn(*args)
+    except ValueError:return
+    raise AssertionError('Expected rejection')
+
+
+def extend_fixture(engine):
+    # Use toy SQL types for local exact readback only. PostgreSQL's real
+    # constraints are exercised by the separate v4-migration profile.
+    with engine.begin() as conn:
+        conn.execute(text('DROP TABLE accounting.journal_entry'))
+        for table,cols in ((j.ENTRY,j.ENTRY_COLS),(j.LINE,j.LINE_COLS),(j.RECON,j.RECON_COLS)):
+            ints={'company_id','journal_id','period_id','entry_id','line_number','account_id','created_by','updated_by','row_version','project_id','cost_center_id','establishment_id','source_document_id','bank_transaction_id','journal_line_id'}
+            unique=',UNIQUE(company_id,journal_id,period_id,entry_number)' if table==j.ENTRY else ',UNIQUE(company_id,entry_id,line_number)' if table==j.LINE else ''
+            conn.execute(text('CREATE TABLE '+table+' (id INTEGER PRIMARY KEY,'+','.join(k+(' INTEGER' if k in ints else ' TEXT') for k in cols)+unique+')'))
+
+
+def bank_fixture():
+    from tests.test_operational_bi_v4rc8 import populate
+    from tests.test_accounting_cutover_preflight_v4rc22 import fixture
+    with tempfile.TemporaryDirectory() as td:
+        _,_,cl,wid,url,_=populate(td);a,e=cl['admin'],cl['editor'];current=lambda:a.get(url).raise_for_status().json()
+        for entry in current()['state']['rows'][j.ENTRY]:
+            for who,action in ((e,'submit'),(a,'review'),(a,'approve')):
+                who.post(url+'/accounting-ledger/entries/'+entry['id']+'/action',headers=H,json={'revision':current()['revision'],'action':action}).raise_for_status()
+        raw=current();s=fixture(raw['state'],wid,raw['revision']);rev=raw['revision'];before=copy.deepcopy(s)
+        report=j.prepare(s,wid,rev)['report'];assert report['candidate_entries']==3 and report['bank_reconciliation']['candidate_rows']==1,report
+        for field,value,reason in [('matched_amount_base','999999','source_preflight_unresolved_preserve'),('method','','matching_metadata_unresolved_preserve'),('source_document_id','missing','source_preflight_unresolved_preserve')]:
+            bad=copy.deepcopy(s);bad['rows'][j.RECON][0]['values'][field]=value
+            r=j.prepare(bad,wid,rev)['report']['bank_reconciliation'];assert r['candidate_rows']==0 and r['active_rows_preserved']==1 and r['preservation_reason']==reason,r
+        bad=copy.deepcopy(s);r=bad['rows'][j.RECON][0];linked=r['values']['journal_line_id'];next(x for x in bad['rows'][j.LINE] if x['id']==linked)['values']['source_document_id']='unmapped'
+        r=j.prepare(bad,wid,rev)['report']['bank_reconciliation'];assert r['preservation_reason']=='journal_line_not_rehearsed_preserve',r
+        bad=copy.deepcopy(s);dup=copy.deepcopy(bad['rows'][j.RECON][0]);dup['id']='duplicate-match';bad['rows'][j.RECON].append(dup)
+        r=j.prepare(bad,wid,rev)['report']['bank_reconciliation'];assert r['candidate_rows']==0 and r['preservation_reason']=='duplicate_matching_identity_preserve',r
+        split=copy.deepcopy(s);other=copy.deepcopy(split['rows'][j.RECON][0]);other['id']='different-allocation';other['values']['matched_amount_base']='1.0002';split['rows'][j.RECON].append(other)
+        assert j.prepare(split,wid,rev)['report']['bank_reconciliation']['candidate_rows']==2
+        other['values']['method']=''
+        r=j.prepare(split,wid,rev)['report']['bank_reconciliation'];assert r['candidate_rows']==0 and r['active_rows_preserved']==2,r
+        bad=copy.deepcopy(s);bad['rows'][j.RECON][0]['deleted']=True
+        r=j.prepare(bad,wid,rev)['report']['bank_reconciliation'];assert r['candidate_rows']==0 and r['archived_rows']==1,r
+        def exercise(engine):
+            extend_fixture(engine)
+            with engine.begin() as conn:
+                result=j.rehearse(conn,s,wid,rev);assert result['entries_verified']==3 and result['lines_verified']==6 and result['bank_rows_verified']==1 and result['normalized_rows_persisted']==0,result
+                original=j.verify_bank
+                for sql in ("UPDATE treasury.reconciliation SET matched_amount_base='2'", "UPDATE treasury.reconciliation SET journal_line_id=999", "UPDATE treasury.reconciliation SET bank_transaction_id=999", "UPDATE treasury.reconciliation SET validation_status='validated'", "DELETE FROM treasury.reconciliation"):
+                    def corrupt(conn,expected):
+                        conn.execute(text(sql));return original(conn,expected)
+                    with patch.object(j,'verify_bank',side_effect=corrupt):reject(j.rehearse,conn,s,wid,rev)
+                    j._empty(conn)
+                assert j.rehearse(conn,s,wid,rev)==result
+        local_transaction_adapter(s,wid,rev,exercise);assert s==before
+        c._engine.dispose();c._engine=None
+    print('PASS bank matching draft: exact source-to-target links and amounts, exclusions, split allocations, five target corruptions and atomic rollback.')
+
+
+def main():
+    with tempfile.TemporaryDirectory() as td:
+        a,e,_,wid,url,eid=setup(td,analytic=True)
+        base=url+'/accounting-ledger';current=lambda:a.get(url).raise_for_status().json()
+        led=a.get(base).raise_for_status().json();ac={x['code']:x['id'] for x in led['accounts']};jc={x['code']:x['id'] for x in led['journals']}
+        req=dict(revision=current()['revision'],year_id='fy',period_id='period',journal_id=jc['OD'],accounting_date='2026-02-12',piece_date='2026-02-10',entry_number='000012',piece_reference='000004',label='Synthetic analytic entry',lines=[dict(account_id=ac['5141'],label='Synthetic debit',debit='20.01',credit='0',auxiliary_code='000003',cheque_number='000001',project_id='project',cost_center_id='child',establishment_id='branch'),dict(account_id=ac['7111'],label='Synthetic credit',debit='0',credit='20.01')])
+        second=e.post(base+'/entries',headers=H,json=req).raise_for_status().json()['id']
+        for who,action in ((e,'submit'),(a,'review'),(a,'approve')):
+            who.post(base+'/entries/'+second+'/action',headers=H,json=dict(revision=current()['revision'],action=action)).raise_for_status()
+        raw=current();s=raw['state'];rev=raw['revision'];before=copy.deepcopy(s)
+        p=j.prepare(s,wid,rev);assert p['report']['candidate_entries']==2 and p['report']['candidate_lines']==5,p['report']
+        assert Decimal(p['report']['total_debit'])==Decimal('1220.01')==Decimal(p['report']['total_credit'])
+        assert s==before and not p['report']['approvals_transferred']
+        # Whole entry must be preserved if a nonrepresentable field is present.
+        for field,value in (('source_document_id','missing'),('foreign_amount','10'),('foreign_currency_code','EUR'),('unknown','value'),('value_date','2026-02-31'),('payment_reference',123)):
+            bad=copy.deepcopy(s);l=next(x for x in bad['rows'][j.LINE] if x['values']['entry_id']==second);l['values'][field]=value
+            report=j.prepare(bad,wid,rev)['report'];assert report['counts']=={'candidate_draft':1,'unrepresented_or_unmapped_field_preserve':1},(field,report)
+            assert report['preserved_bridge_lines']==2
+        bad=copy.deepcopy(s);bad['rows'][j.ENTRY].append(copy.deepcopy(bad['rows'][j.ENTRY][0]));reject(j.prepare,bad,wid,rev)
+        # Controlled reversal pair: both halves are deliberately retained in the pilot.
+        rb=dict(revision=rev,year_id='fy',period_id='period',journal_id=jc['OD'],accounting_date='2026-02-13',entry_number='CORR-01',piece_reference='CORR-01',label='Correction synthetic')
+        rev_id=e.post(base+'/entries/'+second+'/reverse',headers=H,json=rb).raise_for_status().json()['id']
+        for who,action in ((e,'submit'),(a,'review'),(a,'approve')):
+            who.post(base+'/entries/'+rev_id+'/action',headers=H,json=dict(revision=current()['revision'],action=action)).raise_for_status()
+        new=current();rp=j.prepare(new['state'],wid,new['revision'])['report'];assert rp['counts']=={'candidate_draft':1,'reversal_pair_preserve':2},rp
+        assert rp['preserved_bridge_lines']==4
+        def exercise(engine):
+            extend_fixture(engine)
+            with engine.begin() as conn:
+                result=j.rehearse(conn,s,wid,rev)
+                assert result['entries_verified']==2 and result['lines_verified']==5 and result['normalized_rows_persisted']==0 and result['rolled_back'] and not result['official_posting'] and not result['postgresql_executed'],result
+                reject(j.rehearse,conn,s,wid,rev+1)
+                # Check every corruption through the real rehearsal savepoint.
+                original=j.verify
+                statements=("UPDATE accounting.journal_entry SET label='altered'", "UPDATE accounting.journal_entry SET posting_state='posted'", "UPDATE accounting.journal_entry SET journal_id=999", "UPDATE accounting.journal_entry SET piece_date=NULL", "UPDATE accounting.journal_line SET debit='999' WHERE debit<>'0.0000'", "UPDATE accounting.journal_line SET account_id=999", "UPDATE accounting.journal_line SET entry_id=999 WHERE id=(SELECT min(id) FROM accounting.journal_line)", "UPDATE accounting.journal_line SET project_id=NULL WHERE project_id IS NOT NULL", "UPDATE accounting.journal_line SET cheque_number='1' WHERE cheque_number='000001'", "UPDATE accounting.journal_line SET validation_status='validated'", "DELETE FROM accounting.journal_line WHERE line_number=2")
+                for sql in statements:
+                    def corrupt(conn,entries,lines):
+                        conn.execute(text(sql));return original(conn,entries,lines)
+                    with patch.object(j,'verify',side_effect=corrupt):reject(j.rehearse,conn,s,wid,rev)
+                    j._empty(conn)
+                assert j.rehearse(conn,s,wid,rev)==result
+                # A preexisting official row or altered bridge blocks the recipe.
+                for sql in ("INSERT INTO accounting.journal_entry(company_id) SELECT id FROM core.company", "UPDATE ledger_projection.line SET account_id=999"):
+                    with conn.begin_nested() as sp:
+                        conn.execute(text(sql));reject(j.rehearse,conn,s,wid,rev);sp.rollback()
+            with engine.connect() as conn:j._empty(conn)
+        local_transaction_adapter(s,wid,rev,exercise)
+        assert s==before
+        disk=create_engine('sqlite:///'+str(Path(td)/'forbidden.sqlite'))
+        with disk.begin() as conn:reject(j._guard,conn)
+        disk.dispose();c._engine.dispose();c._engine=None
+    print('PASS normalized journal draft replay: two balanced entries, five lines, analytical references and exact text; six unrepresentable fields, reversal pair, duplicate source, eleven corruptions, stale source, occupied target and rollback.')
+    bank_fixture()
+    print('SKIP PostgreSQL normalized journal rehearsal: run isolated v4-migration profile')
+
+if __name__=='__main__':main()

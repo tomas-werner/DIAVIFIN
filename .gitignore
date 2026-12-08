@@ -16,6 +16,7 @@ data/
 *.docx
 *.pptx
 *.csv
+!integrations/neutral/sage_return_v4.csv
 *.tsv
 *.txt
 !backend/requirements.txt
@@ -35,7 +36,8 @@ DIAVIFIN_MPI.html
 
 # Cloud recipe secrets; only the placeholder template is public.
 .env.*
-!.env.example
+!/.env.example
+!/.env.neon.example
 .neon/
 backups/
 !backend/requirements-cloud.txt
@@ -43,3 +45,8 @@ backups/
 # Cloud6 synthetic runtime: never commit storage or TLS material.
 cloud6-recipe-data/
 cloud6-recipe-tls/
+
+# Private operator configuration (reader DSNs, credentials, certificates).
+secrets/
+*.p12
+*.pfx

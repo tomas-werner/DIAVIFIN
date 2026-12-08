@@ -1,0 +1,111 @@
+{
+  "build": "4.0-rc13",
+  "scope": "targeted_local_synthetic_scripts",
+  "passed": 16,
+  "total": 16,
+  "postgresql_executed": false,
+  "neon_connected": false,
+  "cloudinary_connected": false,
+  "remote_ssh_executed": false,
+  "systemd_units_installed": false,
+  "docker_executed": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_private_host_v4rc13.py",
+      "returncode": 0,
+      "seconds": 14.105,
+      "output": "PASS separate read-only cloud diagnostics: pooled endpoint refused before connection, mock ping success/failure, no upload or production approval.\nPASS RC13 native private host: restrictive profile, file permissions and links, real verified HTTPS, forged loopback headers rejected, proxy overwrites token, MFA and tenant isolation, graceful shutdown, encrypted backup restoration and freshness.\n"
+    },
+    {
+      "script": "test_cloud6_deployment.py",
+      "returncode": 0,
+      "seconds": 5.808,
+      "output": "PASS deployment profile, loopback mapping, secret isolation and Neon diagnostic failure path\nPASS real verified TLS, proxy headers, MFA, secure session, cross-workspace isolation, logout, rejected untrusted certificate and direct HTTP\n"
+    },
+    {
+      "script": "test_deployment_rc4.py",
+      "returncode": 0,
+      "seconds": 3.113,
+      "output": "PASS RC4 TLS profile: peer/host/origin/protocol, cookie security, authenticated auxiliary tools, admin-only status, body limits, logout and fail-closed configuration.\n"
+    },
+    {
+      "script": "test_commissioning_rc20.py",
+      "returncode": 0,
+      "seconds": 7.823,
+      "output": "PASS route audit: 239 routes, 181 protected route definitions; anonymous GET rejected\nPASS configured TLS profile: real loopback HTTP with simulated trusted proxy headers\nPASS RC20 commissioning: exact schema, read-only DB digest, MFA and explicit policies, independent reviewer candidate, wrong keys, source mismatch, missing table, blocked TLS start and manifest checks\n"
+    },
+    {
+      "script": "test_backup_job_rc303.py",
+      "returncode": 0,
+      "seconds": 3.712,
+      "output": "PASS RC30.3 encrypted backup job {\"backup_ms\": 9.1, \"bytes\": 311344, \"elapsed_ms\": 47.3, \"restore_and_verify_ms\": 37.8, \"revoked_sessions\": 5, \"tables_checked\": 19}\n"
+    },
+    {
+      "script": "test_recovery_drill_rc20.py",
+      "returncode": 0,
+      "seconds": 3.537,
+      "output": "PASS RC20 isolated recovery {'scope': 'offline_synthetic_sqlite_drill', 'backup_bytes': 213040, 'backup_ms': 6.9, 'restore_and_verify_ms': 22.4, 'revoked_sessions': 5, 'tables_checked': 19, 'integrity_verified': True, 'production_authorized': False, 'source_unchanged': True, 'temporary_candidate_removed': True, 'elapsed_ms': 30.3}\n"
+    },
+    {
+      "script": "test_cloud_config_rc325a.py",
+      "returncode": 0,
+      "seconds": 1.135,
+      "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.008s\n\nOK\n"
+    },
+    {
+      "script": "test_cloud_vault_rc325a.py",
+      "returncode": 0,
+      "seconds": 2.638,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.431s\n\nOK\n"
+    },
+    {
+      "script": "test_db_runtime_v4rc10.py",
+      "returncode": 0,
+      "seconds": 4.552,
+      "output": "PASS RC10 {\"backend\": \"sqlite\", \"event_insert_calls\": 8, \"final_records\": 1261, \"initial_records\": 1001, \"insert_dbapi_calls\": 16, \"legacy_payload_accepted\": true, \"lock_503\": true, \"pool_503\": true, \"previous_algorithm_calls\": 2002, \"production_authorized\": false, \"record_insert_calls\": 8, \"rollback_after_second_batch\": true}\n"
+    },
+    {
+      "script": "test_schema_rc12.py",
+      "returncode": 0,
+      "seconds": 2.788,
+      "output": "PASS static DDL inventory and PostgreSQL pilot compilation; NOT PostgreSQL execution\nPASS RC12 schema drift refusal (SQLite), bridge identifier and reference contracts\n"
+    },
+    {
+      "script": "test_cloud7_architecture.py",
+      "returncode": 0,
+      "seconds": 6.926,
+      "output": "PASS Cloud7: full SQL inventory, index coverage, tenant pairing, duplicate checks, API/frontend wiring and schema drift refusal.\n"
+    },
+    {
+      "script": "test_sage_sync_v4rc12.py",
+      "returncode": 0,
+      "seconds": 5.142,
+      "output": "PASS RC12: single/batch identity conflict, idempotent replay, CSV exact columns, cents, incomplete/duplicate rows, stale file and revision, independent approval, 2 zero-padded IDs, immutable proof, no journal mutation, reused external entry refusal, reversal blocked until original reconciled, restore.\n"
+    },
+    {
+      "script": "test_source_formats_v4rc7.py",
+      "returncode": 0,
+      "seconds": 4.018,
+      "output": "Consider using the pymupdf_layout package for a greatly improved page layout analysis.\nPASS RC7: XLSX mapping, leading zeros, formula and rights rejection, atomic encrypted original, structured PDF bank movements, receipt verification and isolated restore.\n"
+    },
+    {
+      "script": "test_operational_bi_v4rc8.py",
+      "returncode": 0,
+      "seconds": 5.603,
+      "output": "PASS V4 RC8: imported journal, balance, invoices, payments, VAT, bank and receipts; approved versus pending; exact CSV, cross-dossier keys, stale/revoked denial and analytical sources.\n"
+    },
+    {
+      "script": "test_project_config_v4rc9.py",
+      "returncode": 0,
+      "seconds": 2.103,
+      "output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.891s\n\nOK\n"
+    },
+    {
+      "script": "test_private_host_v4rc13.py (nonroot nobody)",
+      "returncode": 0,
+      "seconds": 12.088,
+      "output": "PASS separate read-only cloud diagnostics: pooled endpoint refused before connection, mock ping success/failure, no upload or production approval.\nPASS RC13 native private host: restrictive profile, file permissions and links, real verified HTTPS, forged loopback headers rejected, proxy overwrites token, MFA and tenant isolation, graceful shutdown, encrypted backup restoration and freshness.\n"
+    }
+  ]
+}

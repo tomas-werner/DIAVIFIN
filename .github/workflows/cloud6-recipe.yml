@@ -20,6 +20,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y nginx openssl tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra
       - run: python -m pip install -r backend/requirements-cloud.txt httpx
       - run: python tests/test_cloud6_deployment.py
+      - run: python tests/test_private_host_v4rc13.py
       - name: Prepare isolated synthetic fixture
         run: |
           mkdir -m 700 cloud6-recipe-data

@@ -4,9 +4,9 @@ record batches, generated reports and vault mutations. Existing role rules remai
 """
 import hashlib,json
 from functools import lru_cache
-from fastapi import APIRouter,Depends,HTTPException
+from fastapi import APIRouter,Depends,HTTPException,Request
 from pydantic import BaseModel,Field
-from sqlalchemy import select,update,insert,delete
+from sqlalchemy import select,insert,delete
 from . import collaboration as c
 from .deployment import settings
 
@@ -88,11 +88,13 @@ def list_admin(user=Depends(c.require_admin)):
         return {'memberships':rows,'families':catalog()[1],'actions':ACTIONS,'special':SPECIAL,'mandatory':settings.require_write_policy}
 
 @router.put('/admin/workspaces/{wid}/members/{uid}/write-policy',dependencies=[Depends(c.write_guard)])
-def set_policy(wid:str,uid:str,body:Policy,user=Depends(c.require_admin)):
+def set_policy(wid:str,uid:str,body:Policy,request:Request,user=Depends(c.require_admin)):
     try:p=canonical(body.families,body.special)
     except ValueError as e:raise HTTPException(422,str(e)) from e
     with c.engine().begin() as conn:
-        if conn.execute(update(c.spaces).where(c.spaces.c.id==wid).values(revision=c.spaces.c.revision)).rowcount!=1:raise HTTPException(404,'Dossier inconnu.')
+        c.serialize_workspace(conn,wid)
+        c.lock_accounts(conn,user['id'],uid)
+        c.live_session(conn,request,user,admin=True)
         cond=(c.members.c.workspace_id==wid,c.members.c.user_id==uid)
         if not conn.execute(select(c.members.c.role).where(*cond)).scalar_one_or_none():raise HTTPException(404,'Affectation inconnue.')
         cond=(c.write_policies.c.workspace_id==wid,c.write_policies.c.user_id==uid)

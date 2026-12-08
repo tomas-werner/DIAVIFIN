@@ -3,7 +3,7 @@ Run with the same DIAVIFIN_DATABASE_URL as the local server, preferably stopped.
 No destructive repair. SQLAlchemy initializes the additive tables if absent.
 """
 import argparse,json
-from sqlalchemy import select,update,func
+from sqlalchemy import select,func
 from backend import collaboration as c
 
 
@@ -13,7 +13,7 @@ def run(apply=False):
     for wid in wids:
         with db.begin() as conn:
             # Serialized with normal writes; this command is for a database operator.
-            conn.execute(update(c.spaces).where(c.spaces.c.id==wid).values(revision=c.spaces.c.revision))
+            c.serialize_workspace(conn,wid)
             space=conn.execute(select(c.spaces).where(c.spaces.c.id==wid)).mappings().one()
             expected=c.record_map(json.loads(space['state']))
             checkpoint=conn.execute(select(c.index_checkpoints.c.revision).where(c.index_checkpoints.c.workspace_id==wid)).scalar_one_or_none()

@@ -6,10 +6,10 @@ import json, hashlib, math
 from datetime import datetime, timezone
 from cryptography.fernet import Fernet, InvalidToken
 from functools import lru_cache
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StrictBool, StrictStr, ConfigDict
 from typing import Literal
-from sqlalchemy import select, update, delete, insert, func
+from sqlalchemy import select, delete, insert, func
 from . import collaboration as c
 from .deployment import settings
 
@@ -78,11 +78,13 @@ def list_admin(user=Depends(c.require_admin)):
         return {'memberships':rows,'forms':list(forms.values()),'families':families,'mandatory':settings.require_read_policy}
 
 @router.put('/admin/workspaces/{wid}/members/{uid}/read-policy',dependencies=[Depends(c.write_guard)])
-def set_policy(wid:str,uid:str,body:Policy,user=Depends(c.require_admin)):
+def set_policy(wid:str,uid:str,body:Policy,request:Request,user=Depends(c.require_admin)):
     try:p=canonical(body.mode,body.forms,body.approved_only,body.edit_snapshot,body.years)
     except ValueError as e:raise HTTPException(422,str(e)) from e
     with c.engine().begin() as conn:
-        if conn.execute(update(c.spaces).where(c.spaces.c.id==wid).values(revision=c.spaces.c.revision)).rowcount!=1:raise HTTPException(404,'Dossier inconnu.')
+        c.serialize_workspace(conn,wid)
+        c.lock_accounts(conn,user['id'],uid)
+        c.live_session(conn,request,user,admin=True)
         role=conn.execute(select(c.members.c.role).where(c.members.c.workspace_id==wid,c.members.c.user_id==uid)).scalar_one_or_none()
         if not role:raise HTTPException(404,'Affectation inconnue.')
         # Legacy editor must not silently erase a restriction. Permit explicit
@@ -118,7 +120,7 @@ def validate_target(space,role,p,status=422):
 def filtered_context(conn,wid,user):
     # Same serialization boundary as workspace edits and ACL changes.
     c.membership(conn,wid,user)
-    conn.execute(update(c.spaces).where(c.spaces.c.id==wid).values(revision=c.spaces.c.revision))
+    c.serialize_workspace(conn,wid)
     space,_=c.membership(conn,wid,user);policy=get_policy(conn,wid,user['id'])
     if policy['mode']!='filtered':raise HTTPException(409,'Utiliser le dossier complet.')
     if policy.get('years') is not None and not set(policy['years'])<=set(fiscal_years(space)):

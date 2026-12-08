@@ -113,10 +113,17 @@ def verify(conn):
                 from .archive_key import load_key
                 from .source_formats import SourceFile,prepare
                 import base64,hashlib
+                if src.get('mode')=='reviewed_scan_transcription':
+                    from .scan_transcription import restore_proof
+                    restore_proof(src,decrypt(doc,load_key()),m,source)
+                    continue
                 spec={k:src[k] for k in ('filename','sheet','page','table','header_row','last_row','mapping','archive')}
+                if 'last_page' in src:
+                    spec['last_page']=src['last_page']
                 spec['content_b64']=base64.b64encode(decrypt(doc,load_key())).decode('ascii')
                 converted,_=prepare(SourceFile(**spec),m['kind'],True)
                 if hashlib.sha256(converted['csv_text'].encode('utf-8')).hexdigest()!=m['source_sha256']:raise ValueError('Source archive et conversion historique divergentes')
+                if 'last_page' in src and converted['source']!={k:v for k,v in src.items() if k!='vault_document_id'}:raise ValueError('Preuve multipage divergente')
         count+=len(expected)
     financial_proofs=0;verified=set()
     if 'pilot_financial_proofs' in tables:

@@ -3,7 +3,7 @@ No new role grants. Matrix is a ceiling for generic operations, not a workflow
 or business validation decision. Full-read membership still sees the entire dossier.
 """
 import hashlib
-from fastapi import APIRouter,Depends,HTTPException
+from fastapi import APIRouter,Depends,HTTPException,Request
 from pydantic import BaseModel,ConfigDict,Field,StrictBool
 from sqlalchemy import select,insert,delete
 from . import collaboration as c,read_access as r,write_access as w
@@ -67,19 +67,20 @@ def matrix(wid:str,user=Depends(c.require_admin)):
         return {'workspace_id':wid,'label':space['label'],'revision':space['revision'],'years':r.fiscal_years(space),'members':[snapshot(conn,space,m) for m in roster(conn,wid)],'forms':list(forms.values()),'families':w.catalog()[1],'actions':w.ACTIONS,'special':w.SPECIAL,'mandatory':{'read':settings.require_read_policy,'write':settings.require_write_policy}}
 
 @router.put('/admin/workspaces/{wid}/members/{uid}/access-matrix',dependencies=[Depends(c.write_guard)])
-def apply(wid:str,uid:str,body:Change,user=Depends(c.require_admin)):
+def apply(wid:str,uid:str,body:Change,request:Request,user=Depends(c.require_admin)):
     if not body.confirm:raise HTTPException(422,'Confirmation explicite requise.')
     try:
         rp=r.canonical(body.read.mode,body.read.forms,body.read.approved_only,body.read.edit_snapshot,body.read.years)
         wp=w.canonical(body.write.families,body.write.special)
     except (ValueError,TypeError) as e:raise HTTPException(422,str(e)) from e
     with c.engine().begin() as conn:
-        space=admin_lock(conn,wid,user)
+        c.serialize_workspace(conn,wid)
+        c.lock_accounts(conn,user['id'],uid)
+        c.live_session(conn,request,user,admin=True)
+        space=conn.execute(select(c.spaces).where(c.spaces.c.id==wid)).mappings().one()
         m=next((x for x in roster(conn,wid) if x['id']==uid),None)
         if not m:raise HTTPException(404,'Affectation inconnue.')
-        # Serialize account deactivation and confirm actual account state under lock.
-        active=conn.execute(select(c.users.c.active).where(c.users.c.id==uid).with_for_update(read=True)).scalar_one()
-        m['active']=active
+        # Account state is read from the roster after acquiring both account locks.
         old=snapshot(conn,space,m)
         if old['digest']!=body.expected_digest:raise HTTPException(409,'Habilitations, role ou revision modifies. Actualiser.')
         r.validate_target(space,m['role'],rp)

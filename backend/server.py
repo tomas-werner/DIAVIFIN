@@ -1,6 +1,14 @@
 """DIAVIFIN V3.0 RC27.1 API. Local-only by default; optional synthetic TLS pilot behind a trusted loopback proxy.
 Run from project root: python -m backend.server. Never bind publicly.
 """
+# A local direct module launch must use the same .env-aware entrypoint as the
+# Windows/Linux scripts. TLS recipe processes deliberately use OS env only.
+if __name__ == '__main__':
+    import os
+    if os.getenv('DIAVIFIN_DEPLOYMENT_MODE', 'local') != 'tls-pilot':
+        from backend.cloud_start import main
+        raise SystemExit(main())
+
 from pathlib import Path
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -37,6 +45,19 @@ async def validation_error(request: Request, exc: RequestValidationError):
     # OTPs, imported records or other sensitive values in a validation response.
     return JSONResponse({'detail':'Données invalides : vérifier les champs et le format de la requête.'},status_code=422)
 
+from sqlalchemy.exc import DBAPIError, TimeoutError as PoolTimeout
+from .db_runtime import failure_status
+
+
+@app.exception_handler(DBAPIError)
+@app.exception_handler(PoolTimeout)
+async def database_failure(request: Request, exc):
+    code=failure_status(exc)
+    detail=('Base temporairement indisponible. Actualiser et verifier le resultat avant de relancer.'
+            if code==503 else 'Erreur de base de donnees. Controle administrateur requis.')
+    return JSONResponse({'detail':detail},status_code=code)
+
+
 def auxiliary_access(request: Request):
     if settings.tls: return require_user(request)
 
@@ -48,6 +69,8 @@ async def local_only(request: Request, call_next):
         return JSONResponse({'detail':'Local upstream only.'}, status_code=403)
     origin=request.headers.get('origin')
     if settings.tls:
+        if not settings.proxy_authorized(request.headers.get('x-diavifin-proxy-token','')):
+            return JSONResponse({'detail':'HTTPS proxy required.'},status_code=403)
         if request.headers.get('host','').lower()!=settings.authority or request.headers.get('x-forwarded-proto')!='https':
             return JSONResponse({'detail':'HTTPS proxy required.'},status_code=403)
         if (origin and origin!=settings.origin) or (request.method not in {'GET','HEAD','OPTIONS'} and origin!=settings.origin):
@@ -68,6 +91,15 @@ async def local_only(request: Request, call_next):
 def index():
     if settings.tls:return RedirectResponse('/collaboration',status_code=303)
     return FileResponse(ROOT/'DIAVIFIN.html', media_type='text/html; charset=utf-8')
+
+@app.get('/api/public-config', include_in_schema=False)
+def runtime_public_config():
+    from .project_config import public_config
+    return public_config('tls-pilot' if settings.tls else 'local-only')
+
+@app.get('/assets/runtime-config.js', include_in_schema=False)
+def runtime_config_asset():
+    return FileResponse(ROOT/'frontend'/'runtime-config.js',media_type='text/javascript; charset=utf-8')
 
 @app.get('/api/health')
 def health():
@@ -401,6 +433,9 @@ def sage_intake_page(workspace_id: str):
 
 from backend.import_center import router as import_center_router
 app.include_router(import_center_router)
+
+from backend.import_followup import router as import_followup_router
+app.include_router(import_followup_router)
 
 @app.get('/workspace/{workspace_id}/import-center')
 def import_center_page(workspace_id: str):

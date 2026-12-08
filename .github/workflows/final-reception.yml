@@ -1,0 +1,116 @@
+name: DIAVIFIN V4 final technical reception (no deployment)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python build.py
+      - run: python tools/package_release.py --output /tmp/diavifin-reception.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-source-package
+          path: /tmp/diavifin-reception.zip
+          if-no-files-found: error
+  local-and-browser:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [local, browser, architecture]
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-source-package
+          path: /tmp/source
+      - run: unzip -q /tmp/source/diavifin-reception.zip -d /tmp/source
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng nginx openssl
+      - run: |
+          cd /tmp/source/DIAVIFIN_V4_RC22
+          python -m pip install -r backend/requirements.txt httpx playwright
+      - if: matrix.phase == 'browser'
+        run: python -m playwright install --with-deps chromium
+      - run: |
+          cd /tmp/source/DIAVIFIN_V4_RC22
+          python -m tools.final_reception '${{ matrix.phase }}' --commit "$GITHUB_SHA" --report '/tmp/phase-${{ matrix.phase }}.json'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-evidence-${{ matrix.phase }}
+          path: /tmp/phase-${{ matrix.phase }}.json
+          if-no-files-found: error
+  postgres:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-source-package
+          path: /tmp/source
+      - run: unzip -q /tmp/source/diavifin-reception.zip -d /tmp/source
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: |
+          cd /tmp/source/DIAVIFIN_V4_RC22
+          python -m pip install -r backend/requirements-postgres.txt httpx
+          python -m tools.final_reception postgres --shard '${{ matrix.shard }}' --commit "$GITHUB_SHA" --report '/tmp/phase-postgres-${{ matrix.shard }}.json'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-evidence-postgres-${{ matrix.shard }}
+          path: /tmp/phase-postgres-${{ matrix.shard }}.json
+          if-no-files-found: error
+  consolidate:
+    if: always() && needs.package.result == 'success'
+    needs: [package, local-and-browser, postgres]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-source-package
+          path: /tmp/source
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: final-evidence-*
+          path: /tmp/evidence
+      - run: |
+          unzip -q /tmp/source/diavifin-reception.zip -d /tmp/source
+          cd /tmp/source/DIAVIFIN_V4_RC22
+          python -m tools.final_reception merge --commit "$GITHUB_SHA" --reports /tmp/evidence --report /tmp/final-reception.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-reception-report
+          path: /tmp/final-reception.json
+          if-no-files-found: error

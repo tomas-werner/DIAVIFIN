@@ -1,0 +1,41 @@
+# Install as diavifin-private.service only on a dedicated Linux recipe host.
+[Unit]
+Description=DIAVIFIN V4 private synthetic HTTPS recipe
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=diavifin-recipe
+Group=diavifin-recipe
+WorkingDirectory=/opt/diavifin-recipe
+EnvironmentFile=/etc/diavifin-private/host.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=TMPDIR=/srv/diavifin-private/scratch
+ExecStart=/opt/diavifin-recipe/.venv/bin/python -m backend.private_host
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadWritePaths=/srv/diavifin-private/data /srv/diavifin-private/scratch
+MemoryMax=2G
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

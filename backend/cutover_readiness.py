@@ -13,6 +13,7 @@ from contextlib import closing
 from pathlib import Path
 from . import normalized_bridge as bridge, unified_projection as projection
 from . import unified_read, accounting_ledger as ledger
+from .migration_readback import mapped_rows
 from .restore_copy import verify, restore_copy
 from .recovery_drill import fingerprint
 
@@ -22,7 +23,7 @@ VERSION = '3.0 RC32.1H'
 def inventory(state, workspace, revision):
     """Explain row coverage, not just table count. No names or values exported."""
     plan = projection.prepare(state, workspace, revision)
-    mapped = {r['source_id'] for r in plan['legacy']['base']['rows'] + plan['legacy']['extra'] + plan['journals'] + plan['analytic']['dimensions'] + plan['budget']['rows']}
+    mapped = {r['source_id'] for r in mapped_rows(plan)}
     mapped |= {r['source_entry_id'] for r in plan['ledger']['entries']}
     mapped |= {r['source_line_id'] for r in plan['ledger']['lines']}
     forms = {}
@@ -45,8 +46,18 @@ def inventory(state, workspace, revision):
     expected = plan['report']['coverage']
     if (totals['projection_candidate'] != expected['projected'] or totals['archived_preserve'] != expected['archived'] or totals['ledger_excluded_preserve'] + totals['unmapped_preserve'] != expected['unmapped'] or sum(totals.values()) != sum(map(len, state['rows'].values()))):
         raise ValueError('Inventaire source non reconcilie.')
+    from .accounting_cutover_preflight import inspect as accounting_preflight
+    accounting_dependencies = accounting_preflight(state, workspace, revision, plan=plan)
+    from .analysis_basis_rehearsal import prepare as analysis_selection
+    selection_readiness=analysis_selection(state,workspace,revision,plan=plan)['report']
     gaps = plan['report']['cutover']
-    return {'rows_by_form': forms, 'totals': dict(totals), 'imports_outside_projection': expected['excluded_import_batches'],
+    return {'rows_by_form': forms, 'totals': dict(totals), 'accounting_dependency_preflight': accounting_dependencies, 'analysis_selection_readiness': selection_readiness, 'imports_outside_projection': expected['excluded_import_batches'],
+            'import_receipt_rows_outside_projection': expected['import_receipt_rows_outside_projection'],
+            'mission_projection': plan['legacy']['report']['mission_projection'],
+            'asset_projection': plan['assets']['report'],
+            'import_history_projection': plan['import_history']['report'],
+            'treasury_history_projection': plan['treasury_history']['report'],
+            'analysis_history_projection': plan['analysis_history']['report'],
             'omitted_nonempty_base_fields': gaps['base_nonempty_fields_not_projected'],
             'omitted_nonempty_base_occurrences': gaps['base_nonempty_field_occurrences'],
             'unmapped_journal_dimension_fields': gaps['journal_dimension_fields_not_projected'],
@@ -71,7 +82,7 @@ def _encoded(value):
     raise TypeError('SQLite type non supporte.')
 
 
-def snapshot(path, workspace):
+def snapshot(path, workspace=None):
     """Compare logical contents of all tables except deliberately revoked sessions.
     Hashes are kept in memory, never returned in the operator report per row.
     """
@@ -79,8 +90,12 @@ def snapshot(path, workspace):
         conn.execute('PRAGMA query_only=ON')
         conn.execute('BEGIN')
         verified = verify(conn)
-        row = conn.execute('SELECT revision,state FROM pilot_workspaces WHERE id=?', (workspace,)).fetchone()
-        if row is None: raise ValueError('Dossier source absent.')
+        if workspace is None:
+            workspaces = {r['id']: {'revision': r['revision'], 'state': json.loads(r['state'])}
+                          for r in conn.execute('SELECT id,revision,state FROM pilot_workspaces ORDER BY id')}
+        else:
+            row = conn.execute('SELECT revision,state FROM pilot_workspaces WHERE id=?', (workspace,)).fetchone()
+            if row is None: raise ValueError('Dossier source absent.')
         schema = [tuple(r) for r in conn.execute('SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name')]
         tables = {}
         sessions = None
@@ -95,8 +110,12 @@ def snapshot(path, workspace):
                             for r in conn.execute('SELECT * FROM ' + _quote(name)))
             tables[name] = {'rows': len(hashes), 'sha256': hashlib.sha256(b''.join(hashes)).hexdigest()}
         if sessions is None: raise ValueError('Table sessions absente.')
-        return {'revision': row['revision'], 'state': json.loads(row['state']), 'integrity': verified,
-                'schema': schema, 'tables': tables, 'sessions': sessions}
+        from .identity_migration import capture
+        from .document_migration import capture as capture_documents
+        from .review_migration import capture as capture_reviews
+        from .report_snapshot_migration import capture as capture_reports
+        scope = {'report_inventory': capture_reports(conn, workspaces), 'workspaces': workspaces, 'identity': capture(conn), 'document_inventory': capture_documents(conn), 'review_inventory': capture_reviews(conn, workspaces)} if workspace is None else {'revision': row['revision'], 'state': json.loads(row['state'])}
+        return {**scope, 'integrity': verified, 'schema': schema, 'tables': tables, 'sessions': sessions}
 
 
 def compare_restored(original, restored):

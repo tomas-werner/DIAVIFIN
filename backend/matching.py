@@ -1,8 +1,9 @@
-"""V4 RC4: conservative, revision-bound proposals; never auto-post or clear payments.
+"""V4: conservative, revision-bound proposals; never auto-post or clear payments.
 
 Use the existing workspace transaction and validators. A unique candidate is
-only a proposal, not evidence of settlement. All existing active allocations
-reserve their endpoints, including future and non-approved allocations.
+only a proposal, not evidence of settlement. Existing active allocations
+reserve their endpoints in exact mode; optional partial mode allows only
+valid approved allocations at or before the cutoff.
 """
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ import json
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from . import accounting_ledger as ledger
 from . import annual_close
@@ -112,7 +113,67 @@ def pair_unique(left, right, predicate, build):
     return result, ambiguity
 
 
-def analyze(records, cid, day):
+def partial_allocations(records, cid, day, commercial, exact_matches, is_open):
+    """One invoice per context, all eligible effective payments fit its remainder.
+
+    Never split a payment, select subsets to solve an overpayment, or guess which
+    of several invoices is intended. Existing approved allocations are consumed
+    only when valid and dated on/before cutoff; every other reservation blocks.
+    Exact mode is unchanged. No overlap with its candidates is allowed.
+    """
+    blocked = {rid for a in commercial['allocations']
+               if not a['valid'] or a['status'] != 'approved' or not a['date'] or cycle.iso(a['date']) > day
+               for rid in (a['invoice_id'], a['source_id'])}
+    used = {rid for a in exact_matches for rid in (a['left_id'], a['right_id'])}
+    invoices, payments = defaultdict(list), defaultdict(list)
+    for inv in commercial['invoices']:
+        row = ref(records, inv['id'], cycle.INV, cid)
+        if not row or inv['kind'] != 'invoice' or cycle.d(inv['open']) == ZERO:
+            continue
+        key = (row['year'], inv['party_id'], inv['direction'], inv['currency'])
+        # Include open/uncertain invoices in the ambiguity check, even drafts.
+        invoices[key].append(inv)
+    for pay in commercial['payments']:
+        row = ref(records, pay['id'], cycle.PAY, cid)
+        if not row or pay['state'] != 'cleared' or cycle.d(pay['unallocated']) == ZERO:
+            continue
+        key = (row['year'], pay['party_id'], 'sale' if pay['direction']=='incoming' else 'purchase', pay['currency'])
+        payments[key].append(pay)
+    result, ambiguous = [], 0
+    for key in sorted(invoices.keys() & payments.keys(), key=str):
+        year, party, direction, currency = key
+        invs, pays = invoices[key], payments[key]
+        if any(x['id'] in used for x in invs+pays):
+            continue
+        if len(invs) != 1 or len(pays)>MAX_COMMIT:
+            ambiguous += 1
+            continue
+        inv = invs[0]
+        remaining = cycle.d(inv['open'])
+        if (not party or not currency or direction not in ('sale','purchase') or not is_open(year)
+                or not inv['eligible'] or not remaining or remaining <= ZERO
+                or inv['id'] in blocked or len(inv['dues']) > 1
+                or (inv['dues'] and cycle.d(inv['dues'][0]['open']) != remaining)):
+            ambiguous += 1
+            continue
+        amounts = [cycle.d(pay['unallocated']) for pay in pays]
+        references = [exact(pay['reference']) for pay in pays]
+        if (not all(pay['eligible'] and pay['id'] not in blocked and cycle.iso(inv['date']) <= cycle.iso(pay['cleared_on']) <= day for pay in pays)
+                or any(a is None or a <= ZERO for a in amounts)
+                or not all(references) or len(set(references)) != len(references)
+                or sum(amounts, ZERO) > remaining):
+            ambiguous += 1
+            continue
+        for pay, amount in zip(pays, amounts):
+            evidence = ('RC18 : facture unique; règlement effectif; reste disponible et références distinctes; '
+                        + ('groupe de règlements' if len(pays)>1 else 'affectation du solde disponible'))
+            result.append(proposal('allocation', inv['id'], pay['id'], year, day, amount, currency,
+                                   inv['number']+' · '+inv['party'], pay['reference'], evidence,
+                                   inv['dues'][0]['id'] if inv['dues'] else None))
+    return result, ambiguous
+
+
+def analyze(records, cid, day, include_partial=False):
     if len(records) > MAX_RECORDS:
         raise HTTPException(413, 'Dossier trop volumineux pour le rapprochement de recette.')
     records = {rid: (code, r) for rid, (code, r) in records.items() if not r.get('deleted')}
@@ -159,6 +220,10 @@ def analyze(records, cid, day):
     lettrage, amb_l = pair_unique(left, right,
         lambda a, b: cycle.iso(a['date']) <= cycle.iso(b['cleared_on']) <= day,
         lambda a, b, _: proposal('allocation', a['id'], b['id'], a['year'], day, cycle.d(a['open']), a['currency'], a['number']+' · '+a['party'], b['reference'] or b['id'], 'Tiers, devise, sens et montant entier exacts; pièces approuvées, règlement effectif', a['dues'][0]['id'] if a['dues'] else None))
+    if include_partial:
+        extra, ambiguous = partial_allocations(records, cid, day, commercial, lettrage, is_open)
+        lettrage.extend(extra)
+        amb_l += ambiguous
     # Approved statements and posted, controlled accounting lines only. Account, sign,
     # amount, year and explicit reference must all agree. No inferred label parsing.
     bank_rows, book_rows, cheque_rows, payment_rows = (defaultdict(list) for _ in range(4))
@@ -232,7 +297,8 @@ def analyze(records, cid, day):
     items = sorted(lettrage + bank + cheques, key=lambda x: (x['kind'], x['left_id'], x['right_id']))
     return dict(items=items, counts={'allocation':len(lettrage), 'bank':len(bank), 'cheque':len(cheques)},
                 ambiguous={'allocation':amb_l, 'bank':amb_b, 'cheque':amb_c}, as_of=str(day),
-                note='Propositions exactes et uniques uniquement. Les chèques ne sont pas modifiés. Les brouillons ne sont ni approuvés ni comptabilisés.')
+                include_partial=include_partial,
+                note=('Propositions exactes et mode partiel/groupé sur facture unique. ' if include_partial else 'Propositions exactes et uniques uniquement. ')+'Les chèques ne sont pas modifiés. Les brouillons ne sont ni approuvés ni comptabilisés.')
 
 
 class Commit(BaseModel):
@@ -240,6 +306,7 @@ class Commit(BaseModel):
     revision: StrictInt = Field(ge=0, le=2147483646)
     as_of: str = Field(min_length=10, max_length=10)
     ids: list[str] = Field(min_length=1, max_length=MAX_COMMIT)
+    include_partial: StrictBool = False
 
 
 def date_arg(value):
@@ -250,11 +317,11 @@ def date_arg(value):
 
 
 @router.get('/workspaces/{wid}/matching')
-def preview(wid: str, as_of: str = Query(min_length=10, max_length=10), user=Depends(c.require_user)):
+def preview(wid: str, as_of: str = Query(min_length=10, max_length=10), include_partial: bool = False, user=Depends(c.require_user)):
     day = date_arg(as_of)
     with c.engine().begin() as conn:
         sp, role = c.indexed_read(conn, wid, user)
-        result = analyze(c.record_map(json.loads(sp['state'])), sp['company_id'], day)
+        result = analyze(c.record_map(json.loads(sp['state'])), sp['company_id'], day, include_partial)
         result.update(revision=sp['revision'], label=sp['label'], can_create=role in ('editor','reviewer'))
         return result
 
@@ -272,7 +339,7 @@ def commit(wid: str, body: Commit, user=Depends(c.require_user)):
             raise HTTPException(409, 'Révision modifiée : recalculer les propositions.')
         state = json.loads(sp['state'])
         records = c.record_map(state)
-        eligible = {x['id']: x for x in analyze(records, sp['company_id'], day)['items'] if x['kind'] != 'cheque'}
+        eligible = {x['id']: x for x in analyze(records, sp['company_id'], day, body.include_partial)['items'] if x['kind'] != 'cheque'}
         if not set(body.ids) <= eligible.keys():
             raise HTTPException(409, 'Proposition indisponible : recalculer.')
         stamp = datetime.now(timezone.utc).isoformat()
@@ -282,7 +349,7 @@ def commit(wid: str, body: Commit, user=Depends(c.require_user)):
             rid = str(uuid4())
             if p['kind'] == 'allocation':
                 code = cycle.ALLOC
-                values = dict(invoice_id=p['left_id'], payment_id=p['right_id'], invoice_due_id=p['due_id'], allocated_on=str(day), invoice_amount=p['amount'], payment_amount=p['amount'], source_type='matching_v4', comment='Proposition exacte RC4 confirmée par opérateur')
+                values = dict(invoice_id=p['left_id'], payment_id=p['right_id'], invoice_due_id=p['due_id'], allocated_on=str(day), invoice_amount=p['amount'], payment_amount=p['amount'], source_type='matching_v4', comment='Proposition partielle/groupée RC18 confirmée par opérateur' if p['evidence'].startswith('RC18') else 'Proposition exacte RC4 confirmée par opérateur')
             else:
                 code = RECON
                 values = dict(bank_transaction_id=p['left_id'], journal_line_id=p['right_id'], matched_on=str(day), matched_amount_base=p['amount'], method='suggested', source_type='matching_v4', comment='Proposition exacte RC4 confirmée par opérateur')

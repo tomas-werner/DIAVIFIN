@@ -3,33 +3,33 @@ import argparse
 import json
 import os
 import sys
-from .cloud_config import load_project_env, database_url, ROOT, ConfigError
+from .cloud_config import load_project_env, ROOT, ConfigError
+from .project_config import configuration_report, validate_runtime
 from .release import RELEASE
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--check',action='store_true',help='Configuration and read-only SQL diagnostic; no bootstrap')
+    group=p.add_mutually_exclusive_group()
+    group.add_argument('--check',action='store_true',help='Configuration and read-only SQL diagnostic; no bootstrap')
+    group.add_argument('--config-only',action='store_true',help='Offline configuration diagnostic; no network or bootstrap')
     a=p.parse_args()
     os.chdir(ROOT)
     try:
-        load_project_env()
-        from .cloudinary_storage import config, MirrorError, CloudinaryMirror
+        loaded=load_project_env()
+        from .cloudinary_storage import MirrorError, CloudinaryMirror
         from sqlalchemy import create_engine, text, inspect
         from sqlalchemy.engine import make_url
         import importlib.util
-        url=database_url()
-        cfg=config()
+        port,url,cfg=validate_runtime()
+        if a.config_only:
+            print(json.dumps(configuration_report(dotenv_loaded=loaded),indent=2))
+            return 0
         pg=bool(url and make_url(url).get_backend_name()=='postgresql')
         if pg and importlib.util.find_spec('psycopg') is None:
             raise ConfigError('Driver psycopg absent : installer backend/requirements-cloud.txt.')
         if cfg and importlib.util.find_spec('cloudinary') is None:
             raise ConfigError('SDK Cloudinary absent : installer backend/requirements-cloud.txt.')
-        if os.getenv('DIAVIFIN_DEPLOYMENT_MODE','local')!='local':
-            raise ConfigError('Ce lanceur est reserve a la recette locale.')
-        port=int(os.getenv('DIAVIFIN_PORT','8080'))
-        if not 1024<=port<=65535:
-            raise ConfigError('DIAVIFIN_PORT invalide.')
         result={'release':RELEASE,'database':'postgresql' if pg else 'sqlite','postgresql_connected':False,'cloudinary_configured':bool(cfg),'cloudinary_connected':None,'postgresql_pilot_schema':'not_checked','cloudinary_upload_verified':False,'production_authorized':False}
         if pg:
             eng=create_engine(url,hide_parameters=True,connect_args={'connect_timeout':5})

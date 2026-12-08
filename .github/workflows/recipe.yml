@@ -20,30 +20,28 @@ jobs:
       - run: python -m pip install -r backend/requirements.txt httpx playwright
       - run: python build.py
       - run: python tools/package_release.py --check-only
-      - run: python run_recipe.py
-      - run: python -m playwright install --with-deps chromium
-      - run: python tests/smoke_review.py
-      - run: python tests/smoke_reporting.py
-      - run: python tests/smoke_vault.py
-      - run: python tests/smoke_financial_server.py
-      - run: python tests/smoke_operations.py
-      - run: python tests/smoke_permissions.py
-      - run: python tests/smoke_read_access_rc6.py
-      - run: python tests/smoke_team_work_rc8.py
-      - run: python tests/smoke_customization_rc9.py
-      - run: python tests/smoke_business_integration_rc7.py
-      - run: python tests/smoke_business_cycle_rc16.py
-      - run: python tests/smoke_financial_automation_rc17.py
-      - run: python tests/smoke_bi_portfolio_rc18.py
-      - run: python tests/smoke_real_estate_rc19.py
-      - run: python tests/smoke_accounting_ledger_rc22.py
-      - run: python tests/smoke_release_rc26.py
-      - run: python tests/smoke_ledger_projection_rc26.py
       - run: python tools/package_release.py --output /tmp/diavifin-ci.zip
       - run: |
+          mkdir -p /tmp/diavifin-reception
           unzip -q /tmp/diavifin-ci.zip -d /tmp/diavifin-ci
           cd /tmp/diavifin-ci/*
           python -m tools.verify_release
+          python -m tools.reception_v3 --report /tmp/diavifin-reception/plan.json
+          python tools/audit_cloud7.py --output /tmp/diavifin-reception/architecture.json
+      - run: |
+          cd /tmp/diavifin-ci/*
+          python run_recipe.py --jobs 2 --report /tmp/diavifin-reception/local.json
+      - if: always()
+        run: |
+          python -m playwright install --with-deps chromium
+          cd /tmp/diavifin-ci/*
+          python run_recipe.py --browser-only --report /tmp/diavifin-reception/browser.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc19-local-browser-evidence
+          path: /tmp/diavifin-reception/*.json
+          if-no-files-found: error
   postgres-pilot-recipe:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,6 +77,31 @@ jobs:
         env:
           DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_pilot
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+
+      # RC10 isolated database: never reuse the earlier pilot fixture or cloud data.
+      - run: createdb diavifin_test_rc10_runtime
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: diavifin_test
+          PGPASSWORD: synthetic-ci-only
+      - run: python tests/test_db_runtime_v4rc10.py
+        env:
+          DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_rc10_runtime
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+
+      # RC19: account/session locks tested in a separate empty synthetic database.
+      - run: createdb diavifin_test_rc19_security
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: diavifin_test
+          PGPASSWORD: synthetic-ci-only
+      - run: python tests/test_security_admin_v4rc19.py
+        env:
+          DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_rc19_security
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+          DIAVIFIN_RECIPE_NO_DOTENV: '1'
 
   postgres-normalized-recipe:
     runs-on: ubuntu-latest

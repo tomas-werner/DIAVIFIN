@@ -169,6 +169,7 @@ def audit(archive, scratch, workspace, *, target=None, expected_digest=None):
                 result = unified.apply_synthetic(state, workspace, revision, target, org_code='CLOUD3_RECIPE')
                 report['target_status'] = 'committed_recipe_readback_pending'
                 report['transactional_readback'] = result['report']['exact_readback']
+                report['mapped_business_readback'] = result['report']['migration_readback']
                 # If this later proof fails the committed isolated target is kept;
                 # report the failure explicitly rather than claiming a rollback.
                 try:
