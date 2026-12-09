@@ -15,7 +15,9 @@ CHUNK = 1024 * 1024
 
 def private_file(p):
     p = Path(p)
-    if not p.is_absolute() or p.is_symlink() or not p.is_file() or p.stat().st_mode & 0o077 or p.stat().st_uid != os.geteuid():
+    if not p.is_absolute() or p.is_symlink() or not p.is_file():
+        raise ValueError('Private regular file required (0600).')
+    if hasattr(os, 'geteuid') and (p.stat().st_mode & 0o077 or p.stat().st_uid != os.geteuid()):
         raise ValueError('Private regular file required (0600).')
     private_dir(p.parent)
     return p
@@ -29,7 +31,7 @@ def output_path(p):
 
 
 def _write(p):
-    return os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'wb')
+    return os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600), 'wb')
 
 
 def encrypt_dump(src, dst, key):
@@ -39,16 +41,16 @@ def encrypt_dump(src, dst, key):
     header = MAGIC + secrets.token_bytes(12)
     cipher = Cipher(algorithms.AES(key), modes.GCM(header[-12:])).encryptor()
     cipher.authenticate_additional_data(header)
-    with _write(dst) as out:
-        try:
-            with src.open('rb') as f:
-                out.write(header)
-                for chunk in iter(lambda: f.read(CHUNK), b''):
-                    out.write(cipher.update(chunk))
-                out.write(cipher.finalize()); out.write(cipher.tag)
-                out.flush(); os.fsync(out.fileno())
-        except BaseException:
-            dst.unlink(missing_ok=True); raise
+    out = _write(dst)  # Exclusive creation: never clean up a destination we did not create.
+    try:
+        with out, src.open('rb') as f:
+            out.write(header)
+            for chunk in iter(lambda: f.read(CHUNK), b''):
+                out.write(cipher.update(chunk))
+            out.write(cipher.finalize()); out.write(cipher.tag)
+            out.flush(); os.fsync(out.fileno())
+    except BaseException:
+        dst.unlink(missing_ok=True); raise
 
 
 def decrypt_dump(src, dst, key):
@@ -62,17 +64,18 @@ def decrypt_dump(src, dst, key):
         f.seek(-16, 2); tag = f.read(16); f.seek(len(header))
         cipher = Cipher(algorithms.AES(key), modes.GCM(header[-12:], tag)).decryptor()
         cipher.authenticate_additional_data(header)
-        with _write(dst) as out:
-            try:
+        out = _write(dst)  # On FileExistsError, preserve the pre-existing file.
+        try:
+            with out:
                 while remaining:
                     b = f.read(min(CHUNK, remaining))
                     if not b: raise ValueError('Truncated dump.')
                     remaining -= len(b); out.write(cipher.update(b))
                 out.write(cipher.finalize()); out.flush(); os.fsync(out.fileno())
-                with dst.open('rb') as check:
-                    if check.read(5) != b'PGDMP': raise ValueError('Invalid plaintext format.')
-            except BaseException:
-                dst.unlink(missing_ok=True); raise
+            with dst.open('rb') as check:
+                if check.read(5) != b'PGDMP': raise ValueError('Invalid plaintext format.')
+        except BaseException:
+            dst.unlink(missing_ok=True); raise
 
 
 def url_for(value, target=False):

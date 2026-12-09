@@ -81,7 +81,12 @@ def main():
             with engine.begin() as t:publish(t,wid,sc,rev+1,'b'*64,broken)
             raise AssertionError('Expected missing reference rejection')
         except ValueError:pass
-        with engine.begin() as t:assert t.execute(text('SELECT count(*) FROM ledger_projection.snapshot')).scalar_one()==1;assert t.execute(text('SELECT count(*) FROM ledger_projection.seal')).scalar_one()==1
+        # Other integration recipes may retain their own synthetic workspaces.
+        # Verify the exact set for this workspace, including absence of a failed revision.
+        with engine.begin() as t:
+            for table in ('snapshot', 'seal'):
+                rows=t.execute(text(f'SELECT company_id, revision FROM ledger_projection.{table} WHERE workspace_id=:wid'),dict(wid=wid)).all()
+                assert [tuple(row) for row in rows]==[(target,rev)], (table,rows)
         # New approved reversal; snapshot keeps original and inverse, never imports legacy or Sage.
         rb=dict(revision=get()['revision'],year_id='fy',period_id='period',journal_id=journals['OD'],accounting_date='2026-03-02',entry_number='OD001',piece_reference='R001',label='Correction fictive');rid=post(e,'/entries/'+eid+'/reverse',rb)['id']
         for who,action in [(e,'submit'),(a,'review'),(a,'approve')]:post(who,'/entries/'+rid+'/action',dict(revision=get()['revision'],action=action))
