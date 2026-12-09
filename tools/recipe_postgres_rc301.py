@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend.release import RELEASE, RECIPE_VERSION
+from tools.recipe_failure_diagnostic import parse_diagnostics
 VERSION = RECIPE_VERSION
 ADMIN_DB = 'diavifin_test_rc301_admin'
 USER = 'diavifin_test'
@@ -298,6 +299,7 @@ def task(report, label, cmd, env, timeout, check=None):
         entry['status'] = 'passed' if r.returncode == 0 and skips_ok and (check is None or check(r.stdout)) else 'failed'
         if entry['status'] == 'failed':
             entry['failure_frames'] = failure_frames(r.stderr)
+            entry['failure_diagnostics'] = parse_diagnostics(r.stderr)
     except subprocess.TimeoutExpired:
         entry['status'] = 'timeout'
     except (OSError, ValueError, TypeError, KeyError):

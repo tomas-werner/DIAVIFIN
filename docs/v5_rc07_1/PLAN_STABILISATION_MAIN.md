@@ -7,15 +7,16 @@ Date : 2026-12-09. Base de travail : main, fusion 82cc442.
 - [x] Fusion de la PR 1 et conservation de l'historique.
 - [x] Correctifs sauvegarde PostgreSQL, fermeture SQLite et contrôle de projection publiés.
 - [x] Deux recettes infrastructure/HTTPS réussies sur la fusion 82cc442.
-- [x] Isoler le test de migration normalisée dans une base synthétique distincte ; preuve CI à obtenir.
+- [x] Isoler le test de migration normalisée : recette PostgreSQL réussie sur c9d4fe2 et d3c32f4.
 - [x] Ajouter les positions de traceback sans messages/DSN ; preuve CI à obtenir.
 - [x] Déclencher Cloud8 aussi sur main ; preuve CI à obtenir.
-- [ ] Restaurer les trois CSV neutres exacts (hashes contrôlés dans l'archive RC06.5).
-- [ ] Distinguer recette publique et package complet privé ; préserver le registre Excel historique.
+- [x] Restaurer les trois CSV neutres exacts (hashes contrôlés dans l'archive RC06.5 ; génération en CI).
+- [x] Distinguer recette publique et package complet privé ; préserver le registre Excel historique. Vérification du package public : 1562 fichiers, CI d3c32f4. Recette complète privée encore requise.
 - [ ] Réconcilier le manifeste Alpha original avec les évolutions autorisées, sans écraser sa référence.
-- [ ] Corriger le test Cloud4/Cloud8 en échec sur PostgreSQL réel, sans neutraliser les assertions.
+- [ ] Corriger le test Cloud4/Cloud8 en échec sur PostgreSQL réel, sans neutraliser les assertions. Échec à l'ouverture de transaction (cloud_journal.py:137) ; ajout du code SQLSTATE et d'une sonde directe synthétique sans secrets.
+- [ ] Confirmer en CI la compatibilité des dépendances FastAPI 0.128.2, Starlette 0.50.0, Pydantic 2.13.5 et SQLAlchemy 2.0.50 ; auditer les vulnérabilités avant production. L'audit local couvre 270 routes, dont 204 protégées, et 84 contrôles JS.
 - [ ] Obtenir tous les workflows requis sur le même commit, puis exécuter final-reception.
-- [ ] Retirer node_modules du suivi Git après vérification de package-lock ; conserver la reproductibilité.
+- [x] Retirer node_modules du suivi Git : 1359 fichiers et 86 sous-dossiers ; package-lock v3 conserve 33 dépendances résolues avec intégrité. Réinstallation npm ci à vérifier en environnement connecté.
 - [ ] Vérifier absence de secrets et données privées dans les fichiers suivis et l'historique ; révoquer les secrets exposés si nécessaire.
 
 ## P1 — Base de données, documents, migration

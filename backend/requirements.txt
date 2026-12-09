@@ -1,4 +1,7 @@
-fastapi>=0.115,<1
+# RC07.2 compatibility baseline for the synthetic recipe; security review required before production.
+fastapi==0.128.2
+starlette==0.50.0
+pydantic==2.13.5
 uvicorn>=0.30,<1
 python-multipart>=0.0.18,<1
 PyMuPDF>=1.24,<2
@@ -7,7 +10,7 @@ Pillow>=10,<13
 openpyxl>=3.1,<4
 python-docx>=1.1,<2
 python-pptx>=1.0,<2
-SQLAlchemy>=2.0,<3
+SQLAlchemy==2.0.50
 cryptography>=43,<47
 defusedxml>=0.7.1,<1
 python-dotenv[cli]>=1.0,<2

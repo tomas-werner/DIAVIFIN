@@ -1,3 +1,17 @@
+# DIAVIFIN V5.0 RC07.2 — Stabilisation de main
+
+**Candidat de recette, NO-GO production.** La branche principale contient l'ensemble du code et les correctifs RC07.2. L'identifiant de build historique reste `4.0-rc22` jusqu'a une recette complete. Les versions et documents anterieurs sont conserves ci-dessous.
+
+- Demarrage local de recette : `INSTALL_WINDOWS.bat` puis `CONFIGURE_WINDOWS.bat`, `INIT_ADMIN_WINDOWS.bat` (premiere initialisation seulement) et `START_WINDOWS.bat`. Sous Linux, utiliser les scripts correspondants et les instructions de configuration. L'interface est servie par le backend sur la boucle locale selon sa configuration. Ne jamais exposer le pilote au reseau.
+- Fichiers de configuration : les exemples `.env.example` et `.env.neon.example` sont publics ; les identifiants reels, cles et donnees restent hors Git. Ne pas utiliser une base reelle pour les recettes.
+- `node_modules` n'est plus versionne ; si l'outil de configuration Neon en JavaScript est necessaire, reinstaller ses dependances avec `npm ci` et le lockfile. Le frontend HTML/JS et le moteur Python/Node ne requierent pas ces packages Neon pour leur demarrage local.
+- Le package public de recette se construit avec `python -m tools.prepare_public_recipe`, puis `python tools/package_release.py --public-recipe --output diavifin-public.zip`. Le package complet strict exige le registre historique prive original.
+- [Plan de stabilisation](docs/v5_rc07_1/PLAN_STABILISATION_MAIN.md) · [Recette publique](docs/v5_rc07_1/RECETTE_PUBLIQUE.md) · [Checklist finale V5.0](docs/V5.0_CHECKLIST.md).
+
+**Aucun passage en production automatique.** Les tests locaux, les recettes PostgreSQL physiques, les controles de securite des dependances et la validation metier restent distincts.
+
+---
+
 # DIAVIFIN V5.0 RC01 — Consolidation du patrimoine et dossier annuel de revue
 
 **Candidat de recette — NO-GO production.** Le build applicatif historique reste 4.0-rc22. Le patrimoine est integre dans [docs/patrimoine](docs/patrimoine/README.md), avec le registre Excel, le manifeste Alpha, une matrice des 115 formulaires et les controles RC01. Le dossier annuel versionne de recette reunit les moteurs analytiques existants sans autoriser la publication. Voir [LISEZ_MOI_V5_RC01.md](LISEZ_MOI_V5_RC01.md).

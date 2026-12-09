@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from backend import cloud_journal as j
 from sqlalchemy.engine import URL
+from tools.recipe_failure_diagnostic import diagnostic_line
 
 
 def fails(fn):
@@ -125,7 +126,20 @@ def postgres():
         except psycopg.Error as e:
             assert e.sqlstate in {'42501','23514','23505','55000','22023'},e.sqlstate;return
         raise AssertionError('Forbidden SQL accepted')
-    p=submit();eid=run('author','submit',p)
+    p=submit()
+    try:
+        eid=run('author','submit',p)
+    except Exception as exc:
+        print(diagnostic_line('cloud4_client', exc), file=sys.stderr, flush=True)
+        # Distinguish driver authentication from SQLAlchemy initialization.
+        # Direct probe is read-only, on the same disposable local role/database.
+        try:
+            with psycopg.connect(**{**admin,'user':'cloud4_author','password':password},connect_timeout=5) as c:
+                assert one(c,'SELECT 1') == 1
+            print(diagnostic_line('cloud4_direct'), file=sys.stderr, flush=True)
+        except Exception as probe_exc:
+            print(diagnostic_line('cloud4_direct', probe_exc), file=sys.stderr, flush=True)
+        raise
     assert run('author','submit',p)==eid
     denied(lambda:run('author','submit',{**p,'label':'Different'}))
     denied(lambda:run('outsider','inspect',{'company_id':co,'request_id':'req1'}))

@@ -10,6 +10,20 @@ import tempfile
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools import recipe_postgres_rc301 as r
+from tools.recipe_failure_diagnostic import diagnostic_line, parse_diagnostics
+
+# Failure evidence must retain a fixed code/category, never the secret message.
+class OperationalError(Exception):
+    sqlstate = '28P01'
+err = OperationalError('password authentication failed: PRIVATE-SECRET-DO-NOT-LOG')
+line = diagnostic_line('cloud4_client', err)
+assert 'PRIVATE-SECRET' not in line
+assert parse_diagnostics(line) == [{'stage':'cloud4_client','exception':'OperationalError','driver_exception':'OperationalError','sqlstate':'28P01','category':'authentication_failed'}]
+assert parse_diagnostics(diagnostic_line('cloud4_direct'))[0]['category'] == 'ok'
+assert parse_diagnostics('DIAVIFIN_PG_DIAG cloud4_client SECRET other none unknown') == []
+assert parse_diagnostics('DIAVIFIN_PG_DIAG cloud4_client other other SECRET unknown') == []
+assert parse_diagnostics('DIAVIFIN_PG_DIAG cloud4_client other other none SECRET') == []
+
 
 GOOD = {'database_is_disposable':True,'server_version_num':160005,'encoding':'UTF8','schemas':19,'tables':147,'foreign_keys':720,'rls_expected':12,'sage_views_expected':6,'production_authorized':False,'fk_without_complete_btree_prefix':525}
 GOOD.update({k:0 for k in ('unvalidated_constraints','unvalidated_domain_constraints','disabled_triggers','invalid_indexes','rls_missing','sage_views_missing_protection','pilot_tables_in_normalized')})
