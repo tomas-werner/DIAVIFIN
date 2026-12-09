@@ -50,3 +50,6 @@ cloud6-recipe-tls/
 secrets/
 *.p12
 *.pfx
+
+# Local JavaScript dependencies (do not track generated vendor trees).
+node_modules/

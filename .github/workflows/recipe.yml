@@ -146,9 +146,15 @@ jobs:
       - run: python tests/test_ledger_bridge_rc26.py --postgres
         env:
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+      # The bridge intentionally refuses a non-empty normalized target.
+      # Keep preceding ledger evidence intact; install a distinct synthetic DB.
+      - run: createdb diavifin_test_normalized_bridge
+      - run: bash database/recipe_normalized.sh
+        env:
+          PGDATABASE: diavifin_test_normalized_bridge
       - run: python tests/test_normalized_bridge.py
         env:
-          DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_normalized
+          DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_normalized_bridge
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1' 
 
       - run: psql -X -v ON_ERROR_STOP=1 -f database/migrations/021_business_relations_RC262.sql

@@ -274,6 +274,19 @@ def postgres_skip_check(label, stdout, stderr):
     return len(skips), all(s in allowed for s in skips) and len(skips)==len(set(skips))
 
 
+def failure_frames(stderr):
+    """Expose repository-relative traceback positions, not messages or DSNs."""
+    frames = []
+    for name, line in re.findall(r'(?m)^  File "([^"\r\n]+)", line ([0-9]+), in ', stderr):
+        try:
+            path = Path(name).resolve().relative_to(ROOT).as_posix()
+        except (ValueError, OSError):
+            continue
+        if re.fullmatch(r'(?:tests|backend|tools)/[A-Za-z0-9_./-]+\.py', path):
+            frames.append({'file': path, 'line': int(line)})
+    return frames[-8:]
+
+
 def task(report, label, cmd, env, timeout, check=None):
     start = time.monotonic()
     entry = {'step': label}
@@ -283,6 +296,8 @@ def task(report, label, cmd, env, timeout, check=None):
         entry['explicit_skip_count'], skips_ok = postgres_skip_check(label, r.stdout, r.stderr)
         entry['unexpected_skip'] = not skips_ok
         entry['status'] = 'passed' if r.returncode == 0 and skips_ok and (check is None or check(r.stdout)) else 'failed'
+        if entry['status'] == 'failed':
+            entry['failure_frames'] = failure_frames(r.stderr)
     except subprocess.TimeoutExpired:
         entry['status'] = 'timeout'
     except (OSError, ValueError, TypeError, KeyError):

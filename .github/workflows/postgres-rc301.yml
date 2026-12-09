@@ -1,6 +1,15 @@
 name: DIAVIFIN isolated PostgreSQL 16 recipe (Cloud8)
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'database/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'compose.rc301.yaml'
+      - '.github/workflows/postgres-rc301.yml'
   pull_request:
     paths:
       - 'backend/**'
