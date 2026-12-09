@@ -18,7 +18,7 @@ CATEGORIES = (
     ('timeout', ('timeout expired', 'connection timeout', 'timed out')),
     ('tls', ('ssl error', 'certificate verify failed', 'tls error')),
 )
-STAGES = {'cloud4_client', 'cloud4_direct'}
+STAGES = {'cloud4_client', 'cloud4_direct', 'cloud4_metadata', 'cloud4_hstore'}
 
 
 def diagnostic_line(stage, exc=None):
@@ -57,4 +57,4 @@ def parse_diagnostics(stderr):
             continue
         result.append({'stage': stage, 'exception': outer, 'driver_exception': inner,
                        'sqlstate': None if state == 'none' else state, 'category': category})
-    return result[-2:]
+    return result[-4:]

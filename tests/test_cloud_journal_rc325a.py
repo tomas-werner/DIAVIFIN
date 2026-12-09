@@ -4,6 +4,7 @@ from copy import deepcopy
 from decimal import Decimal
 from pathlib import Path
 from threading import Barrier
+from unittest.mock import MagicMock, patch
 import json
 import os
 import secrets
@@ -33,7 +34,29 @@ def offline():
     fails(lambda:j.target_url({**base,'DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'0'}))
     fails(lambda:j.target_url({**base,'DIAVIFIN_NORMALIZED_DATABASE_URL':base['DIAVIFIN_CLOUD4_DATABASE_URL']}))
     fails(lambda:j.target_url({**base,'DIAVIFIN_CLOUD4_DATABASE_URL':base['DIAVIFIN_CLOUD4_DATABASE_URL'].replace('127.0.0.1','example.com')}))
-    good=payload();parsed=j.parse_submission(json.dumps(good));assert parsed['lines'].count('123.45')==2 and parsed['accounting_date'].isoformat()=='2026-01-15'
+    # Verify the engine contract without a network or elevated PostgreSQL role.
+    from sqlalchemy.dialects.postgresql.psycopg import PGDialect_psycopg
+    assert not PGDialect_psycopg(use_native_hstore=False).use_native_hstore
+    with patch.object(j,'create_engine') as factory:
+        engine=factory.return_value
+        conn=engine.begin.return_value.__enter__.return_value
+        results=[MagicMock() for _ in range(5)]
+        results[2].one.return_value=('diavifin_test_normalized_cloud4',160000,'alice','alice',True,False,False,False,False)
+        results[3].scalar_one.return_value=False
+        results[4].scalar_one.return_value=17
+        conn.execute.side_effect=results
+        assert j.execute('inspect',{'company_id':1,'request_id':'synthetic'},base)==17
+        options=factory.call_args.kwargs
+        assert options['use_native_hstore'] is False and options['hide_parameters'] is True
+        assert options['json_deserializer']('{"amount":123.45}')['amount']==Decimal('123.45')
+        engine.dispose.assert_called_once()
+        # Privileged login still fails before any journal command executes.
+        conn.execute.reset_mock()
+        results[2].one.return_value=('diavifin_test_normalized_cloud4',160000,'alice','alice',True,True,False,False,False)
+        conn.execute.side_effect=results
+        fails(lambda:j.execute('inspect',{'company_id':1,'request_id':'synthetic'},base))
+        assert conn.execute.call_count==3
+    good=payload();parsed=j.parse_submission(json.dumps(good));assert parsed['lines'].count('123.45')==2 and parsed['accounting_date'].isoformat()=='2026-01-15' 
     exact=json.dumps(good).replace('123.45','9999999999999999.99')
     assert j.parse_submission(exact)['lines'].count('9999999999999999.99')==2
     for key,value in [('request_id','bad/id'),('company_id',True),('accounting_date','2026-02-30'),('label',' '),('lines',[])]:
@@ -139,6 +162,27 @@ def postgres():
             print(diagnostic_line('cloud4_direct'), file=sys.stderr, flush=True)
         except Exception as probe_exc:
             print(diagnostic_line('cloud4_direct', probe_exc), file=sys.stderr, flush=True)
+        # Identify which optional/standard metadata operations fail under the
+        # same individual restricted role, without logging raw driver messages.
+        probe_args={**admin,'user':'cloud4_author','password':password,'connect_timeout':5}
+        try:
+            with psycopg.connect(**probe_args) as c:
+                c.execute('SET TRANSACTION READ ONLY')
+                for query in ('SELECT pg_catalog.version()', 'SELECT current_schema()',
+                              'SHOW transaction isolation level', 'SHOW standard_conforming_strings',
+                              'SHOW max_identifier_length'):
+                    c.execute(query).fetchone()
+            print(diagnostic_line('cloud4_metadata'), file=sys.stderr, flush=True)
+        except Exception as probe_exc:
+            print(diagnostic_line('cloud4_metadata', probe_exc), file=sys.stderr, flush=True)
+        try:
+            from psycopg.types import TypeInfo
+            with psycopg.connect(**probe_args) as c:
+                c.execute('SET TRANSACTION READ ONLY')
+                TypeInfo.fetch(c, 'hstore')
+            print(diagnostic_line('cloud4_hstore'), file=sys.stderr, flush=True)
+        except Exception as probe_exc:
+            print(diagnostic_line('cloud4_hstore', probe_exc), file=sys.stderr, flush=True)
         raise
     assert run('author','submit',p)==eid
     denied(lambda:run('author','submit',{**p,'label':'Different'}))

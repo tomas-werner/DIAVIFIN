@@ -132,7 +132,10 @@ COMMANDS={
 
 def execute(action,params,env=None):
     target=target_url(env)
-    engine=create_engine(target,poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':5},json_deserializer=lambda v:json.loads(v,parse_float=Decimal))
+    # The restricted journal uses JSONB, not HSTORE. Avoid optional type discovery
+    # at first connection; keep SQL authorization and transaction checks intact.
+    engine=create_engine(target,poolclass=NullPool,hide_parameters=True,use_native_hstore=False,
+                         connect_args={'connect_timeout':5},json_deserializer=lambda v:json.loads(v,parse_float=Decimal))
     try:
         with engine.begin() as conn:
             conn.execute(text("SET LOCAL statement_timeout='30s'"))
