@@ -5,7 +5,11 @@ those volumes, and use a separate service account. Never deletes old backups.
 import argparse
 from contextlib import contextmanager, closing
 from datetime import datetime, timezone
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+    import msvcrt
 import hashlib
 import json
 import os
@@ -33,7 +37,9 @@ def private_dir(path):
     if not p.is_absolute() or p.is_symlink():
         raise ValueError('Absolute, nonlinked private directory required')
     p=p.resolve(strict=True)
-    if not p.is_dir() or p.stat().st_uid!=os.geteuid() or p.stat().st_mode&0o077:
+    if not p.is_dir():
+        raise ValueError('Private directory required')
+    if hasattr(os, 'geteuid') and (p.stat().st_uid != os.geteuid() or p.stat().st_mode & 0o077):
         raise ValueError('Directory must be owned by operator and private (0700)')
     return p
 
@@ -48,16 +54,20 @@ def digest(p):
 
 
 def fsync_dir(p):
-    fd=os.open(p,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
-    try:os.fsync(fd)
-    finally:os.close(fd)
+    if hasattr(os, 'O_DIRECTORY'):
+        fd=os.open(p,os.O_RDONLY|os.O_DIRECTORY|getattr(os,'O_NOFOLLOW',0))
+        try:os.fsync(fd)
+        finally:os.close(fd)
 
 
 @contextmanager
 def exclusive(repo):
-    fd=os.open(repo/'.rc303.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    fd=os.open(repo/'.rc303.lock',os.O_CREAT|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600)
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if fcntl is not None:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        else:
+            msvcrt.locking(fd,msvcrt.LK_NBLCK,1)
         yield
     finally:os.close(fd)
 
@@ -115,7 +125,7 @@ def read_receipt(run):
     if not RUN.fullmatch(run.name) or run.is_symlink() or not run.is_dir():raise ValueError('Invalid backup directory')
     if set(x.name for x in run.iterdir())!={'snapshot.dfb','receipt.json'}:raise ValueError('Unexpected backup assets')
     for p in (run/'receipt.json',run/'snapshot.dfb'):
-        if p.is_symlink() or not p.is_file() or p.stat().st_mode&0o077:raise ValueError('Invalid backup asset')
+        if p.is_symlink() or not p.is_file() or (hasattr(os,'geteuid') and p.stat().st_mode&0o077):raise ValueError('Invalid backup asset')
     r=json.loads((run/'receipt.json').read_text(encoding='utf-8'))
     if r.get('schema')!=SCHEMA or r.get('run_id')!=run.name or r.get('restoration_verified') is not True or r.get('production_authorized') is not False:raise ValueError('Invalid receipt')
     p=run/'snapshot.dfb'
