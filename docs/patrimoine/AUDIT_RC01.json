@@ -1,0 +1,65 @@
+{
+  "release": "5.0-rc01",
+  "baseline": {
+    "baseline_files": 1306,
+    "unchanged_count": 1303,
+    "changed": [
+      "README.md",
+      "run_recipe.py",
+      "tools/package_release.py"
+    ],
+    "missing": [],
+    "approved_changes": [
+      "README.md",
+      "run_recipe.py",
+      "tools/package_release.py"
+    ],
+    "unexpected_changes": [],
+    "baseline_manifest_sha256": "d2fc87e1152514083bbd4e2602528575322ae2055fb28015c171313253df8083",
+    "preserved": true
+  },
+  "catalogue": {
+    "frontend_forms": 115,
+    "frontend_fields": 1645,
+    "seeded_forms": 107,
+    "seeded_fields": 1593,
+    "missing_forms": 8,
+    "missing_fields": 52,
+    "missing_fields_by_form": {
+      "workflow.task": 3,
+      "core.company_group": 2,
+      "core.sector_directory": 2,
+      "core.collaborator_directory": 5,
+      "workflow.mission": 7,
+      "workflow.work_log": 7,
+      "reporting.dashboard_template": 4,
+      "reporting.group_package": 15,
+      "reporting.group_elimination": 7
+    },
+    "new_forms_enabled": false,
+    "new_fields_read_only": true,
+    "new_primary_family_links": 8,
+    "physical_schema_changed": false
+  },
+  "sql_baseline_rc22": {
+    "tables": 150,
+    "columns": 2402,
+    "foreign_keys": 727,
+    "unique_key_shapes": 346,
+    "views": 28,
+    "schemas": 20,
+    "forms": 115,
+    "form_fields": 1645
+  },
+  "explicit_projection_http_forms": 19,
+  "explicit_service_candidates": 25,
+  "forms_runtime_validated": 0,
+  "physical_postgresql_verified": false,
+  "production_authorized": false,
+  "registry_sha256": "424400a395b94c48eb8985850d31a58ee05af8ef17ecab3e347bbed83c2274de",
+  "limitations": [
+    "Matrice conservatrice: seules les listes explicites de quatre services sont rapprochees.",
+    "Le SQL de base ne contient pas les extensions Alpha; le registre detaille conserve leur inventaire.",
+    "Les metadonnees manquantes ont un correctif historique, a recetter sur PostgreSQL."
+  ]
+}

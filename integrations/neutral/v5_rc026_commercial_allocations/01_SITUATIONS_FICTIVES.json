@@ -1,0 +1,121 @@
+{
+  "customer": {
+    "schema": "diavifin.v5.rc026.party-commercial-balance.v1",
+    "company_id": 1,
+    "party_id": 1,
+    "direction": "sale",
+    "currency": "MAD",
+    "invoices": [
+      {
+        "id": 1,
+        "total": "360.00",
+        "confirmed": "96.00",
+        "reserved": "0.00",
+        "open_confirmed": "264.00",
+        "available": "264.00",
+        "dues": []
+      },
+      {
+        "id": 4,
+        "total": "120.00",
+        "confirmed": "60.00",
+        "reserved": "0.00",
+        "open_confirmed": "60.00",
+        "available": "60.00",
+        "dues": [
+          {
+            "id": 1,
+            "total": "50.00",
+            "confirmed": "50.00",
+            "reserved": "0.00",
+            "open_confirmed": "0.00",
+            "available": "0.00"
+          },
+          {
+            "id": 2,
+            "total": "70.00",
+            "confirmed": "10.00",
+            "reserved": "0.00",
+            "open_confirmed": "60.00",
+            "available": "60.00"
+          }
+        ]
+      }
+    ],
+    "payments": [
+      {
+        "id": 1,
+        "total": "120.00",
+        "confirmed": "120.00",
+        "reserved": "0.00",
+        "open_confirmed": "0.00",
+        "available": "0.00"
+      },
+      {
+        "id": 4,
+        "total": "150.00",
+        "confirmed": "0.00",
+        "reserved": "0.00",
+        "open_confirmed": "150.00",
+        "available": "150.00"
+      }
+    ],
+    "credit_notes": [
+      {
+        "id": 3,
+        "total": "36.00",
+        "confirmed": "36.00",
+        "reserved": "0.00",
+        "open_confirmed": "0.00",
+        "available": "0.00"
+      }
+    ],
+    "outstanding_invoices": "324.00",
+    "unallocated_payments": "150.00",
+    "unallocated_credit_notes": "0.00",
+    "commercial_net": "174.00",
+    "excluded_foreign_currency": [],
+    "scope": "current commercial documents, not historical statement or GL",
+    "advance_reclassification_verified": false,
+    "bank_evidence_certified": false,
+    "production_authorized": false
+  },
+  "supplier": {
+    "schema": "diavifin.v5.rc026.party-commercial-balance.v1",
+    "company_id": 1,
+    "party_id": 2,
+    "direction": "purchase",
+    "currency": "MAD",
+    "invoices": [
+      {
+        "id": 2,
+        "total": "96.00",
+        "confirmed": "96.00",
+        "reserved": "0.00",
+        "open_confirmed": "0.00",
+        "available": "0.00",
+        "dues": []
+      }
+    ],
+    "payments": [
+      {
+        "id": 2,
+        "total": "120.00",
+        "confirmed": "96.00",
+        "reserved": "0.00",
+        "open_confirmed": "24.00",
+        "available": "24.00"
+      }
+    ],
+    "credit_notes": [],
+    "outstanding_invoices": "0.00",
+    "unallocated_payments": "24.00",
+    "unallocated_credit_notes": "0.00",
+    "commercial_net": "-24.00",
+    "excluded_foreign_currency": [],
+    "scope": "current commercial documents, not historical statement or GL",
+    "advance_reclassification_verified": false,
+    "bank_evidence_certified": false,
+    "production_authorized": false
+  }
+}

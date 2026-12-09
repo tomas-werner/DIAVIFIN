@@ -1,0 +1,17 @@
+{
+  "action": "request",
+  "company_id": 1,
+  "request_id": "v5result_closing",
+  "payload": {
+    "kind": "close",
+    "fiscal_year_id": 2025,
+    "journal_id": 12,
+    "accounting_date": "2025-12-31",
+    "result_account_id": 15,
+    "opening_request_id": null,
+    "destinations": [],
+    "mapping_version": 1,
+    "evidence_ref": "Synthetic preclosing review",
+    "distribution_evidence": null
+  }
+}

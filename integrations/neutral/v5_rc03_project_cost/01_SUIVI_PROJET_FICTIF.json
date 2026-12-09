@@ -1,0 +1,191 @@
+{
+  "schema": "diavifin.v5.rc03.project-cost.v1",
+  "company_id": 1,
+  "project_id": 1,
+  "scenario_id": 1,
+  "period_id": 1,
+  "period_start": "2026-03-01",
+  "period_end": "2026-03-31",
+  "currency": "MAD",
+  "plan_type": "budget",
+  "cost_ledger": {
+    "scope": "CGNC class 6 only, net debit minus credit, selected month",
+    "budget_recorded": "75.00",
+    "actual_recorded": "80.00",
+    "matched_delta": "5.00",
+    "matched_count": 1,
+    "budget_only_count": 0,
+    "actual_only_count": 0,
+    "rows": [
+      {
+        "account_id": 5,
+        "account_code": "6111",
+        "project_id": 1,
+        "cost_center_id": 1,
+        "budget_id": 1,
+        "budget": "75.00",
+        "actual": "80.00",
+        "actual_debit": "80.00",
+        "actual_credit": "0.00",
+        "delta": "5.00",
+        "delta_pct": "6.67",
+        "assessment": "unfavorable",
+        "state": "comparable",
+        "actual_line_ids": [
+          17
+        ]
+      }
+    ],
+    "company_unassigned_actual": null
+  },
+  "contracts": [
+    {
+      "contract_id": 1,
+      "reference": "M-001",
+      "party_id": 2,
+      "start_date": "2026-01-01",
+      "end_date": null,
+      "amount_recorded": "500.00",
+      "amount_basis": "unspecified_ht_ttc",
+      "invoice_rows": [
+        {
+          "invoice_id": 2,
+          "kind": "invoice",
+          "invoice_date": "2026-03-10",
+          "in_selected_month": true,
+          "net_ht": "80.00",
+          "tax": "16.00",
+          "gross_ttc": "96.00",
+          "payment_allocated_ttc": "96.00",
+          "credit_allocated_ttc": "0.00",
+          "reserved_ttc": "0.00",
+          "open_ttc": "0.00",
+          "allocation_ids": [
+            [
+              "payment",
+              4,
+              "validated"
+            ]
+          ],
+          "line_ids": [
+            3
+          ]
+        }
+      ],
+      "progress_rows": [
+        {
+          "progress_id": 1,
+          "contract_id": 1,
+          "label": "Decompte 1",
+          "measured_on": "2026-03-10",
+          "physical_fraction": "0.2",
+          "certified_amount": "100.00",
+          "retention_amount": "5.00",
+          "subcontract_cost": null,
+          "remaining_cost_estimate": "400.00",
+          "source_document_id": 201,
+          "amount_basis": "unknown_periodic_or_cumulative"
+        },
+        {
+          "progress_id": 2,
+          "contract_id": 1,
+          "label": "Decompte 2",
+          "measured_on": "2026-03-25",
+          "physical_fraction": "0.4",
+          "certified_amount": "200.00",
+          "retention_amount": "10.00",
+          "subcontract_cost": null,
+          "remaining_cost_estimate": "300.00",
+          "source_document_id": 202,
+          "amount_basis": "unknown_periodic_or_cumulative"
+        }
+      ],
+      "net_invoiced_ht_to_period_end": "80.00",
+      "payment_allocated_ttc_to_period_end": "96.00"
+    },
+    {
+      "contract_id": 2,
+      "reference": "M-002",
+      "party_id": 2,
+      "start_date": "2026-02-01",
+      "end_date": null,
+      "amount_recorded": null,
+      "amount_basis": "unspecified_ht_ttc",
+      "invoice_rows": [],
+      "progress_rows": [],
+      "net_invoiced_ht_to_period_end": null,
+      "payment_allocated_ttc_to_period_end": null
+    }
+  ],
+  "progress_records": [
+    {
+      "progress_id": 1,
+      "contract_id": 1,
+      "label": "Decompte 1",
+      "measured_on": "2026-03-10",
+      "physical_fraction": "0.2",
+      "certified_amount": "100.00",
+      "retention_amount": "5.00",
+      "subcontract_cost": null,
+      "remaining_cost_estimate": "400.00",
+      "source_document_id": 201,
+      "amount_basis": "unknown_periodic_or_cumulative"
+    },
+    {
+      "progress_id": 2,
+      "contract_id": 1,
+      "label": "Decompte 2",
+      "measured_on": "2026-03-25",
+      "physical_fraction": "0.4",
+      "certified_amount": "200.00",
+      "retention_amount": "10.00",
+      "subcontract_cost": null,
+      "remaining_cost_estimate": "300.00",
+      "source_document_id": 202,
+      "amount_basis": "unknown_periodic_or_cumulative"
+    },
+    {
+      "progress_id": 3,
+      "contract_id": null,
+      "label": "Situation non rattachee",
+      "measured_on": "2026-03-25",
+      "physical_fraction": null,
+      "certified_amount": null,
+      "retention_amount": null,
+      "subcontract_cost": null,
+      "remaining_cost_estimate": null,
+      "source_document_id": null,
+      "amount_basis": "unknown_periodic_or_cumulative"
+    }
+  ],
+  "invoices_without_contract": [],
+  "net_invoiced_ht_month": "80.00",
+  "net_invoiced_ht_to_period_end": "80.00",
+  "payment_allocated_ttc_to_period_end": "96.00",
+  "open_invoice_ttc_to_period_end": "0.00",
+  "issues": [
+    {
+      "kind": "missing_contract_amount",
+      "id": 2
+    },
+    {
+      "kind": "progress_without_contract",
+      "id": 3
+    }
+  ],
+  "excluded": {
+    "contract_not_validated": 1,
+    "contract_after_period": 1,
+    "contract_not_purchase": 1,
+    "progress_not_validated": 1
+  },
+  "snapshot_scope": "current validated rows filtered by source dates, not historical status at cutoff",
+  "contract_amount_basis_confirmed": false,
+  "certified_amount_aggregation_authorized": false,
+  "full_cost_price_calculated": false,
+  "actual_completeness_confirmed": false,
+  "production_authorized": false,
+  "postgresql_runtime_verified": false,
+  "source_sha256": "7823a74e7874e86795778ddd7bb02ab98b17f967aa6b382bd0b11915fb2c0db4",
+  "sha256": "85cbb2dc685144c0cbb448fe4d6492920e89fd5e8c0b8634bdf39818a89ed86b"
+}

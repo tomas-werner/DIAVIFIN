@@ -85,7 +85,43 @@ PROFILES = {
         ('psql','database/migrations/025_cloud4_transaction_recipe.sql'),
         ('psql','database/migrations/026_cloud7_relation_indexes.sql'),
         ('psql','database/RC_CLOUD7_relation_test.sql'),
-        ('python','tests/test_cloud_journal_rc325a.py','--postgres'))),
+        ('psql','integrations/neutral/v5_preferences/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_references/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_commercial_references/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_accounting_setup/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_accounting_approval/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_numbered_journal/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_ledger_report/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_reversal/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_matching/01_INSTALL_RECETTE.sql'),
+        ('psql','integrations/neutral/v5_bank_reconciliation/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_cloud_journal_rc325a.py','--postgres'),
+        ('python','tests/test_normalized_preferences_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_references_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_commercial_references_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_accounting_setup_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_accounting_approval_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_numbered_journal_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_ledger_report_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_reversal_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_matching_v5alpha.py','--postgres'),
+        ('python','tests/test_normalized_bank_reconciliation_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_closure/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_normalized_closing_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_opening/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_normalized_opening_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_bank_continuity/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_normalized_bank_continuity_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_statements/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_normalized_statements_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_result/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_normalized_result_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_funding/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_normalized_funding_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_etic/01_INSTALL_RECETTE.sql'),
+        ('python','tests/test_normalized_etic_v5alpha.py','--postgres'),
+        ('psql','integrations/neutral/v5_rc054_adapter/01_ROLE_RECETTE.sql'),
+        ('python','tests/test_normalized_pg_adapter_rc054.py','--postgres'))),
     'bridge': (True, (('bash', 'database/recipe_normalized.sh'), ('python', 'tests/test_normalized_bridge.py'))),
     'projection': (True, (('bash', 'database/recipe_projection_rc13.sh'),)),
     'commercial': (True, (('bash', 'database/recipe_commercial_rc21.sh'),)),
@@ -164,7 +200,7 @@ def clean_environment(source):
 def env_for(base, profile, port, password, tempdir):
     if profile != 'admin' and profile not in PROFILES:
         raise ValueError('Unknown profile')
-    db = {'cloud-projection':'diavifin_test_normalized_cloud3','cloud-journal':'diavifin_test_normalized_cloud4','db-runtime':'diavifin_test_rc10_runtime','security-admin':'diavifin_test_rc19_security'}.get(profile,'diavifin_test_rc301_' + profile.replace('-', '_'))
+    db = {'rc064-structure':'diavifin_test_normalized_cloud4','cloud-projection':'diavifin_test_normalized_cloud3','cloud-journal':'diavifin_test_normalized_cloud4','db-runtime':'diavifin_test_rc10_runtime','security-admin':'diavifin_test_rc19_security'}.get(profile,'diavifin_test_rc301_' + profile.replace('-', '_'))
     if not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', db):
         raise ValueError('Invalid generated database identifier')
     if not 1024 <= port <= 65535 or not re.fullmatch(r'[0-9a-f]{48}', password):
@@ -316,14 +352,18 @@ def execute(report, profiles, timeout):
                 else:
                     # Confirm the target actually received rows, even if an old
                     # test were to silently fall back to SQLite.
-                    if profile == 'normalized':
+                    if profile == 'rc064-structure':
+                        sql = "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('cloud4.submission')"
+                    elif profile == 'rc064-transaction':
+                        sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON (m.workspace_id,m.company_id,m.source_revision,m.source_state_sha256)=(s.workspace_id,s.company_id,s.revision,s.source_sha256) JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
+                    elif profile == 'normalized':
                         sql = 'SELECT count(*) FROM ledger_projection.snapshot'
                     elif profile == 'budget-unified':
                         sql = "SELECT count(*) FROM planning.budget_line b JOIN pilot_bridge.source_map m ON m.target_table='planning.budget_line' AND m.target_id=b.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=m.workspace_id AND p.company_id=b.company_id AND p.source_revision=m.source_revision"
                     elif profile == 'v4-migration':
                         sql = "SELECT count(*) FROM operations.asset_movement m JOIN operations.fixed_asset a ON (m.company_id,m.asset_id)=(a.company_id,a.id) JOIN pilot_bridge.source_map s ON s.target_table='operations.asset_movement' AND s.target_id=m.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=s.workspace_id AND p.company_id=m.company_id AND p.source_revision=s.source_revision"
                     elif profile == 'cloud-journal':
-                        sql = "SELECT count(*) FROM cloud4.submission s JOIN accounting.journal_entry e ON (e.company_id,e.id)=(s.company_id,s.entry_id) WHERE s.state='approved' AND e.posting_state='posted' AND e.validation_status='validated'"
+                        sql = "SELECT count(*) FROM configuration.form_preference p JOIN core.app_user u ON u.id=p.user_id WHERE u.external_subject='v5pref_bob' AND p.preferences->'grid_v1'->>'revision'='1' AND EXISTS(SELECT 1 FROM cloud4.submission s JOIN accounting.journal_entry e ON (e.company_id,e.id)=(s.company_id,s.entry_id) WHERE s.state='approved' AND e.posting_state='posted' AND e.validation_status='validated') AND EXISTS(SELECT 1 FROM core.project q JOIN core.establishment t ON (t.company_id,t.id)=(q.company_id,q.establishment_id) JOIN core.cost_center c ON (c.company_id,c.id)=(q.company_id,q.cost_center_id) JOIN core.app_user a ON a.id=q.created_by WHERE a.external_subject='v5ref_alice' AND q.code='PRJ-001' AND q.row_version=4 AND q.validation_status='validated') AND EXISTS(SELECT 1 FROM core.fiscal_year y JOIN core.company c ON c.id=y.company_id WHERE c.code='V5_REVIEW_A' AND y.label='Synthetic FY 2028' AND (SELECT count(*) FROM core.period p WHERE p.company_id=y.company_id AND p.fiscal_year_id=y.id)=12 AND EXISTS(SELECT 1 FROM accounting.account a WHERE a.company_id=y.company_id AND a.code='0514' AND a.active AND a.validation_status='validated')) AND EXISTS(SELECT 1 FROM cloud4.submission n JOIN accounting.journal_entry e ON (e.company_id,e.id)=(n.company_id,n.entry_id) JOIN core.company c ON c.id=e.company_id WHERE c.code='V5_NUMBER_A' AND n.request_id='v5auto_first' AND n.state='approved' AND e.entry_number='V5A-000000000006' AND e.posting_state='posted') AND EXISTS(SELECT 1 FROM cloud4.reversal_link r JOIN cloud4.submission s ON (s.company_id,s.request_id)=(r.company_id,r.request_id) JOIN accounting.journal_entry e ON (e.company_id,e.id)=(r.company_id,r.reversal_entry_id) JOIN accounting.journal_entry o ON (o.company_id,o.id)=(r.company_id,r.original_entry_id) JOIN core.company c ON c.id=r.company_id WHERE c.code='V5_REV_A' AND r.request_id='v5auto_rev_first' AND s.state='approved' AND e.posting_state='posted' AND o.posting_state='posted')"
                     elif profile in {'unified','cloud-projection'}:
                         sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON m.workspace_id=s.workspace_id AND m.company_id=s.company_id AND m.source_revision=s.revision AND m.source_state_sha256=s.source_sha256 JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
                     elif profile in {'bridge', 'projection', 'commercial', 'legacy'}:

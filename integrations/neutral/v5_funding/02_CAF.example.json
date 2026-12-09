@@ -1,0 +1,15 @@
+{
+  "current": {
+    "company_id": 1,
+    "fiscal_year_id": 2025,
+    "classification_evidence": "Synthetic classification review",
+    "distribution_evidence": "Synthetic distribution completeness review",
+    "classifications": [
+      {
+        "account_id": 8,
+        "treatment": "eligible",
+        "evidence_ref": "Synthetic reviewed account"
+      }
+    ]
+  }
+}

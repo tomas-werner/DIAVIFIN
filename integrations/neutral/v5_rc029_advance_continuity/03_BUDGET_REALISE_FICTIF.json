@@ -1,0 +1,110 @@
+{
+  "schema": "diavifin.v5.rc029.normalized-budget-actual.v1",
+  "company_id": 1,
+  "scenario_id": 1,
+  "scenario_revision": 1,
+  "period_id": 1,
+  "fiscal_year_id": 1,
+  "start_date": "2026-03-01",
+  "end_date": "2026-03-31",
+  "plan_type": "budget",
+  "currency": "MAD",
+  "rows": [
+    {
+      "account_id": 5,
+      "account_code": "6111",
+      "project_id": 1,
+      "cost_center_id": 1,
+      "budget_id": 3,
+      "budget": "75.00",
+      "actual": "80.00",
+      "actual_debit": "80.00",
+      "actual_credit": "0.00",
+      "delta": "5.00",
+      "delta_pct": "6.67",
+      "assessment": "unfavorable",
+      "state": "comparable",
+      "actual_line_ids": [
+        17
+      ]
+    },
+    {
+      "account_id": 5,
+      "account_code": "6111",
+      "project_id": 2,
+      "cost_center_id": 1,
+      "budget_id": 4,
+      "budget": "50.00",
+      "actual": null,
+      "actual_debit": null,
+      "actual_credit": null,
+      "delta": null,
+      "delta_pct": null,
+      "assessment": null,
+      "state": "budget_only",
+      "actual_line_ids": []
+    },
+    {
+      "account_id": 3,
+      "account_code": "7111",
+      "project_id": 1,
+      "cost_center_id": 1,
+      "budget_id": 1,
+      "budget": "-150.00",
+      "actual": "-170.00",
+      "actual_debit": "30.00",
+      "actual_credit": "200.00",
+      "delta": "-20.00",
+      "delta_pct": "-13.33",
+      "assessment": "favorable",
+      "state": "comparable",
+      "actual_line_ids": [
+        2,
+        7,
+        10
+      ]
+    },
+    {
+      "account_id": 4,
+      "account_code": "7121",
+      "project_id": 2,
+      "cost_center_id": 1,
+      "budget_id": 2,
+      "budget": "-250.00",
+      "actual": "-200.00",
+      "actual_debit": "0.00",
+      "actual_credit": "200.00",
+      "delta": "50.00",
+      "delta_pct": "20.00",
+      "assessment": "unfavorable",
+      "state": "comparable",
+      "actual_line_ids": [
+        3
+      ]
+    }
+  ],
+  "counts": {
+    "comparable": 3,
+    "budget_only": 1,
+    "actual_only": 0
+  },
+  "excluded": {
+    "budget_not_validated": 1,
+    "budget_outside_classes": 1,
+    "actual_outside_classes": 15
+  },
+  "posted_entry_count": 7,
+  "actual_line_count": 5,
+  "comparable_totals": {
+    "budget": "-325.00",
+    "actual": "-290.00",
+    "delta": "35.00"
+  },
+  "source_sha256": "eb7314e653eb9990be3415817627c314733e2b3e807adb8d1a29cf900eb3b27e",
+  "scope": "validated ledger status, exact CGNC class 6/7 dimensions; no closing/opening journals; no implicit allocation or zero for missing counterpart",
+  "actual_completeness_confirmed": false,
+  "source_workflow_certified": false,
+  "production_authorized": false,
+  "postgresql_runtime_verified": false,
+  "sha256": "0fdbf84c052811c34785714a2d67860f540d1ff361461545a5f9b8f58038dac6"
+}

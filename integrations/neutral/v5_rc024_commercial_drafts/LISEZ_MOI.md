@@ -1,0 +1,5 @@
+# RC02.4 — Contrat SQL candidat de liaison commerciale
+
+`00_LIAISON_CANDIDATE_RECETTE_ROLLBACK.sql` est une proposition DDL de recette, non une migration a installer sur Neon. Elle exige une base Cloud4 dediee vide et termine par ROLLBACK. Ne pas remplacer ROLLBACK par COMMIT. Aucun droit operateur ou politique d'acces n'est ouvert. La base et le moteur PostgreSQL n'ont pas ete testes ici.
+
+La table candidate lie exactement une facture OU un paiement a un brouillon, avec trois cles etrangeres composites par societe, trois contraintes uniques, auteur, revision et empreintes de previsualisation. Le JSON archive la ventilation exacte des lignes et leur origine. Le garde d'immutabilite porte sur la liaison, pas sur l'ensemble du cycle comptable. Le passage au brouillon PostgreSQL exige un service transactionnel privilegie limite, une identification par session, un verrou de concurrence sur societe et sources, la verification des references et des versions, puis une recette multi-session. Ne pas ajouter la table au modele cumulatif avant cette validation. Le contrat historique (162 tables et 778 relations recensees) demeure inchange.

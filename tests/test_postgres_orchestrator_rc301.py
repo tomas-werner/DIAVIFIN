@@ -20,6 +20,18 @@ assert ('psql','database/migrations/025_cloud4_transaction_recipe.sql') in r.PRO
 assert ('psql','database/migrations/026_cloud7_relation_indexes.sql') in r.PROFILES['cloud-journal'][1]
 assert ('psql','database/RC_CLOUD7_relation_test.sql') in r.PROFILES['cloud-journal'][1]
 assert ('python','tests/test_cloud_journal_rc325a.py','--postgres') in r.PROFILES['cloud-journal'][1]
+assert ('psql','integrations/neutral/v5_preferences/01_INSTALL_RECETTE.sql') in r.PROFILES['cloud-journal'][1]
+assert ('python','tests/test_normalized_preferences_v5alpha.py','--postgres') in r.PROFILES['cloud-journal'][1]
+assert ('psql','integrations/neutral/v5_references/01_INSTALL_RECETTE.sql') in r.PROFILES['cloud-journal'][1]
+assert ('python','tests/test_normalized_references_v5alpha.py','--postgres') in r.PROFILES['cloud-journal'][1]
+assert ('psql','integrations/neutral/v5_accounting_setup/01_INSTALL_RECETTE.sql') in r.PROFILES['cloud-journal'][1]
+assert ('python','tests/test_normalized_accounting_setup_v5alpha.py','--postgres') in r.PROFILES['cloud-journal'][1]
+assert ('psql','integrations/neutral/v5_accounting_approval/01_INSTALL_RECETTE.sql') in r.PROFILES['cloud-journal'][1]
+assert ('python','tests/test_normalized_accounting_approval_v5alpha.py','--postgres') in r.PROFILES['cloud-journal'][1]
+assert ('psql','integrations/neutral/v5_numbered_journal/01_INSTALL_RECETTE.sql') in r.PROFILES['cloud-journal'][1]
+assert ('python','tests/test_normalized_numbered_journal_v5alpha.py','--postgres') in r.PROFILES['cloud-journal'][1]
+assert r.PROFILES['cloud-journal'][1].index(('psql','integrations/neutral/v5_numbered_journal/01_INSTALL_RECETTE.sql')) < r.PROFILES['cloud-journal'][1].index(('python','tests/test_cloud_journal_rc325a.py','--postgres'))
+assert r.PROFILES['cloud-journal'][1].index(('psql','integrations/neutral/v5_accounting_setup/01_INSTALL_RECETTE.sql')) < r.PROFILES['cloud-journal'][1].index(('python','tests/test_cloud_journal_rc325a.py','--postgres'))
 for key,value in [('database_is_disposable',False),('server_version_num',150005),('encoding','LATIN1'),('schemas',18),('tables',146),('foreign_keys',719),('rls_expected',11),('rls_missing',1),('sage_views_missing_protection',1),('invalid_indexes',1),('pilot_tables_in_normalized',1),('production_authorized',True)]:
     assert not r.catalog_ok({**GOOD,key:value}),key
 assert not r.catalog_ok({})

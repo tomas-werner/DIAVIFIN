@@ -868,6 +868,69 @@ def pivot_records(wid:str,body:GridPivot,user=Depends(require_user)):
         return {'workspace_revision':space['revision'],**grid_query.pivot(c,record_index,cond,fields=fields,**p)}
 
 
+class GridCompareSide(BaseModel):
+    model_config={'extra':'forbid'}
+    form_code:str=Field(min_length=1,max_length=200)
+    status:Literal['draft','submitted','reviewed','approved']|None=None
+    filters:list[GridFilter]=Field(default_factory=list,max_length=8)
+    filter_mode:Literal['all','any']='all'
+
+
+class GridCompareKey(BaseModel):
+    model_config={'extra':'forbid'}
+    left:str=Field(min_length=1,max_length=100)
+    right:str=Field(min_length=1,max_length=100)
+
+
+class GridCompare(BaseModel):
+    model_config={'extra':'forbid'}
+    left:GridCompareSide
+    right:GridCompareSide
+    keys:list[GridCompareKey]=Field(min_length=1,max_length=3)
+    year_id:str|None=Field(None,max_length=128)
+    left_measure:str|None=Field(None,max_length=100)
+    right_measure:str|None=Field(None,max_length=100)
+    left_currency:str|None=Field(None,max_length=100)
+    right_currency:str|None=Field(None,max_length=100)
+    tolerance:str=Field('0',max_length=61)
+    confirm_comparable:StrictBool=False
+    expected_workspace_revision:int=Field(ge=0,le=2147483646)
+    status:str|None=Field(None,max_length=30)
+    offset:int=Field(0,ge=0,le=60000)
+    limit:int=Field(50,ge=1,le=100)
+
+
+@router.post('/workspaces/{wid}/records/compare',dependencies=[Depends(write_guard)])
+def compare_records(wid:str,body:GridCompare,request:Request,user=Depends(require_user)):
+    from . import grid_query as g, grid_reconciliation as gr
+    with engine().begin() as c:
+        space,_=indexed_read(c,wid,user)
+        lock_accounts(c,user['id']);live_session(c,request,user)
+        if body.expected_workspace_revision!=space['revision']:
+            raise HTTPException(409,'Le registre a change : actualiser les criteres.')
+        if body.left.form_code==body.right.form_code:
+            raise HTTPException(422,'Choisir deux formulaires distincts.')
+        state=json.loads(space['state'])
+        forms={f['code']:f for f in [*g.catalog()['forms'],*state.get('customForms',[])]}
+        def side(q):
+            f=forms.get(q.form_code)
+            if not f or not f.get('company') or not space['company_id']:
+                raise HTTPException(422,'Formulaire rattache a la societe obligatoire.')
+            cond=[record_index.c.workspace_id==wid,record_index.c.company_id==space['company_id'],record_index.c.form_code==q.form_code,record_index.c.deleted==False]
+            if q.form_code not in PERMANENT_FORMS:
+                if not body.year_id or not any(r['id']==body.year_id and not r.get('deleted') and r.get('company')==space['company_id'] for r in state['rows'].get('core.fiscal_year',[])):
+                    raise HTTPException(422,'Choisir un exercice actif de la societe.')
+                cond.append(record_index.c.fiscal_year_id==body.year_id)
+            # Permanent forms follow the existing UI scope: all active rows
+            # of the company, including legacy rows carrying a year. Duplicate
+            # keys across those rows remain ambiguous, never silently excluded.
+            if q.status:cond.append(record_index.c.status==q.status)
+            return cond,g.form_fields(state,q.form_code)
+        lc,lf=side(body.left);rc,rf=side(body.right)
+        p=body.model_dump(exclude={'left','right','year_id','expected_workspace_revision'})
+        return {'workspace_revision':space['revision'],**gr.reconcile(c,record_index,lc,rc,left_fields=lf,right_fields=rf,left_filters=body.left.model_dump()['filters'],right_filters=body.right.model_dump()['filters'],left_mode=body.left.filter_mode,right_mode=body.right.filter_mode,**p)}
+
+
 @router.get('/workspaces/{wid}/records')
 def list_records(wid:str,form_code:str|None=None,year_id:str|None=None,status:str|None=None,include_deleted:bool=False,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=200),expected_workspace_revision:int|None=Query(None,ge=0,le=2147483646),user=Depends(require_user)):
     return _records_page(wid,user,form_code=form_code,year_id=year_id,status=status,include_deleted=include_deleted,offset=offset,limit=limit,expected_workspace_revision=expected_workspace_revision)

@@ -1,0 +1,55 @@
+"""RC04 local API acceptance: catalogue, permissions, navigation and a real pilot write."""
+import sys,tempfile
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from fastapi.testclient import TestClient
+from backend.server import app
+from backend import collaboration as c, form_center as fc
+from tests.test_business_integration_rc7 import setup,H,grant
+from tests.test_records import row
+
+def run():
+    with tempfile.TemporaryDirectory() as td:
+        db,ids,cl,wid,url,adm,state=setup(td)
+        a,e,v,o=[cl[x] for x in ('admin','editor','viewer','outside')]; anon=TestClient(app)
+        page='/workspace/'+wid+'/form-center'; api=url+'/form-center'; checks=[]
+        def check(name,val):
+            assert val,name
+            checks.append(name)
+        for path in (page,api):
+            check('anonymous '+path.rsplit('/',1)[-1],anon.get(path).status_code==401)
+            check('outside '+path.rsplit('/',1)[-1],o.get(path).status_code==404)
+        check('page authenticated',e.get(page).status_code==200)
+        check('entry in collaboration page', '/form-center' in e.get('/collaboration').text)
+        before=a.get(url).json();state=before['state'];state['rows']['core.project']=[row('proj',{'code':'P1','name':'Projet fictif','budget':'1000.0001','source_type':'manual'},'co')];a.put(url,headers=H,json={'revision':before['revision'],'state':state}).raise_for_status()
+        rev=a.get(url).json()['revision'];d=e.get(api).json();s=d['summary'];forms={f['code']:f for f in d['forms']}
+        check('115 standard forms',s['standard_forms']==115 and len(forms)==115)
+        check('1645 reference fields',s['standard_reference_fields']==1645)
+        check('8 missing definitions and 52 fields',s['normalized_metadata_missing_forms']==8 and s['normalized_metadata_missing_fields']==52)
+        check('6 pilot draft forms',s['grid_create_forms']==6 and s['grid_edit_forms']==6)
+        check('42 specialized links',s['specialized_navigation_forms']==42)
+        check('no production or normalized access',not d['production_authorized'] and not d['v5_normalized_runtime_connected'] and not d['physical_postgresql_verified'])
+        check('no source data in catalogue','SECRET-' not in e.get(api).text and 'Projet fictif' not in e.get(api).text and 'state' not in d)
+        check('read unchanged revision',d['workspace_revision']==rev==a.get(url).json()['revision'])
+        check('reference projection matches',forms['core.project']['sql_form']=='core.project')
+        check('correct project field rights',any(x['key']=='budget' and x['pilot_edit'] and x['sql_field']=='budget' for x in forms['core.project']['fields']))
+        check('financial year selection',forms['accounting.balance_line']['requires_year'] and d['years']==[{'id':'fy','label':'2026'}])
+        check('permanent project',not forms['core.project']['requires_year'])
+        paths={r.path for r in app.routes if hasattr(r,'path')}
+        check('all explicit destinations registered',all('/workspace/{workspace_id}/'+p in paths for p,_ in fc.WINDOWS.values()))
+        check('FP&A routes retain pilot engine',forms['planning.scenario']['window']['path']=='fpa-review')
+        dv=v.get(api).json();check('viewer read-only',dv['summary']['grid_create_forms']==dv['summary']['grid_edit_forms']==0 and not any(x['pilot_edit'] or x['pilot_create'] for f in dv['forms'] for x in f['fields']))
+        # Use the exact existing endpoints that the form-center deep link opens.
+        query={'form_code':'core.project','details':True,'offset':0,'limit':20,'expected_workspace_revision':rev}
+        r=e.post(url+'/records/query',headers=H,json=query);check('project read through grid',r.status_code==200 and r.json()['records'][0]['record']['id']=='proj')
+        rowrev=a.get(url).json()['row_revisions']['proj'];payload={'form_code':'core.project','expected_workspace_revision':rev,'changes':[{'record_id':'proj','expected_revision':rowrev,'values':{'budget':'1250.25'}}]}
+        check('viewer rejected write',v.post(url+'/remote-grid/batch',headers=H,json=payload).status_code==403)
+        check('editor write',e.post(url+'/remote-grid/batch',headers=H,json=payload).status_code==200)
+        check('readback',a.get(url).json()['state']['rows']['core.project'][0]['values']['budget']=='1250.25')
+        check('stale revision rejected',e.post(url+'/remote-grid/batch',headers=H,json=payload).status_code==409)
+        a.put(adm+'/members/'+ids['editor']+'/write-policy',headers=H,json={'restricted':True,'families':{}}).raise_for_status()
+        check('policy restriction immediate',e.get(api).json()['summary']['grid_edit_forms']==0)
+        grant(a,adm,ids['editor']);check('filtered API denied',e.get(api).status_code==403);check('filtered page denied',e.get(page).status_code==403)
+        check('filtered original route preserved',e.get('/workspace/'+wid+'/read').status_code==200)
+        print(f'PASS RC04 API: {len(checks)} checks; '+', '.join(checks))
+if __name__=='__main__':run()

@@ -50,6 +50,11 @@ def parse_submission(raw):
     if len(raw.encode('utf-8')) > 512_000:
         raise JournalRecipeError('Fichier de saisie trop volumineux.')
     obj = json.loads(raw, parse_float=Decimal, parse_constant=bad_constant, object_pairs_hook=unique_object)
+    return validate_submission(obj)
+
+
+def validate_submission(obj):
+    """Validate a decoded submission without losing exact JSON decimal values."""
     keys = {'company_id','request_id','journal_id','period_id','accounting_date','entry_number','label','lines'}
     if not isinstance(obj, dict) or set(obj) != keys:
         raise JournalRecipeError('Champs de saisie invalides.')

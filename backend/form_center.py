@@ -1,0 +1,102 @@
+"""RC04: authenticated form navigation for the existing pilot register.
+No new persistence, inferred write rights, SQL execution, or V5 production access.
+"""
+import json
+from functools import lru_cache
+from pathlib import Path
+from fastapi import APIRouter, Depends, HTTPException
+from . import collaboration as c, remote_grid as grid, grid_query as g
+
+router = APIRouter(prefix='/api/collab', tags=['form-center'])
+ROOT = Path(__file__).resolve().parents[1]
+# Explicit navigation only. Destination endpoints retain their own access checks.
+WINDOWS = {
+    'documents.document': ('vault', 'Coffre documentaire'),
+    'core.fiscal_year': ('accounting-reference', 'Referentiels comptables'),
+    'core.period': ('accounting-reference', 'Referentiels comptables'),
+    'imports.batch': ('import-center', 'Centre des importations'),
+    'imports.row_error': ('import-center', 'Centre des importations'),
+    'accounting.account': ('accounting-reference', 'Referentiels comptables'),
+    'accounting.journal': ('accounting-reference', 'Referentiels comptables'),
+    'accounting.mapping_rule': ('statement-builder', 'Etats financiers'),
+    'accounting.balance_snapshot': ('accounting-review', 'Controles comptables'),
+    'accounting.balance_line': ('accounting-review', 'Controles comptables'),
+    'accounting.statement_snapshot': ('statement-builder', 'Etats financiers'),
+    'accounting.statement_line': ('statement-builder', 'Etats financiers'),
+    'accounting.analysis_basis': ('financial-analysis', 'Analyse financiere'),
+    'accounting.journal_entry': ('accounting-ledger', 'Saisie comptable et journal'),
+    'accounting.journal_line': ('accounting-ledger', 'Saisie comptable et grand livre'),
+    'operations.invoice': ('business-cycle', 'Cycle commercial'),
+    'operations.invoice_line': ('business-cycle', 'Cycle commercial'),
+    'operations.invoice_due': ('business-cycle', 'Cycle commercial'),
+    'operations.payment_allocation': ('business-cycle', 'Cycle commercial'),
+    'operations.credit_allocation': ('business-cycle', 'Cycle commercial'),
+    'operations.receivable_issue': ('business-cycle', 'Cycle commercial'),
+    'treasury.payment': ('business-cycle', 'Cycle commercial'),
+    'treasury.reconciliation': ('matching', 'Rapprochements'),
+    'operations.fixed_asset': ('asset-register', 'Immobilisations'),
+    'operations.asset_movement': ('asset-register', 'Immobilisations'),
+    'tax.obligation': ('tax-calendar', 'Calendrier fiscal'),
+    'tax.return_header': ('tax-calendar', 'Calendrier fiscal'),
+    'tax.income_tax_adjustment': ('income-tax', 'Revue IS'),
+    'planning.scenario': ('fpa-review', 'Revue FP&A historique'),
+    'planning.assumption': ('fpa-review', 'Revue FP&A historique'),
+    'planning.budget_line': ('analytic-budget', 'Budget analytique'),
+    'valuation.model': ('valuation-review', 'Valorisation'),
+    'valuation.cash_flow': ('valuation-review', 'Valorisation'),
+    'valuation.comparable': ('valuation-review', 'Valorisation'),
+    'valuation.adjustment': ('valuation-review', 'Valorisation'),
+    'sector.property_program': ('real-estate', 'Immobilier'),
+    'sector.property_unit': ('real-estate', 'Immobilier'),
+    'sector.property_sale': ('real-estate', 'Immobilier'),
+    'sector.property_payment': ('real-estate', 'Immobilier'),
+    'workflow.task': ('team', 'Travail en equipe'),
+    'workflow.mission': ('team', 'Travail en equipe'),
+    'workflow.work_log': ('team', 'Travail en equipe'),
+}
+
+@lru_cache(maxsize=1)
+def reference():
+    # The immutable contract is supplied by the RC02.2 catalogue audit, not HTTP.
+    data=json.loads((ROOT/'integrations/neutral/v5_rc022_forms/01_CONTRAT_FORMULAIRES.json').read_text(encoding='utf-8'))
+    forms={f['form_code']:f for f in data['forms']}
+    if len(forms)!=115 or sum(len(f['fields']) for f in forms.values())!=1645:
+        raise ValueError('Catalogue de reference incomplet')
+    return forms
+
+@router.get('/workspaces/{wid}/form-center')
+def center(wid:str,user=Depends(c.require_user)):
+    # Reuse the full-access guard and the exact existing server-side field/role
+    # contract. Filtered readers are directed to their existing /read screen.
+    schema=grid.schema(wid,user)
+    try: refs=reference()
+    except (OSError,ValueError,KeyError,TypeError):
+        raise HTTPException(503,'Contrat de reference indisponible.') from None
+    rows=[]
+    for f in schema['forms']:
+        ref=refs.get(f['code']); by_key={x['key']:x for x in ref['fields']} if ref else {}
+        window=WINDOWS.get(f['code']); fields=[]
+        for x in f['fields']:
+            k=by_key.get(x['key'])
+            fields.append({'key':x['key'],'label':x['label'],'type':x['type'],'required':x['required'],
+               'pilot_create':bool(f['can_create'] and x['creatable']), 'pilot_edit':bool(f['can_edit'] and x['editable']),
+               'sql_field':k['sql_field'] if k else None,'sql_type':k['sql_type'] if k else None,
+               'sql_metadata_missing':k['seed_missing'] if k else None})
+        rows.append({'code':f['code'],'label':f['label'],'family':f['family'],'standard':ref is not None,
+          'sql_form':ref['sql_form'] if ref else None,'sql_metadata_missing':ref['seed_missing'] if ref else None,
+          'normalized_service_count':len(ref['explicit_services']) if ref else 0,
+          'pilot_can_create':f['can_create'],'pilot_can_edit':f['can_edit'],
+          'requires_year':f['company'] and not f['permanent'], 'fields':fields,
+          'window':{'path':window[0],'label':window[1]} if window else None})
+    if {r['code'] for r in rows if r['standard']}!=set(refs):
+        raise HTTPException(503,'Catalogue du pilote divergent du referentiel.')
+    standard=[r for r in rows if r['standard']]
+    return {'scope':'authenticated_pilot_registry','label':schema['label'],'role':schema['role'],
+      'workspace_revision':schema['workspace_revision'],'company_id':schema['company_id'],
+      'years':schema['years'],'families':g.catalog()['families'],'forms':rows,
+      'summary':{'standard_forms':len(standard),'standard_reference_fields':sum(len(f['fields']) for f in refs.values()),
+         'custom_forms':len(rows)-len(standard),'grid_create_forms':sum(r['pilot_can_create'] for r in rows),
+         'grid_edit_forms':sum(r['pilot_can_edit'] for r in rows),'specialized_navigation_forms':sum(r['window'] is not None for r in rows),
+         'normalized_metadata_missing_forms':sum(r['sql_metadata_missing'] is True for r in standard),
+         'normalized_metadata_missing_fields':sum(x['seed_missing'] for f in refs.values() for x in f['fields'])},
+      'physical_postgresql_verified':False,'v5_normalized_runtime_connected':False,'production_authorized':False}

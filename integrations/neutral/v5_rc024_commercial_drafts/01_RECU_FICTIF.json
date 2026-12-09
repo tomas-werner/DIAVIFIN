@@ -1,0 +1,18 @@
+{
+  "schema": "diavifin.v5.rc024.commercial-draft-receipt.v1",
+  "company_id": 1,
+  "link_id": 1,
+  "entry_id": 1,
+  "source_kind": "invoice",
+  "source_id": 1,
+  "entry_number": "V5D-I-1",
+  "preview_sha256": "c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7",
+  "line_count": 5,
+  "total_debit": "360.00",
+  "total_credit": "360.00",
+  "state": "draft",
+  "replayed": false,
+  "recipe_only": true,
+  "posting_authorized": false,
+  "production_authorized": false
+}

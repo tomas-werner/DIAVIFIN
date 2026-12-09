@@ -1,0 +1,44 @@
+{
+  "current": {
+    "company_id": 1,
+    "fiscal_year_id": 2025,
+    "classification_evidence": "Synthetic classification review",
+    "distribution_evidence": "Synthetic distribution completeness review",
+    "classifications": [
+      {
+        "account_id": 8,
+        "treatment": "eligible",
+        "evidence_ref": "Synthetic reviewed account"
+      }
+    ]
+  },
+  "previous": {
+    "company_id": 1,
+    "fiscal_year_id": 2024,
+    "classification_evidence": "Synthetic classification review",
+    "distribution_evidence": "Synthetic distribution completeness review",
+    "classifications": [
+      {
+        "account_id": 8,
+        "treatment": "eligible",
+        "evidence_ref": "Synthetic reviewed account"
+      }
+    ]
+  },
+  "funding": {
+    "comparability_evidence": "Synthetic same framework",
+    "completeness_evidence": "Synthetic review",
+    "flows": [
+      {
+        "line_id": 2,
+        "category": "capital_contribution",
+        "evidence_ref": "Synthetic capital evidence"
+      },
+      {
+        "line_id": 3,
+        "category": "fixed_acquisition",
+        "evidence_ref": "Synthetic invoice evidence"
+      }
+    ]
+  }
+}

@@ -137,6 +137,15 @@ def serialize_record(r, fields=None):
                                if f['type'] in NUMERIC and key in values
                                and type(values[key]) is not bool
                                and isinstance(values[key], (str, int, Decimal))}
+        # Diagnostics are descriptive; never turn a missing value into zero or
+        # claim that a syntactically valid field has been approved.
+        out['field_quality'] = {}
+        for key, f in fields.items():
+            raw = values.get(key)
+            if blank(raw):
+                out['field_quality'][key] = 'required_missing' if f.get('required') else 'missing'
+            elif f['type'] in SUPPORTED and typed(f['type'], raw) is None:
+                out['field_quality'][key] = 'invalid'
     return out
 
 

@@ -1,0 +1,781 @@
+{
+  "contract": "diavifin.v5.annual-review-package.v1",
+  "recipe_only": true,
+  "production_authorized": false,
+  "published": false,
+  "status": "draft_blocked_for_publication",
+  "company_id": 1,
+  "fiscal_year_id": 2025,
+  "currency": "MAD",
+  "revision": 1,
+  "previous_package_sha256": null,
+  "request_sha256": "e06553cb37fec7cb021fb3e55bd58ddbf06a87160f469fc4600afd03edf7c02b",
+  "source_input_sha256": "3a887c50eaa9ace1dbc0242d04c8d2e469bcc08d0a1c26bca6839b6044f47e4e",
+  "annual_source_sha256": "be6fc42c6e0e53f88fb3ccbedd88bd4e972dd8f8cc5be2dee20ae119c1c54feb",
+  "closure_request_id": "v5close_year",
+  "result_request_id": "v5result_close",
+  "mapping_version": 1,
+  "cutoff": "2025-12-31",
+  "reports": {
+    "statements": {
+      "recipe_only": true,
+      "status": "draft",
+      "production_authorized": false,
+      "company_id": 1,
+      "fiscal_year_id": 2025,
+      "start_date": "2025-01-01",
+      "end_date": "2025-12-31",
+      "fiscal_year_end": "2025-12-31",
+      "full_year": true,
+      "currency": "MAD",
+      "mapping_version": 1,
+      "preclosing_evidence": "Synthetic preclosing review",
+      "source_sha256": "be6fc42c6e0e53f88fb3ccbedd88bd4e972dd8f8cc5be2dee20ae119c1c54feb",
+      "note": "Brouillon analytique non reglementaire, modele general CGNC, avant solde des comptes de resultat. Correspondances explicites a valider. Aucun etat publie.",
+      "buckets": {
+        "FIXED": "25000.00",
+        "STOCK": "0.00",
+        "CLIENT": "30000.00",
+        "OCA": "0.00",
+        "NOCA": "0.00",
+        "CASH_A": "104000.00",
+        "EQUITY_BASE": "100000.00",
+        "DEBT": "0.00",
+        "STABLE_OTHER": "0.00",
+        "SUPPLIER": "25000.00",
+        "OCL": "0.00",
+        "NOCL": "0.00",
+        "CASH_L": "0.00",
+        "MERCH_SALES": "0.00",
+        "MERCH_COST": "0.00",
+        "PROD_SALES": "80000.00",
+        "PROD_STOCK": "0.00",
+        "PROD_CAP": "0.00",
+        "CONSUMPTION": "25000.00",
+        "OP_SUBSIDIES": "0.00",
+        "OP_TAX": "0.00",
+        "PERSONNEL": "10000.00",
+        "OP_OTHER_IN": "0.00",
+        "OP_OTHER_OUT": "0.00",
+        "OP_REVERSALS": "0.00",
+        "OP_DEPR": "5000.00",
+        "FIN_IN": "0.00",
+        "FIN_OUT": "2000.00",
+        "NC_IN": "0.00",
+        "NC_OUT": "0.00",
+        "TAX": "4000.00"
+      },
+      "account_trace": [
+        {
+          "account_id": 1,
+          "account_code": "1111",
+          "account_name": "1111",
+          "account_class": "1",
+          "rule_id": 101,
+          "rule_version": 1,
+          "bucket": "EQUITY_BASE",
+          "amount": "100000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "0.00",
+          "movement_credit": "100000.00",
+          "closing_debit": "0.00",
+          "closing_credit": "100000.00"
+        },
+        {
+          "account_id": 2,
+          "account_code": "2351",
+          "account_name": "2351",
+          "account_class": "2",
+          "rule_id": 102,
+          "rule_version": 1,
+          "bucket": "FIXED",
+          "amount": "30000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "30000.00",
+          "movement_credit": "0.00",
+          "closing_debit": "30000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 9,
+          "account_code": "2835",
+          "account_name": "2835",
+          "account_class": "2",
+          "rule_id": 109,
+          "rule_version": 1,
+          "bucket": "FIXED",
+          "amount": "-5000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "0.00",
+          "movement_credit": "5000.00",
+          "closing_debit": "0.00",
+          "closing_credit": "5000.00"
+        },
+        {
+          "account_id": 3,
+          "account_code": "3421",
+          "account_name": "3421",
+          "account_class": "3",
+          "rule_id": 103,
+          "rule_version": 1,
+          "bucket": "CLIENT",
+          "amount": "30000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "80000.00",
+          "movement_credit": "50000.00",
+          "closing_debit": "30000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 4,
+          "account_code": "4411",
+          "account_name": "4411",
+          "account_class": "4",
+          "rule_id": 104,
+          "rule_version": 1,
+          "bucket": "SUPPLIER",
+          "amount": "25000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "0.00",
+          "movement_credit": "25000.00",
+          "closing_debit": "0.00",
+          "closing_credit": "25000.00"
+        },
+        {
+          "account_id": 5,
+          "account_code": "5141",
+          "account_name": "5141",
+          "account_class": "5",
+          "rule_id": 105,
+          "rule_version": 1,
+          "bucket": "CASH_A",
+          "amount": "104000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "152000.00",
+          "movement_credit": "48000.00",
+          "closing_debit": "104000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 13,
+          "account_code": "5161",
+          "account_name": "5161",
+          "account_class": "5",
+          "rule_id": 113,
+          "rule_version": 1,
+          "bucket": "CASH_A",
+          "amount": "0.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "1000.00",
+          "movement_credit": "1000.00",
+          "closing_debit": "0.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 6,
+          "account_code": "6121",
+          "account_name": "6121",
+          "account_class": "6",
+          "rule_id": 106,
+          "rule_version": 1,
+          "bucket": "CONSUMPTION",
+          "amount": "25000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "25000.00",
+          "movement_credit": "0.00",
+          "closing_debit": "25000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 14,
+          "account_code": "6122",
+          "account_name": "6122",
+          "account_class": "6",
+          "rule_id": 114,
+          "rule_version": 1,
+          "bucket": "CONSUMPTION",
+          "amount": "0.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "1000.00",
+          "movement_credit": "1000.00",
+          "closing_debit": "0.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 7,
+          "account_code": "6171",
+          "account_name": "6171",
+          "account_class": "6",
+          "rule_id": 107,
+          "rule_version": 1,
+          "bucket": "PERSONNEL",
+          "amount": "10000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "10000.00",
+          "movement_credit": "0.00",
+          "closing_debit": "10000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 8,
+          "account_code": "6193",
+          "account_name": "6193",
+          "account_class": "6",
+          "rule_id": 108,
+          "rule_version": 1,
+          "bucket": "OP_DEPR",
+          "amount": "5000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "5000.00",
+          "movement_credit": "0.00",
+          "closing_debit": "5000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 11,
+          "account_code": "6311",
+          "account_name": "6311",
+          "account_class": "6",
+          "rule_id": 111,
+          "rule_version": 1,
+          "bucket": "FIN_OUT",
+          "amount": "2000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "2000.00",
+          "movement_credit": "0.00",
+          "closing_debit": "2000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 12,
+          "account_code": "6701",
+          "account_name": "6701",
+          "account_class": "6",
+          "rule_id": 112,
+          "rule_version": 1,
+          "bucket": "TAX",
+          "amount": "4000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "4000.00",
+          "movement_credit": "0.00",
+          "closing_debit": "4000.00",
+          "closing_credit": "0.00"
+        },
+        {
+          "account_id": 10,
+          "account_code": "7121",
+          "account_name": "7121",
+          "account_class": "7",
+          "rule_id": 110,
+          "rule_version": 1,
+          "bucket": "PROD_SALES",
+          "amount": "80000.00",
+          "opening_debit": "0.00",
+          "opening_credit": "0.00",
+          "movement_debit": "0.00",
+          "movement_credit": "80000.00",
+          "closing_debit": "0.00",
+          "closing_credit": "80000.00"
+        }
+      ],
+      "bilan": {
+        "fixed_assets_net": "25000.00",
+        "current_assets_ex_cash": "30000.00",
+        "cash_assets": "104000.00",
+        "total_assets": "159000.00",
+        "equity_including_result": "134000.00",
+        "permanent_funding": "134000.00",
+        "current_liabilities_ex_cash": "25000.00",
+        "cash_liabilities": "0.00",
+        "total_liabilities": "159000.00",
+        "balance_gap": "0.00"
+      },
+      "cpc": {
+        "operating_income": "80000.00",
+        "operating_expenses": "40000.00",
+        "operating_result": "40000.00",
+        "financial_income": "0.00",
+        "financial_expenses": "2000.00",
+        "financial_result": "-2000.00",
+        "current_result": "38000.00",
+        "noncurrent_income": "0.00",
+        "noncurrent_expenses": "0.00",
+        "noncurrent_result": "0.00",
+        "pretax_result": "38000.00",
+        "income_tax": "4000.00",
+        "net_result": "34000.00",
+        "sales": "80000.00"
+      },
+      "esg": {
+        "trade_margin": "0.00",
+        "production": "80000.00",
+        "consumption": "25000.00",
+        "value_added": "55000.00",
+        "gross_operating_surplus": "45000.00",
+        "operating_result": "40000.00",
+        "financial_result": "-2000.00",
+        "current_result": "38000.00",
+        "noncurrent_result": "0.00",
+        "net_result": "34000.00"
+      },
+      "financial_masses": {
+        "FP": "134000.00",
+        "AI": "25000.00",
+        "FRF": "109000.00",
+        "AC": "30000.00",
+        "PC": "25000.00",
+        "BFG": "5000.00",
+        "TA": "104000.00",
+        "TP": "0.00",
+        "TN": "104000.00"
+      },
+      "etic_workpaper": {
+        "status": "documentary_inputs_required",
+        "indicative_account_rows": [
+          {
+            "section_indicative": "immobilisations",
+            "account_id": 2,
+            "account_code": "2351",
+            "opening_debit": "0.00",
+            "opening_credit": "0.00",
+            "movement_debit": "30000.00",
+            "movement_credit": "0.00",
+            "closing_debit": "30000.00",
+            "closing_credit": "0.00"
+          },
+          {
+            "section_indicative": "amortissements",
+            "account_id": 9,
+            "account_code": "2835",
+            "opening_debit": "0.00",
+            "opening_credit": "0.00",
+            "movement_debit": "0.00",
+            "movement_credit": "5000.00",
+            "closing_debit": "0.00",
+            "closing_credit": "5000.00"
+          },
+          {
+            "section_indicative": "creances",
+            "account_id": 3,
+            "account_code": "3421",
+            "opening_debit": "0.00",
+            "opening_credit": "0.00",
+            "movement_debit": "80000.00",
+            "movement_credit": "50000.00",
+            "closing_debit": "30000.00",
+            "closing_credit": "0.00"
+          },
+          {
+            "section_indicative": "dettes",
+            "account_id": 4,
+            "account_code": "4411",
+            "opening_debit": "0.00",
+            "opening_credit": "0.00",
+            "movement_debit": "0.00",
+            "movement_credit": "25000.00",
+            "closing_debit": "0.00",
+            "closing_credit": "25000.00"
+          }
+        ],
+        "required_evidence": {
+          "METHODES": "Methodes comptables, derogations, changements de methodes",
+          "IMMOBILISATIONS": "Registre des immobilisations, acquisitions, cessions, amortissements",
+          "PROVISIONS": "Dotations, reprises et justifications des provisions",
+          "ECHEANCES": "Echeanciers contractuels des creances et des dettes",
+          "ENGAGEMENTS": "Suretes et engagements hors bilan, pieces juridiques",
+          "RESULTAT": "Decision d affectation du resultat et justificatifs",
+          "AUTRES": "Autres informations significatives et annexes applicables au secteur"
+        }
+      },
+      "caf": null,
+      "autofinancement": null,
+      "funding_gross_flows": null
+    },
+    "caf": {
+      "recipe_only": true,
+      "production_authorized": false,
+      "status": "draft_documented",
+      "company_id": 1,
+      "fiscal_year_id": 2025,
+      "currency": "MAD",
+      "closure_request_id": "v5close_year",
+      "result_request_id": "v5result_close",
+      "source_sha256": "be6fc42c6e0e53f88fb3ccbedd88bd4e972dd8f8cc5be2dee20ae119c1c54feb",
+      "review_sha256": "8fbdd215ea1af170e577d3a2f4c4e10b09d1f8c1f38c137b8b95024c2354ff64",
+      "classification_evidence": "Synthetic classification review",
+      "distribution_evidence": "Synthetic distribution completeness review",
+      "net_result": "34000.00",
+      "operating_dotations": "5000.00",
+      "financial_dotations": "0.00",
+      "noncurrent_dotations": "0.00",
+      "operating_reversals": "0.00",
+      "financial_reversals": "0.00",
+      "noncurrent_reversals": "0.00",
+      "disposal_nbv": "0.00",
+      "disposal_proceeds": "0.00",
+      "caf": "39000.00",
+      "distributions": "0.00",
+      "autofinancement": "39000.00",
+      "classification_trace": [
+        {
+          "account_id": 8,
+          "account_code": "6193",
+          "mapping_rule_id": 108,
+          "mapping_rule_version": 1,
+          "treatment": "eligible",
+          "row": "operating_dotations",
+          "amount": "5000.00",
+          "evidence_ref": "Synthetic reviewed account"
+        }
+      ],
+      "distribution_trace": [],
+      "note": "Analytical workpaper; review evidence and mixed accounts. CAF is not cash flow."
+    },
+    "funding": null,
+    "etic": {
+      "recipe_only": true,
+      "production_authorized": false,
+      "published": false,
+      "complete_etic": false,
+      "company_id": 1,
+      "fiscal_year_id": 2025,
+      "cutoff": "2025-12-31",
+      "currency": "MAD",
+      "status": "draft_partial",
+      "source_sha256": "be6fc42c6e0e53f88fb3ccbedd88bd4e972dd8f8cc5be2dee20ae119c1c54feb",
+      "evidence_sha256": "a5589c070e4f180fa28922defc9e9d983967f35d6dc5ee7ec29dd4676b2288aa",
+      "review_sha256": "97822eafd4facbdf6bb901099d247ac5fc132d9e23835d4cb0c40ab2c090874b",
+      "closure_request_id": "v5close_year",
+      "result_request_id": "v5result_close",
+      "mapping_version": 1,
+      "review_reference": "Synthetic annual review",
+      "sections": [
+        {
+          "section": "immobilisations",
+          "accounts": 1,
+          "reconciled": 1,
+          "status": "reconciled_in_scope"
+        },
+        {
+          "section": "amortissements",
+          "accounts": 1,
+          "reconciled": 1,
+          "status": "reconciled_in_scope"
+        },
+        {
+          "section": "provisions",
+          "accounts": 0,
+          "reconciled": 0,
+          "status": "no_source_account"
+        },
+        {
+          "section": "creances",
+          "accounts": 1,
+          "reconciled": 1,
+          "status": "reconciled_in_scope"
+        },
+        {
+          "section": "dettes",
+          "accounts": 1,
+          "reconciled": 1,
+          "status": "reconciled_in_scope"
+        }
+      ],
+      "rows": [
+        {
+          "section": "immobilisations",
+          "account_id": 2,
+          "account_code": "2351",
+          "account_name": "2351",
+          "mapping_rule_id": 102,
+          "mapping_rule_version": 1,
+          "opening": "0.00",
+          "closing": "30000.00",
+          "movement_in": "30000.00",
+          "movement_out": "0.00",
+          "declared": {
+            "acquisitions": "30000.00",
+            "transfers_in": "0.00",
+            "other_in": "0.00",
+            "disposals": "0.00",
+            "transfers_out": "0.00",
+            "other_out": "0.00"
+          },
+          "document_id": 11,
+          "calculated": "30000.00",
+          "closing_gap": "0.00",
+          "movement_in_gap": "0.00",
+          "movement_out_gap": "0.00",
+          "unknown_maturity": null,
+          "status": "reconciled"
+        },
+        {
+          "section": "amortissements",
+          "account_id": 9,
+          "account_code": "2835",
+          "account_name": "2835",
+          "mapping_rule_id": 109,
+          "mapping_rule_version": 1,
+          "opening": "0.00",
+          "closing": "5000.00",
+          "movement_in": "5000.00",
+          "movement_out": "0.00",
+          "declared": {
+            "dotations": "5000.00",
+            "other_in": "0.00",
+            "disposals": "0.00",
+            "other_out": "0.00"
+          },
+          "document_id": 11,
+          "calculated": "5000.00",
+          "closing_gap": "0.00",
+          "movement_in_gap": "0.00",
+          "movement_out_gap": "0.00",
+          "unknown_maturity": null,
+          "status": "reconciled"
+        },
+        {
+          "section": "creances",
+          "account_id": 3,
+          "account_code": "3421",
+          "account_name": "3421",
+          "mapping_rule_id": 103,
+          "mapping_rule_version": 1,
+          "opening": "0.00",
+          "closing": "30000.00",
+          "movement_in": "80000.00",
+          "movement_out": "50000.00",
+          "declared": {
+            "overdue": "0.00",
+            "within_year": "30000.00",
+            "beyond_year": "0.00",
+            "unknown": "0.00"
+          },
+          "document_id": 11,
+          "calculated": "30000.00",
+          "closing_gap": "0.00",
+          "movement_in_gap": null,
+          "movement_out_gap": null,
+          "unknown_maturity": "0.00",
+          "status": "reconciled"
+        },
+        {
+          "section": "dettes",
+          "account_id": 4,
+          "account_code": "4411",
+          "account_name": "4411",
+          "mapping_rule_id": 104,
+          "mapping_rule_version": 1,
+          "opening": "0.00",
+          "closing": "25000.00",
+          "movement_in": "25000.00",
+          "movement_out": "0.00",
+          "declared": {
+            "overdue": "0.00",
+            "within_year": "25000.00",
+            "beyond_year": "0.00",
+            "unknown": "0.00"
+          },
+          "document_id": 11,
+          "calculated": "25000.00",
+          "closing_gap": "0.00",
+          "movement_in_gap": null,
+          "movement_out_gap": null,
+          "unknown_maturity": "0.00",
+          "status": "reconciled"
+        }
+      ],
+      "notes": [
+        {
+          "code": "methods",
+          "status": "documented",
+          "text": "Synthetic historical cost method",
+          "document_id": 11
+        },
+        {
+          "code": "derogations",
+          "status": "not_applicable",
+          "text": "Synthetic review: none",
+          "document_id": 11
+        },
+        {
+          "code": "method_changes",
+          "status": "missing",
+          "text": null,
+          "document_id": null
+        },
+        {
+          "code": "subsequent_events",
+          "status": "missing",
+          "text": null,
+          "document_id": null
+        },
+        {
+          "code": "other_significant_information",
+          "status": "missing",
+          "text": null,
+          "document_id": null
+        }
+      ],
+      "documents": [
+        {
+          "document_id": 11,
+          "company_id": 1,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_on": "2026-01-05"
+        },
+        {
+          "document_id": 12,
+          "company_id": 1,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "issued_on": "2025-01-01"
+        }
+      ],
+      "guarantees": {
+        "rows": [
+          {
+            "guarantee_id": 91,
+            "company_id": 1,
+            "direction": "given",
+            "amount": "1000.00",
+            "currency": "MAD",
+            "start_date": "2025-01-01",
+            "expiry_date": "2026-01-01",
+            "document_id": 12,
+            "row_version": 2,
+            "guarantee_type": "Synthetic guarantee"
+          }
+        ],
+        "selected_totals": {
+          "given": "1000.00",
+          "received": "0.00"
+        },
+        "historical_snapshot_verified": false
+      },
+      "other_commitments": {
+        "rows": [
+          {
+            "reference": "SYN-01",
+            "kind": "purchase_commitment",
+            "direction": "given",
+            "amount": "500.00",
+            "document_id": 11,
+            "description": "Synthetic purchase contract"
+          },
+          {
+            "reference": "SYN-02",
+            "kind": "sale_commitment",
+            "direction": "received",
+            "amount": "600.00",
+            "document_id": 11,
+            "description": "Synthetic sales contract"
+          }
+        ],
+        "declared_totals": {
+          "given": "500.00",
+          "received": "600.00"
+        },
+        "review_document_id": 11,
+        "completeness_verified": false
+      },
+      "excluded_accounts": [
+        {
+          "account_id": 1,
+          "account_code": "1111"
+        },
+        {
+          "account_id": 5,
+          "account_code": "5141"
+        },
+        {
+          "account_id": 13,
+          "account_code": "5161"
+        },
+        {
+          "account_id": 6,
+          "account_code": "6121"
+        },
+        {
+          "account_id": 14,
+          "account_code": "6122"
+        },
+        {
+          "account_id": 7,
+          "account_code": "6171"
+        },
+        {
+          "account_id": 8,
+          "account_code": "6193"
+        },
+        {
+          "account_id": 11,
+          "account_code": "6311"
+        },
+        {
+          "account_id": 12,
+          "account_code": "6701"
+        },
+        {
+          "account_id": 10,
+          "account_code": "7121"
+        }
+      ],
+      "note": "Indicative net-account review. Gross underlying items, fixed asset register, document contents and statutory ETIC completeness not verified. Guarantee register is current and selected; no combined commitment totals or historical certification.",
+      "digest": "936e521856fbbb6e21fd2aed697bfd7d88bff46d27e680bbbba6a0f9a1c90d40"
+    },
+    "previous": null
+  },
+  "blockers": [
+    {
+      "code": "REGULATORY_REVIEW",
+      "detail": "Modele CGNC analytique, non certifie."
+    },
+    {
+      "code": "ETIC_PARTIAL",
+      "detail": "ETIC reglementaire et exhaustivite des pieces non verifiees."
+    },
+    {
+      "code": "PHYSICAL_ACCEPTANCE",
+      "detail": "Recette et provenance physique non prouvees par ce dossier local."
+    },
+    {
+      "code": "APPROVAL_REQUIRED",
+      "detail": "Revue independante, approbation et publication authentifiees non implementees."
+    },
+    {
+      "code": "FUNDING_COMPARATIVE_MISSING",
+      "detail": "Exercice comparatif et flux documentes absents."
+    },
+    {
+      "code": "ETIC_NOTE_MISSING",
+      "detail": "method_changes"
+    },
+    {
+      "code": "ETIC_NOTE_MISSING",
+      "detail": "subsequent_events"
+    },
+    {
+      "code": "ETIC_NOTE_MISSING",
+      "detail": "other_significant_information"
+    },
+    {
+      "code": "ETIC_SECTION_REVIEW",
+      "detail": "provisions"
+    }
+  ],
+  "integrity_note": "Empreinte de contenu, pas signature, approbation ni preuve de stockage durable.",
+  "package_sha256": "939a7d99f8ee788fe582daeb3a354662a6b36daff1f8ebec114bbd071fa03526"
+}

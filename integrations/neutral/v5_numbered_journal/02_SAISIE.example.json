@@ -1,0 +1,12 @@
+{
+  "company_id": 1,
+  "request_id": "v5auto_synthetic_001",
+  "journal_id": 1,
+  "period_id": 1,
+  "accounting_date": "2028-01-15",
+  "label": "Ecriture fictive de recette",
+  "lines": [
+    {"account_id": 1, "label": "Debit fictif", "debit": 125.25, "credit": 0},
+    {"account_id": 2, "label": "Credit fictif", "debit": 0, "credit": 125.25}
+  ]
+}

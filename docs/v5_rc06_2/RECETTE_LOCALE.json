@@ -1,0 +1,236 @@
+{
+  "count": 79,
+  "checks": [
+    "typed decimal exact",
+    "leading zeros kept",
+    "null/false/zero distinct",
+    "date typed",
+    "numeric normalization exact",
+    "rounding difference retained",
+    "nonfinite decimal",
+    "nonfinite float",
+    "typed date normalization",
+    "bool cannot be integer",
+    "generic stage verified",
+    "duplicate staging identity",
+    "duplicate staging edge",
+    "missing parent",
+    "cross workspace parent",
+    "cross revision parent",
+    "wrong target table",
+    "null stage identity",
+    "cycle and downstream explicitly blocked",
+    "source unchanged in memory",
+    "one approved entry three lines",
+    "exact journal totals",
+    "official ledger not used",
+    "draft entry excluded",
+    "no invented target IDs",
+    "late invoice axis preserved",
+    "invoice line generated amounts",
+    "line analytical axis",
+    "source ID retained separately",
+    "entry parent source key",
+    "no approval transfer",
+    "monetary checks include invoice payment ledger",
+    "all fields classified",
+    "all staged references",
+    "dependency frontier covers all",
+    "customization manifests",
+    "custom source field retained only",
+    "trimmed source not counted exact",
+    "duplicate archived ID",
+    "wrong source reference",
+    "invalid tax rate",
+    "invalid quantity",
+    "cycle rejected by actual analytic engine",
+    "three frozen dossiers",
+    "empty dossier blocked",
+    "same source ID distinct dossier tokens",
+    "revision scoped key",
+    "all records classified globally",
+    "18 table hashes, sessions separate",
+    "source untouched",
+    "no normalized writes",
+    "public count summary excludes identities",
+    "exact independent regeneration",
+    "changed plan digest",
+    "rehashed tampered plan",
+    "CLI refuses missing acknowledgements",
+    "CLI reports blocked workspace distinct exit",
+    "private plan equals in-process plan",
+    "private mode",
+    "CLI verification",
+    "CLI refuses overwrite",
+    "source symlink refused",
+    "relative source refused",
+    "nonempty WAL refused",
+    "public source refused",
+    "public plan refused",
+    "tampered register refused",
+    "source untouched after failures",
+    "imported bank cheque zeros preserved",
+    "balance exact source check",
+    "bank exact source check",
+    "no draft ledger totals",
+    "83 multi-sector candidate rows",
+    "189 multi-sector references",
+    "land title exact",
+    "aid payment references",
+    "large integer exact",
+    "risk boolean preserved",
+    "commercial allocations carried"
+  ],
+  "synthetic_summary": {
+    "contract": "diavifin.v5.rc062.transfer-plan.v1",
+    "workspace_count": 3,
+    "prepared_workspaces": 2,
+    "blocked_workspaces": 1,
+    "row_counts": {
+      "projection_candidate": 50,
+      "ledger_excluded_preserve": 3,
+      "unmapped_preserve": 5,
+      "blocked_preserve": 0
+    },
+    "field_counts": {
+      "reference_prepared": 36,
+      "exact_value": 216,
+      "empty_source": 15,
+      "exact_normalization": 45,
+      "retained_unmapped_field": 7,
+      "changed_preserve_original": 22,
+      "retained_unprojected_row": 42,
+      "retained_blocked_workspace": 0
+    },
+    "staged_identities": 50,
+    "staged_references": 84,
+    "dependency_blocked_rows": 0,
+    "ledger_by_workspace": [
+      {
+        "entries": 1,
+        "lines": 3,
+        "debit": "1200.0000",
+        "credit": "1200.0000",
+        "official_posting": false
+      },
+      {
+        "entries": 0,
+        "lines": 0,
+        "debit": "0",
+        "credit": "0",
+        "official_posting": false
+      }
+    ],
+    "monetary_rows_checked": 11,
+    "preserved_storage_tables": 18,
+    "source_unchanged": true,
+    "normalized_rows_written": 0,
+    "postgresql_executed": false,
+    "production_authorized": false
+  },
+  "additional_imported_fixture": {
+    "row_counts": {
+      "projection_candidate": 33,
+      "ledger_excluded_preserve": 9,
+      "unmapped_preserve": 2
+    },
+    "monetary_controls": {
+      "rows_by_kind": {
+        "balance_lines": 3,
+        "bank_transactions": 3,
+        "invoice_lines": 3,
+        "operations.invoice_due": 2,
+        "treasury.payment": 2
+      },
+      "rows_checked": 13,
+      "sql_readback_verified": false
+    }
+  },
+  "additional_commercial_fixture": {
+    "row_counts": {
+      "projection_candidate": 21
+    },
+    "monetary_controls": {
+      "rows_by_kind": {
+        "invoice_lines": 4,
+        "operations.invoice_due": 2,
+        "treasury.payment": 2
+      },
+      "rows_checked": 8,
+      "sql_readback_verified": false
+    }
+  },
+  "additional_multisector_fixture": {
+    "row_counts": {
+      "projection_candidate": 83
+    },
+    "staging": {
+      "identity_rows": 83,
+      "reference_edges": 189,
+      "foreign_key_check": "passed",
+      "scope": "generic_sqlite_identity_graph_only"
+    }
+  },
+  "version": "5.0 RC06.2",
+  "base": "5.0 RC06.1",
+  "scope": "offline synthetic SQLite; logical transform and generic identity graph; no physical PostgreSQL",
+  "regressions": [
+    {
+      "script": "test_migration_map_rc061.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC06.1: 48 checks; synthetic frozen-copy diagnostic: {'projection_candidate': 34, 'blocked_preserve': 0, 'unmapped_preserve': 2, 'ledger_excluded_preserve': 9}\n"
+    },
+    {
+      "script": "test_migration_preservation_v4rc15.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"blocked\": 1, \"documents_verified\": 1, \"prepared\": 2, \"record_counts\": {\"blocked_preserve\": 0, \"ledger_excluded_preserve\": 9, \"projection_candidate\": 34, \"unmapped_preserve\": 2}, \"record_events\": 46, \"records\": 45, \"rows_compared\": 127, \"sessions_revoked\": 4, \"tables_compared\": 18, \"versions\": 12, \"workspaces\": 3}\nPASS RC15: all workspaces, exact non-session table parity, encrypted documents, policies, blocked projection coverage, portable backup, stale source and tamper rejection; no PostgreSQL or normalized writes.\n"
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS eight invalid analytic source cases rejected\nPASS injected corruptions rejected with atomic rollback: 17\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL combined transaction: run isolated unified profile\nPASS RC31.2 API, single source revision, exact proposal provenance, exclusion of draft, no duplicate IDs, stale and authorization controls\n"
+    },
+    {
+      "script": "test_commercial_projection_rc21.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC21: 19-table column contracts, commercial plan, exact totals, original invoice order, status provenance, 12 invalid cases, scope/pagination/staleness in SQLite query fixture\nSKIP actual PostgreSQL transfer and RLS (no disposable server configured)\n"
+    },
+    {
+      "script": "test_budget_projection_rc321f.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS invalid budget source cases rejected: 8\nPASS injected corruptions rejected with atomic rollback: 26\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL budget projection and post-commit reader: run isolated budget-unified profile\nPASS RC32.1F scenario/budget projection, exact six comparisons including approved/working and budget/forecast, source approvals preserved only as metadata\n"
+    },
+    {
+      "script": "test_accounting_cutover_preflight_v4rc22.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS injected corruptions rejected with atomic rollback: 12\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS source-only accounting dependencies; statement/balance selection, incomplete mapping, duplicate period, archived records, dates, amounts, overallocations and unresolved links; exact SQL readback, 5 target corruptions, stale revision, no writes\n"
+    },
+    {
+      "script": "test_cutover_readiness_rc321h.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS injected corruptions rejected with atomic rollback: 26\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS RC32.1H: coverage and exclusions, real isolated restore, all non-session tables, source unchanged, no overwrite, blocked invalid source, simulated target binding; PostgreSQL NOT executed.\nSynthetic inventory: {'projection_candidate': 68, 'unmapped_preserve': 4, 'ledger_excluded_preserve': 6} tables compared: 18 rows compared: 265\n"
+    },
+    {
+      "script": "test_operational_bi_v4rc8.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS V4 RC8: imported journal, balance, invoices, payments, VAT, bank and receipts; approved versus pending; exact CSV, cross-dossier keys, stale/revoked denial and analytical sources.\n"
+    },
+    {
+      "script": "test_normalized_pg_adapter_rc054.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 62, \"labels\": [\"SQLite reference exact report\", \"Zero bank gap retains residuals\", \"Parity replay\", \"No go\", \"Reference origin not asserted\", \"Invalid request company_id\", \"Invalid request fiscal_year_id\", \"Invalid request start_date\", \"Invalid request end_date\", \"Invalid request bank_account_ids\", \"Invalid request bank_account_ids\", \"Invalid request bank_account_ids\", \"Invalid request include_aging\", \"Invalid request sql\", \"Duplicate JSON\", \"Unknown report scope\", \"Missing aging\", \"Missing bank\", \"Unexpected bank\", \"Partial fiscal year\", \"Self-consistent aging wrong entry\", \"Self-consistent aging wrong line\", \"Self-consistent aging wrong balance\", \"Self-consistent bank wrong id\", \"Self-consistent bank wrong entry_id\", \"Self-consistent bank wrong entry_number\", \"Self-consistent bank wrong label\", \"Self-consistent bank wrong date\", \"Exact parity catches valid alternative bank reference\", \"Rehashed altered scope\", \"Target blocked DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DATABASE_URL\", \"Transport exact parity\", \"Rollback and dispose\", \"Fixed parameterized SQL\", \"Runtime db\", \"Runtime version\", \"Runtime login\", \"Runtime active_role\", \"Runtime rolsuper\", \"Runtime rolbypassrls\", \"Runtime rolcreaterole\", \"Runtime rolcreatedb\", \"Runtime rolreplication\", \"Runtime rolcanlogin\", \"Runtime isolation\", \"Runtime read_only\", \"Role []\", \"Role ['diavifin_v5_rc054_reader', 'other']\", \"Role ['diavifin_v5_bank_operator']\", \"Privilege or pilot 0\", \"Privilege or pilot 1\", \"Privilege or pilot 2\", \"Privilege or pilot 3\", \"Routine allowlist [101, 102]\", \"Routine allowlist [101, 102, 103, 104]\", \"SQL failure rolls back\", \"Failure cleanup\", \"No table grant or application mutation\"], \"reference_sha256\": \"d471284677b33a27cb1fdb6e01141508b19758886034d17441cceeb448a6d202\", \"physical_postgresql_verified\": false, \"production_authorized\": false}\n"
+    }
+  ],
+  "scripts_passed": 10,
+  "scripts_planned": 10,
+  "production_authorized": false
+}

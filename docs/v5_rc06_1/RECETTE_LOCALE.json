@@ -1,0 +1,266 @@
+{
+  "checks": [
+    "deterministic mapping",
+    "RC05.4 role step distinct from Alpha schema",
+    "reference counts",
+    "standard forms unique",
+    "fields unique",
+    "complete source coverage",
+    "form path classes",
+    "metadata delta forms",
+    "metadata delta fields",
+    "pilot tables classified",
+    "sessions revoke",
+    "no migration promise",
+    "entry not official ledger",
+    "line not official ledger",
+    "separate no target insertion",
+    "identity-bound form",
+    "documents metadata only",
+    "reconciliation rollback only",
+    "no field transfer proof",
+    "legacy field alias",
+    "foreign key on ledger field",
+    "all target tables in SCC",
+    "parent before child across SCC",
+    "cycles explicitly marked",
+    "self reference marked",
+    "invalid foreign key endpoint",
+    "real frozen source unchanged",
+    "three workspaces incl empty",
+    "same record id across workspaces counted separately",
+    "all records classified",
+    "all forms reconciled",
+    "all storage tables accounted except sessions",
+    "unapproved ledger excluded",
+    "no IDs or names disclosed",
+    "diagnostic not backup nor migration",
+    "failed plans preserve all records",
+    "no raw failure values",
+    "reject symlink",
+    "reject relative path",
+    "reject public source",
+    "reject nonempty sidecar",
+    "reject source register tampering",
+    "cli requires explicit offline opt-in",
+    "cli private diagnostic",
+    "cli exact result",
+    "private output mode",
+    "cli refuses overwrite",
+    "source still intact after rejection paths"
+  ],
+  "count": 48,
+  "synthetic_diagnostic": {
+    "contract": "diavifin.v5.rc061.migration-map.v1",
+    "scope": "private_frozen_copy_diagnostic",
+    "source_sha256": "8cf23f0dd42bacedb7c13de59f41136b87a5837d054cba56000ec9e32d8c210c",
+    "source_unchanged": true,
+    "workspace_count": 3,
+    "plans_prepared": 2,
+    "plans_blocked": 1,
+    "record_count": 45,
+    "record_counts": {
+      "projection_candidate": 34,
+      "unmapped_preserve": 2,
+      "ledger_excluded_preserve": 9,
+      "blocked_preserve": 0
+    },
+    "rows_by_form": {
+      "accounting.account": {
+        "projection_candidate": 3
+      },
+      "accounting.balance_line": {
+        "projection_candidate": 3
+      },
+      "accounting.balance_snapshot": {
+        "projection_candidate": 1
+      },
+      "accounting.journal": {
+        "unmapped_preserve": 2
+      },
+      "accounting.journal_entry": {
+        "ledger_excluded_preserve": 3
+      },
+      "accounting.journal_line": {
+        "ledger_excluded_preserve": 6
+      },
+      "core.company": {
+        "projection_candidate": 2
+      },
+      "core.fiscal_year": {
+        "projection_candidate": 1
+      },
+      "core.period": {
+        "projection_candidate": 2
+      },
+      "imports.batch": {
+        "projection_candidate": 5
+      },
+      "operations.invoice": {
+        "projection_candidate": 2
+      },
+      "operations.invoice_due": {
+        "projection_candidate": 2
+      },
+      "operations.invoice_line": {
+        "projection_candidate": 3
+      },
+      "operations.party": {
+        "projection_candidate": 2
+      },
+      "treasury.bank_account": {
+        "projection_candidate": 1
+      },
+      "treasury.bank_statement": {
+        "projection_candidate": 1
+      },
+      "treasury.bank_transaction": {
+        "projection_candidate": 3
+      },
+      "treasury.cash_account": {
+        "projection_candidate": 1
+      },
+      "treasury.payment": {
+        "projection_candidate": 2
+      }
+    },
+    "dossiers": [
+      {
+        "number": 1,
+        "revision": 7,
+        "status": "projection_plan_prepared",
+        "row_counts": {
+          "projection_candidate": 33,
+          "unmapped_preserve": 2,
+          "ledger_excluded_preserve": 9
+        },
+        "omitted_nonempty_base_occurrences": 21,
+        "approved_entries_in_projection": 0,
+        "approved_lines_in_projection": 0
+      },
+      {
+        "number": 2,
+        "revision": 1,
+        "status": "projection_plan_prepared",
+        "row_counts": {
+          "projection_candidate": 1
+        },
+        "omitted_nonempty_base_occurrences": 0,
+        "approved_entries_in_projection": 0,
+        "approved_lines_in_projection": 0
+      },
+      {
+        "number": 3,
+        "revision": 0,
+        "status": "projection_plan_blocked",
+        "row_counts": {
+          "blocked_preserve": 0
+        },
+        "omitted_nonempty_base_occurrences": null,
+        "approved_entries_in_projection": null,
+        "approved_lines_in_projection": null
+      }
+    ],
+    "preserved_storage_table_counts": {
+      "pilot_admin_events": 5,
+      "pilot_financial_proofs": 0,
+      "pilot_login_limits": 0,
+      "pilot_memberships": 5,
+      "pilot_mfa_credentials": 0,
+      "pilot_read_policies": 0,
+      "pilot_record_checkpoints": 3,
+      "pilot_record_events": 45,
+      "pilot_records": 45,
+      "pilot_team_events": 0,
+      "pilot_team_tasks": 0,
+      "pilot_users": 4,
+      "pilot_vault_documents": 0,
+      "pilot_vault_events": 0,
+      "pilot_versions": 11,
+      "pilot_workflow_policies": 0,
+      "pilot_workspaces": 3,
+      "pilot_write_policies": 0
+    },
+    "sessions_to_revoke_on_restore": 4,
+    "all_records_classified": true,
+    "source_of_truth": "pilot_register",
+    "source_backup_verified": false,
+    "production_authorized": false,
+    "postgresql_executed": false,
+    "rows_migrated": 0,
+    "required_next_gates": [
+      "separate_rehearsals",
+      "field_value_and_custom_mapping",
+      "frozen_backup_and_restore",
+      "physical_postgresql_and_rls",
+      "exact_target_readback",
+      "delta_and_rollback",
+      "business_acceptance_and_written_authorization"
+    ]
+  },
+  "version": "5.0 RC06.1",
+  "scope": "synthetic offline source + static DDL + static Chromium report",
+  "browser_checks": 12,
+  "browser_status": "passed",
+  "historical_scripts": [
+    {
+      "script": "test_v5_rc02_audit.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS cumulative static inventory: 162 tables, 2507 columns, 778 ordered FKs, 365 keys; deterministic read-only SQL; no physical PostgreSQL"
+    },
+    {
+      "script": "test_v5_preflight.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS 150 tables, 2402 columns, 727 ordered FKs, 346 distinct unique key shapes, 115 form matrix, deterministic read-only SQL, V5 acceptance checklist; PostgreSQL not executed"
+    },
+    {
+      "script": "test_catalog_reconciliation_v4rc22.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS 115 forms, 1645 mapped fields, 8 missing definitions, 52 missing fields, 8 family links; SQLite uniqueness, preservation, rollback and reapplication; PostgreSQL not executed"
+    },
+    {
+      "script": "test_unified_projection_rc312.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS eight invalid analytic source cases rejected\nPASS injected corruptions rejected with atomic rollback: 17\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nSKIP PostgreSQL combined transaction: run isolated unified profile\nPASS RC31.2 API, single source revision, exact proposal provenance, exclusion of draft, no duplicate IDs, stale and authorization controls"
+    },
+    {
+      "script": "test_cutover_readiness_rc321h.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS injected corruptions rejected with atomic rollback: 26\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS RC32.1H: coverage and exclusions, real isolated restore, all non-session tables, source unchanged, no overwrite, blocked invalid source, simulated target binding; PostgreSQL NOT executed.\nSynthetic inventory: {'projection_candidate': 68, 'unmapped_preserve': 4, 'ledger_excluded_preserve': 6} tables compared: 18 rows compared: 265"
+    },
+    {
+      "script": "test_migration_preservation_v4rc15.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"blocked\": 1, \"documents_verified\": 1, \"prepared\": 2, \"record_counts\": {\"blocked_preserve\": 0, \"ledger_excluded_preserve\": 9, \"projection_candidate\": 34, \"unmapped_preserve\": 2}, \"record_events\": 46, \"records\": 45, \"rows_compared\": 127, \"sessions_revoked\": 4, \"tables_compared\": 18, \"versions\": 12, \"workspaces\": 3}\nPASS RC15: all workspaces, exact non-session table parity, encrypted documents, policies, blocked projection coverage, portable backup, stale source and tamper rejection; no PostgreSQL or normalized writes."
+    },
+    {
+      "script": "test_normalized_pg_adapter_rc054.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 62, \"labels\": [\"SQLite reference exact report\", \"Zero bank gap retains residuals\", \"Parity replay\", \"No go\", \"Reference origin not asserted\", \"Invalid request company_id\", \"Invalid request fiscal_year_id\", \"Invalid request start_date\", \"Invalid request end_date\", \"Invalid request bank_account_ids\", \"Invalid request bank_account_ids\", \"Invalid request bank_account_ids\", \"Invalid request include_aging\", \"Invalid request sql\", \"Duplicate JSON\", \"Unknown report scope\", \"Missing aging\", \"Missing bank\", \"Unexpected bank\", \"Partial fiscal year\", \"Self-consistent aging wrong entry\", \"Self-consistent aging wrong line\", \"Self-consistent aging wrong balance\", \"Self-consistent bank wrong id\", \"Self-consistent bank wrong entry_id\", \"Self-consistent bank wrong entry_number\", \"Self-consistent bank wrong label\", \"Self-consistent bank wrong date\", \"Exact parity catches valid alternative bank reference\", \"Rehashed altered scope\", \"Target blocked DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DATABASE_URL\", \"Transport exact parity\", \"Rollback and dispose\", \"Fixed parameterized SQL\", \"Runtime db\", \"Runtime version\", \"Runtime login\", \"Runtime active_role\", \"Runtime rolsuper\", \"Runtime rolbypassrls\", \"Runtime rolcreaterole\", \"Runtime rolcreatedb\", \"Runtime rolreplication\", \"Runtime rolcanlogin\", \"Runtime isolation\", \"Runtime read_only\", \"Role []\", \"Role ['diavifin_v5_rc054_reader', 'other']\", \"Role ['diavifin_v5_bank_operator']\", \"Privilege or pilot 0\", \"Privilege or pilot 1\", \"Privilege or pilot 2\", \"Privilege or pilot 3\", \"Routine allowlist [101, 102]\", \"Routine allowlist [101, 102, 103, 104]\", \"SQL failure rolls back\", \"Failure cleanup\", \"No table grant or application mutation\"], \"reference_sha256\": \"d471284677b33a27cb1fdb6e01141508b19758886034d17441cceeb448a6d202\", \"physical_postgresql_verified\": false, \"production_authorized\": false}"
+    },
+    {
+      "script": "test_integration_center_rc055.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC05.5 API: 52 checks; API denied 401, page denied 401, API denied 404, page denied 404, no implicit review, all routes registered, blockers explicit, no cache, no mutation, catalogue navigation, portal navigation, return navigation accounting-center, return navigation commercial-center, return navigation management-center, return navigation finance-center, return navigation form-center, invalid request {'year_id': 'fy'}, invalid request {'scenario_id': 'budget26', 'revision': 24}, invalid request {'year_id': 'unknown', 'revision': 24}, invalid request {'year_id': 'fy', 'revision': 23}, invalid request {'year_id': 'fy', 'revision': 24, 'scenario_id': 'budget26'}, invalid request {'year_id': 'fy', 'revision': 24, 'receipt_id': 'missing'}, invalid request {'year_id': 'fy', 'revision': 24, 'scenario_id': 'budget26', 'period_id': 'period', 'budget_scope': 'approved'}, one revision, stable digest, exact ledger, budget parity, project variance, trade parity, trace parity, no unselected financial results, register counts, no raw state, scope labels, unchanged revision, period distinct, forecast distinct, viewer read, filtered API, filtered page, financial exact, receipt verified, source only not zero, no approved ledger amount, not certified, different year rejected, prior separate, policy revocation, four distinct statuses, net equal but gross differs, no cross account netting, empty not certified"
+    }
+  ],
+  "historical_scripts_passed": 8,
+  "initial_historical_failure": {
+    "script": "test_v5_rc02_audit.py",
+    "status": "failed",
+    "returncode": 1,
+    "output": "Traceback (most recent call last):\n  File \"/tmp/diavifin_rc061/DIAVIFIN_V4_RC22/tests/test_v5_rc02_audit.py\", line 26, in <module>\n    if __name__=='__main__':main()\n                            ~~~~^^\n  File \"/tmp/diavifin_rc061/DIAVIFIN_V4_RC22/tests/test_v5_rc02_audit.py\", line 11, in main\n    assert len(inv['alpha_tables'])==12 and len(inv['alpha_install_steps'])==17\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+  },
+  "resolution": "Existing audit incorrectly counted RC05.4 role step as Alpha schema install; classified separately, with structural delta required to be zero. Historical tests unchanged.",
+  "postgresql_executed": false,
+  "neon_changed": false,
+  "production_authorized": false
+}

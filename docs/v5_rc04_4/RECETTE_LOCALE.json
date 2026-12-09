@@ -1,0 +1,74 @@
+{
+  "version": "5.0 RC04.4",
+  "base": "5.0 RC04.3",
+  "scope": "Synthetic SQLite local; Chromium with FastAPI TestClient transport",
+  "new_checks": {
+    "api": 44,
+    "browser": 19,
+    "total": 63
+  },
+  "scripts_passed": 11,
+  "scripts": [
+    {
+      "script": "test_finance_center_rc044.py",
+      "status": "passed",
+      "output": "PASS RC04.4 API: 44 checks; anonymous API, anonymous page, outsider API, outsider page, authenticated page, portal and form links, form center link, no store, explicit calculation, role and source options, all registered windows, no normalized / production claims, registers distinct, revision mandatory, current mandatory, stale revision rejected, unknown receipt rejected, exact same legacy calculations, CA and growth, EBE and TN, undefined ratios stay null, source non certified, unavailable ratios listed, incompatible comparison, forecast no store, FP&A parity, forecast exact central result, three explicit cases, bad forecast periods rejected, stale forecast rejected, forecast request guard, DCF no store, DCF parity, DCF sensitivity, invalid DCF rejected, stale DCF rejected, DCF request guard, outsider forecast, outsider valuation, workspace revision unchanged, filtered API rejected, filtered page rejected, filtered forecast rejected, filtered DCF rejected"
+    },
+    {
+      "script": "smoke_finance_center_rc044.py",
+      "status": "passed",
+      "output": "PASS RC04.4 Chromium: 19 checks; portal navigation, register and window links, no implicit calculation, financial KPIs, comparative and nulls, source status, detail preserves both IDs, actual filter clears result, three forecast cases, forecast distinguished, forecast filter clears result, DCF values and sensitivity, desktop fits, mobile fits, dark mobile fits, stale clears all outputs, reload recovers, revocation clears data, no browser errors"
+    },
+    {
+      "script": "smoke_financial_analysis_rc291.py",
+      "status": "passed",
+      "output": "Bundle scope: public demo\nPASS RC29.1 browser: selection, comparison, metric drilldown, CSV download, incompatible periods, mobile and local tab (public or private)."
+    },
+    {
+      "script": "smoke_management_center_rc043.py",
+      "status": "passed",
+      "output": "PASS RC04.3 Chromium: 17 checks; portal navigation, six registers and windows, no automatic calculation, project drilldown, market and progress independent, exact project totals, unmatched separate, desktop fits, mobile fits, dark mobile fits, detail scope prefills, detail manual calculation, detail matches, filter invalidates results, stale clears data, reload recovers, no page errors"
+    },
+    {
+      "script": "test_financial_analysis_rc291.py",
+      "status": "passed",
+      "output": "PASS RC29.1: verified RC15, 30 indicators + 43 vertical lines, exact ratios, comparative periods, mapping drift, null denominators, CSV trace, revision, stale source, read access."
+    },
+    {
+      "script": "test_financial_diagnostic_rc324b.py",
+      "status": "passed",
+      "output": "PASS RC32.4B: 3 annual sources, 73 series, exact annual deltas and bridges, 4th year scope change, gap/interim/duplicate limits, three exports, stale revision and access guards."
+    },
+    {
+      "script": "test_financial_scoring_rc324c.py",
+      "status": "passed",
+      "output": "PASS RC32.4C: three exact risk bands, 57.5 weighted score, incomplete 75% coverage without reweight, policy validation, two exports, revision/access and no write."
+    },
+    {
+      "script": "test_form_center_rc04.py",
+      "status": "passed",
+      "output": "PASS RC04 API: 30 checks; anonymous form-center, outside form-center, anonymous form-center, outside form-center, page authenticated, entry in collaboration page, 115 standard forms, 1645 reference fields, 8 missing definitions and 52 fields, 6 pilot draft forms, 42 specialized links, no production or normalized access, no source data in catalogue, read unchanged revision, reference projection matches, correct project field rights, financial year selection, permanent project, all explicit destinations registered, FP&A routes retain pilot engine, viewer read-only, project read through grid, viewer rejected write, editor write, readback, stale revision rejected, policy restriction immediate, filtered API denied, filtered page denied, filtered original route preserved"
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "output": "PASS RC29.2: scenario and stress, exact roll-forward, negative liquidity, signed budget actual, nulls, receipts, revision and export, permissions."
+    },
+    {
+      "script": "test_management_center_rc043.py",
+      "status": "passed",
+      "output": "PASS RC04.3 API: 31 checks; anonymous /api/collab/workspaces/fe456e4e-1a64-44aa-ad3f-89ac53c5fe93/management-center, outside /api/collab/workspaces/fe456e4e-1a64-44aa-ad3f-89ac53c5fe93/management-center, anonymous /workspace/fe456e4e-1a64-44aa-ad3f-89ac53c5fe93/management-center, outside /workspace/fe456e4e-1a64-44aa-ad3f-89ac53c5fe93/management-center, page access, no store, portal link, form center link, explicit calculation, real register counts, no fictive normalized outputs, registered destinations, no write route, paired filters, revision required, stale blocked, unapproved scenario rejected, unknown plan rejected, same engine, exact aggregate, project grain, unassigned kept separate, source exclusions, period isolation, forecast isolation, unchanged revision, unmatched not zero, company scope and documentary counts, viewer read only, filtered API denied, filtered page denied"
+    },
+    {
+      "script": "test_valuation_review_rc324d.py",
+      "status": "passed",
+      "output": "PASS RC32.4D: stored DCF, WACC and ACT/365, enterprise/equity bridge, 3x3 sensitivity, invalid cells, explicit/no terminal, nine inconsistent copies, exports, revision/access, no write."
+    }
+  ],
+  "base_sha256": "1c5cec6489a14d60ee8b20f5bf2b3bcb5656c60bf53c0247ea92e7ffde5f847f",
+  "sql_unchanged": true,
+  "sql_kit_sha256": "a32804e0eace703cfe5acc84856c94122f95a9a5e7efdf02f8e0794a0071e543",
+  "physical_neon_verified": false,
+  "production_authorized": false,
+  "historical_http_build": "4.0-rc22"
+}

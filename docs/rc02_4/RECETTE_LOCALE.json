@@ -1,0 +1,58 @@
+{
+  "release": "V5.0 RC02.4",
+  "scripts_passed": 8,
+  "scripts_total": 8,
+  "checks_new": 44,
+  "postgresql_runtime_verified": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_normalized_commercial_drafts_rc024.py",
+      "exit_code": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 44, \"fixture_counts\": {\"drafts\": 5, \"lines\": 15, \"links\": 5}, \"example_receipt\": {\"schema\": \"diavifin.v5.rc024.commercial-draft-receipt.v1\", \"company_id\": 1, \"link_id\": 1, \"entry_id\": 1, \"source_kind\": \"invoice\", \"source_id\": 1, \"entry_number\": \"V5D-I-1\", \"preview_sha256\": \"c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7\", \"line_count\": 5, \"total_debit\": \"360.00\", \"total_credit\": \"360.00\", \"state\": \"draft\", \"replayed\": false, \"recipe_only\": true, \"posting_authorized\": false, \"production_authorized\": false}, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_commercial_proposals_rc023.py",
+      "exit_code": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 44, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "exit_code": 0,
+      "output": "PASS RC27.1: approved sources, sale/purchase/credit/payment/advance, explicit TVA, exact cents, revisions, digest, duplicate prevention, immutable provenance, stale source, human review and permissions.",
+      "stderr": ""
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "exit_code": 0,
+      "output": "PASS RC28.2: exact property/payment/invoice allocation links, unknowns, no double cash, draft/approval, Sage package/return, digest/export freshness and access isolation.",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_commercial_references_v5alpha.py",
+      "exit_code": 0,
+      "output": "PASS offline: 59 invalid contracts/targets/responses; fixed-table SQL checks and simulated commit/rollback. No physical PostgreSQL.",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_numbered_journal_v5alpha.py",
+      "exit_code": 0,
+      "output": "PASS offline: 46 invalid contracts, targets or readbacks; exact amounts and simulated rollback. SQL static only.",
+      "stderr": ""
+    },
+    {
+      "script": "test_v5_form_contract.py",
+      "exit_code": 0,
+      "output": "PASS 115 forms / 1645 fields, original and repaired metadata simulations, 8 invalid CSV rejected, deterministic read-only SQL; no physical PostgreSQL",
+      "stderr": ""
+    },
+    {
+      "script": "test_v5_rc02_audit.py",
+      "exit_code": 0,
+      "output": "PASS cumulative static inventory: 162 tables, 2507 columns, 778 ordered FKs, 365 keys; deterministic read-only SQL; no physical PostgreSQL",
+      "stderr": ""
+    }
+  ]
+}

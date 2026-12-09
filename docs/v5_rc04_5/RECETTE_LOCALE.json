@@ -1,0 +1,136 @@
+{
+  "version": "5.0 RC04.5",
+  "base": "5.0 RC04.4",
+  "scope": "SQLite synthetic local; Chromium with simulated transport and storage; not network or PostgreSQL certification",
+  "new_checks": {
+    "api": 30,
+    "browser": 29,
+    "total": 59
+  },
+  "scripts_passed": 12,
+  "scripts_planned": 12,
+  "scripts": [
+    {
+      "script": "test_workbench_rc045.py",
+      "status": "passed",
+      "seconds": 4.55,
+      "output": "PASS RC04.5 API: 30 checks; anonymous /api/collab/workspaces/{workspace_fictif}/workbench, unassigned /api/collab/workspaces/{workspace_fictif}/workbench, anonymous /workspace/{workspace_fictif}/workbench, unassigned /workspace/{workspace_fictif}/workbench, authenticated metadata, no cache API, no cache page, catalogue, form year scope, six profiles, registered unique windows, no business rows or identity, stable local namespace, user namespace isolation, viewer no edit, editor draft rights, no write route, revision unchanged, workspace isolation, no normalized access, return link form-center, return link accounting-center, return link commercial-center, return link management-center, return link finance-center, portal link, write restrictions immediate, filtered API denied, filtered page denied, filtered original page",
+      "error": ""
+    },
+    {
+      "script": "smoke_workbench_rc045.py",
+      "status": "passed",
+      "seconds": 7.58,
+      "output": "PASS RC04.5 Chromium: 29 checks; portal navigation, all standard forms, all registered windows, desktop fit, profile filter, accent-insensitive search, exercise required, year in registry link, permanent without year, six editable registries, favorite add, favorite reorder, theme density applied, preferences survive reload, favorite destination, recent recorded, recent cleared, favorite removed, dark mobile fit, local preference only, viewer namespace isolated, viewer no draft links, editor preferences retained, invalid local data sanitized, reset preferences, search shortcut, revoked read clears UI, filtered user no launcher, no browser errors",
+      "error": ""
+    },
+    {
+      "script": "test_form_center_rc04.py",
+      "status": "passed",
+      "seconds": 4.9,
+      "output": "PASS RC04 API: 30 checks; anonymous form-center, outside form-center, anonymous form-center, outside form-center, page authenticated, entry in collaboration page, 115 standard forms, 1645 reference fields, 8 missing definitions and 52 fields, 6 pilot draft forms, 42 specialized links, no production or normalized access, no source data in catalogue, read unchanged revision, reference projection matches, correct project field rights, financial year selection, permanent project, all explicit destinations registered, FP&A routes retain pilot engine, viewer read-only, project read through grid, viewer rejected write, editor write, readback, stale revision rejected, policy restriction immediate, filtered API denied, filtered page denied, filtered original route preserved",
+      "error": ""
+    },
+    {
+      "script": "smoke_form_center_rc04.py",
+      "status": "passed",
+      "seconds": 7.04,
+      "output": "PASS RC04 Chromium: 14 checks; catalogue from collaboration, desktop fits, accent-insensitive search, field table and permissions, exact deep link, pilot write from linked window, six editable forms, fpa specialized link, year in query, mobile fits, dark mobile fits, viewer no draft actions, filtered denied page, no page errors",
+      "error": ""
+    },
+    {
+      "script": "test_accounting_center_rc041.py",
+      "status": "passed",
+      "seconds": 4.35,
+      "output": "PASS RC04.1 API: 30 checks; anonymous /api/collab/workspaces/{workspace_fictif}/accounting-center, outside /api/collab/workspaces/{workspace_fictif}/accounting-center, anonymous /workspace/{workspace_fictif}/accounting-center, outside /workspace/{workspace_fictif}/accounting-center, authorized page, collaboration link, no-store, latest year, statuses, legacy excluded, approved only, account count, closing sums, exact balance gaps, per period, scope not certified, data minimization, registered windows, viewer access, no new write endpoint, year isolation, closed period, invalid year, read keeps revision, viewer cannot submit, editor submits, updated counts and unchanged approved totals, filtered API, filtered page, filtered reader preserved",
+      "error": ""
+    },
+    {
+      "script": "test_commercial_center_rc042.py",
+      "status": "passed",
+      "seconds": 4.18,
+      "output": "PASS RC04.2 API: 36 checks; anonymous /api/collab/workspaces/{workspace_fictif}/commercial-center, outside /api/collab/workspaces/{workspace_fictif}/commercial-center, anonymous /workspace/{workspace_fictif}/commercial-center, outside /workspace/{workspace_fictif}/commercial-center, authorized page, portal link, form center link, no-store, date preserved, document counts, sale gross open overdue, purchase exposure, pending excluded, document states, credit separate, no anomalies, bank links not certification, existing match counts, no source rows exposed, not production, 10 registered windows, viewer access, no mutation route, bad date, date required, before operations, before clearance, read revision unchanged, currency isolation, matching limit explicit, draft reservation only, approved allocation reflected, older cutoff excludes later allocation, filtered api, filtered page, filtered reader preserved",
+      "error": ""
+    },
+    {
+      "script": "test_management_center_rc043.py",
+      "status": "passed",
+      "seconds": 4.37,
+      "output": "PASS RC04.3 API: 31 checks; anonymous /api/collab/workspaces/{workspace_fictif}/management-center, outside /api/collab/workspaces/{workspace_fictif}/management-center, anonymous /workspace/{workspace_fictif}/management-center, outside /workspace/{workspace_fictif}/management-center, page access, no store, portal link, form center link, explicit calculation, real register counts, no fictive normalized outputs, registered destinations, no write route, paired filters, revision required, stale blocked, unapproved scenario rejected, unknown plan rejected, same engine, exact aggregate, project grain, unassigned kept separate, source exclusions, period isolation, forecast isolation, unchanged revision, unmatched not zero, company scope and documentary counts, viewer read only, filtered API denied, filtered page denied",
+      "error": ""
+    },
+    {
+      "script": "test_finance_center_rc044.py",
+      "status": "passed",
+      "seconds": 4.34,
+      "output": "PASS RC04.4 API: 44 checks; anonymous API, anonymous page, outsider API, outsider page, authenticated page, portal and form links, form center link, no store, explicit calculation, role and source options, all registered windows, no normalized / production claims, registers distinct, revision mandatory, current mandatory, stale revision rejected, unknown receipt rejected, exact same legacy calculations, CA and growth, EBE and TN, undefined ratios stay null, source non certified, unavailable ratios listed, incompatible comparison, forecast no store, FP&A parity, forecast exact central result, three explicit cases, bad forecast periods rejected, stale forecast rejected, forecast request guard, DCF no store, DCF parity, DCF sensitivity, invalid DCF rejected, stale DCF rejected, DCF request guard, outsider forecast, outsider valuation, workspace revision unchanged, filtered API rejected, filtered page rejected, filtered forecast rejected, filtered DCF rejected",
+      "error": ""
+    },
+    {
+      "script": "smoke_finance_center_rc044.py",
+      "status": "passed",
+      "seconds": 5.99,
+      "output": "PASS RC04.4 Chromium: 19 checks; portal navigation, register and window links, no implicit calculation, financial KPIs, comparative and nulls, source status, detail preserves both IDs, actual filter clears result, three forecast cases, forecast distinguished, forecast filter clears result, DCF values and sensitivity, desktop fits, mobile fits, dark mobile fits, stale clears all outputs, reload recovers, revocation clears data, no browser errors",
+      "error": ""
+    },
+    {
+      "script": "test_grid_preferences_v4rc22.py",
+      "status": "passed",
+      "seconds": 3.2,
+      "output": "PASS 115 standard forms, strict portable layouts, 17 invalid bundles, permissions, stale revision, no workspace or business change",
+      "error": ""
+    },
+    {
+      "script": "smoke_grid_preferences_v4rc22.py",
+      "status": "passed",
+      "seconds": 4.21,
+      "output": "PASS Chromium: portable view import/export, applied layout, forbidden filter data rejected, stale export refused; simulated browser storage and transport",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_preferences_v5alpha.py",
+      "status": "passed",
+      "seconds": 2.13,
+      "output": "PASS offline: 20 invalid contracts/targets, safe JSON, scoped fields, SQL transaction and privilege contract; physical PostgreSQL not executed by offline test.",
+      "error": ""
+    }
+  ],
+  "archive_comparison": {
+    "base_sha256": "5b865309c379c61342366673d3c17c0688760ecd27537b5edcecfdc6a19a1dfa",
+    "old_files": 1472,
+    "new_files": 1478,
+    "unchanged": 1463,
+    "added": [
+      "LISEZ_MOI_V5_RC04_5.md",
+      "backend/workbench.py",
+      "docs/v5_rc04_5/RECETTE_LOCALE.json",
+      "frontend/workbench.html",
+      "tests/smoke_workbench_rc045.py",
+      "tests/test_workbench_rc045.py"
+    ],
+    "changed": [
+      "backend/server.py",
+      "frontend/accounting_center.html",
+      "frontend/collaboration.html",
+      "frontend/commercial_center.html",
+      "frontend/finance_center.html",
+      "frontend/form_center.html",
+      "frontend/management_center.html",
+      "tools/package_release.py",
+      "SHA256SUMS.txt"
+    ],
+    "removed": []
+  },
+  "sql_kit": {
+    "files": 58,
+    "sha256": "a32804e0eace703cfe5acc84856c94122f95a9a5e7efdf02f8e0794a0071e543",
+    "changed": false
+  },
+  "limits": [
+    "Browser native storage and network not verified; test uses simulated storage and TestClient.",
+    "Local namespace is UI isolation, not encrypted storage or authorization.",
+    "Theme/density apply to new launcher only.",
+    "No normalized SQL integration, Sage sync, Neon migration or production deployment."
+  ],
+  "production_authorized": false
+}

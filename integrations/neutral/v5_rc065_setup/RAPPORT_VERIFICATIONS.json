@@ -1,0 +1,194 @@
+{
+  "release": "V5.0 RC06.4",
+  "source_archive_sha256": "7f30360473fd873b36a1eea53c5ac8406a6b0808705fafe23408061ba70d379b",
+  "expected_static_reference": {
+    "tables": 162,
+    "columns": 2507,
+    "foreign_keys": 778,
+    "unique_key_shapes": 365,
+    "views": 28,
+    "schemas": 20,
+    "forms": 115,
+    "form_fields": 1645
+  },
+  "installation_sources": [
+    {
+      "order": 1,
+      "file": "database/DIAVIFIN_database.sql",
+      "sha256": "72f778a1485ae04e46229759f6d3507299d3785ad8a6877b702a8205cb7b1e8e"
+    },
+    {
+      "order": 2,
+      "file": "database/migrations/0002_collaboration_DRAFT.sql",
+      "sha256": "40117aa6b445d504c78f8951aba3879f4745f5e162c412102e381e363dc5cf0e"
+    },
+    {
+      "order": 3,
+      "file": "database/migrations/009_reporting_dashboard.sql",
+      "sha256": "b8dd3ac65f973e9466623bb77a526f5beaed7a5be6fd134c1e611420de7a991a"
+    },
+    {
+      "order": 4,
+      "file": "database/migrations/010_group_review.sql",
+      "sha256": "9dc53e9799b4356e500c8c389f3c6bcfd5fdfc26d270edd7ccd81173b1b5b1de"
+    },
+    {
+      "order": 5,
+      "file": "database/migrations/016_normalized_integrity_RC12.sql",
+      "sha256": "855cf0348da23e031537c4f45daf8e1fdc4b8b380d058c13220398f65ecab84a"
+    },
+    {
+      "order": 6,
+      "file": "database/migrations/017_accounting_relations_RC24.sql",
+      "sha256": "afaf0da4be0386db749d3124314e9bae0c1185e84e95ca954d3781eeccb3b660"
+    },
+    {
+      "order": 7,
+      "file": "database/migrations/018_sage_security_RC25.sql",
+      "sha256": "e9e37a3f6f61853334ab3f7f58ea90e5b9809b7ffb5fa3d5ffa277079fb82ffa"
+    },
+    {
+      "order": 8,
+      "file": "database/migrations/019_ledger_bridge_RC26.sql",
+      "sha256": "1e7e977a432d7d7400803e899edd25caa9297090dd5551cfba47aa9bc2135640"
+    },
+    {
+      "order": 9,
+      "file": "database/migrations/020_integrity_RC261.sql",
+      "sha256": "fe6c94cfea6987ea630324d8af26770070379b333536b8a17346b1e802f9e50f"
+    },
+    {
+      "order": 10,
+      "file": "database/migrations/021_business_relations_RC262.sql",
+      "sha256": "d26d00689c4ffabc90dccb5b8b04ad5f84a67021993b4fb726c42a56c5c8b567"
+    },
+    {
+      "order": 11,
+      "file": "database/migrations/022_legacy_normalization_RC311.sql",
+      "sha256": "c1b72b34bd3b1983f24f3b866a1e8bf475b575243b3e0706d1d2975802f6f9c8"
+    },
+    {
+      "order": 12,
+      "file": "database/migrations/023_journal_analytic_RC321D.sql",
+      "sha256": "98df3e7a55fc2ee32a4930e5fdf984878aed71ef7c7fdfe5d25e9fd5445b1e06"
+    },
+    {
+      "order": 13,
+      "file": "database/migrations/024_budget_grain_RC321E.sql",
+      "sha256": "7f59cda8eca1eaab4fe530d9320d71a124b6025d724a6818154cbe24f8a9265e"
+    },
+    {
+      "order": 14,
+      "file": "database/migrations/025_cloud4_transaction_recipe.sql",
+      "sha256": "d5e2f370a4b37fb476c09d888ff55639ed2357578acbee6d68968528e3dea988"
+    },
+    {
+      "order": 15,
+      "file": "database/migrations/026_cloud7_relation_indexes.sql",
+      "sha256": "81feae01a194ca81c2af157f33953c7c724324029c0b66c57534b61bd39bad89"
+    },
+    {
+      "order": 16,
+      "file": "integrations/neutral/v5_preferences/01_INSTALL_RECETTE.sql",
+      "sha256": "2f6a02855a2c1b1cab726c39b03f6f1681460dc2b715507e07b4c288aa62ce64"
+    },
+    {
+      "order": 17,
+      "file": "integrations/neutral/v5_references/01_INSTALL_RECETTE.sql",
+      "sha256": "e4ee98d019ac147670454e4248802298d72fb921df29eff3b91d115fb4030196"
+    },
+    {
+      "order": 18,
+      "file": "integrations/neutral/v5_commercial_references/01_INSTALL_RECETTE.sql",
+      "sha256": "f75ef491a2f5d72c454b23d40a6d26ee9ec4756916c1042ac0fdc46b8279f628"
+    },
+    {
+      "order": 19,
+      "file": "integrations/neutral/v5_accounting_setup/01_INSTALL_RECETTE.sql",
+      "sha256": "da4ed88b5399778cc7bf2cd390802a6cbe6cc2b4663def9a9a0865c010c7cf07"
+    },
+    {
+      "order": 20,
+      "file": "integrations/neutral/v5_accounting_approval/01_INSTALL_RECETTE.sql",
+      "sha256": "379bfd776af827de1afe87d34e07280c81d6639eee4e74be96b60ccec59325fa"
+    },
+    {
+      "order": 21,
+      "file": "integrations/neutral/v5_numbered_journal/01_INSTALL_RECETTE.sql",
+      "sha256": "052eae5c999ea5f726d2ba888786f3261b8d085b18521cd09a8a564fdadd17b2"
+    },
+    {
+      "order": 22,
+      "file": "integrations/neutral/v5_ledger_report/01_INSTALL_RECETTE.sql",
+      "sha256": "aa22f20771c98850afad71701589595aff6cfe67a92fa34b92d53b6accee7e20"
+    },
+    {
+      "order": 23,
+      "file": "integrations/neutral/v5_reversal/01_INSTALL_RECETTE.sql",
+      "sha256": "2ac233c62993d607c87cf8f1420879dc386e4c1e2021ec40e481612abf6a6c2e"
+    },
+    {
+      "order": 24,
+      "file": "integrations/neutral/v5_matching/01_INSTALL_RECETTE.sql",
+      "sha256": "adde94c8f977d7dbb804b445cb4f125a66257ae6772e6669434508acbc87ec7d"
+    },
+    {
+      "order": 25,
+      "file": "integrations/neutral/v5_bank_reconciliation/01_INSTALL_RECETTE.sql",
+      "sha256": "5038c55ece93367ce4d9600765496e578f066e877b5a1b0d2e4c20eae0788181"
+    },
+    {
+      "order": 26,
+      "file": "integrations/neutral/v5_closure/01_INSTALL_RECETTE.sql",
+      "sha256": "f62043f2bc7b2b014aa4ed95358fe95bbaf2eff4a57bfc9d96b034312ba9f31e"
+    },
+    {
+      "order": 27,
+      "file": "integrations/neutral/v5_opening/01_INSTALL_RECETTE.sql",
+      "sha256": "d350d6742bc1f17fea70c73d856a9761a8b4600dd5a8c6920db85dd1b5632368"
+    },
+    {
+      "order": 28,
+      "file": "integrations/neutral/v5_bank_continuity/01_INSTALL_RECETTE.sql",
+      "sha256": "c257c6506680931675f3d95e4f930d3bf1464117c0c52dc2c2fae00ed533c7c9"
+    },
+    {
+      "order": 29,
+      "file": "integrations/neutral/v5_statements/01_INSTALL_RECETTE.sql",
+      "sha256": "0a8aa61e33ae4a35c1618ee26570f038b0bdb30b1e9ca87af1cd3d016738cc38"
+    },
+    {
+      "order": 30,
+      "file": "integrations/neutral/v5_result/01_INSTALL_RECETTE.sql",
+      "sha256": "ad904ad92c904b0acee25e574589c0a5b4ddee7decb339a3b80314f27b028c8a"
+    },
+    {
+      "order": 31,
+      "file": "integrations/neutral/v5_funding/01_INSTALL_RECETTE.sql",
+      "sha256": "40d08424d2c87a08bbf3e8b3c4ccf57ab154902d413645983af3111ec6687a07"
+    },
+    {
+      "order": 32,
+      "file": "integrations/neutral/v5_etic/01_INSTALL_RECETTE.sql",
+      "sha256": "dfdd37018015193179c1ac38aa1a7bf56e81b556f8a62a91b2d69fe7a1e601ad"
+    },
+    {
+      "order": 33,
+      "file": "integrations/neutral/v5_rc054_adapter/01_ROLE_RECETTE.sql",
+      "sha256": "aa7aabe45d4a5b30bc7947cd14d9670772b405abe6babb6f0443f2ca95f9519f"
+    }
+  ],
+  "atomic_wrapper_static_checks_passed": true,
+  "postgresql_execution_verified": false,
+  "neon_connected": false,
+  "cloudinary_connected": false,
+  "cloudinary_sdk_available": false,
+  "local_tests": {
+    "test_backup_job_rc303": true,
+    "test_cloud_backup_rc325a": true,
+    "test_cloud_vault_rc325a": true,
+    "test_encrypted_backup": true,
+    "test_integrations_v4rc17": true
+  },
+  "production_authorized": false
+}

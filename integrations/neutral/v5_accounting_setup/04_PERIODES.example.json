@@ -1,0 +1,8 @@
+{
+  "company_id": 1,
+  "form_code": "core.period",
+  "after_id": 0,
+  "limit": 30,
+  "key": null,
+  "fiscal_year_id": 1
+}

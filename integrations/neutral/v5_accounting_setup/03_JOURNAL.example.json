@@ -1,0 +1,9 @@
+{
+  "company_id": 1,
+  "form_code": "accounting.journal",
+  "data": {
+    "code": "OD-REC",
+    "name": "Journal de recette synthétique",
+    "journal_type": "general"
+  }
+}

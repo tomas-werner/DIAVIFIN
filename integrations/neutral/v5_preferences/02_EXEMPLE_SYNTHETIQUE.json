@@ -1,0 +1,15 @@
+{
+  "company_id": 1,
+  "form_code": "core.project",
+  "expected_revision": 0,
+  "views": [
+    {
+      "name": "Vue neutre",
+      "columns": ["code", "name"],
+      "limit": 30,
+      "sort": "name",
+      "descending": false,
+      "layout": {"widths": {"name": 240}, "pin": 2, "quality": true}
+    }
+  ]
+}

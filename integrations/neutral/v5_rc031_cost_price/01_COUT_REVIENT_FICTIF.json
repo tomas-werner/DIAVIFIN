@@ -1,0 +1,252 @@
+{
+  "schema": "diavifin.v5.rc031.cost-price.v1",
+  "company_id": 1,
+  "scenario_id": 1,
+  "period_ids": [
+    1,
+    2
+  ],
+  "start_date": "2026-03-01",
+  "end_date": "2026-04-30",
+  "currency": "MAD",
+  "projects": [
+    {
+      "project_id": 1,
+      "total_selected_cost": "1196.66",
+      "categories": {
+        "construction": "130.00",
+        "indirect": "66.66",
+        "terrain": "1000.00"
+      },
+      "source_line_ids": [
+        17,
+        101,
+        103,
+        111,
+        113
+      ],
+      "unit_result": {
+        "basis": "m2",
+        "origin": "property_register_current",
+        "denominator": "150",
+        "cost_per_basis": "7.98",
+        "units": [
+          {
+            "key": "1",
+            "label": "A-01",
+            "weight": "60",
+            "allocated_cost": "478.66"
+          },
+          {
+            "key": "2",
+            "label": "A-02",
+            "weight": "90",
+            "allocated_cost": "718.00"
+          }
+        ],
+        "issues": [
+          {
+            "kind": "unit_excluded",
+            "unit_id": 3
+          }
+        ],
+        "source_sha256": "7a0e1a370e1ed03ea91fe55e4173ffc6452807cb2430f6770e014c63d6d44db5",
+        "programs": [
+          {
+            "program_id": 1,
+            "planned_units": 2,
+            "selected_units": 2
+          }
+        ]
+      }
+    },
+    {
+      "project_id": 2,
+      "total_selected_cost": "33.34",
+      "categories": {
+        "indirect": "33.34"
+      },
+      "source_line_ids": [
+        103,
+        111
+      ],
+      "unit_result": {
+        "basis": "unit",
+        "origin": "manual_unverified",
+        "denominator": "2",
+        "cost_per_basis": "16.67",
+        "units": [
+          {
+            "key": "A",
+            "label": "Produit A",
+            "weight": "1",
+            "allocated_cost": "16.67"
+          },
+          {
+            "key": "B",
+            "label": "Produit B",
+            "weight": "1",
+            "allocated_cost": "16.67"
+          }
+        ],
+        "issues": [],
+        "source_sha256": null,
+        "programs": null
+      }
+    }
+  ],
+  "allocations": [
+    {
+      "line_id": 17,
+      "entry_id": 6,
+      "period_id": 1,
+      "account_id": 5,
+      "account_code": "6111",
+      "cost_center_id": 1,
+      "category": "construction",
+      "source_kind": "expense",
+      "project_id": 1,
+      "allocation_basis": "direct_project",
+      "amount": "80.00"
+    },
+    {
+      "line_id": 101,
+      "entry_id": 101,
+      "period_id": 1,
+      "account_id": 12,
+      "account_code": "2311",
+      "cost_center_id": 1,
+      "category": "terrain",
+      "source_kind": "direct_acquisition",
+      "project_id": 1,
+      "allocation_basis": "direct_project",
+      "amount": "1000.00",
+      "source_document_id": 501,
+      "selection_reason": "Acquisition directe fictive",
+      "counterpart_accounts": [
+        2
+      ]
+    },
+    {
+      "line_id": 103,
+      "entry_id": 102,
+      "period_id": 1,
+      "account_id": 14,
+      "account_code": "6141",
+      "cost_center_id": 1,
+      "category": "indirect",
+      "source_kind": "expense",
+      "project_id": 1,
+      "allocation_basis": "explicit_weights",
+      "amount": "66.67"
+    },
+    {
+      "line_id": 103,
+      "entry_id": 102,
+      "period_id": 1,
+      "account_id": 14,
+      "account_code": "6141",
+      "cost_center_id": 1,
+      "category": "indirect",
+      "source_kind": "expense",
+      "project_id": 2,
+      "allocation_basis": "explicit_weights",
+      "amount": "33.34"
+    },
+    {
+      "line_id": 111,
+      "entry_id": 106,
+      "period_id": 1,
+      "account_id": 14,
+      "account_code": "6141",
+      "cost_center_id": 1,
+      "category": "indirect",
+      "source_kind": "expense",
+      "project_id": 1,
+      "allocation_basis": "explicit_weights",
+      "amount": "-0.01"
+    },
+    {
+      "line_id": 111,
+      "entry_id": 106,
+      "period_id": 1,
+      "account_id": 14,
+      "account_code": "6141",
+      "cost_center_id": 1,
+      "category": "indirect",
+      "source_kind": "expense",
+      "project_id": 2,
+      "allocation_basis": "explicit_weights",
+      "amount": "0.00"
+    },
+    {
+      "line_id": 113,
+      "entry_id": 107,
+      "period_id": 2,
+      "account_id": 5,
+      "account_code": "6111",
+      "cost_center_id": 1,
+      "category": "construction",
+      "source_kind": "expense",
+      "project_id": 1,
+      "allocation_basis": "direct_project",
+      "amount": "50.00"
+    }
+  ],
+  "unassigned": [],
+  "excluded": {
+    "capital_or_stock_not_selected": [
+      {
+        "line_id": 105,
+        "entry_id": 103,
+        "account_id": 13,
+        "amount": "500.00",
+        "project_id": 1
+      },
+      {
+        "line_id": 106,
+        "entry_id": 103,
+        "account_id": 12,
+        "amount": "-500.00",
+        "project_id": 1
+      },
+      {
+        "line_id": 108,
+        "entry_id": 104,
+        "account_id": 13,
+        "amount": "-20.00",
+        "project_id": 1
+      }
+    ],
+    "expense_with_capital_or_stock_review": [
+      {
+        "line_id": 107,
+        "entry_id": 104,
+        "account_id": 5,
+        "amount": "20.00",
+        "project_id": 1
+      }
+    ],
+    "explicitly_excluded": [
+      {
+        "line_id": 109,
+        "entry_id": 105,
+        "account_id": 15,
+        "amount": "12.00",
+        "project_id": 1
+      }
+    ]
+  },
+  "totals": {
+    "selected": "1230.00",
+    "distributed": "1230.00",
+    "unassigned": null
+  },
+  "policy_sha256": "879365c89c63cd9e2efbe29e0fadb480f94c0571f9e122f60c8f732aac6e8e78",
+  "source_sha256": "e1ca6e08c2a2ba301cc6facf42fc920406f481ae458a0c23e6f0843a493ff33c",
+  "cost_scope_complete": false,
+  "certified_inventory_valuation": false,
+  "production_authorized": false,
+  "postgresql_runtime_verified": false,
+  "sha256": "b182043db7aa083b9c0fa9e6c39f9602404d2e2a4a209ad8dd63d5396f481e02"
+}

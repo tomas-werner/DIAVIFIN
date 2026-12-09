@@ -1,0 +1,181 @@
+{
+  "version": "5.0 RC05.2",
+  "base": "5.0 RC05.1",
+  "scope": "Synthetic SQLite in-memory fixture, commercial approvals and advance reclassifications executed locally; matching and bank reports supplied as synthetic readbacks only",
+  "new_checks": 60,
+  "check_labels": [
+    "current source hash deterministic",
+    "reviewer sees same evidence",
+    "customer and supplier ledger net",
+    "customer source documents and verified journal",
+    "payment cash not bank",
+    "bank cheque leading zero retained",
+    "pending commercial allocation source proof",
+    "missing evidence null not zero",
+    "report hash",
+    "denied unknown",
+    "denied inactive",
+    "denied other",
+    "other company",
+    "wrong direction",
+    "stale hash",
+    "date alone",
+    "account alone",
+    "source revision changed",
+    "source tamper not matched",
+    "advance approvals",
+    "pre-approval source stale",
+    "duplicate decision blocked",
+    "customer reclassifies 110",
+    "supplier reclassifies 96",
+    "commercial net unchanged",
+    "source rows no duplicate entry",
+    "aging normal not total advance",
+    "missing due date not certified",
+    "aging selected lines only",
+    "supplier settled example",
+    "bank zero gap does not imply fully matched",
+    "both sides residual",
+    "no false certification",
+    "full imported allocation distinct",
+    "zero net unlettered",
+    "bank mismatch company_id",
+    "bank mismatch fiscal_year_id",
+    "bank mismatch account_id",
+    "bank mismatch bank_account_id",
+    "bank mismatch fiscal_year_start",
+    "bank mismatch book_closing",
+    "bank mismatch difference",
+    "wrong cheque",
+    "wrong entry number",
+    "wrong bank ledger line",
+    "incorrect bank arithmetic",
+    "cash-only party cannot use bank",
+    "bank report no date",
+    "cutoff precedes current sources",
+    "wrong matching entry",
+    "wrong matching line",
+    "false coverage",
+    "aging ledger mismatch",
+    "tampered source diagnosed",
+    "external readback blocked by provenance",
+    "new allocation invalidates dossier",
+    "old report invalid after allocation",
+    "continuity after second batch",
+    "no hidden ledger mutation",
+    "persistent database denied"
+  ],
+  "scripts_passed": 16,
+  "scripts_planned": 16,
+  "scripts": [
+    {
+      "script": "test_normalized_trade_chain_rc052.py",
+      "status": "passed",
+      "checks": 60
+    },
+    {
+      "script": "test_normalized_commercial_proposals_rc023.py",
+      "status": "passed",
+      "elapsed_seconds": 3.66,
+      "checks": 44,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_normalized_commercial_drafts_rc024.py",
+      "status": "passed",
+      "elapsed_seconds": 1.86,
+      "checks": 44,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_normalized_commercial_workflow_rc025.py",
+      "status": "passed",
+      "elapsed_seconds": 1.84,
+      "checks": 63,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_normalized_commercial_allocations_rc026.py",
+      "status": "passed",
+      "elapsed_seconds": 4.18,
+      "checks": 86,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_normalized_auxiliary_reconciliation_rc027.py",
+      "status": "passed",
+      "elapsed_seconds": 1.8,
+      "checks": 57,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_normalized_advance_workflow_rc028.py",
+      "status": "passed",
+      "elapsed_seconds": 2.21,
+      "checks": 61,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_normalized_advance_continuity_rc029.py",
+      "status": "passed",
+      "elapsed_seconds": 2.73,
+      "checks": 67,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_normalized_matching_v5alpha.py",
+      "status": "passed",
+      "elapsed_seconds": 1.23,
+      "output": "PASS offline: 76 invalid inputs/readbacks/targets rejected; age boundaries, exact residual, symmetry, net-zero without matching and static SQL contract checked.\n"
+    },
+    {
+      "script": "test_normalized_bank_reconciliation_v5alpha.py",
+      "status": "passed",
+      "elapsed_seconds": 1.23,
+      "output": "PASS offline: 95 invalid inputs/readbacks/targets rejected; exact bank/book allocations, residuals, opening bridge, same-ID sources and static SQL contract checked.\n"
+    },
+    {
+      "script": "test_normalized_bank_continuity_v5alpha.py",
+      "status": "passed",
+      "elapsed_seconds": 1.16,
+      "output": "PASS offline: 45 invalid continuity/ledger contracts rejected; both carry directions, partial/full settlement, opening columns and static SQL markers checked.\n"
+    },
+    {
+      "script": "test_normalized_reversal_v5alpha.py",
+      "status": "passed",
+      "elapsed_seconds": 1.26,
+      "output": "PASS offline: 47 invalid requests/readbacks/targets rejected; exact line symmetry, simulated rollback, static SQL contract.\n"
+    },
+    {
+      "script": "test_normalized_project_chain_rc051.py",
+      "status": "passed",
+      "elapsed_seconds": 4.98,
+      "checks": 55,
+      "reported_status": "PASS"
+    },
+    {
+      "script": "test_bank_transactions.py",
+      "status": "passed",
+      "elapsed_seconds": 2.95,
+      "output": "PASS server bank validation, dates, duplicate row, account and sign, concurrent overallocations, partial matching, statement balance submission and parent lock\n"
+    },
+    {
+      "script": "test_matching_v4rc4.py",
+      "status": "passed",
+      "elapsed_seconds": 4.0,
+      "output": "Candidate counts: {'allocation': 1, 'bank': 1, 'cheque': 1}\nPASS RC4: exact full allocation, bank ledger match, cheque date and leading zero, ambiguity, closed period, reserved capacity, role guards, atomic competing commits, approval, restoration.\n"
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "status": "passed",
+      "elapsed_seconds": 4.66,
+      "output": "PASS RC16: exact TTC, approved exposure, dated allocations, scheduled dues, credit notes, customer/supplier, pending payment, generic guards, concurrency, write policies, filtered access.\n"
+    }
+  ],
+  "postgresql_runtime_verified": false,
+  "production_authorized": false,
+  "sql_changed": false,
+  "matching_sql_executed": false,
+  "bank_sql_executed": false,
+  "trade_reversal_integration_verified": false
+}

@@ -1,0 +1,5 @@
+{
+  "current": {"company_id": 1, "fiscal_year_id": 2, "end_date": "2026-12-31", "mapping_version": 2, "preclosing_evidence": "EXEMPLE FICTIF - source avant solde des comptes de resultat N"},
+  "previous": {"company_id": 1, "fiscal_year_id": 1, "end_date": "2025-12-31", "mapping_version": 1, "preclosing_evidence": "EXEMPLE FICTIF - source avant solde des comptes de resultat N-1"},
+  "comparability_evidence": "EXEMPLE FICTIF - perimetre et methodes comparables a verifier"
+}

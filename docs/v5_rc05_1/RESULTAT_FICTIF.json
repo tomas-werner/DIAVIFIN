@@ -1,0 +1,1809 @@
+{
+  "schema": "diavifin.v5.rc051.project-chain.v1",
+  "company_id": 1,
+  "project_id": 1,
+  "scenario_id": 1,
+  "period_ids": [
+    1,
+    2
+  ],
+  "start_date": "2026-03-01",
+  "cutoff": "2026-04-30",
+  "currency": "MAD",
+  "source": {
+    "schema": "diavifin.v5.rc051.project-chain-source.v1",
+    "company_id": 1,
+    "project_id": 1,
+    "scenario_id": 1,
+    "period_ids": [
+      1,
+      2
+    ],
+    "currency": "MAD",
+    "start_date": "2026-03-01",
+    "cutoff": "2026-04-30",
+    "budget_comparisons": [
+      {
+        "schema": "diavifin.v5.rc029.normalized-budget-actual.v1",
+        "company_id": 1,
+        "scenario_id": 1,
+        "scenario_revision": 1,
+        "period_id": 1,
+        "fiscal_year_id": 1,
+        "start_date": "2026-03-01",
+        "end_date": "2026-03-31",
+        "plan_type": "budget",
+        "currency": "MAD",
+        "rows": [
+          {
+            "account_id": 5,
+            "account_code": "6111",
+            "project_id": 1,
+            "cost_center_id": 1,
+            "budget_id": 1,
+            "budget": "75.00",
+            "actual": "100.00",
+            "actual_debit": "100.00",
+            "actual_credit": "0.00",
+            "delta": "25.00",
+            "delta_pct": "33.33",
+            "assessment": "unfavorable",
+            "state": "comparable",
+            "actual_line_ids": [
+              17,
+              107
+            ]
+          },
+          {
+            "account_id": 5,
+            "account_code": "6111",
+            "project_id": 2,
+            "cost_center_id": 1,
+            "budget_id": 2,
+            "budget": "50.00",
+            "actual": null,
+            "actual_debit": null,
+            "actual_credit": null,
+            "delta": null,
+            "delta_pct": null,
+            "assessment": null,
+            "state": "budget_only",
+            "actual_line_ids": []
+          },
+          {
+            "account_id": 14,
+            "account_code": "6141",
+            "project_id": null,
+            "cost_center_id": 1,
+            "budget_id": null,
+            "budget": null,
+            "actual": "100.00",
+            "actual_debit": "100.01",
+            "actual_credit": "0.01",
+            "delta": null,
+            "delta_pct": null,
+            "assessment": null,
+            "state": "actual_only",
+            "actual_line_ids": [
+              103,
+              111
+            ]
+          },
+          {
+            "account_id": 15,
+            "account_code": "6311",
+            "project_id": 1,
+            "cost_center_id": 1,
+            "budget_id": null,
+            "budget": null,
+            "actual": "12.00",
+            "actual_debit": "12.00",
+            "actual_credit": "0.00",
+            "delta": null,
+            "delta_pct": null,
+            "assessment": null,
+            "state": "actual_only",
+            "actual_line_ids": [
+              109
+            ]
+          },
+          {
+            "account_id": 3,
+            "account_code": "7111",
+            "project_id": 1,
+            "cost_center_id": 1,
+            "budget_id": 4,
+            "budget": "-150.00",
+            "actual": "-170.00",
+            "actual_debit": "30.00",
+            "actual_credit": "200.00",
+            "delta": "-20.00",
+            "delta_pct": "-13.33",
+            "assessment": "favorable",
+            "state": "comparable",
+            "actual_line_ids": [
+              2,
+              7,
+              10
+            ]
+          },
+          {
+            "account_id": 4,
+            "account_code": "7121",
+            "project_id": 2,
+            "cost_center_id": 1,
+            "budget_id": null,
+            "budget": null,
+            "actual": "-200.00",
+            "actual_debit": "0.00",
+            "actual_credit": "200.00",
+            "delta": null,
+            "delta_pct": null,
+            "assessment": null,
+            "state": "actual_only",
+            "actual_line_ids": [
+              3
+            ]
+          }
+        ],
+        "counts": {
+          "comparable": 2,
+          "budget_only": 1,
+          "actual_only": 3
+        },
+        "excluded": {
+          "actual_outside_classes": 23
+        },
+        "posted_entry_count": 13,
+        "actual_line_count": 9,
+        "comparable_totals": {
+          "budget": "-75.00",
+          "actual": "-70.00",
+          "delta": "5.00"
+        },
+        "source_sha256": "c3f071a38fb5521eabf1ebf7740ccfaab87d3a6f41c879d3dbc9da305a27d84f",
+        "scope": "validated ledger status, exact CGNC class 6/7 dimensions; no closing/opening journals; no implicit allocation or zero for missing counterpart",
+        "actual_completeness_confirmed": false,
+        "source_workflow_certified": false,
+        "production_authorized": false,
+        "postgresql_runtime_verified": false,
+        "sha256": "618601ef165b52c7c5c0449cfb929720611df95c82756dfd84dab0ec98ecfa7c"
+      },
+      {
+        "schema": "diavifin.v5.rc029.normalized-budget-actual.v1",
+        "company_id": 1,
+        "scenario_id": 1,
+        "scenario_revision": 1,
+        "period_id": 2,
+        "fiscal_year_id": 1,
+        "start_date": "2026-04-01",
+        "end_date": "2026-04-30",
+        "plan_type": "budget",
+        "currency": "MAD",
+        "rows": [
+          {
+            "account_id": 5,
+            "account_code": "6111",
+            "project_id": 1,
+            "cost_center_id": 1,
+            "budget_id": null,
+            "budget": null,
+            "actual": "50.00",
+            "actual_debit": "50.00",
+            "actual_credit": "0.00",
+            "delta": null,
+            "delta_pct": null,
+            "assessment": null,
+            "state": "actual_only",
+            "actual_line_ids": [
+              113
+            ]
+          }
+        ],
+        "counts": {
+          "comparable": 0,
+          "budget_only": 0,
+          "actual_only": 1
+        },
+        "excluded": {
+          "actual_outside_classes": 1
+        },
+        "posted_entry_count": 1,
+        "actual_line_count": 1,
+        "comparable_totals": {
+          "budget": null,
+          "actual": null,
+          "delta": null
+        },
+        "source_sha256": "721940e7651ec7b50d3948e513e5f5082d0f2fcf000c79e2266808618fafcc70",
+        "scope": "validated ledger status, exact CGNC class 6/7 dimensions; no closing/opening journals; no implicit allocation or zero for missing counterpart",
+        "actual_completeness_confirmed": false,
+        "source_workflow_certified": false,
+        "production_authorized": false,
+        "postgresql_runtime_verified": false,
+        "sha256": "31c18dc889c8a9eb621d34a8980b7c5e4c85732d033ae2fc8d8195d3e19d833d"
+      }
+    ],
+    "operations_by_month": [
+      {
+        "schema": "diavifin.v5.rc03.project-cost.v1",
+        "company_id": 1,
+        "project_id": 1,
+        "scenario_id": 1,
+        "period_id": 1,
+        "period_start": "2026-03-01",
+        "period_end": "2026-03-31",
+        "currency": "MAD",
+        "plan_type": "budget",
+        "cost_ledger": {
+          "scope": "CGNC class 6 only, net debit minus credit, selected month",
+          "budget_recorded": "75.00",
+          "actual_recorded": "112.00",
+          "matched_delta": "25.00",
+          "matched_count": 1,
+          "budget_only_count": 0,
+          "actual_only_count": 1,
+          "rows": [
+            {
+              "account_id": 5,
+              "account_code": "6111",
+              "project_id": 1,
+              "cost_center_id": 1,
+              "budget_id": 1,
+              "budget": "75.00",
+              "actual": "100.00",
+              "actual_debit": "100.00",
+              "actual_credit": "0.00",
+              "delta": "25.00",
+              "delta_pct": "33.33",
+              "assessment": "unfavorable",
+              "state": "comparable",
+              "actual_line_ids": [
+                17,
+                107
+              ]
+            },
+            {
+              "account_id": 15,
+              "account_code": "6311",
+              "project_id": 1,
+              "cost_center_id": 1,
+              "budget_id": null,
+              "budget": null,
+              "actual": "12.00",
+              "actual_debit": "12.00",
+              "actual_credit": "0.00",
+              "delta": null,
+              "delta_pct": null,
+              "assessment": null,
+              "state": "actual_only",
+              "actual_line_ids": [
+                109
+              ]
+            }
+          ],
+          "company_unassigned_actual": "100.00"
+        },
+        "contracts": [
+          {
+            "contract_id": 1,
+            "reference": "M-001",
+            "party_id": 2,
+            "start_date": "2026-01-01",
+            "end_date": null,
+            "amount_recorded": "500.00",
+            "amount_basis": "unspecified_ht_ttc",
+            "invoice_rows": [
+              {
+                "invoice_id": 2,
+                "kind": "invoice",
+                "invoice_date": "2026-03-10",
+                "in_selected_month": true,
+                "net_ht": "80.00",
+                "tax": "16.00",
+                "gross_ttc": "96.00",
+                "payment_allocated_ttc": "96.00",
+                "credit_allocated_ttc": "0.00",
+                "reserved_ttc": "0.00",
+                "open_ttc": "0.00",
+                "allocation_ids": [
+                  [
+                    "payment",
+                    4,
+                    "validated"
+                  ]
+                ],
+                "line_ids": [
+                  3
+                ]
+              }
+            ],
+            "progress_rows": [
+              {
+                "progress_id": 1,
+                "contract_id": 1,
+                "label": "Decompte 1",
+                "measured_on": "2026-03-10",
+                "physical_fraction": "0.2",
+                "certified_amount": "100.00",
+                "retention_amount": "5.00",
+                "subcontract_cost": null,
+                "remaining_cost_estimate": "400.00",
+                "source_document_id": 201,
+                "amount_basis": "unknown_periodic_or_cumulative"
+              },
+              {
+                "progress_id": 2,
+                "contract_id": 1,
+                "label": "Decompte 2",
+                "measured_on": "2026-03-25",
+                "physical_fraction": "0.4",
+                "certified_amount": "200.00",
+                "retention_amount": "10.00",
+                "subcontract_cost": null,
+                "remaining_cost_estimate": "300.00",
+                "source_document_id": 202,
+                "amount_basis": "unknown_periodic_or_cumulative"
+              }
+            ],
+            "net_invoiced_ht_to_period_end": "80.00",
+            "payment_allocated_ttc_to_period_end": "96.00"
+          },
+          {
+            "contract_id": 2,
+            "reference": "M-002",
+            "party_id": 2,
+            "start_date": "2026-02-01",
+            "end_date": null,
+            "amount_recorded": null,
+            "amount_basis": "unspecified_ht_ttc",
+            "invoice_rows": [],
+            "progress_rows": [],
+            "net_invoiced_ht_to_period_end": null,
+            "payment_allocated_ttc_to_period_end": null
+          }
+        ],
+        "progress_records": [
+          {
+            "progress_id": 1,
+            "contract_id": 1,
+            "label": "Decompte 1",
+            "measured_on": "2026-03-10",
+            "physical_fraction": "0.2",
+            "certified_amount": "100.00",
+            "retention_amount": "5.00",
+            "subcontract_cost": null,
+            "remaining_cost_estimate": "400.00",
+            "source_document_id": 201,
+            "amount_basis": "unknown_periodic_or_cumulative"
+          },
+          {
+            "progress_id": 2,
+            "contract_id": 1,
+            "label": "Decompte 2",
+            "measured_on": "2026-03-25",
+            "physical_fraction": "0.4",
+            "certified_amount": "200.00",
+            "retention_amount": "10.00",
+            "subcontract_cost": null,
+            "remaining_cost_estimate": "300.00",
+            "source_document_id": 202,
+            "amount_basis": "unknown_periodic_or_cumulative"
+          },
+          {
+            "progress_id": 3,
+            "contract_id": null,
+            "label": "Situation non rattachee",
+            "measured_on": "2026-03-25",
+            "physical_fraction": null,
+            "certified_amount": null,
+            "retention_amount": null,
+            "subcontract_cost": null,
+            "remaining_cost_estimate": null,
+            "source_document_id": null,
+            "amount_basis": "unknown_periodic_or_cumulative"
+          }
+        ],
+        "invoices_without_contract": [],
+        "net_invoiced_ht_month": "80.00",
+        "net_invoiced_ht_to_period_end": "80.00",
+        "payment_allocated_ttc_to_period_end": "96.00",
+        "open_invoice_ttc_to_period_end": "0.00",
+        "issues": [
+          {
+            "kind": "missing_contract_amount",
+            "id": 2
+          },
+          {
+            "kind": "progress_without_contract",
+            "id": 3
+          },
+          {
+            "kind": "company_costs_without_project",
+            "count": 1
+          }
+        ],
+        "excluded": {
+          "contract_not_validated": 1,
+          "contract_after_period": 2,
+          "contract_not_purchase": 1,
+          "progress_not_validated": 1
+        },
+        "snapshot_scope": "current validated rows filtered by source dates, not historical status at cutoff",
+        "contract_amount_basis_confirmed": false,
+        "certified_amount_aggregation_authorized": false,
+        "full_cost_price_calculated": false,
+        "actual_completeness_confirmed": false,
+        "production_authorized": false,
+        "postgresql_runtime_verified": false,
+        "source_sha256": "159f7190475fe7f8604671cee3f89b0dabaf4f7900c9fd798192239f9885193f",
+        "sha256": "20f88dca2c06ac814e4e745bc305119a51249ca20ac05acfa485cde30420ddc8"
+      },
+      {
+        "schema": "diavifin.v5.rc03.project-cost.v1",
+        "company_id": 1,
+        "project_id": 1,
+        "scenario_id": 1,
+        "period_id": 2,
+        "period_start": "2026-04-01",
+        "period_end": "2026-04-30",
+        "currency": "MAD",
+        "plan_type": "budget",
+        "cost_ledger": {
+          "scope": "CGNC class 6 only, net debit minus credit, selected month",
+          "budget_recorded": null,
+          "actual_recorded": "50.00",
+          "matched_delta": null,
+          "matched_count": 0,
+          "budget_only_count": 0,
+          "actual_only_count": 1,
+          "rows": [
+            {
+              "account_id": 5,
+              "account_code": "6111",
+              "project_id": 1,
+              "cost_center_id": 1,
+              "budget_id": null,
+              "budget": null,
+              "actual": "50.00",
+              "actual_debit": "50.00",
+              "actual_credit": "0.00",
+              "delta": null,
+              "delta_pct": null,
+              "assessment": null,
+              "state": "actual_only",
+              "actual_line_ids": [
+                113
+              ]
+            }
+          ],
+          "company_unassigned_actual": null
+        },
+        "contracts": [
+          {
+            "contract_id": 1,
+            "reference": "M-001",
+            "party_id": 2,
+            "start_date": "2026-01-01",
+            "end_date": null,
+            "amount_recorded": "500.00",
+            "amount_basis": "unspecified_ht_ttc",
+            "invoice_rows": [
+              {
+                "invoice_id": 2,
+                "kind": "invoice",
+                "invoice_date": "2026-03-10",
+                "in_selected_month": false,
+                "net_ht": "80.00",
+                "tax": "16.00",
+                "gross_ttc": "96.00",
+                "payment_allocated_ttc": "96.00",
+                "credit_allocated_ttc": "0.00",
+                "reserved_ttc": "0.00",
+                "open_ttc": "0.00",
+                "allocation_ids": [
+                  [
+                    "payment",
+                    4,
+                    "validated"
+                  ]
+                ],
+                "line_ids": [
+                  3
+                ]
+              }
+            ],
+            "progress_rows": [],
+            "net_invoiced_ht_to_period_end": "80.00",
+            "payment_allocated_ttc_to_period_end": "96.00"
+          },
+          {
+            "contract_id": 2,
+            "reference": "M-002",
+            "party_id": 2,
+            "start_date": "2026-02-01",
+            "end_date": null,
+            "amount_recorded": null,
+            "amount_basis": "unspecified_ht_ttc",
+            "invoice_rows": [],
+            "progress_rows": [],
+            "net_invoiced_ht_to_period_end": null,
+            "payment_allocated_ttc_to_period_end": null
+          },
+          {
+            "contract_id": 4,
+            "reference": "M-FUTURE",
+            "party_id": 2,
+            "start_date": "2026-04-01",
+            "end_date": null,
+            "amount_recorded": "800.00",
+            "amount_basis": "unspecified_ht_ttc",
+            "invoice_rows": [],
+            "progress_rows": [],
+            "net_invoiced_ht_to_period_end": null,
+            "payment_allocated_ttc_to_period_end": null
+          }
+        ],
+        "progress_records": [],
+        "invoices_without_contract": [],
+        "net_invoiced_ht_month": null,
+        "net_invoiced_ht_to_period_end": "80.00",
+        "payment_allocated_ttc_to_period_end": "96.00",
+        "open_invoice_ttc_to_period_end": "0.00",
+        "issues": [
+          {
+            "kind": "missing_contract_amount",
+            "id": 2
+          }
+        ],
+        "excluded": {
+          "contract_not_validated": 1,
+          "contract_not_purchase": 1,
+          "contract_after_period": 1
+        },
+        "snapshot_scope": "current validated rows filtered by source dates, not historical status at cutoff",
+        "contract_amount_basis_confirmed": false,
+        "certified_amount_aggregation_authorized": false,
+        "full_cost_price_calculated": false,
+        "actual_completeness_confirmed": false,
+        "production_authorized": false,
+        "postgresql_runtime_verified": false,
+        "source_sha256": "f6fd8c3326aa0c4261471594ca573f0ee06680ef901d928625fa70cd6014281b",
+        "sha256": "20005f61d8c77f60005c668e3188a756301f1d66dbe3dd604f3ba3252d86c30a"
+      }
+    ],
+    "cost_report": {
+      "schema": "diavifin.v5.rc031.cost-price.v1",
+      "company_id": 1,
+      "scenario_id": 1,
+      "period_ids": [
+        1,
+        2
+      ],
+      "start_date": "2026-03-01",
+      "end_date": "2026-04-30",
+      "currency": "MAD",
+      "projects": [
+        {
+          "project_id": 1,
+          "total_selected_cost": "1196.66",
+          "categories": {
+            "construction": "130.00",
+            "indirect": "66.66",
+            "terrain": "1000.00"
+          },
+          "source_line_ids": [
+            17,
+            101,
+            103,
+            111,
+            113
+          ],
+          "unit_result": {
+            "basis": "m2",
+            "origin": "property_register_current",
+            "denominator": "150",
+            "cost_per_basis": "7.98",
+            "units": [
+              {
+                "key": "1",
+                "label": "A-01",
+                "weight": "60",
+                "allocated_cost": "478.66"
+              },
+              {
+                "key": "2",
+                "label": "A-02",
+                "weight": "90",
+                "allocated_cost": "718.00"
+              }
+            ],
+            "issues": [
+              {
+                "kind": "unit_excluded",
+                "unit_id": 3
+              }
+            ],
+            "source_sha256": "7a0e1a370e1ed03ea91fe55e4173ffc6452807cb2430f6770e014c63d6d44db5",
+            "programs": [
+              {
+                "program_id": 1,
+                "planned_units": 2,
+                "selected_units": 2
+              }
+            ]
+          }
+        },
+        {
+          "project_id": 2,
+          "total_selected_cost": "33.34",
+          "categories": {
+            "indirect": "33.34"
+          },
+          "source_line_ids": [
+            103,
+            111
+          ],
+          "unit_result": null
+        }
+      ],
+      "allocations": [
+        {
+          "line_id": 17,
+          "entry_id": 6,
+          "period_id": 1,
+          "account_id": 5,
+          "account_code": "6111",
+          "cost_center_id": 1,
+          "category": "construction",
+          "source_kind": "expense",
+          "project_id": 1,
+          "allocation_basis": "direct_project",
+          "amount": "80.00"
+        },
+        {
+          "line_id": 101,
+          "entry_id": 101,
+          "period_id": 1,
+          "account_id": 12,
+          "account_code": "2311",
+          "cost_center_id": 1,
+          "category": "terrain",
+          "source_kind": "direct_acquisition",
+          "project_id": 1,
+          "allocation_basis": "direct_project",
+          "amount": "1000.00",
+          "source_document_id": 501,
+          "selection_reason": "Acquisition directe fictive",
+          "counterpart_accounts": [
+            2
+          ]
+        },
+        {
+          "line_id": 103,
+          "entry_id": 102,
+          "period_id": 1,
+          "account_id": 14,
+          "account_code": "6141",
+          "cost_center_id": 1,
+          "category": "indirect",
+          "source_kind": "expense",
+          "project_id": 1,
+          "allocation_basis": "explicit_weights",
+          "amount": "66.67"
+        },
+        {
+          "line_id": 103,
+          "entry_id": 102,
+          "period_id": 1,
+          "account_id": 14,
+          "account_code": "6141",
+          "cost_center_id": 1,
+          "category": "indirect",
+          "source_kind": "expense",
+          "project_id": 2,
+          "allocation_basis": "explicit_weights",
+          "amount": "33.34"
+        },
+        {
+          "line_id": 111,
+          "entry_id": 106,
+          "period_id": 1,
+          "account_id": 14,
+          "account_code": "6141",
+          "cost_center_id": 1,
+          "category": "indirect",
+          "source_kind": "expense",
+          "project_id": 1,
+          "allocation_basis": "explicit_weights",
+          "amount": "-0.01"
+        },
+        {
+          "line_id": 111,
+          "entry_id": 106,
+          "period_id": 1,
+          "account_id": 14,
+          "account_code": "6141",
+          "cost_center_id": 1,
+          "category": "indirect",
+          "source_kind": "expense",
+          "project_id": 2,
+          "allocation_basis": "explicit_weights",
+          "amount": "0.00"
+        },
+        {
+          "line_id": 113,
+          "entry_id": 107,
+          "period_id": 2,
+          "account_id": 5,
+          "account_code": "6111",
+          "cost_center_id": 1,
+          "category": "construction",
+          "source_kind": "expense",
+          "project_id": 1,
+          "allocation_basis": "direct_project",
+          "amount": "50.00"
+        }
+      ],
+      "unassigned": [],
+      "excluded": {
+        "capital_or_stock_not_selected": [
+          {
+            "line_id": 105,
+            "entry_id": 103,
+            "account_id": 13,
+            "amount": "500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 106,
+            "entry_id": 103,
+            "account_id": 12,
+            "amount": "-500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 108,
+            "entry_id": 104,
+            "account_id": 13,
+            "amount": "-20.00",
+            "project_id": 1
+          }
+        ],
+        "expense_with_capital_or_stock_review": [
+          {
+            "line_id": 107,
+            "entry_id": 104,
+            "account_id": 5,
+            "amount": "20.00",
+            "project_id": 1
+          }
+        ],
+        "explicitly_excluded": [
+          {
+            "line_id": 109,
+            "entry_id": 105,
+            "account_id": 15,
+            "amount": "12.00",
+            "project_id": 1
+          }
+        ]
+      },
+      "totals": {
+        "selected": "1230.00",
+        "distributed": "1230.00",
+        "unassigned": null
+      },
+      "policy_sha256": "e4a9f2e3d5245478268f90a39940a298c1305fa4cf5c7b03f4bb9a591e2ce38d",
+      "source_sha256": "73f9ae9a4a5304e6975ed6fd57cfc6006e940652b795a7ed8e905104d41ddcac",
+      "cost_scope_complete": false,
+      "certified_inventory_valuation": false,
+      "production_authorized": false,
+      "postgresql_runtime_verified": false,
+      "sha256": "e19a31467324116742bf00dfc5c4aa909d0fdc11a06ce73a48b1ccc71e02f1f3"
+    },
+    "forecast_source": {
+      "schema": "diavifin.v5.rc032.forecast-source.v1",
+      "company_id": 1,
+      "project_id": 1,
+      "scenario_id": 1,
+      "period_ids": [
+        1,
+        2
+      ],
+      "start_date": "2026-03-01",
+      "cutoff": "2026-04-30",
+      "currency": "MAD",
+      "actual": {
+        "project_id": 1,
+        "total_selected_cost": "1196.66",
+        "categories": {
+          "construction": "130.00",
+          "indirect": "66.66",
+          "terrain": "1000.00"
+        },
+        "source_line_ids": [
+          17,
+          101,
+          103,
+          111,
+          113
+        ],
+        "unit_result": {
+          "basis": "m2",
+          "origin": "property_register_current",
+          "denominator": "150",
+          "cost_per_basis": "7.98",
+          "units": [
+            {
+              "key": "1",
+              "label": "A-01",
+              "weight": "60",
+              "allocated_cost": "478.66"
+            },
+            {
+              "key": "2",
+              "label": "A-02",
+              "weight": "90",
+              "allocated_cost": "718.00"
+            }
+          ],
+          "issues": [
+            {
+              "kind": "unit_excluded",
+              "unit_id": 3
+            }
+          ],
+          "source_sha256": "7a0e1a370e1ed03ea91fe55e4173ffc6452807cb2430f6770e014c63d6d44db5",
+          "programs": [
+            {
+              "program_id": 1,
+              "planned_units": 2,
+              "selected_units": 2
+            }
+          ]
+        }
+      },
+      "contracts": [
+        {
+          "contract_id": 1,
+          "reference": "M-001",
+          "start_date": "2026-01-01",
+          "source_document_id": 101,
+          "amount_recorded": "500.00",
+          "net_invoiced_ht": "80.00",
+          "future_start": false,
+          "invoice_ids": [
+            2
+          ]
+        },
+        {
+          "contract_id": 2,
+          "reference": "M-002",
+          "start_date": "2026-02-01",
+          "source_document_id": 102,
+          "amount_recorded": null,
+          "net_invoiced_ht": "0.00",
+          "future_start": false,
+          "invoice_ids": []
+        },
+        {
+          "contract_id": 4,
+          "reference": "M-FUTURE",
+          "start_date": "2026-04-01",
+          "source_document_id": null,
+          "amount_recorded": "800.00",
+          "net_invoiced_ht": "0.00",
+          "future_start": false,
+          "invoice_ids": []
+        },
+        {
+          "contract_id": 7,
+          "reference": "M-MAI",
+          "start_date": "2026-05-01",
+          "source_document_id": 107,
+          "amount_recorded": "250.00",
+          "net_invoiced_ht": null,
+          "future_start": true,
+          "invoice_ids": []
+        }
+      ],
+      "company_unassigned_cost": null,
+      "excluded_cost_lines": {
+        "capital_or_stock_not_selected": [
+          {
+            "line_id": 105,
+            "entry_id": 103,
+            "account_id": 13,
+            "amount": "500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 106,
+            "entry_id": 103,
+            "account_id": 12,
+            "amount": "-500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 108,
+            "entry_id": 104,
+            "account_id": 13,
+            "amount": "-20.00",
+            "project_id": 1
+          }
+        ],
+        "expense_with_capital_or_stock_review": [
+          {
+            "line_id": 107,
+            "entry_id": 104,
+            "account_id": 5,
+            "amount": "20.00",
+            "project_id": 1
+          }
+        ],
+        "explicitly_excluded": [
+          {
+            "line_id": 109,
+            "entry_id": 105,
+            "account_id": 15,
+            "amount": "12.00",
+            "project_id": 1
+          }
+        ]
+      },
+      "operation_issues": [
+        {
+          "kind": "missing_contract_amount",
+          "id": 2
+        }
+      ],
+      "class7_net_credit": "170.00",
+      "class6_net_debit": "162.00",
+      "class7_line_ids": [
+        2,
+        7,
+        10
+      ],
+      "class6_line_ids": [
+        17,
+        107,
+        109,
+        113
+      ],
+      "period_class6_budget": "75.00",
+      "cost_report_sha256": "e19a31467324116742bf00dfc5c4aa909d0fdc11a06ce73a48b1ccc71e02f1f3",
+      "operations_sha256": "20005f61d8c77f60005c668e3188a756301f1d66dbe3dd604f3ba3252d86c30a",
+      "future_contracts_sha256": "3343b11e8c217febb2e62d21929f04ca8ce0c5ce21fd361f5f0f3e4e8fdf99e2",
+      "monthly_budget_sha256": "54b67722f90bd07d9f0ecd78b44e07dcb7ebae48cc6d8e87dd01d751365cceff",
+      "source_scope": "current validated records, not historical status; selected months and cost policy, not full project life",
+      "sha256": "4c3633036e4faff8820003e65f855c638a3d03766e1b0ce17da5e38c5079d4f3"
+    },
+    "inventory_source": {
+      "schema": "diavifin.v5.rc033.inventory-source.v1",
+      "company_id": 1,
+      "project_id": 1,
+      "scenario_id": 1,
+      "period_ids": [
+        1,
+        2
+      ],
+      "start_date": "2026-03-01",
+      "cutoff": "2026-04-30",
+      "currency": "MAD",
+      "cost": {
+        "project_id": 1,
+        "total_selected_cost": "1196.66",
+        "categories": {
+          "construction": "130.00",
+          "indirect": "66.66",
+          "terrain": "1000.00"
+        },
+        "source_line_ids": [
+          17,
+          101,
+          103,
+          111,
+          113
+        ],
+        "unit_result": {
+          "basis": "m2",
+          "origin": "property_register_current",
+          "denominator": "150",
+          "cost_per_basis": "7.98",
+          "units": [
+            {
+              "key": "1",
+              "label": "A-01",
+              "weight": "60",
+              "allocated_cost": "478.66"
+            },
+            {
+              "key": "2",
+              "label": "A-02",
+              "weight": "90",
+              "allocated_cost": "718.00"
+            }
+          ],
+          "issues": [
+            {
+              "kind": "unit_excluded",
+              "unit_id": 3
+            }
+          ],
+          "source_sha256": "7a0e1a370e1ed03ea91fe55e4173ffc6452807cb2430f6770e014c63d6d44db5",
+          "programs": [
+            {
+              "program_id": 1,
+              "planned_units": 2,
+              "selected_units": 2
+            }
+          ]
+        }
+      },
+      "company_unassigned_cost": null,
+      "excluded_cost_lines": {
+        "capital_or_stock_not_selected": [
+          {
+            "line_id": 105,
+            "entry_id": 103,
+            "account_id": 13,
+            "amount": "500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 106,
+            "entry_id": 103,
+            "account_id": 12,
+            "amount": "-500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 108,
+            "entry_id": 104,
+            "account_id": 13,
+            "amount": "-20.00",
+            "project_id": 1
+          }
+        ],
+        "expense_with_capital_or_stock_review": [
+          {
+            "line_id": 107,
+            "entry_id": 104,
+            "account_id": 5,
+            "amount": "20.00",
+            "project_id": 1
+          }
+        ],
+        "explicitly_excluded": [
+          {
+            "line_id": 109,
+            "entry_id": 105,
+            "account_id": 15,
+            "amount": "12.00",
+            "project_id": 1
+          }
+        ]
+      },
+      "units": [
+        {
+          "id": 1,
+          "company_id": 1,
+          "program_id": 1,
+          "unit_code": "A-01",
+          "surface_m2": "60",
+          "state": "sold",
+          "validation_status": "validated",
+          "deleted_at": null,
+          "row_version": 1
+        },
+        {
+          "id": 2,
+          "company_id": 1,
+          "program_id": 1,
+          "unit_code": "A-02",
+          "surface_m2": "90",
+          "state": "available",
+          "validation_status": "validated",
+          "deleted_at": null,
+          "row_version": 1
+        }
+      ],
+      "sales": [
+        {
+          "id": 1,
+          "company_id": 1,
+          "unit_id": 1,
+          "buyer_party_id": 1,
+          "contract_id": 6,
+          "invoice_id": 4,
+          "agreed_price": "120.00",
+          "final_deed_on": "2026-03-10",
+          "state": "completed",
+          "source_document_id": 900,
+          "validation_status": "validated",
+          "deleted_at": null,
+          "row_version": 1
+        }
+      ],
+      "sales_lines": [
+        {
+          "line_id": 2,
+          "entry_id": 1,
+          "account_code": "7111",
+          "project_id": 1,
+          "net_credit": "100.00"
+        },
+        {
+          "line_id": 7,
+          "entry_id": 2,
+          "account_code": "7111",
+          "project_id": 1,
+          "net_credit": "100.00"
+        },
+        {
+          "line_id": 10,
+          "entry_id": 3,
+          "account_code": "7111",
+          "project_id": 1,
+          "net_credit": "-30.00"
+        }
+      ],
+      "unassigned_sales_lines": [],
+      "other_class7": [],
+      "stock_movements": [
+        {
+          "line_id": 105,
+          "entry_id": 103,
+          "account_code": "3131",
+          "net_debit": "500.00"
+        },
+        {
+          "line_id": 108,
+          "entry_id": 104,
+          "account_code": "3131",
+          "net_debit": "-20.00"
+        }
+      ],
+      "source_forecast_sha256": "4c3633036e4faff8820003e65f855c638a3d03766e1b0ce17da5e38c5079d4f3",
+      "sale_evidence_sha256": "f11d550ed3d6e48063ed81846e684cb39fab6946946787491865e5ca93b72991",
+      "current_register_not_historical": true,
+      "sha256": "c215b19f20ad909720a606f95d23eca03d078cdfb76dd2cf07f1ee4852bb7a52"
+    },
+    "scope": "current validated fixture records, not historical approval status",
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "sha256": "a8923cd56cacf66cabaa0a7c5606896ed4881301f923c0244d069ac1b0aa2085"
+  },
+  "source_sha256": "a8923cd56cacf66cabaa0a7c5606896ed4881301f923c0244d069ac1b0aa2085",
+  "monthly_ledger": [
+    {
+      "period_id": 1,
+      "start": "2026-03-01",
+      "end": "2026-03-31",
+      "scope": "CGNC class 6 only, net debit minus credit, selected month",
+      "budget_recorded": "75.00",
+      "actual_recorded": "112.00",
+      "matched_delta": "25.00",
+      "matched_count": 1,
+      "budget_only_count": 0,
+      "actual_only_count": 1,
+      "rows": [
+        {
+          "account_id": 5,
+          "account_code": "6111",
+          "project_id": 1,
+          "cost_center_id": 1,
+          "budget_id": 1,
+          "budget": "75.00",
+          "actual": "100.00",
+          "actual_debit": "100.00",
+          "actual_credit": "0.00",
+          "delta": "25.00",
+          "delta_pct": "33.33",
+          "assessment": "unfavorable",
+          "state": "comparable",
+          "actual_line_ids": [
+            17,
+            107
+          ]
+        },
+        {
+          "account_id": 15,
+          "account_code": "6311",
+          "project_id": 1,
+          "cost_center_id": 1,
+          "budget_id": null,
+          "budget": null,
+          "actual": "12.00",
+          "actual_debit": "12.00",
+          "actual_credit": "0.00",
+          "delta": null,
+          "delta_pct": null,
+          "assessment": null,
+          "state": "actual_only",
+          "actual_line_ids": [
+            109
+          ]
+        }
+      ],
+      "company_unassigned_actual": "100.00"
+    },
+    {
+      "period_id": 2,
+      "start": "2026-04-01",
+      "end": "2026-04-30",
+      "scope": "CGNC class 6 only, net debit minus credit, selected month",
+      "budget_recorded": null,
+      "actual_recorded": "50.00",
+      "matched_delta": null,
+      "matched_count": 0,
+      "budget_only_count": 0,
+      "actual_only_count": 1,
+      "rows": [
+        {
+          "account_id": 5,
+          "account_code": "6111",
+          "project_id": 1,
+          "cost_center_id": 1,
+          "budget_id": null,
+          "budget": null,
+          "actual": "50.00",
+          "actual_debit": "50.00",
+          "actual_credit": "0.00",
+          "delta": null,
+          "delta_pct": null,
+          "assessment": null,
+          "state": "actual_only",
+          "actual_line_ids": [
+            113
+          ]
+        }
+      ],
+      "company_unassigned_actual": null
+    }
+  ],
+  "commercial_at_cutoff": {
+    "net_invoiced_ht": "80.00",
+    "payment_allocated_ttc": "96.00",
+    "open_invoice_ttc": "0.00"
+  },
+  "selected_cost": "1196.66",
+  "forecast": {
+    "schema": "diavifin.v5.rc032.project-forecast.v1",
+    "company_id": 1,
+    "project_id": 1,
+    "scenario_id": 1,
+    "currency": "MAD",
+    "cutoff": "2026-04-30",
+    "completion_date": "2026-12-31",
+    "revision": 1,
+    "reference": "Prevision fictive",
+    "coverage_confirmed_by_request": true,
+    "source": {
+      "schema": "diavifin.v5.rc032.forecast-source.v1",
+      "company_id": 1,
+      "project_id": 1,
+      "scenario_id": 1,
+      "period_ids": [
+        1,
+        2
+      ],
+      "start_date": "2026-03-01",
+      "cutoff": "2026-04-30",
+      "currency": "MAD",
+      "actual": {
+        "project_id": 1,
+        "total_selected_cost": "1196.66",
+        "categories": {
+          "construction": "130.00",
+          "indirect": "66.66",
+          "terrain": "1000.00"
+        },
+        "source_line_ids": [
+          17,
+          101,
+          103,
+          111,
+          113
+        ],
+        "unit_result": {
+          "basis": "m2",
+          "origin": "property_register_current",
+          "denominator": "150",
+          "cost_per_basis": "7.98",
+          "units": [
+            {
+              "key": "1",
+              "label": "A-01",
+              "weight": "60",
+              "allocated_cost": "478.66"
+            },
+            {
+              "key": "2",
+              "label": "A-02",
+              "weight": "90",
+              "allocated_cost": "718.00"
+            }
+          ],
+          "issues": [
+            {
+              "kind": "unit_excluded",
+              "unit_id": 3
+            }
+          ],
+          "source_sha256": "7a0e1a370e1ed03ea91fe55e4173ffc6452807cb2430f6770e014c63d6d44db5",
+          "programs": [
+            {
+              "program_id": 1,
+              "planned_units": 2,
+              "selected_units": 2
+            }
+          ]
+        }
+      },
+      "contracts": [
+        {
+          "contract_id": 1,
+          "reference": "M-001",
+          "start_date": "2026-01-01",
+          "source_document_id": 101,
+          "amount_recorded": "500.00",
+          "net_invoiced_ht": "80.00",
+          "future_start": false,
+          "invoice_ids": [
+            2
+          ]
+        },
+        {
+          "contract_id": 2,
+          "reference": "M-002",
+          "start_date": "2026-02-01",
+          "source_document_id": 102,
+          "amount_recorded": null,
+          "net_invoiced_ht": "0.00",
+          "future_start": false,
+          "invoice_ids": []
+        },
+        {
+          "contract_id": 4,
+          "reference": "M-FUTURE",
+          "start_date": "2026-04-01",
+          "source_document_id": null,
+          "amount_recorded": "800.00",
+          "net_invoiced_ht": "0.00",
+          "future_start": false,
+          "invoice_ids": []
+        },
+        {
+          "contract_id": 7,
+          "reference": "M-MAI",
+          "start_date": "2026-05-01",
+          "source_document_id": 107,
+          "amount_recorded": "250.00",
+          "net_invoiced_ht": null,
+          "future_start": true,
+          "invoice_ids": []
+        }
+      ],
+      "company_unassigned_cost": null,
+      "excluded_cost_lines": {
+        "capital_or_stock_not_selected": [
+          {
+            "line_id": 105,
+            "entry_id": 103,
+            "account_id": 13,
+            "amount": "500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 106,
+            "entry_id": 103,
+            "account_id": 12,
+            "amount": "-500.00",
+            "project_id": 1
+          },
+          {
+            "line_id": 108,
+            "entry_id": 104,
+            "account_id": 13,
+            "amount": "-20.00",
+            "project_id": 1
+          }
+        ],
+        "expense_with_capital_or_stock_review": [
+          {
+            "line_id": 107,
+            "entry_id": 104,
+            "account_id": 5,
+            "amount": "20.00",
+            "project_id": 1
+          }
+        ],
+        "explicitly_excluded": [
+          {
+            "line_id": 109,
+            "entry_id": 105,
+            "account_id": 15,
+            "amount": "12.00",
+            "project_id": 1
+          }
+        ]
+      },
+      "operation_issues": [
+        {
+          "kind": "missing_contract_amount",
+          "id": 2
+        }
+      ],
+      "class7_net_credit": "170.00",
+      "class6_net_debit": "162.00",
+      "class7_line_ids": [
+        2,
+        7,
+        10
+      ],
+      "class6_line_ids": [
+        17,
+        107,
+        109,
+        113
+      ],
+      "period_class6_budget": "75.00",
+      "cost_report_sha256": "e19a31467324116742bf00dfc5c4aa909d0fdc11a06ce73a48b1ccc71e02f1f3",
+      "operations_sha256": "20005f61d8c77f60005c668e3188a756301f1d66dbe3dd604f3ba3252d86c30a",
+      "future_contracts_sha256": "3343b11e8c217febb2e62d21929f04ca8ce0c5ce21fd361f5f0f3e4e8fdf99e2",
+      "monthly_budget_sha256": "54b67722f90bd07d9f0ecd78b44e07dcb7ebae48cc6d8e87dd01d751365cceff",
+      "source_scope": "current validated records, not historical status; selected months and cost policy, not full project life",
+      "sha256": "4c3633036e4faff8820003e65f855c638a3d03766e1b0ce17da5e38c5079d4f3"
+    },
+    "contract_estimates": [
+      {
+        "contract_id": 1,
+        "reference": "M-001",
+        "start_date": "2026-01-01",
+        "source_document_id": 101,
+        "amount_recorded": "500.00",
+        "net_invoiced_ht": "80.00",
+        "future_start": false,
+        "invoice_ids": [
+          2
+        ],
+        "commitment_confirmed": true,
+        "amount_basis": "HT",
+        "remaining_cost": "420.00",
+        "remaining_to_invoice_ht": "420.00",
+        "over_invoiced_ht": "0.00",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "contract_id": 2,
+        "reference": "M-002",
+        "start_date": "2026-02-01",
+        "source_document_id": 102,
+        "amount_recorded": null,
+        "net_invoiced_ht": "0.00",
+        "future_start": false,
+        "invoice_ids": [],
+        "commitment_confirmed": false,
+        "amount_basis": "unknown",
+        "remaining_cost": "50.00",
+        "remaining_to_invoice_ht": null,
+        "over_invoiced_ht": null,
+        "reason": "Hypothese fictive"
+      },
+      {
+        "contract_id": 4,
+        "reference": "M-FUTURE",
+        "start_date": "2026-04-01",
+        "source_document_id": null,
+        "amount_recorded": "800.00",
+        "net_invoiced_ht": "0.00",
+        "future_start": false,
+        "invoice_ids": [],
+        "commitment_confirmed": false,
+        "amount_basis": "unknown",
+        "remaining_cost": "200.00",
+        "remaining_to_invoice_ht": null,
+        "over_invoiced_ht": null,
+        "reason": "Hypothese fictive"
+      },
+      {
+        "contract_id": 7,
+        "reference": "M-MAI",
+        "start_date": "2026-05-01",
+        "source_document_id": 107,
+        "amount_recorded": "250.00",
+        "net_invoiced_ht": null,
+        "future_start": true,
+        "invoice_ids": [],
+        "commitment_confirmed": true,
+        "amount_basis": "HT",
+        "remaining_cost": "250.00",
+        "remaining_to_invoice_ht": null,
+        "over_invoiced_ht": null,
+        "reason": "Hypothese fictive"
+      }
+    ],
+    "other_estimates": [
+      {
+        "category": "administratif",
+        "to_engage": "0.00",
+        "other_remaining": "0.00",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "category": "autre",
+        "to_engage": "0.00",
+        "other_remaining": "0.00",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "category": "construction",
+        "to_engage": "0.00",
+        "other_remaining": "0.00",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "category": "etudes",
+        "to_engage": "0.00",
+        "other_remaining": "0.00",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "category": "financement",
+        "to_engage": "0.00",
+        "other_remaining": "0.00",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "category": "indirect",
+        "to_engage": "0.00",
+        "other_remaining": "30.01",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "category": "terrain",
+        "to_engage": "0.00",
+        "other_remaining": "0.00",
+        "reason": "Hypothese fictive"
+      },
+      {
+        "category": "vrd",
+        "to_engage": "100.00",
+        "other_remaining": "0.00",
+        "reason": "Hypothese fictive"
+      }
+    ],
+    "unit_estimates": [
+      {
+        "key": "1",
+        "label": "A-01",
+        "weight": "60",
+        "actual_cost": "478.66",
+        "remaining_cost": "420.00",
+        "eac": "898.66",
+        "revenue_ht": "1200.00",
+        "margin": "301.34",
+        "margin_pct": "25.11"
+      },
+      {
+        "key": "2",
+        "label": "A-02",
+        "weight": "90",
+        "actual_cost": "718.00",
+        "remaining_cost": "630.01",
+        "eac": "1348.01",
+        "revenue_ht": "1800.00",
+        "margin": "451.99",
+        "margin_pct": "25.11"
+      }
+    ],
+    "metrics": {
+      "actual_selected_cost": "1196.66",
+      "contract_remaining_cost": "920.00",
+      "confirmed_commitment_remaining_cost": "670.00",
+      "unconfirmed_contract_remaining_cost": "250.00",
+      "additional_to_engage": "100.00",
+      "other_remaining_cost": "30.01",
+      "remaining_cost": "1050.01",
+      "cost_at_completion": "2246.67",
+      "budget_total_manual": "2200.00",
+      "cost_variance": "46.67",
+      "cost_variance_pct": "2.12",
+      "remaining_to_invoice_ht": null,
+      "known_remaining_to_invoice_ht": "420.00",
+      "revenue_at_completion_ht": "3000.00",
+      "forecast_margin": "753.33",
+      "forecast_margin_pct": "25.11",
+      "realized_margin": null
+    },
+    "issues": [
+      {
+        "kind": "commitment_not_confirmed",
+        "contract_id": 2
+      },
+      {
+        "kind": "contract_balance_not_comparable",
+        "contract_id": 2
+      },
+      {
+        "kind": "commitment_not_confirmed",
+        "contract_id": 4
+      },
+      {
+        "kind": "contract_balance_not_comparable",
+        "contract_id": 4
+      },
+      {
+        "kind": "contract_balance_not_comparable",
+        "contract_id": 7
+      },
+      {
+        "kind": "future_start_contract",
+        "contract_id": 7
+      },
+      {
+        "kind": "excluded_cost_lines_review"
+      },
+      {
+        "kind": "unit_scope_review",
+        "issues": [
+          {
+            "kind": "unit_excluded",
+            "unit_id": 3
+          }
+        ]
+      }
+    ],
+    "forecast_basis": "manual incremental cost and HT revenue estimates, no certified full-life coverage",
+    "cost_scope_certified": false,
+    "realized_margin_certified": false,
+    "assumptions_persisted": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "assumptions_sha256": "fa9a59d2f6a01ac3c893ae90278c72552600536e40afb1f47cfb6aebbd7cc5a6",
+    "sha256": "ff1e1e257f035d4b257860884f9a76921bed76bec1909944ddf056584bd954d5"
+  },
+  "inventory": {
+    "schema": "diavifin.v5.rc033.inventory-margin.v1",
+    "company_id": 1,
+    "project_id": 1,
+    "start_date": "2026-03-01",
+    "cutoff": "2026-04-30",
+    "currency": "MAD",
+    "metrics": {
+      "opening_cost": "0.00",
+      "period_selected_cost": "1196.66",
+      "gross_cost": "1196.66",
+      "wip_gross": "718.00",
+      "finished_gross": "0.00",
+      "cost_of_sold": "478.66",
+      "impairment": "18.00",
+      "inventory_net": "700.00",
+      "verified_unit_revenue_ht": "100.00",
+      "unmatched_project_sales_ht": "70.00",
+      "project_revenue_ht": null,
+      "project_margin": null,
+      "project_margin_pct": null,
+      "stock_31_net_movement": "480.00"
+    },
+    "units": [
+      {
+        "unit_key": "1",
+        "label": "A-01",
+        "state": "sold",
+        "opening_cost": "0.00",
+        "period_selected_cost": "478.66",
+        "gross_cost": "478.66",
+        "inventory_gross": null,
+        "nrv": null,
+        "impairment": null,
+        "inventory_net": null,
+        "cost_of_sold": "478.66",
+        "revenue_ht": "100.00",
+        "margin": "-378.66",
+        "margin_pct": "-378.66",
+        "sale": {
+          "sale_id": 1,
+          "invoice_ids": [
+            4
+          ],
+          "entry_ids": [
+            2
+          ],
+          "revenue_line_ids": [
+            7
+          ],
+          "revenue_ht": "100.00",
+          "recognized_on": "2026-03-10",
+          "final_deed_on": "2026-03-10"
+        },
+        "evidence_reference": "Acte fictif"
+      },
+      {
+        "unit_key": "2",
+        "label": "A-02",
+        "state": "wip",
+        "opening_cost": "0.00",
+        "period_selected_cost": "718.00",
+        "gross_cost": "718.00",
+        "inventory_gross": "718.00",
+        "nrv": "700.00",
+        "impairment": "18.00",
+        "inventory_net": "700.00",
+        "cost_of_sold": null,
+        "revenue_ht": null,
+        "margin": null,
+        "margin_pct": null,
+        "sale": null,
+        "evidence_reference": "VNR fictive"
+      }
+    ],
+    "unmatched_sales": [
+      {
+        "line_id": 2,
+        "entry_id": 1,
+        "account_code": "7111",
+        "project_id": 1,
+        "net_credit": "100.00"
+      },
+      {
+        "line_id": 10,
+        "entry_id": 3,
+        "account_code": "7111",
+        "project_id": 1,
+        "net_credit": "-30.00"
+      }
+    ],
+    "unassigned_sales": [],
+    "other_class7": [],
+    "stock_movements": [
+      {
+        "line_id": 105,
+        "entry_id": 103,
+        "account_code": "3131",
+        "net_debit": "500.00"
+      },
+      {
+        "line_id": 108,
+        "entry_id": 104,
+        "account_code": "3131",
+        "net_debit": "-20.00"
+      }
+    ],
+    "issues": [
+      {
+        "kind": "unmatched_project_sales",
+        "line_ids": [
+          2,
+          10
+        ]
+      },
+      {
+        "kind": "cost_or_unit_scope_review"
+      }
+    ],
+    "review_reference": "Stock fictif",
+    "source_sha256": "c215b19f20ad909720a606f95d23eca03d078cdfb76dd2cf07f1ee4852bb7a52",
+    "review_sha256": "241450624548516aa8e651183b0e4fae9b680b7ddcf9e959eb04e24a69cc2c97",
+    "scope": "conditional analytical workpaper; opening and readiness/recognition evidence declared; period costs selected by RC03.1; no full-life certification, no stock posting",
+    "certified_inventory_valuation": false,
+    "realized_margin_certified": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "sha256": "82d686d8ff72725a76550d0c5824864f04f29d8880e4770758c2c568a14ccb90"
+  },
+  "review_status": {
+    "forecast": "calculated_not_certified",
+    "inventory": "calculated_not_certified"
+  },
+  "measures_are_non_additive": true,
+  "contract_progress_not_summed": true,
+  "actual_completeness_confirmed": false,
+  "certified_inventory_valuation": false,
+  "realized_margin_certified": false,
+  "production_authorized": false,
+  "postgresql_runtime_verified": false,
+  "sha256": "a2c97a83e4991d1cc9d355d50b3f2141cf881d8598a6d809de18753e7d790be2"
+}

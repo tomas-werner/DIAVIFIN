@@ -1,0 +1,193 @@
+{
+  "scope": "local_synthetic_and_static",
+  "release": "5.0-rc01",
+  "tests_requested": 22,
+  "passed": 22,
+  "failed": 0,
+  "postgresql_executed": false,
+  "neon_connected": false,
+  "browser_e2e_executed": false,
+  "production_authorized": false,
+  "prerequisites": {
+    "psql": false,
+    "docker": false
+  },
+  "results": [
+    {
+      "test": "tests/test_normalized_accounting_approval_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 1.85,
+      "stdout": "PASS offline: 41 invalid contracts/targets/readbacks; 60 calendar coverage comparisons. SQL static and simulated transactions only.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_accounting_setup_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.34,
+      "stdout": "PASS offline: 81 invalid contracts/targets/responses; fixed-table SQL checks and simulated commit/rollback. No physical PostgreSQL.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_bank_continuity_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.12,
+      "stdout": "PASS offline: 45 invalid continuity/ledger contracts rejected; both carry directions, partial/full settlement, opening columns and static SQL markers checked.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_bank_reconciliation_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.45,
+      "stdout": "PASS offline: 95 invalid inputs/readbacks/targets rejected; exact bank/book allocations, residuals, opening bridge, same-ID sources and static SQL contract checked.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_chart_batch_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.9,
+      "stdout": "PASS local: 29 refusals, 80 randomized coverage comparisons, parent order, stable fingerprint, simulated atomic commit/rollback, pagination. No physical PostgreSQL.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_closing_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 1.52,
+      "stdout": "PASS offline: 59 invalid closure inputs/readbacks/targets rejected; snapshot arithmetic, dual control, and static SQL contract checked.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_commercial_references_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.87,
+      "stdout": "PASS offline: 59 invalid contracts/targets/responses; fixed-table SQL checks and simulated commit/rollback. No physical PostgreSQL.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_etic_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.14,
+      "stdout": "PASS offline: 79 invalid ETIC contracts rejected; gross movements, residuals, documentary scope and selected guarantees; SQL static only.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_funding_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.1,
+      "stdout": "PASS offline: 51 invalid CAF/funding contracts rejected; exact amounts, distributions, gross flow provenance and residuals; SQL static only.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_ledger_report_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.9,
+      "stdout": "PASS offline: 37 invalid requests/readbacks rejected; cents, reconciliation, isolation mocks and SQL static contract.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_matching_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.54,
+      "stdout": "PASS offline: 76 invalid inputs/readbacks/targets rejected; age boundaries, exact residual, symmetry, net-zero without matching and static SQL contract checked.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_numbered_journal_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.69,
+      "stdout": "PASS offline: 46 invalid contracts, targets or readbacks; exact amounts and simulated rollback. SQL static only.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_opening_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.56,
+      "stdout": "PASS offline: 77 invalid opening inputs/readbacks rejected; integer-cent residual example, separate approval and static SQL contract checked.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_preferences_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.88,
+      "stdout": "PASS offline: 20 invalid contracts/targets, safe JSON, scoped fields, SQL transaction and privilege contract; physical PostgreSQL not executed by offline test.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_references_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.59,
+      "stdout": "PASS offline: 37 invalid contracts/targets/responses, simulated client commit/rollback, fixed-table SQL and privilege checks. No physical PostgreSQL.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_result_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.34,
+      "stdout": "PASS offline: 105 invalid result contracts rejected; profit/loss allocation, exact CPC reconciliation, dual control and SQL static contract checked.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_reversal_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.38,
+      "stdout": "PASS offline: 47 invalid requests/readbacks/targets rejected; exact line symmetry, simulated rollback, static SQL contract.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_normalized_statements_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.18,
+      "stdout": "PASS offline: 66 invalid statement contracts rejected; exact Bilan/CPC/ESG/FRF/BFG/TN, comparative net variations and documentary limitations checked.",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_v5_preflight.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 8.33,
+      "stdout": "PASS 150 tables, 2402 columns, 727 ordered FKs, 346 distinct unique key shapes, 115 form matrix, deterministic read-only SQL, V5 acceptance checklist; PostgreSQL not executed",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_catalog_reconciliation_v4rc22.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 7.01,
+      "stdout": "PASS 115 forms, 1645 mapped fields, 8 missing definitions, 52 missing fields, 8 family links; SQLite uniqueness, preservation, rollback and reapplication; PostgreSQL not executed",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_patrimoine_v5rc01.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 8.67,
+      "stdout": "PASS 1306 historical files, 115 form mappings, 1645 field keys, 8/52 seed delta, missing file rejection; no live data",
+      "stderr": ""
+    },
+    {
+      "test": "tests/test_financial_package_v5rc01.py",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 3.19,
+      "stdout": "PASS annual draft: same-source reports, exact replay, revision lineage, comparative residual and 8 invalid packages rejected; no database or publication",
+      "stderr": ""
+    }
+  ]
+}

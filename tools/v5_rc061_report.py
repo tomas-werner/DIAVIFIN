@@ -1,0 +1,40 @@
+"""Generate a self-contained, filterable static RC06.1 migration map.
+Never reads real records. All values are derived from the checked-in static contract.
+"""
+import argparse
+from html import escape
+import json
+from pathlib import Path
+from tools.v5_rc061_migration import mapping
+
+
+def render(data):
+    s, r = data['summary'], data['reference']
+    def e(x): return escape(str(x), quote=True)
+    def rows(items):
+        return ''.join('<tr>'+''.join('<td>'+e(v)+'</td>' for v in vals)+'</tr>' for vals in items)
+    cards = [('Formulaires standards',r['forms']),('Champs cartographiés',r['form_fields']),('Tables SQL cibles',r['tables']),('Clés étrangères déclarées',r['foreign_keys']),('Tables pilotes à préserver',s['pilot_tables']),('Groupes cycliques à traiter',s['cyclic_components'])]
+    metrics = ''.join('<div class="metric"><span>'+e(k)+'</span><strong>'+e(v)+'</strong></div>' for k,v in cards)
+    kinds = {'conditional_candidate':'Projection conditionnelle', 'approved_journal_subset':'Sous-ensemble du journal approuvé', 'preserve_only':'Traitement séparé'}
+    forms = rows((x['family'],x['label'],x['form'],x['declared_target'],kinds[x['projection_contract']],x['projection_destination'] or 'Aucune insertion unifiée',x['route'],x['field_count'],'Présente' if x['metadata_seeded'] else 'Manquante',x['missing_field_metadata']) for x in data['forms'])
+    fields = rows((x['form'],x['field'],x['label'],x['input_type'],x['declared_target']+'.'+x['target_column'],x['sql_type'],'Oui' if x['frontend_required'] else 'Non','Présente' if x['metadata_seeded'] else 'Manquante','; '.join(y['target_table']+'.'+y['target_column'] for y in x['foreign_keys']) or '—') for x in data['fields'])
+    pilot = rows((x['table'],len(x['columns']),x['disposition']) for x in data['pilot_tables'])
+    deps = rows((g['level']+1,', '.join(g['tables']),'À traiter séparément' if g['cyclic'] else 'Sans cycle interne','; '.join(', '.join(t) for t in g['parent_components']) or '—') for g in data['dependency_groups'])
+    fks = rows((x[0],', '.join(x[1]),x[2],', '.join(x[3])) for x in data['foreign_keys'])
+    def table(key, heads, body):
+        return '<div class="scroll"><table id="'+key+'"><thead><tr>'+''.join('<th>'+e(h)+'</th>' for h in heads)+'</tr></thead><tbody>'+body+'</tbody></table></div>'
+    def search(key, label):
+        return '<label class="search">'+e(label)+' <input type="search" data-filter="'+key+'" placeholder="Filtrer…"></label>'
+    shares = [100*s[k]/r['forms'] for k in ('conditional_forms','approved_subset_forms','separate_forms')]
+    bar = ''.join('<span style="width:'+format(x,'.6f')+'%"></span>' for x in shares)
+    return '''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIAVIFIN RC06.1 — Cartographie de migration</title><style>
+:root{color-scheme:light dark;--bg:#f2f5f7;--paper:#fff;--ink:#183244;--muted:#4d6474;--line:#d9e3e9;--brand:#116e60;--head:#123349}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif;line-height:1.5}header{background:var(--head);color:#fff;padding:24px max(20px,calc((100vw - 1240px)/2));}h1{margin:4px 0;font-size:clamp(23px,3vw,34px);line-height:1.2}header p{margin:8px 0;color:#dbe9ef}main{max-width:1280px;margin:auto;padding:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.metric,section,details{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}.metric span{display:block;color:var(--muted)}.metric strong{display:block;font-size:29px;color:var(--brand)}section,details{margin-top:16px}h2{font-size:19px;margin:0 0 8px}p{margin:8px 0}summary{font-size:17px;font-weight:650;cursor:pointer}nav{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}nav a{color:var(--brand);font-weight:600}input{max-width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}.search{display:block;margin:12px 0}.scroll{overflow:auto;max-height:570px;border:1px solid var(--line);border-radius:6px}table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}th,td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{position:sticky;top:0;background:var(--head);color:#fff;white-space:nowrap}td{overflow-wrap:anywhere;min-width:80px}.warning{border-left:4px solid #b97a25;padding:8px 12px}.bar{display:flex;height:15px;overflow:hidden;border-radius:5px;margin:12px 0}.bar span:nth-child(1){background:#116e60}.bar span:nth-child(2){background:#7196b2}.bar span:nth-child(3){background:#b97a25}footer{margin-top:20px;color:var(--muted);overflow-wrap:anywhere}@media(prefers-color-scheme:dark){:root{--bg:#111c25;--paper:#1a2934;--ink:#e9f3f7;--muted:#aec3ce;--line:#3b4e5d;--brand:#7fd8c6;--head:#123349}}@media(max-width:600px){main{padding:12px}section,details{padding:12px}}
+</style></head><body><header><b>DIAVIFIN / V5.0 RC06.1</b><h1>Cartographie de migration</h1><p>Contrat statique de référence — aucune donnée d’entreprise ni connexion à Neon</p></header><main><div class="grid">'''+metrics+'''</div><section><h2>Périmètre et statut</h2><p class="warning"><b>NO-GO production.</b> Une colonne déclarée n’est pas une preuve de transfert de valeur. Le registre pilote reste maître.</p><div class="bar">'''+bar+'''</div><p>104 projections conditionnelles · 2 formulaires du journal vers les tables de projection uniquement · 9 traitements séparés.</p><p>8 définitions et 52 métadonnées de champs manquent dans le seed historique. La présence physique réelle doit être vérifiée sur PostgreSQL. Aucun script d'installation n'est lancé.</p><nav><a href="#forms">Formulaires</a><a href="#fields">Champs</a><a href="#pilot">Registre pilote</a><a href="#deps">Dépendances</a><a href="#fks">Relations SQL</a></nav></section><section id="forms"><h2>115 formulaires — chemins de projection</h2>'''+search('form-table','Recherche :')+table('form-table',['Famille','Formulaire','Code source','Cible déclarée','Contrat','Destination effective de recette','Moteur','Champs','Seed','Champs seed manquants'],forms)+'''</section><details id="fields"><summary>1 645 champs — correspondance colonne par colonne</summary><p>Les clés étrangères sont issues du DDL, pas d’un contrôle de données.</p>'''+search('field-table','Recherche :')+table('field-table',['Formulaire','Champ source','Libellé','Type interface','Colonne cible','Type SQL','Requis interface','Seed','Références FK'],fields)+'''</details><details id="pilot"><summary>19 tables pilotes — politique de conservation</summary>'''+table('pilot-table',['Table','Colonnes','Disposition prévue'],pilot)+'''</details><details id="deps"><summary>161 groupes de dépendances — ordre indicatif</summary><p>12 niveaux dans le graphe condensé. Les huit groupes cycliques ou autoréférents exigent une stratégie de chargement et de contrôle spécifique. Aucun ordre d’insertion n’est garanti par cette liste seule.</p>'''+search('deps-table','Recherche :')+table('deps-table',['Niveau','Tables','Cycle','Groupes parents'],deps)+'''</details><details id="fks"><summary>778 relations SQL déclarées</summary>'''+search('fk-table','Recherche :')+table('fk-table',['Table enfant','Colonnes enfant','Table parent','Colonnes parent'],fks)+'''</details><footer>RC06.1 · Référence code uniquement · Empreinte du catalogue : '''+e(data['source_catalog_sha256'])+'''</footer></main><script>document.querySelectorAll('input[data-filter]').forEach(function(input){input.addEventListener('input',function(){const q=input.value.toLocaleLowerCase('fr');document.getElementById(input.dataset.filter).querySelectorAll('tbody tr').forEach(function(row){row.hidden=!row.textContent.toLocaleLowerCase('fr').includes(q);});});});</script></body></html>'''
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True,type=Path);a=p.parse_args()
+    payload=render(mapping())
+    with a.output.open('x',encoding='utf-8') as f:f.write(payload)
+
+if __name__=='__main__':main()

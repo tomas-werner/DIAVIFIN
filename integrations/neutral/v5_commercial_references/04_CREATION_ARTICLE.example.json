@@ -1,0 +1,10 @@
+{
+  "company_id": 1,
+  "form_code": "operations.item",
+  "data": {
+    "code": "ART-001",
+    "name": "Article synthétique",
+    "item_type": "goods",
+    "unit": "unité"
+  }
+}

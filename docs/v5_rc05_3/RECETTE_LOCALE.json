@@ -1,0 +1,187 @@
+{
+  "version": "5.0 RC05.3",
+  "base": "5.0 RC05.2",
+  "scope": "Synthetic supplied annual archives and SQLite in-memory FP&A; offline replay, no physical PostgreSQL",
+  "new_checks": 62,
+  "check_labels": [
+    "Read only",
+    "Reviewer parity",
+    "Period ordering",
+    "Deterministic replay",
+    "Full replay",
+    "Digest",
+    "Same annual snapshot",
+    "Ledger entries and lines",
+    "Journal balance",
+    "Balance sheet",
+    "CPC",
+    "ESG",
+    "CAF",
+    "Autofinancement",
+    "Funding residual retained",
+    "Financial masses",
+    "Margins",
+    "Liquidity",
+    "Financial expenses coverage",
+    "Debt ratio",
+    "Comparative amount",
+    "Comparative percent",
+    "Independent years not silently continuous",
+    "Exact opening mapping",
+    "Cash opening",
+    "Forecast net",
+    "Forecast closing cash",
+    "Scenario sensitivity",
+    "Forecast balances",
+    "No inferred actuals",
+    "No go",
+    "Invalid ratio denominators",
+    "Denied unknown",
+    "Denied inactive",
+    "Denied other",
+    "Wrong company",
+    "Unknown scenario",
+    "Incomplete periods",
+    "Duplicate period",
+    "Changed annual report",
+    "Re-signed annual report",
+    "Changed annual company",
+    "Cross-company annual request",
+    "Stale forecast hash",
+    "Opening mismatch OPEN_CASH",
+    "Opening mismatch OPEN_FIXED",
+    "Opening mismatch OPEN_BFR",
+    "Opening mismatch OPEN_DEBT",
+    "Opening mismatch OPEN_EQUITY",
+    "Balanced mismatched opening",
+    "Forecast gap after cutoff",
+    "Unsupported opening STABLE_OTHER",
+    "Unsupported opening CASH_L",
+    "Modified report",
+    "Re-signed report",
+    "Changed assumptions stale",
+    "New forecast digest",
+    "No comparative year: null",
+    "Revision needs predecessor",
+    "Revision lineage replay",
+    "Final unchanged database",
+    "Persistent database refused"
+  ],
+  "scripts_passed": 16,
+  "scripts": [
+    {
+      "script": "test_normalized_finance_chain_rc053.py",
+      "status": "passed",
+      "output": "PASS 62 checks"
+    },
+    {
+      "script": "test_normalized_ledger_report_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 37 invalid requests/readbacks rejected; cents, reconciliation, isolation mocks and SQL static contract.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_statements_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 66 invalid statement contracts rejected; exact Bilan/CPC/ESG/FRF/BFG/TN, comparative net variations and documentary limitations checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_funding_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 51 invalid CAF/funding contracts rejected; exact amounts, distributions, gross flow provenance and residuals; SQL static only.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_etic_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 79 invalid ETIC contracts rejected; gross movements, residuals, documentary scope and selected guarantees; SQL static only.",
+      "error": ""
+    },
+    {
+      "script": "test_financial_package_v5rc01.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS annual draft: same-source reports, exact replay, revision lineage, comparative residual and 8 invalid packages rejected; no database or publication",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_opening_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 77 invalid opening inputs/readbacks rejected; integer-cent residual example, separate approval and static SQL contract checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_result_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 105 invalid result contracts rejected; profit/loss allocation, exact CPC reconciliation, dual control and SQL static contract checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_budget_actual_rc029.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 45, \"production_authorized\": false, \"postgresql_runtime_verified\": false}",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_fpa_rc034.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 70, \"production_authorized\": false, \"postgresql_runtime_verified\": false}",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_project_chain_rc051.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 55, \"production_authorized\": false, \"postgresql_runtime_verified\": false}",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_trade_chain_rc052.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 60, \"check_labels\": [\"current source hash deterministic\", \"reviewer sees same evidence\", \"customer and supplier ledger net\", \"customer source documents and verified journal\", \"payment cash not bank\", \"bank cheque leading zero retained\", \"pending commercial allocation source proof\", \"missing evidence null not zero\", \"report hash\", \"denied unknown\", \"denied inactive\", \"denied other\", \"other company\", \"wrong direction\", \"stale hash\", \"date alone\", \"account alone\", \"source revision changed\", \"source tamper not matched\", \"advance approvals\", \"pre-approval source stale\", \"duplicate decision blocked\", \"customer reclassifies 110\", \"supplier reclassifies 96\", \"commercial ",
+      "error": ""
+    },
+    {
+      "script": "test_finance_center_rc044.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC04.4 API: 44 checks; anonymous API, anonymous page, outsider API, outsider page, authenticated page, portal and form links, form center link, no store, explicit calculation, role and source options, all registered windows, no normalized / production claims, registers distinct, revision mandatory, current mandatory, stale revision rejected, unknown receipt rejected, exact same legacy calculations, CA and growth, EBE and TN, undefined ratios stay null, source non certified, unavailable ratios listed, incompatible comparison, forecast no store, FP&A parity, forecast exact central result, three explicit cases, bad forecast periods rejected, stale forecast rejected, forecast request guard,",
+      "error": ""
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC29.2: scenario and stress, exact roll-forward, negative liquidity, signed budget actual, nulls, receipts, revision and export, permissions.",
+      "error": ""
+    },
+    {
+      "script": "test_financial_diagnostic_rc324b.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC32.4B: 3 annual sources, 73 series, exact annual deltas and bridges, 4th year scope change, gap/interim/duplicate limits, three exports, stale revision and access guards.",
+      "error": ""
+    },
+    {
+      "script": "test_v5_financial_view.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS: replay, exact amounts, HTML escaping, revision lineage, no publication and exclusive local export.",
+      "error": ""
+    }
+  ],
+  "html_checks": "PASS content, hash refusal, HTML parsing, script escaping and CSP",
+  "production_authorized": false,
+  "postgresql_runtime_verified": false,
+  "neon_modified": false
+}

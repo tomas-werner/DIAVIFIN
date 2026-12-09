@@ -1,0 +1,9 @@
+{
+  "company_id": 1,
+  "form_code": "operations.warehouse",
+  "data": {
+    "code": "DEP-001",
+    "name": "Dépôt synthétique",
+    "establishment_id": null
+  }
+}

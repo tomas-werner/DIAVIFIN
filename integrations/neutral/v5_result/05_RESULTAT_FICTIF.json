@@ -1,0 +1,90 @@
+{
+  "production_authorized": false,
+  "close": {
+    "result_amount": "34000.00",
+    "lines": [
+      {
+        "account_id": 6,
+        "account_code": "6121",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "25000.00"
+      },
+      {
+        "account_id": 7,
+        "account_code": "6171",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "10000.00"
+      },
+      {
+        "account_id": 8,
+        "account_code": "6193",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "5000.00"
+      },
+      {
+        "account_id": 11,
+        "account_code": "6311",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "2000.00"
+      },
+      {
+        "account_id": 12,
+        "account_code": "6701",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "4000.00"
+      },
+      {
+        "account_id": 10,
+        "account_code": "7121",
+        "account_version": 1,
+        "debit": "80000.00",
+        "credit": "0.00"
+      },
+      {
+        "account_id": 15,
+        "account_code": "1191",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "34000.00"
+      }
+    ]
+  },
+  "allocate": {
+    "result_amount": "34000.00",
+    "lines": [
+      {
+        "account_id": 15,
+        "account_code": "1191",
+        "account_version": 1,
+        "debit": "34000.00",
+        "credit": "0.00"
+      },
+      {
+        "account_id": 16,
+        "account_code": "1140",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "4000.00"
+      },
+      {
+        "account_id": 17,
+        "account_code": "1161",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "20000.00"
+      },
+      {
+        "account_id": 18,
+        "account_code": "4465",
+        "account_version": 1,
+        "debit": "0.00",
+        "credit": "10000.00"
+      }
+    ]
+  }
+}

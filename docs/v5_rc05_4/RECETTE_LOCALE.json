@@ -1,0 +1,201 @@
+{
+  "version": "5.0 RC05.4",
+  "base": "5.0 RC05.3",
+  "scope": "Independent in-memory SQLite reference, mocked SQL transport and role checks; physical PostgreSQL not executed",
+  "new_checks": 62,
+  "check_labels": [
+    "SQLite reference exact report",
+    "Zero bank gap retains residuals",
+    "Parity replay",
+    "No go",
+    "Reference origin not asserted",
+    "Invalid request company_id",
+    "Invalid request fiscal_year_id",
+    "Invalid request start_date",
+    "Invalid request end_date",
+    "Invalid request bank_account_ids",
+    "Invalid request bank_account_ids",
+    "Invalid request bank_account_ids",
+    "Invalid request include_aging",
+    "Invalid request sql",
+    "Duplicate JSON",
+    "Unknown report scope",
+    "Missing aging",
+    "Missing bank",
+    "Unexpected bank",
+    "Partial fiscal year",
+    "Self-consistent aging wrong entry",
+    "Self-consistent aging wrong line",
+    "Self-consistent aging wrong balance",
+    "Self-consistent bank wrong id",
+    "Self-consistent bank wrong entry_id",
+    "Self-consistent bank wrong entry_number",
+    "Self-consistent bank wrong label",
+    "Self-consistent bank wrong date",
+    "Exact parity catches valid alternative bank reference",
+    "Rehashed altered scope",
+    "Target blocked DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST",
+    "Target blocked DIAVIFIN_CLOUD4_DATABASE_URL",
+    "Target blocked DIAVIFIN_CLOUD4_DATABASE_URL",
+    "Target blocked DIAVIFIN_CLOUD4_DATABASE_URL",
+    "Target blocked DATABASE_URL",
+    "Transport exact parity",
+    "Rollback and dispose",
+    "Fixed parameterized SQL",
+    "Runtime db",
+    "Runtime version",
+    "Runtime login",
+    "Runtime active_role",
+    "Runtime rolsuper",
+    "Runtime rolbypassrls",
+    "Runtime rolcreaterole",
+    "Runtime rolcreatedb",
+    "Runtime rolreplication",
+    "Runtime rolcanlogin",
+    "Runtime isolation",
+    "Runtime read_only",
+    "Role []",
+    "Role ['diavifin_v5_rc054_reader', 'other']",
+    "Role ['diavifin_v5_bank_operator']",
+    "Privilege or pilot 0",
+    "Privilege or pilot 1",
+    "Privilege or pilot 2",
+    "Privilege or pilot 3",
+    "Routine allowlist [101, 102]",
+    "Routine allowlist [101, 102, 103, 104]",
+    "SQL failure rolls back",
+    "Failure cleanup",
+    "No table grant or application mutation"
+  ],
+  "scripts_passed": 15,
+  "scripts_planned": 15,
+  "scripts": [
+    {
+      "script": "test_normalized_pg_adapter_rc054.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "{\"status\": \"PASS\", \"checks\": 62, \"labels\": [\"SQLite reference exact report\", \"Zero bank gap retains residuals\", \"Parity replay\", \"No go\", \"Reference origin not asserted\", \"Invalid request company_id\", \"Invalid request fiscal_year_id\", \"Invalid request start_date\", \"Invalid request end_date\", \"Invalid request bank_account_ids\", \"Invalid request bank_account_ids\", \"Invalid request bank_account_ids\", \"Invalid request include_aging\", \"Invalid request sql\", \"Duplicate JSON\", \"Unknown report scope\", \"Missing aging\", \"Missing bank\", \"Unexpected bank\", \"Partial fiscal year\", \"Self-consistent aging wrong entry\", \"Self-consistent aging wrong line\", \"Self-consistent aging wrong balance\", \"Self-consistent bank wrong id\", \"Self-consistent bank wrong entry_id\", \"Self-consistent bank wrong entry_number\", \"Self-consistent bank wrong label\", \"Self-consistent bank wrong date\", \"Exact parity catches valid alternative bank reference\", \"Rehashed altered scope\", \"Target blocked DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DIAVIFIN_CLOUD4_DATABASE_URL\", \"Target blocked DATABASE_URL\", \"Transport exact parity\", \"Rollback and dispose\", \"Fixed parameterized SQL\", \"Runtime db\", \"Runtime version\", \"Runtime login\", \"Runtime active_role\", \"Runtime rolsuper\", \"Runtime rolbypassrls\", \"Runtime rolcreaterole\", \"Runtime rolcreatedb\", \"Runtime rolreplication\", \"Runtime rolcanlogin\", \"Runtime isolation\", \"Runtime read_only\", \"Role []\", \"Role ['diavifin_v5_rc054_reader', 'other']\", \"Role ['diavifin_v5_bank_operator']\", \"Privilege or pilot 0\", \"Privilege or pilot 1\", \"Privilege or pilot 2\", \"Privilege or pilot 3\", \"Routine allowlist [101, 102]\", \"Routine allowlist [101, 102, 103, 104]\", \"SQL failure rolls back\", \"Failure cleanup\", \"No table grant or application mutation\"], \"reference_sha256\": \"d471284677b33a27cb1fdb6e01141508b19758886034d17441cceeb448a6d202\", \"physical_postgresql_verified\": false, \"production_authorized\": false}",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_ledger_report_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 37 invalid requests/readbacks rejected; cents, reconciliation, isolation mocks and SQL static contract.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_matching_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 76 invalid inputs/readbacks/targets rejected; age boundaries, exact residual, symmetry, net-zero without matching and static SQL contract checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_bank_reconciliation_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 95 invalid inputs/readbacks/targets rejected; exact bank/book allocations, residuals, opening bridge, same-ID sources and static SQL contract checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_bank_continuity_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 45 invalid continuity/ledger contracts rejected; both carry directions, partial/full settlement, opening columns and static SQL markers checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_reversal_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 47 invalid requests/readbacks/targets rejected; exact line symmetry, simulated rollback, static SQL contract.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_opening_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 77 invalid opening inputs/readbacks rejected; integer-cent residual example, separate approval and static SQL contract checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_closing_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 59 invalid closure inputs/readbacks/targets rejected; snapshot arithmetic, dual control, and static SQL contract checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_statements_v5alpha.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS offline: 66 invalid statement contracts rejected; exact Bilan/CPC/ESG/FRF/BFG/TN, comparative net variations and documentary limitations checked.",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_trade_chain_rc052.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "0\", \"value_date\": null, \"payment_reference\": null, \"cheque_number\": null, \"row_version\": 3, \"line_status\": \"validated\", \"line_deleted\": null, \"header_id\": 2, \"entry_number\": \"V5A-000000000002\", \"accounting_date\": \"2026-03-10\", \"period_id\": 1, \"entry_status\": \"validated\", \"posting_state\": \"posted\", \"entry_deleted\": null, \"entry_version\": 3, \"account_active\": 1, \"account_status\": \"validated\", \"account_deleted\": null}, {\"line_id\": 9, \"entry_id\": 3, \"line_number\": 1, \"account_id\": 1, \"account_code\": \"3421\", \"auxiliary_code\": \"C001\", \"label\": \"Avoir AV-1\", \"debit\": \"0.00\", \"credit\": \"36.00\", \"value_date\": null, \"payment_reference\": null, \"cheque_number\": null, \"row_version\": 3, \"line_status\": \"validated\", \"line_deleted\": null, \"header_id\": 3, \"entry_number\": \"V5A-000000000003\", \"accounting_date\": \"2026-03-10\", \"period_id\": 1, \"entry_status\": \"validated\", \"posting_state\": \"posted\", \"entry_deleted\": null, \"entry_version\": 3, \"account_active\": 1, \"account_status\": \"validated\", \"account_deleted\": null}, {\"line_id\": 15, \"entry_id\": 5, \"line_number\": 2, \"account_id\": 1, \"account_code\": \"3421\", \"auxiliary_code\": \"C001\", \"label\": \"Reglement RC-4\", \"debit\": \"0.00\", \"credit\": \"150.00\", \"value_date\": \"2026-03-12\", \"payment_reference\": \"RC-4\", \"cheque_number\": null, \"row_version\": 3, \"line_status\": \"validated\", \"line_deleted\": null, \"header_id\": 5, \"entry_number\": \"V5A-000000000002\", \"accounting_date\": \"2026-03-12\", \"period_id\": 1, \"entry_status\": \"validated\", \"posting_state\": \"posted\", \"entry_deleted\": null, \"entry_version\": 3, \"account_active\": 1, \"account_status\": \"validated\", \"account_deleted\": null}, {\"line_id\": 22, \"entry_id\": 8, \"line_number\": 2, \"account_id\": 1, \"account_code\": \"3421\", \"auxiliary_code\": \"C001\", \"label\": \"Reclassement avance affectation 1\", \"debit\": \"0.00\", \"credit\": \"60.00\", \"value_date\": null, \"payment_reference\": null, \"cheque_number\": null, \"row_version\": 3, \"line_status\": \"validated\", \"line_deleted\": null, \"header_id\": 8, \"entry_number\": \"V5A-000000000001\", \"accounting_date\": \"2026-03-15\", \"period_id\": 1, \"entry_status\": \"validated\", \"posting_state\": \"posted\", \"entry_deleted\": null, \"entry_version\": 3, \"account_active\": 1, \"account_status\": \"validated\", \"account_deleted\": null}, {\"line_id\": 24, \"entry_id\": 9, \"line_number\": 2, \"account_id\": 1, \"account_code\": \"3421\", \"auxiliary_code\": \"C001\", \"label\": \"Reclassement avance affectation 2\", \"debit\": \"0.00\", \"credit\": \"50.00\", \"value_date\": null, \"payment_reference\": null, \"cheque_number\": null, \"row_version\": 3, \"line_status\": \"validated\", \"line_deleted\": null, \"header_id\": 9, \"entry_number\": \"V5A-000000000002\", \"accounting_date\": \"2026-03-15\", \"period_id\": 1, \"entry_status\": \"validated\", \"posting_state\": \"posted\", \"entry_deleted\": null, \"entry_version\": 3, \"account_active\": 1, \"account_status\": \"validated\", \"account_deleted\": null}, {\"line_id\": 28, \"entry_id\": 11, \"line_number\": 2, \"account_id\": 1, \"account_code\": \"3421\", \"auxiliary_code\": \"C001\", \"label\": \"Reclassement avance affectation 5\", \"debit\": \"0.00\", \"credit\": \"10.00\", \"value_date\": null, \"payment_reference\": null, \"cheque_number\": null, \"row_version\": 3, \"line_status\": \"validated\", \"line_deleted\": null, \"header_id\": 11, \"entry_number\": \"V5A-000000000004\", \"accounting_date\": \"2026-03-15\", \"period_id\": 1, \"entry_status\": \"validated\", \"posting_state\": \"posted\", \"entry_deleted\": null, \"entry_version\": 3, \"account_active\": 1, \"account_status\": \"validated\", \"account_deleted\": null}], \"allocations\": [{\"kind\": \"credit\", \"allocation_id\": 1, \"source\": {\"id\": 1, \"company_id\": 1, \"row_version\": 2, \"validation_status\": \"validated\", \"deleted_at\": null, \"source_document_id\": null, \"invoice_id\": 1, \"credit_note_id\": 3, \"allocated_on\": \"2026-03-15\", \"amount\": \"36.00\", \"created_by\": 10, \"updated_by\": 12, \"source_type\": \"manual\"}}, {\"kind\": \"payment\", \"allocation_id\": 1, \"source\": {\"id\": 1, \"company_id\": 1, \"row_version\": 2, \"validation_status\": \"validated\", \"deleted_at\": null, \"source_document_id\": null, \"invoice_id\": 1, \"payment_id\": 1, \"invoice_due_id\": null, \"allocated_on\": \"2026-03-15\", \"invoice_amount\": \"60.00\", \"payment_amount\": \"60.00\", \"created_by\": 10, \"updated_by\": 12, \"source_type\": \"manual\"}}, {\"kind\": \"payment\", \"allocation_id\": 2, \"source\": {\"id\": 2, \"company_id\": 1, \"row_version\": 2, \"validation_status\": \"validated\", \"deleted_at\": null, \"source_document_id\": null, \"invoice_id\": 4, \"payment_id\": 1, \"invoice_due_id\": 1, \"allocated_on\": \"2026-03-15\", \"invoice_amount\": \"50.00\", \"payment_amount\": \"50.00\", \"created_by\": 10, \"updated_by\": 12, \"source_type\": \"manual\"}}, {\"kind\": \"payment\", \"allocation_id\": 3, \"source\": {\"id\": 3, \"company_id\": 1, \"row_version\": 2, \"validation_status\": \"validated\", \"deleted_at\": null, \"source_document_id\": null, \"invoice_id\": 1, \"payment_id\": 4, \"invoice_due_id\": null, \"allocated_on\": \"2026-03-15\", \"invoice_amount\": \"100.00\", \"payment_amount\": \"100.00\", \"created_by\": 10, \"updated_by\": 12, \"source_type\": \"manual\"}}, {\"kind\": \"payment\", \"allocation_id\": 5, \"source\": {\"id\": 5, \"company_id\": 1, \"row_version\": 2, \"validation_status\": \"validated\", \"deleted_at\": null, \"source_document_id\": null, \"invoice_id\": 4, \"payment_id\": 1, \"invoice_due_id\": 2, \"allocated_on\": \"2026-03-15\", \"invoice_amount\": \"10.00\", \"payment_amount\": \"10.00\", \"created_by\": 10, \"updated_by\": 12, \"source_type\": \"manual\"}}], \"excluded\": [], \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"22277499a27e224b5e453f3334918412f9cf40eb7e7f6df5f970367bb9cac30b\"}, \"status\": \"matched_in_recipe\", \"aging_review\": null, \"bank_review\": null, \"aging_status\": \"not_provided\", \"banking_status\": \"not_provided\", \"commercial_and_bank_amounts_non_additive\": true, \"posting_authorized\": false, \"matching_certified\": false, \"bank_evidence_certified\": false, \"postgresql_runtime_verified\": false, \"production_authorized\": false, \"sha256\": \"e3e25f7c253a93e5d9714a40e8c4d9fde055868dc16598c66322e544df68ebe8\"}, \"scope\": \"synthetic readbacks, no physical matching or bank SQL operation\"}}",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_finance_chain_rc053.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "-fpa.v1\", \"company_id\": 1, \"scenario_id\": 1, \"revision\": 1, \"currency\": \"MAD\", \"source_sha256\": \"9fbdecceb89085703a4b19f93c8db7eb105e01f7c4bec506a77ade6cc8640f14\", \"assumption_ids\": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], \"period_ids\": [11, 12], \"cases\": [{\"case\": \"base\", \"sales_pct\": \"0.0000\", \"cost_pct\": \"0.0000\", \"periods\": [{\"period_id\": 11, \"start\": \"2026-01-01\", \"end\": \"2026-01-31\", \"sales\": \"10000.0000\", \"cash_cost\": \"4000.0000\", \"ebitda\": \"6000.0000\", \"ebit\": \"5000.0000\", \"interest\": \"0.0000\", \"tax\": \"1000.0000\", \"net\": \"4000.0000\", \"delta_bfr\": \"500.0000\", \"cfo\": \"4500.0000\", \"cfi\": \"-800.0000\", \"cff\": \"0.0000\", \"fcff\": \"3700.0000\", \"cash_open\": \"104000.0000\", \"cash\": \"107700.0000\", \"fixed\": \"24800.0000\", \"bfr\": \"5500.0000\", \"debt\": \"0.0000\", \"equity\": \"138000.0000\", \"gap\": \"0.0000\", \"need\": \"0.0000\", \"break_even_revenue_cash\": \"2500.00\"}, {\"period_id\": 12, \"start\": \"2026-02-01\", \"end\": \"2026-02-28\", \"sales\": \"10000.0000\", \"cash_cost\": \"4000.0000\", \"ebitda\": \"6000.0000\", \"ebit\": \"5000.0000\", \"interest\": \"0.0000\", \"tax\": \"1000.0000\", \"net\": \"4000.0000\", \"delta_bfr\": \"0.0000\", \"cfo\": \"5000.0000\", \"cfi\": \"-800.0000\", \"cff\": \"0.0000\", \"fcff\": \"4200.0000\", \"cash_open\": \"107700.0000\", \"cash\": \"111900.0000\", \"fixed\": \"24600.0000\", \"bfr\": \"5500.0000\", \"debt\": \"0.0000\", \"equity\": \"142000.0000\", \"gap\": \"0.0000\", \"need\": \"0.0000\", \"break_even_revenue_cash\": \"2500.00\"}], \"summary\": {\"sales\": \"20000.0000\", \"net\": \"8000.0000\", \"cash_end\": \"111900.0000\", \"min_cash_period_end_including_opening\": \"104000.0000\", \"peak_need\": \"0.0000\"}, \"investment\": null}, {\"case\": \"favorable\", \"sales_pct\": \"10.0000\", \"cost_pct\": \"-5.0000\", \"periods\": [{\"period_id\": 11, \"start\": \"2026-01-01\", \"end\": \"2026-01-31\", \"sales\": \"11000.0000\", \"cash_cost\": \"3800.0000\", \"ebitda\": \"7200.0000\", \"ebit\": \"6200.0000\", \"interest\": \"0.0000\", \"tax\": \"1240.0000\", \"net\": \"4960.0000\", \"delta_bfr\": \"500.0000\", \"cfo\": \"5460.0000\", \"cfi\": \"-800.0000\", \"cff\": \"0.0000\", \"fcff\": \"4660.0000\", \"cash_open\": \"104000.0000\", \"cash\": \"108660.0000\", \"fixed\": \"24800.0000\", \"bfr\": \"5500.0000\", \"debt\": \"0.0000\", \"equity\": \"138960.0000\", \"gap\": \"0.0000\", \"need\": \"0.0000\", \"break_even_revenue_cash\": \"2296.70\"}, {\"period_id\": 12, \"start\": \"2026-02-01\", \"end\": \"2026-02-28\", \"sales\": \"11000.0000\", \"cash_cost\": \"3800.0000\", \"ebitda\": \"7200.0000\", \"ebit\": \"6200.0000\", \"interest\": \"0.0000\", \"tax\": \"1240.0000\", \"net\": \"4960.0000\", \"delta_bfr\": \"0.0000\", \"cfo\": \"5960.0000\", \"cfi\": \"-800.0000\", \"cff\": \"0.0000\", \"fcff\": \"5160.0000\", \"cash_open\": \"108660.0000\", \"cash\": \"113820.0000\", \"fixed\": \"24600.0000\", \"bfr\": \"5500.0000\", \"debt\": \"0.0000\", \"equity\": \"143920.0000\", \"gap\": \"0.0000\", \"need\": \"0.0000\", \"break_even_revenue_cash\": \"2296.70\"}], \"summary\": {\"sales\": \"22000.0000\", \"net\": \"9920.0000\", \"cash_end\": \"113820.0000\", \"min_cash_period_end_including_opening\": \"104000.0000\", \"peak_need\": \"0.0000\"}, \"investment\": null}, {\"case\": \"adverse\", \"sales_pct\": \"-20.0000\", \"cost_pct\": \"10.0000\", \"periods\": [{\"period_id\": 11, \"start\": \"2026-01-01\", \"end\": \"2026-01-31\", \"sales\": \"8000.0000\", \"cash_cost\": \"4400.0000\", \"ebitda\": \"3600.0000\", \"ebit\": \"2600.0000\", \"interest\": \"0.0000\", \"tax\": \"520.0000\", \"net\": \"2080.0000\", \"delta_bfr\": \"500.0000\", \"cfo\": \"2580.0000\", \"cfi\": \"-800.0000\", \"cff\": \"0.0000\", \"fcff\": \"1780.0000\", \"cash_open\": \"104000.0000\", \"cash\": \"105780.0000\", \"fixed\": \"24800.0000\", \"bfr\": \"5500.0000\", \"debt\": \"0.0000\", \"equity\": \"136080.0000\", \"gap\": \"0.0000\", \"need\": \"0.0000\", \"break_even_revenue_cash\": \"3034.48\"}, {\"period_id\": 12, \"start\": \"2026-02-01\", \"end\": \"2026-02-28\", \"sales\": \"8000.0000\", \"cash_cost\": \"4400.0000\", \"ebitda\": \"3600.0000\", \"ebit\": \"2600.0000\", \"interest\": \"0.0000\", \"tax\": \"520.0000\", \"net\": \"2080.0000\", \"delta_bfr\": \"0.0000\", \"cfo\": \"3080.0000\", \"cfi\": \"-800.0000\", \"cff\": \"0.0000\", \"fcff\": \"2280.0000\", \"cash_open\": \"105780.0000\", \"cash\": \"108060.0000\", \"fixed\": \"24600.0000\", \"bfr\": \"5500.0000\", \"debt\": \"0.0000\", \"equity\": \"138160.0000\", \"gap\": \"0.0000\", \"need\": \"0.0000\", \"break_even_revenue_cash\": \"3034.48\"}], \"summary\": {\"sales\": \"16000.0000\", \"net\": \"4160.0000\", \"cash_end\": \"108060.0000\", \"min_cash_period_end_including_opening\": \"104000.0000\", \"peak_need\": \"0.0000\"}, \"investment\": null}], \"actual_budget_comparisons\": [], \"investment_assumption\": null, \"scope\": \"monthly simplified opening balance and declared drivers; base and sales/cost shocks; no certification, terminal value, automatic FX or cash balance guarantee\", \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"7f0ceac680de59fe5342667b0c33a520e19c8ef3b70dd1da496e7b568d607e16\"}, \"annual_blockers\": [{\"code\": \"REGULATORY_REVIEW\", \"detail\": \"Modele CGNC analytique, non certifie.\"}, {\"code\": \"ETIC_PARTIAL\", \"detail\": \"ETIC reglementaire et exhaustivite des pieces non verifiees.\"}, {\"code\": \"PHYSICAL_ACCEPTANCE\", \"detail\": \"Recette et provenance physique non prouvees par ce dossier local.\"}, {\"code\": \"APPROVAL_REQUIRED\", \"detail\": \"Revue independante, approbation et publication authentifiees non implementees.\"}, {\"code\": \"FUNDING_RESIDUAL\", \"detail\": \"Ecart de financement : 9000.00 MAD.\"}, {\"code\": \"ETIC_NOTE_MISSING\", \"detail\": \"method_changes\"}, {\"code\": \"ETIC_NOTE_MISSING\", \"detail\": \"subsequent_events\"}, {\"code\": \"ETIC_NOTE_MISSING\", \"detail\": \"other_significant_information\"}, {\"code\": \"ETIC_SECTION_REVIEW\", \"detail\": \"provisions\"}], \"limitations\": [\"Annual archive supplied and replayed, not authenticated against the forecast database.\", \"FP&A opening is simplified; no automatic posting or allocation of result.\", \"Historical comparisons do not prove continuity; zero residual does not prove completeness.\", \"Ratios descriptive; closing equity denominator; coverage uses total financial expenses, not interest alone.\", \"Forecast assumptions remain declarative; no funding guarantee or regulatory publication.\"], \"sha256\": \"8b6f29cc5e0616d52aa100dec5fec3b94b615db3f3c4c5f9bebe2233455bc7fd\"}}",
+      "error": ""
+    },
+    {
+      "script": "test_normalized_project_chain_rc051.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "\": null, \"over_invoiced_ht\": null, \"reason\": \"Hypothese fictive\"}], \"other_estimates\": [{\"category\": \"administratif\", \"to_engage\": \"0.00\", \"other_remaining\": \"0.00\", \"reason\": \"Hypothese fictive\"}, {\"category\": \"autre\", \"to_engage\": \"0.00\", \"other_remaining\": \"0.00\", \"reason\": \"Hypothese fictive\"}, {\"category\": \"construction\", \"to_engage\": \"0.00\", \"other_remaining\": \"0.00\", \"reason\": \"Hypothese fictive\"}, {\"category\": \"etudes\", \"to_engage\": \"0.00\", \"other_remaining\": \"0.00\", \"reason\": \"Hypothese fictive\"}, {\"category\": \"financement\", \"to_engage\": \"0.00\", \"other_remaining\": \"0.00\", \"reason\": \"Hypothese fictive\"}, {\"category\": \"indirect\", \"to_engage\": \"0.00\", \"other_remaining\": \"30.01\", \"reason\": \"Hypothese fictive\"}, {\"category\": \"terrain\", \"to_engage\": \"0.00\", \"other_remaining\": \"0.00\", \"reason\": \"Hypothese fictive\"}, {\"category\": \"vrd\", \"to_engage\": \"100.00\", \"other_remaining\": \"0.00\", \"reason\": \"Hypothese fictive\"}], \"unit_estimates\": [{\"key\": \"1\", \"label\": \"A-01\", \"weight\": \"60\", \"actual_cost\": \"478.66\", \"remaining_cost\": \"420.00\", \"eac\": \"898.66\", \"revenue_ht\": \"1200.00\", \"margin\": \"301.34\", \"margin_pct\": \"25.11\"}, {\"key\": \"2\", \"label\": \"A-02\", \"weight\": \"90\", \"actual_cost\": \"718.00\", \"remaining_cost\": \"630.01\", \"eac\": \"1348.01\", \"revenue_ht\": \"1800.00\", \"margin\": \"451.99\", \"margin_pct\": \"25.11\"}], \"metrics\": {\"actual_selected_cost\": \"1196.66\", \"contract_remaining_cost\": \"920.00\", \"confirmed_commitment_remaining_cost\": \"670.00\", \"unconfirmed_contract_remaining_cost\": \"250.00\", \"additional_to_engage\": \"100.00\", \"other_remaining_cost\": \"30.01\", \"remaining_cost\": \"1050.01\", \"cost_at_completion\": \"2246.67\", \"budget_total_manual\": \"2200.00\", \"cost_variance\": \"46.67\", \"cost_variance_pct\": \"2.12\", \"remaining_to_invoice_ht\": null, \"known_remaining_to_invoice_ht\": \"420.00\", \"revenue_at_completion_ht\": \"3000.00\", \"forecast_margin\": \"753.33\", \"forecast_margin_pct\": \"25.11\", \"realized_margin\": null}, \"issues\": [{\"kind\": \"commitment_not_confirmed\", \"contract_id\": 2}, {\"kind\": \"contract_balance_not_comparable\", \"contract_id\": 2}, {\"kind\": \"commitment_not_confirmed\", \"contract_id\": 4}, {\"kind\": \"contract_balance_not_comparable\", \"contract_id\": 4}, {\"kind\": \"contract_balance_not_comparable\", \"contract_id\": 7}, {\"kind\": \"future_start_contract\", \"contract_id\": 7}, {\"kind\": \"excluded_cost_lines_review\"}, {\"kind\": \"unit_scope_review\", \"issues\": [{\"kind\": \"unit_excluded\", \"unit_id\": 3}]}], \"forecast_basis\": \"manual incremental cost and HT revenue estimates, no certified full-life coverage\", \"cost_scope_certified\": false, \"realized_margin_certified\": false, \"assumptions_persisted\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"assumptions_sha256\": \"fa9a59d2f6a01ac3c893ae90278c72552600536e40afb1f47cfb6aebbd7cc5a6\", \"sha256\": \"ff1e1e257f035d4b257860884f9a76921bed76bec1909944ddf056584bd954d5\"}, \"inventory\": {\"schema\": \"diavifin.v5.rc033.inventory-margin.v1\", \"company_id\": 1, \"project_id\": 1, \"start_date\": \"2026-03-01\", \"cutoff\": \"2026-04-30\", \"currency\": \"MAD\", \"metrics\": {\"opening_cost\": \"0.00\", \"period_selected_cost\": \"1196.66\", \"gross_cost\": \"1196.66\", \"wip_gross\": \"718.00\", \"finished_gross\": \"0.00\", \"cost_of_sold\": \"478.66\", \"impairment\": \"18.00\", \"inventory_net\": \"700.00\", \"verified_unit_revenue_ht\": \"100.00\", \"unmatched_project_sales_ht\": \"70.00\", \"project_revenue_ht\": null, \"project_margin\": null, \"project_margin_pct\": null, \"stock_31_net_movement\": \"480.00\"}, \"units\": [{\"unit_key\": \"1\", \"label\": \"A-01\", \"state\": \"sold\", \"opening_cost\": \"0.00\", \"period_selected_cost\": \"478.66\", \"gross_cost\": \"478.66\", \"inventory_gross\": null, \"nrv\": null, \"impairment\": null, \"inventory_net\": null, \"cost_of_sold\": \"478.66\", \"revenue_ht\": \"100.00\", \"margin\": \"-378.66\", \"margin_pct\": \"-378.66\", \"sale\": {\"sale_id\": 1, \"invoice_ids\": [4], \"entry_ids\": [2], \"revenue_line_ids\": [7], \"revenue_ht\": \"100.00\", \"recognized_on\": \"2026-03-10\", \"final_deed_on\": \"2026-03-10\"}, \"evidence_reference\": \"Acte fictif\"}, {\"unit_key\": \"2\", \"label\": \"A-02\", \"state\": \"wip\", \"opening_cost\": \"0.00\", \"period_selected_cost\": \"718.00\", \"gross_cost\": \"718.00\", \"inventory_gross\": \"718.00\", \"nrv\": \"700.00\", \"impairment\": \"18.00\", \"inventory_net\": \"700.00\", \"cost_of_sold\": null, \"revenue_ht\": null, \"margin\": null, \"margin_pct\": null, \"sale\": null, \"evidence_reference\": \"VNR fictive\"}], \"unmatched_sales\": [{\"line_id\": 2, \"entry_id\": 1, \"account_code\": \"7111\", \"project_id\": 1, \"net_credit\": \"100.00\"}, {\"line_id\": 10, \"entry_id\": 3, \"account_code\": \"7111\", \"project_id\": 1, \"net_credit\": \"-30.00\"}], \"unassigned_sales\": [], \"other_class7\": [], \"stock_movements\": [{\"line_id\": 105, \"entry_id\": 103, \"account_code\": \"3131\", \"net_debit\": \"500.00\"}, {\"line_id\": 108, \"entry_id\": 104, \"account_code\": \"3131\", \"net_debit\": \"-20.00\"}], \"issues\": [{\"kind\": \"unmatched_project_sales\", \"line_ids\": [2, 10]}, {\"kind\": \"cost_or_unit_scope_review\"}], \"review_reference\": \"Stock fictif\", \"source_sha256\": \"c215b19f20ad909720a606f95d23eca03d078cdfb76dd2cf07f1ee4852bb7a52\", \"review_sha256\": \"241450624548516aa8e651183b0e4fae9b680b7ddcf9e959eb04e24a69cc2c97\", \"scope\": \"conditional analytical workpaper; opening and readiness/recognition evidence declared; period costs selected by RC03.1; no full-life certification, no stock posting\", \"certified_inventory_valuation\": false, \"realized_margin_certified\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"82d686d8ff72725a76550d0c5824864f04f29d8880e4770758c2c568a14ccb90\"}, \"review_status\": {\"forecast\": \"calculated_not_certified\", \"inventory\": \"calculated_not_certified\"}, \"measures_are_non_additive\": true, \"contract_progress_not_summed\": true, \"actual_completeness_confirmed\": false, \"certified_inventory_valuation\": false, \"realized_margin_certified\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"a2c97a83e4991d1cc9d355d50b3f2141cf881d8598a6d809de18753e7d790be2\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}",
+      "error": ""
+    },
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.",
+      "error": ""
+    },
+    {
+      "script": "test_cloud8_recipe.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS RC11: 53 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.",
+      "error": ""
+    },
+    {
+      "script": "test_unified_read_rc321g.py",
+      "status": "passed",
+      "returncode": 0,
+      "output": "PASS injected corruptions rejected with atomic rollback: 26\nPASS read-only SQL reconciliation; 4 invalid requests rejected; post-commit corruptions rejected: 22\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nPASS frozen source, journal pagination, analytic axes, six SQL budget slices, no official posting",
+      "error": ""
+    }
+  ],
+  "reference_sha256": "d471284677b33a27cb1fdb6e01141508b19758886034d17441cceeb448a6d202",
+  "postgresql_preflight": {
+    "programs": {
+      "docker": false,
+      "psql": false,
+      "bash": true,
+      "node": true
+    },
+    "modules": {
+      "psycopg": false,
+      "sqlalchemy": true,
+      "fastapi": true,
+      "httpx": true,
+      "openpyxl": true
+    },
+    "local_docker_socket": false
+  },
+  "postgresql_recipe_status": "blocked_missing_prerequisites",
+  "postgresql_connected": false,
+  "physical_postgresql_verified": false,
+  "neon_changed": false,
+  "production_authorized": false
+}

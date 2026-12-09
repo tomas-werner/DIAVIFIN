@@ -1,0 +1,35 @@
+{
+  "status": "local_contract_passed_physical_postgresql_blocked",
+  "new_recipe_objects": {
+    "tables": 3,
+    "functions": 5,
+    "triggers": 4,
+    "indexes": 2,
+    "roles": 1,
+    "foreign_keys": 12
+  },
+  "offline_negative_checks": {
+    "opening": 77,
+    "closing": 59,
+    "bank_reconciliation": 95,
+    "matching": 76,
+    "reversal": 47,
+    "ledger_report": 37,
+    "numbered_journal": 46
+  },
+  "previous_archive": "DIAVIFIN_V5.0_Alpha_Clotures_Comptables.zip",
+  "previous_archive_sha256": "ef47a17dc88fb3b1772822405245e3521c9aab70d8bd8b9ac3b339a82cbbf725",
+  "previous_files": 1249,
+  "previous_sql_preserved": 59,
+  "previous_database_sql_preserved": 42,
+  "postgresql_executed": false,
+  "frontend_connected": false,
+  "production_authorized": false,
+  "github_modified": false,
+  "neon_modified": false,
+  "bank_opening_nonzero_supported": false,
+  "result_allocation_automated": false,
+  "opening_column_classification_updated": false,
+  "dimensional_or_foreign_openings_supported": false,
+  "source_auxiliary_residual_lineage": true
+}

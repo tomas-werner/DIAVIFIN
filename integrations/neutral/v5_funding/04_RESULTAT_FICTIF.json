@@ -1,0 +1,229 @@
+{
+  "current": {
+    "recipe_only": true,
+    "production_authorized": false,
+    "status": "draft_documented",
+    "company_id": 1,
+    "fiscal_year_id": 2025,
+    "currency": "MAD",
+    "closure_request_id": "v5close_year",
+    "result_request_id": "v5result_close",
+    "source_sha256": "be6fc42c6e0e53f88fb3ccbedd88bd4e972dd8f8cc5be2dee20ae119c1c54feb",
+    "review_sha256": "8fbdd215ea1af170e577d3a2f4c4e10b09d1f8c1f38c137b8b95024c2354ff64",
+    "classification_evidence": "Synthetic classification review",
+    "distribution_evidence": "Synthetic distribution completeness review",
+    "net_result": "34000.00",
+    "operating_dotations": "5000.00",
+    "financial_dotations": "0.00",
+    "noncurrent_dotations": "0.00",
+    "operating_reversals": "0.00",
+    "financial_reversals": "0.00",
+    "noncurrent_reversals": "0.00",
+    "disposal_nbv": "0.00",
+    "disposal_proceeds": "0.00",
+    "caf": "39000.00",
+    "distributions": "0.00",
+    "autofinancement": "39000.00",
+    "classification_trace": [
+      {
+        "account_id": 8,
+        "account_code": "6193",
+        "mapping_rule_id": 108,
+        "mapping_rule_version": 1,
+        "treatment": "eligible",
+        "row": "operating_dotations",
+        "amount": "5000.00",
+        "evidence_ref": "Synthetic reviewed account"
+      }
+    ],
+    "distribution_trace": [],
+    "note": "Analytical workpaper; review evidence and mixed accounts. CAF is not cash flow."
+  },
+  "previous": {
+    "recipe_only": true,
+    "production_authorized": false,
+    "status": "draft_documented",
+    "company_id": 1,
+    "fiscal_year_id": 2024,
+    "currency": "MAD",
+    "closure_request_id": "v5close_year",
+    "result_request_id": "v5result_close",
+    "source_sha256": "ea2a7974beed95ee9e3babc14764a3806356961bc8a76179c380d556b11b191b",
+    "review_sha256": "514ad8f06f153ccc4533ea6724d2edf4c60db85eb5bf0e5990529416f92ce322",
+    "classification_evidence": "Synthetic classification review",
+    "distribution_evidence": "Synthetic distribution completeness review",
+    "net_result": "34000.00",
+    "operating_dotations": "5000.00",
+    "financial_dotations": "0.00",
+    "noncurrent_dotations": "0.00",
+    "operating_reversals": "0.00",
+    "financial_reversals": "0.00",
+    "noncurrent_reversals": "0.00",
+    "disposal_nbv": "0.00",
+    "disposal_proceeds": "0.00",
+    "caf": "39000.00",
+    "distributions": "0.00",
+    "autofinancement": "39000.00",
+    "classification_trace": [
+      {
+        "account_id": 8,
+        "account_code": "6193",
+        "mapping_rule_id": 108,
+        "mapping_rule_version": 1,
+        "treatment": "eligible",
+        "row": "operating_dotations",
+        "amount": "5000.00",
+        "evidence_ref": "Synthetic reviewed account"
+      }
+    ],
+    "distribution_trace": [],
+    "note": "Analytical workpaper; review evidence and mixed accounts. CAF is not cash flow."
+  },
+  "funding": {
+    "status": "draft_unexplained_difference",
+    "currency": "MAD",
+    "current_source_sha256": "be6fc42c6e0e53f88fb3ccbedd88bd4e972dd8f8cc5be2dee20ae119c1c54feb",
+    "previous_source_sha256": "ea2a7974beed95ee9e3babc14764a3806356961bc8a76179c380d556b11b191b",
+    "review_sha256": "3c1ea54fc06a00e571b86013a5a21a5459c2214291c5b857cb79d0604f021ce9",
+    "completeness_evidence": "Synthetic review",
+    "flows": [
+      {
+        "category": "autofinancement",
+        "resource": "39000.00",
+        "employment": "0.00",
+        "evidence_ref": "8fbdd215ea1af170e577d3a2f4c4e10b09d1f8c1f38c137b8b95024c2354ff64",
+        "line_id": null
+      },
+      {
+        "category": "disposal_proceeds",
+        "resource": "0.00",
+        "employment": "0.00",
+        "evidence_ref": "8fbdd215ea1af170e577d3a2f4c4e10b09d1f8c1f38c137b8b95024c2354ff64",
+        "line_id": null
+      },
+      {
+        "category": "capital_contribution",
+        "resource": "100000.00",
+        "employment": "0.00",
+        "evidence_ref": "Synthetic capital evidence",
+        "line_id": 2
+      },
+      {
+        "category": "fixed_acquisition",
+        "resource": "0.00",
+        "employment": "30000.00",
+        "evidence_ref": "Synthetic invoice evidence",
+        "line_id": 3
+      }
+    ],
+    "total_resources": "139000.00",
+    "total_employments": "30000.00",
+    "net_stable_funding": "109000.00",
+    "variation_FRF": "0.00",
+    "variation_BFG": "0.00",
+    "variation_TN": "0.00",
+    "unexplained_difference": "109000.00",
+    "net_variations": {
+      "status": "draft_net_variations_only",
+      "comparability_evidence": "Synthetic same framework",
+      "current_source_sha256": "be6fc42c6e0e53f88fb3ccbedd88bd4e972dd8f8cc5be2dee20ae119c1c54feb",
+      "previous_source_sha256": "ea2a7974beed95ee9e3babc14764a3806356961bc8a76179c380d556b11b191b",
+      "rows": [
+        {
+          "code": "FP",
+          "kind": "mass",
+          "current": "134000.00",
+          "previous": "134000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "AI",
+          "kind": "mass",
+          "current": "25000.00",
+          "previous": "25000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "FRF",
+          "kind": "subtotal",
+          "current": "109000.00",
+          "previous": "109000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "AC",
+          "kind": "mass",
+          "current": "30000.00",
+          "previous": "30000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "PC",
+          "kind": "mass",
+          "current": "25000.00",
+          "previous": "25000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "BFG",
+          "kind": "subtotal",
+          "current": "5000.00",
+          "previous": "5000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "TA",
+          "kind": "mass",
+          "current": "104000.00",
+          "previous": "104000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "TP",
+          "kind": "mass",
+          "current": "0.00",
+          "previous": "0.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        },
+        {
+          "code": "TN",
+          "kind": "subtotal",
+          "current": "104000.00",
+          "previous": "104000.00",
+          "variation": "0.00",
+          "employment": "0.00",
+          "resource": "0.00"
+        }
+      ],
+      "total_net_variation_uses": "0.00",
+      "total_net_variation_resources": "0.00",
+      "gross_flows": null,
+      "required_gross_evidence": [
+        "CAF documentee",
+        "Distributions",
+        "Acquisitions et cessions",
+        "Augmentations et reductions de capital",
+        "Emprunts et remboursements",
+        "Autres flux stables justifies"
+      ],
+      "note": "Variations nettes uniquement; ne pas additionner masses et sous-totaux. Aucun flux brut inferé."
+    },
+    "note": "Documented subset; zero difference does not establish completeness. No gross flows inferred from net balances, no double deduction of distributions, no regulatory publication."
+  }
+}

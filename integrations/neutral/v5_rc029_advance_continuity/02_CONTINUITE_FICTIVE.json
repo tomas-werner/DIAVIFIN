@@ -1,0 +1,801 @@
+{
+  "before": {
+    "schema": "diavifin.v5.rc027.auxiliary-reconciliation.v1",
+    "company_id": 1,
+    "party_id": 1,
+    "direction": "sale",
+    "currency": "MAD",
+    "auxiliary_code": "C001",
+    "commercial_net": "174.00",
+    "ledger_normal": "294.00",
+    "ledger_advance": "-120.00",
+    "ledger_net": "174.00",
+    "difference": "0.00",
+    "sources": [
+      {
+        "source_kind": "invoice",
+        "source_id": 1,
+        "total": "360.00",
+        "state": "verified",
+        "entry_id": 1,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 4,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 2,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 3,
+        "total": "36.00",
+        "state": "verified",
+        "entry_id": 3,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 1,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 4,
+        "account_code": "4421",
+        "advance": true
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 4,
+        "total": "150.00",
+        "state": "verified",
+        "entry_id": 5,
+        "account_code": "3421",
+        "advance": false
+      }
+    ],
+    "issues": [],
+    "proposals": [
+      {
+        "allocation_id": 1,
+        "invoice_id": 1,
+        "payment_id": 1,
+        "invoice_entry_id": 1,
+        "payment_entry_id": 4,
+        "accounting_date": "2026-03-15",
+        "amount": "60.00",
+        "lines": [
+          {
+            "account_id": 10,
+            "account_code": "4421",
+            "auxiliary_code": "C001",
+            "debit": "60.00",
+            "credit": "0.00"
+          },
+          {
+            "account_id": 1,
+            "account_code": "3421",
+            "auxiliary_code": "C001",
+            "debit": "0.00",
+            "credit": "60.00"
+          }
+        ],
+        "allocation_sha256": "03a7d9b67d9a2395f5fecb65824e720d3a3292b09ec149d3321363112b81a41f",
+        "payment_preview_sha256": "6580a0fe44878fabf6d01cc09838dac2e20c229b4226eb30050671b62e713870",
+        "invoice_preview_sha256": "c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7",
+        "sha256": "07c1e5057481e82b731cd9128a6cbff127acd6ab92389a906801df1025164948"
+      },
+      {
+        "allocation_id": 2,
+        "invoice_id": 4,
+        "payment_id": 1,
+        "invoice_entry_id": 2,
+        "payment_entry_id": 4,
+        "accounting_date": "2026-03-15",
+        "amount": "50.00",
+        "lines": [
+          {
+            "account_id": 10,
+            "account_code": "4421",
+            "auxiliary_code": "C001",
+            "debit": "50.00",
+            "credit": "0.00"
+          },
+          {
+            "account_id": 1,
+            "account_code": "3421",
+            "auxiliary_code": "C001",
+            "debit": "0.00",
+            "credit": "50.00"
+          }
+        ],
+        "allocation_sha256": "96e11bc70c3d646fe647925700c43786c5d55c33eadcfe756a2b28475af1ac57",
+        "payment_preview_sha256": "6580a0fe44878fabf6d01cc09838dac2e20c229b4226eb30050671b62e713870",
+        "invoice_preview_sha256": "72512a38d7322768c5cf73d1b39b44202c341c595580e368adef7df16ed8c6fa",
+        "sha256": "f1e0d20ec9b015650a03d001fea937316f911a56e9dc7091e0f04a5c43b03d74"
+      }
+    ],
+    "projected_normal": "184.00",
+    "projected_advance": "-10.00",
+    "projected_net": "174.00",
+    "scope": "current open-period recipe sources only; no opening balance certification",
+    "state": "matched_in_recipe",
+    "posting_authorized": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "bank_evidence_certified": false,
+    "sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf"
+  },
+  "after_legacy": {
+    "schema": "diavifin.v5.rc027.auxiliary-reconciliation.v1",
+    "company_id": 1,
+    "party_id": 1,
+    "direction": "sale",
+    "currency": "MAD",
+    "auxiliary_code": "C001",
+    "commercial_net": "174.00",
+    "ledger_normal": "184.00",
+    "ledger_advance": "-10.00",
+    "ledger_net": "174.00",
+    "difference": "0.00",
+    "sources": [
+      {
+        "source_kind": "invoice",
+        "source_id": 1,
+        "total": "360.00",
+        "state": "verified",
+        "entry_id": 1,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 4,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 2,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 3,
+        "total": "36.00",
+        "state": "verified",
+        "entry_id": 3,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 1,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 4,
+        "account_code": "4421",
+        "advance": true
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 4,
+        "total": "150.00",
+        "state": "verified",
+        "entry_id": 5,
+        "account_code": "3421",
+        "advance": false
+      }
+    ],
+    "issues": [],
+    "proposals": [],
+    "projected_normal": "184.00",
+    "projected_advance": "-10.00",
+    "projected_net": "174.00",
+    "scope": "current open-period recipe sources only; no opening balance certification",
+    "state": "matched_in_recipe",
+    "posting_authorized": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "bank_evidence_certified": false,
+    "verified_reclassifications": [
+      {
+        "batch_id": 1,
+        "allocation_id": 1,
+        "entry_id": 8,
+        "line_ids": [
+          21,
+          22
+        ],
+        "amount": "60.00",
+        "plan_sha256": "07c1e5057481e82b731cd9128a6cbff127acd6ab92389a906801df1025164948",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 1,
+        "allocation_id": 2,
+        "entry_id": 9,
+        "line_ids": [
+          23,
+          24
+        ],
+        "amount": "50.00",
+        "plan_sha256": "f1e0d20ec9b015650a03d001fea937316f911a56e9dc7091e0f04a5c43b03d74",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      }
+    ],
+    "sha256": "818a7be6864fc7aa4651e7fa8175560b4075b28ddb1a8f737e0233cf5cd6e157"
+  },
+  "before_second": {
+    "schema": "diavifin.v5.rc027.auxiliary-reconciliation.v1",
+    "company_id": 1,
+    "party_id": 1,
+    "direction": "sale",
+    "currency": "MAD",
+    "auxiliary_code": "C001",
+    "commercial_net": "174.00",
+    "ledger_normal": "184.00",
+    "ledger_advance": "-10.00",
+    "ledger_net": "174.00",
+    "difference": "0.00",
+    "sources": [
+      {
+        "source_kind": "invoice",
+        "source_id": 1,
+        "total": "360.00",
+        "state": "verified",
+        "entry_id": 1,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 4,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 2,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 3,
+        "total": "36.00",
+        "state": "verified",
+        "entry_id": 3,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 1,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 4,
+        "account_code": "4421",
+        "advance": true
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 4,
+        "total": "150.00",
+        "state": "verified",
+        "entry_id": 5,
+        "account_code": "3421",
+        "advance": false
+      }
+    ],
+    "issues": [],
+    "proposals": [
+      {
+        "allocation_id": 5,
+        "invoice_id": 4,
+        "payment_id": 1,
+        "invoice_entry_id": 2,
+        "payment_entry_id": 4,
+        "accounting_date": "2026-03-15",
+        "amount": "10.00",
+        "lines": [
+          {
+            "account_id": 10,
+            "account_code": "4421",
+            "auxiliary_code": "C001",
+            "debit": "10.00",
+            "credit": "0.00"
+          },
+          {
+            "account_id": 1,
+            "account_code": "3421",
+            "auxiliary_code": "C001",
+            "debit": "0.00",
+            "credit": "10.00"
+          }
+        ],
+        "allocation_sha256": "621548d8a0bcb574af052696acb56fff053552e529433c1025a7798616083810",
+        "payment_preview_sha256": "6580a0fe44878fabf6d01cc09838dac2e20c229b4226eb30050671b62e713870",
+        "invoice_preview_sha256": "72512a38d7322768c5cf73d1b39b44202c341c595580e368adef7df16ed8c6fa",
+        "sha256": "d35610179edcc8ce2cbe98722162b9ec37bbb6291f25dc3bd6de34239797a43b"
+      }
+    ],
+    "projected_normal": "174.00",
+    "projected_advance": "0.00",
+    "projected_net": "174.00",
+    "scope": "current open-period recipe sources only; no opening balance certification",
+    "state": "matched_in_recipe",
+    "posting_authorized": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "bank_evidence_certified": false,
+    "verified_reclassifications": [
+      {
+        "batch_id": 1,
+        "allocation_id": 1,
+        "entry_id": 8,
+        "line_ids": [
+          21,
+          22
+        ],
+        "amount": "60.00",
+        "plan_sha256": "07c1e5057481e82b731cd9128a6cbff127acd6ab92389a906801df1025164948",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 1,
+        "allocation_id": 2,
+        "entry_id": 9,
+        "line_ids": [
+          23,
+          24
+        ],
+        "amount": "50.00",
+        "plan_sha256": "f1e0d20ec9b015650a03d001fea937316f911a56e9dc7091e0f04a5c43b03d74",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      }
+    ],
+    "sha256": "361588c4c7393e99a1e567c963be061fa7e6c35638d7da62f0adf17c2429c464"
+  },
+  "after_second": {
+    "schema": "diavifin.v5.rc027.auxiliary-reconciliation.v1",
+    "company_id": 1,
+    "party_id": 1,
+    "direction": "sale",
+    "currency": "MAD",
+    "auxiliary_code": "C001",
+    "commercial_net": "174.00",
+    "ledger_normal": "174.00",
+    "ledger_advance": "0.00",
+    "ledger_net": "174.00",
+    "difference": "0.00",
+    "sources": [
+      {
+        "source_kind": "invoice",
+        "source_id": 1,
+        "total": "360.00",
+        "state": "verified",
+        "entry_id": 1,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 4,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 2,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 3,
+        "total": "36.00",
+        "state": "verified",
+        "entry_id": 3,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 1,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 4,
+        "account_code": "4421",
+        "advance": true
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 4,
+        "total": "150.00",
+        "state": "verified",
+        "entry_id": 5,
+        "account_code": "3421",
+        "advance": false
+      }
+    ],
+    "issues": [],
+    "proposals": [],
+    "projected_normal": "174.00",
+    "projected_advance": "0.00",
+    "projected_net": "174.00",
+    "scope": "current open-period recipe sources only; no opening balance certification",
+    "state": "matched_in_recipe",
+    "posting_authorized": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "bank_evidence_certified": false,
+    "verified_reclassifications": [
+      {
+        "batch_id": 1,
+        "allocation_id": 1,
+        "entry_id": 8,
+        "line_ids": [
+          21,
+          22
+        ],
+        "amount": "60.00",
+        "plan_sha256": "07c1e5057481e82b731cd9128a6cbff127acd6ab92389a906801df1025164948",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 1,
+        "allocation_id": 2,
+        "entry_id": 9,
+        "line_ids": [
+          23,
+          24
+        ],
+        "amount": "50.00",
+        "plan_sha256": "f1e0d20ec9b015650a03d001fea937316f911a56e9dc7091e0f04a5c43b03d74",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 2,
+        "allocation_id": 5,
+        "entry_id": 10,
+        "line_ids": [
+          25,
+          26
+        ],
+        "amount": "10.00",
+        "plan_sha256": "d35610179edcc8ce2cbe98722162b9ec37bbb6291f25dc3bd6de34239797a43b",
+        "report_sha256": "361588c4c7393e99a1e567c963be061fa7e6c35638d7da62f0adf17c2429c464",
+        "approved_by": 12
+      }
+    ],
+    "sha256": "f17a7a9992cd713deae8901eb08b2b49ebba13ddd5ce67b466f52e3683e53307"
+  },
+  "before_third": {
+    "schema": "diavifin.v5.rc027.auxiliary-reconciliation.v1",
+    "company_id": 1,
+    "party_id": 1,
+    "direction": "sale",
+    "currency": "MAD",
+    "auxiliary_code": "C001",
+    "commercial_net": "149.00",
+    "ledger_normal": "174.00",
+    "ledger_advance": "-25.00",
+    "ledger_net": "149.00",
+    "difference": "0.00",
+    "sources": [
+      {
+        "source_kind": "invoice",
+        "source_id": 1,
+        "total": "360.00",
+        "state": "verified",
+        "entry_id": 1,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 4,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 2,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 3,
+        "total": "36.00",
+        "state": "verified",
+        "entry_id": 3,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 1,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 4,
+        "account_code": "4421",
+        "advance": true
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 4,
+        "total": "150.00",
+        "state": "verified",
+        "entry_id": 5,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 5,
+        "total": "25.00",
+        "state": "verified",
+        "entry_id": 12,
+        "account_code": "4421",
+        "advance": true
+      }
+    ],
+    "issues": [],
+    "proposals": [
+      {
+        "allocation_id": 6,
+        "invoice_id": 1,
+        "payment_id": 5,
+        "invoice_entry_id": 1,
+        "payment_entry_id": 12,
+        "accounting_date": "2026-03-15",
+        "amount": "25.00",
+        "lines": [
+          {
+            "account_id": 10,
+            "account_code": "4421",
+            "auxiliary_code": "C001",
+            "debit": "25.00",
+            "credit": "0.00"
+          },
+          {
+            "account_id": 1,
+            "account_code": "3421",
+            "auxiliary_code": "C001",
+            "debit": "0.00",
+            "credit": "25.00"
+          }
+        ],
+        "allocation_sha256": "5ca60ec720c69e1c0f6ebb6a1de3509b3a9967aa4d84355ca620579c154a8533",
+        "payment_preview_sha256": "bf2741d4c6da2e4fc6f2c1138dfcc8a5a1e6b3ac57cd414fa5b6486eaf8d0bbc",
+        "invoice_preview_sha256": "c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7",
+        "sha256": "0fbd7356bbc6ed1db1c08ca0f2a9de18da3ce15c4d56c9aca411b6732bcb386b"
+      }
+    ],
+    "projected_normal": "149.00",
+    "projected_advance": "0.00",
+    "projected_net": "149.00",
+    "scope": "current open-period recipe sources only; no opening balance certification",
+    "state": "matched_in_recipe",
+    "posting_authorized": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "bank_evidence_certified": false,
+    "verified_reclassifications": [
+      {
+        "batch_id": 1,
+        "allocation_id": 1,
+        "entry_id": 8,
+        "line_ids": [
+          21,
+          22
+        ],
+        "amount": "60.00",
+        "plan_sha256": "07c1e5057481e82b731cd9128a6cbff127acd6ab92389a906801df1025164948",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 1,
+        "allocation_id": 2,
+        "entry_id": 9,
+        "line_ids": [
+          23,
+          24
+        ],
+        "amount": "50.00",
+        "plan_sha256": "f1e0d20ec9b015650a03d001fea937316f911a56e9dc7091e0f04a5c43b03d74",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 2,
+        "allocation_id": 5,
+        "entry_id": 10,
+        "line_ids": [
+          25,
+          26
+        ],
+        "amount": "10.00",
+        "plan_sha256": "d35610179edcc8ce2cbe98722162b9ec37bbb6291f25dc3bd6de34239797a43b",
+        "report_sha256": "361588c4c7393e99a1e567c963be061fa7e6c35638d7da62f0adf17c2429c464",
+        "approved_by": 12
+      }
+    ],
+    "sha256": "b3c19e2abc5ea02231d50dd39e3f47fbf9da0166c7207c079b7d09f0e12ede40"
+  },
+  "after_third": {
+    "schema": "diavifin.v5.rc027.auxiliary-reconciliation.v1",
+    "company_id": 1,
+    "party_id": 1,
+    "direction": "sale",
+    "currency": "MAD",
+    "auxiliary_code": "C001",
+    "commercial_net": "149.00",
+    "ledger_normal": "149.00",
+    "ledger_advance": "0.00",
+    "ledger_net": "149.00",
+    "difference": "0.00",
+    "sources": [
+      {
+        "source_kind": "invoice",
+        "source_id": 1,
+        "total": "360.00",
+        "state": "verified",
+        "entry_id": 1,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 4,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 2,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "invoice",
+        "source_id": 3,
+        "total": "36.00",
+        "state": "verified",
+        "entry_id": 3,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 1,
+        "total": "120.00",
+        "state": "verified",
+        "entry_id": 4,
+        "account_code": "4421",
+        "advance": true
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 4,
+        "total": "150.00",
+        "state": "verified",
+        "entry_id": 5,
+        "account_code": "3421",
+        "advance": false
+      },
+      {
+        "source_kind": "payment",
+        "source_id": 5,
+        "total": "25.00",
+        "state": "verified",
+        "entry_id": 12,
+        "account_code": "4421",
+        "advance": true
+      }
+    ],
+    "issues": [],
+    "proposals": [],
+    "projected_normal": "149.00",
+    "projected_advance": "0.00",
+    "projected_net": "149.00",
+    "scope": "current open-period recipe sources only; no opening balance certification",
+    "state": "matched_in_recipe",
+    "posting_authorized": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "bank_evidence_certified": false,
+    "verified_reclassifications": [
+      {
+        "batch_id": 1,
+        "allocation_id": 1,
+        "entry_id": 8,
+        "line_ids": [
+          21,
+          22
+        ],
+        "amount": "60.00",
+        "plan_sha256": "07c1e5057481e82b731cd9128a6cbff127acd6ab92389a906801df1025164948",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 1,
+        "allocation_id": 2,
+        "entry_id": 9,
+        "line_ids": [
+          23,
+          24
+        ],
+        "amount": "50.00",
+        "plan_sha256": "f1e0d20ec9b015650a03d001fea937316f911a56e9dc7091e0f04a5c43b03d74",
+        "report_sha256": "747f763a5fc4b1003434da0e48ae497fa8e893bea9b7c09f8c7398329bbe33bf",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 2,
+        "allocation_id": 5,
+        "entry_id": 10,
+        "line_ids": [
+          25,
+          26
+        ],
+        "amount": "10.00",
+        "plan_sha256": "d35610179edcc8ce2cbe98722162b9ec37bbb6291f25dc3bd6de34239797a43b",
+        "report_sha256": "361588c4c7393e99a1e567c963be061fa7e6c35638d7da62f0adf17c2429c464",
+        "approved_by": 12
+      },
+      {
+        "batch_id": 4,
+        "allocation_id": 6,
+        "entry_id": 13,
+        "line_ids": [
+          31,
+          32
+        ],
+        "amount": "25.00",
+        "plan_sha256": "0fbd7356bbc6ed1db1c08ca0f2a9de18da3ce15c4d56c9aca411b6732bcb386b",
+        "report_sha256": "b3c19e2abc5ea02231d50dd39e3f47fbf9da0166c7207c079b7d09f0e12ede40",
+        "approved_by": 12
+      }
+    ],
+    "sha256": "653b4bac5a943f60772600e602494b5cb13b5bca60d73dfcce14ddd1d8578a58"
+  },
+  "third_receipt": {
+    "schema": "diavifin.v5.rc028.advance-batch-receipt.v1",
+    "company_id": 1,
+    "batch_id": 4,
+    "report_sha256": "b3c19e2abc5ea02231d50dd39e3f47fbf9da0166c7207c079b7d09f0e12ede40",
+    "entry_ids": [
+      13
+    ],
+    "allocation_ids": [
+      6
+    ],
+    "amount": "25.00",
+    "state": "validated",
+    "version": 3,
+    "replayed": false,
+    "recipe_only": true,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false
+  },
+  "supplier_rejected": {
+    "schema": "diavifin.v5.rc028.advance-batch-receipt.v1",
+    "company_id": 1,
+    "batch_id": 3,
+    "report_sha256": "30955d53126c552f9958b42a8c1d5c85f3f5f1b03f6d3bd8eb99d7979a8aecfc",
+    "entry_ids": [
+      11
+    ],
+    "allocation_ids": [
+      4
+    ],
+    "amount": "96.00",
+    "state": "rejected",
+    "version": 3,
+    "replayed": false,
+    "recipe_only": true,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false
+  }
+}

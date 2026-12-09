@@ -31,3 +31,14 @@
 .rc22-extra-panel .toolbar,.rc22-extra-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rc22-extra-panel .toolbar input,.rc22-extra-panel .toolbar select,.rc22-extra-filter select,.rc22-extra-filter input{max-width:260px;width:auto;min-width:100px;flex:1 1 120px}
 .rc22-extra-filter{margin:6px 0}
+
+/* RC22: bounded, local presentation only. */
+.grid-layout-tools{flex-wrap:wrap;gap:8px;margin:12px 0}.grid-layout-tools select{max-width:230px;width:auto}.grid-layout-tools input[type=number]{width:90px}.grid-layout-tools label{margin:0}
+#recordResults table{border-collapse:separate;border-spacing:0}#recordResults td{max-width:none}#recordResults th{overflow-wrap:anywhere;white-space:normal;background:var(--bg)}#recordResults .grid-pinned{position:sticky;z-index:2;background:var(--surface);box-shadow:1px 0 var(--line)}#recordResults th.grid-pinned{z-index:3;background:var(--bg)}
+#recordResults .grid-quality-tag{display:none}#recordResults.grid-quality-on .grid-quality-tag{display:block;font-size:10px;font-weight:700;margin-top:4px;color:var(--warn)}#recordResults.grid-quality-on [data-grid-quality=required_missing],#recordResults.grid-quality-on [data-grid-quality=invalid]{box-shadow:inset 0 0 0 2px var(--danger)}#recordResults.grid-quality-on [data-grid-quality=required_missing] .grid-quality-tag,#recordResults.grid-quality-on [data-grid-quality=invalid] .grid-quality-tag{color:var(--danger)}#recordResults.grid-quality-on [data-grid-quality=missing]{box-shadow:inset 0 0 0 1px var(--warn)}
+@media(max-width:700px){#recordResults td.grid-pinned{position:static;left:auto!important}#recordResults th.grid-pinned{left:auto!important;z-index:1}}
+
+/* RC22 documentary comparison: labels remain authoritative in both themes. */
+#compareResult tr[data-compare-status="matched"] td:nth-child(2){border-inline-start:4px solid #14835b;font-weight:600}
+#compareResult tr[data-compare-status="difference"] td:nth-child(2),#compareResult tr[data-compare-status="duplicate"] td:nth-child(2){border-inline-start:4px solid #d97706;font-weight:600}
+#compareResult tr:not([data-compare-status="matched"]):not([data-compare-status="difference"]):not([data-compare-status="duplicate"]) td:nth-child(2){border-inline-start:4px solid #b64242;font-weight:600}

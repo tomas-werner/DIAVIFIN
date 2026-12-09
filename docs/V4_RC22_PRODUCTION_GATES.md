@@ -14,7 +14,7 @@
 
 ## 2. Recette technique (bloquant)
 
-Sur le même commit et le même manifeste de livraison, exécuter la chaîne GitHub Actions `DIAVIFIN V4 final technical reception (no deployment)` (156 scripts locaux, 88 parcours navigateur dont le réseau, 53 profils PostgreSQL). Contrôler toutes les étapes, les omissions autorisées et la fusion des rapports ; conserver les preuves. Le rapport structurel n'autorise pas la production. Les tests SQLite ne certifient pas PostgreSQL. Exécuter le profil `v4-migration`, notamment les transactions communes et les sélections synthétiques intégrées à la recette fédérée, en plus du contrôle SQL autonome. Vérifier les FK, triggers, RLS, contraintes différées, concurrence, rôles de service et performances ; corriger tout échec sur un nouveau manifeste et répéter les recettes pertinentes, puis la recette complète.
+Sur le même commit et le même manifeste de livraison, exécuter la chaîne GitHub Actions `DIAVIFIN V4 final technical reception (no deployment)` (160 scripts locaux, 92 parcours navigateur dont le réseau, 53 profils PostgreSQL). Contrôler toutes les étapes, les omissions autorisées et la fusion des rapports ; conserver les preuves. Le rapport structurel n'autorise pas la production. Les tests SQLite ne certifient pas PostgreSQL. Exécuter le profil `v4-migration`, notamment les transactions communes et les sélections synthétiques intégrées à la recette fédérée, en plus du contrôle SQL autonome. Vérifier les FK, triggers, RLS, contraintes différées, concurrence, rôles de service et performances ; corriger tout échec sur un nouveau manifeste et répéter les recettes pertinentes, puis la recette complète.
 
 ## 3. Intégrations, sécurité, hébergement (responsable IT)
 

@@ -1,0 +1,28 @@
+{
+  "status": "local_contract_passed_physical_postgresql_blocked",
+  "previous_archive": "DIAVIFIN_V5.0_Alpha_Grand_Livre_Balance.zip",
+  "previous_archive_sha256": "fe3dbaa5c9f4abcac462a3ac9d0f78ca5c867518322f549752778f69789cc46c",
+  "previous_files": 1214,
+  "previous_sql_preserved": 55,
+  "previous_database_sql_preserved": 42,
+  "modified_previous_files": [
+    "tools/recipe_postgres_rc301.py"
+  ],
+  "new_files": 8,
+  "total_files": 1222,
+  "offline_negative_checks": {
+    "reversal": 47,
+    "ledger_report": 37,
+    "numbered_journal": 46
+  },
+  "new_recipe_objects": {
+    "tables": 1,
+    "functions": 5,
+    "triggers": 2,
+    "roles": 1
+  },
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "github_modified": false,
+  "neon_modified": false
+}

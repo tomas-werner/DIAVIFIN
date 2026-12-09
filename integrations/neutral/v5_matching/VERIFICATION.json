@@ -1,0 +1,35 @@
+{
+  "status": "local_contract_passed_physical_postgresql_blocked",
+  "previous_archive": "DIAVIFIN_V5.0_Alpha_Contrepassation.zip",
+  "previous_archive_sha256": "332dfe773a99d1af9d845b169b8fdfa54b1fcdc56d31d06a28f9e1b41f4a6d8f",
+  "previous_files": 1222,
+  "previous_sql_preserved": 56,
+  "previous_database_sql_preserved": 42,
+  "modified_previous_files": [
+    "run_recipe.py",
+    "tools/package_release.py",
+    "tools/recipe_postgres_rc301.py",
+    "SHA256SUMS.txt"
+  ],
+  "new_files": 9,
+  "total_files": 1231,
+  "new_recipe_objects": {
+    "tables": 2,
+    "functions": 8,
+    "triggers": 2,
+    "indexes": 4,
+    "roles": 1,
+    "foreign_keys": 7
+  },
+  "offline_negative_checks": {
+    "matching": 76,
+    "reversal": 47,
+    "ledger_report": 37,
+    "numbered_journal": 46
+  },
+  "postgresql_executed": false,
+  "frontend_connected": false,
+  "production_authorized": false,
+  "github_modified": false,
+  "neon_modified": false
+}

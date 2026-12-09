@@ -34,6 +34,14 @@ def main():
         query={'form_code':'core.project','filters':f,'expected_workspace_revision':rev}
         assert [r['record']['id'] for r in request('query',query)['records']]==['p1','p2']
         assert request('query',{**query,'filter_mode':'any'})['total']==3
+        quality=request('query',{'form_code':'core.project','details':True,'expected_workspace_revision':rev})
+        flags={r['record']['id']:r['field_quality'] for r in quality['records']}
+        assert flags['p4']['budget']=='missing' and flags['p5']['budget']=='invalid'
+        assert 'budget' not in flags['p3'] and 'budget' not in flags['p1']
+        assert not any('field_quality' in r for r in request('query',{'form_code':'core.project'})['records'])
+        # A required-field diagnostic is distinct from a blank optional value.
+        probe=g.serialize_record({'form_code':'toy','revision':1,'payload':'{"values":{"zero":"0","bad":"not numeric"}}'}, {'required':{'required':True,'type':'text'},'zero':{'type':'amount'},'bad':{'type':'number'}})
+        assert probe['field_quality']=={'required':'required_missing','bad':'invalid'}
         request('query',{**query,'field':'name','operator':'eq','value':'A'},expected=422)
         request('query',{**query,'filters':f*5},expected=422)
         request('query',{**query,'filters':[{'field':'budget','operator':'eq','value':'NaN'}]},expected=422)

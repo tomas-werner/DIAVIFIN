@@ -1,0 +1,7 @@
+{
+  "action": "decide",
+  "company_id": 1,
+  "request_id": "v5result_closing",
+  "decision": "approve",
+  "reason": "Synthetic review"
+}

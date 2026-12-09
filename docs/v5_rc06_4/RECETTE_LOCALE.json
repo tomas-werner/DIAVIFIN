@@ -1,0 +1,137 @@
+{
+  "version": "5.0 RC06.4",
+  "scope": "synthetic SQLite and static recipe contract",
+  "source_archive": "DIAVIFIN_V5.0_RC06.3_Projet_Cumulatif.zip",
+  "source_archive_sha256": "eab227e706894e09ad01c70e8ff1025cc9d46f0f47ce2f68ff463b559e634b04",
+  "source_manifest_verified_files": 1535,
+  "new_checks_passed": 46,
+  "new_checks_failed": 0,
+  "new_scripts_passed": 2,
+  "historical_scripts_passed": 5,
+  "scripts_passed": 7,
+  "readback": {
+    "business_rows": 45,
+    "credit": "1200",
+    "debit": "1200",
+    "engine": "sqlite",
+    "full_migration": false,
+    "ledger_rows": 4,
+    "production_authorized": false,
+    "references_checked": 84,
+    "scope": "synthetic_projection_only",
+    "source_rows_preserved_outside_projection": 8,
+    "values_checked": 457
+  },
+  "new_checklists": {
+    "source_to_target": [
+      "exact decimal",
+      "decimal drift rejected",
+      "float not exact",
+      "bool not int",
+      "null not empty",
+      "leading zeros not dropped",
+      "sqlite bool representation",
+      "postgres bool strict",
+      "nested exact values",
+      "remote refused",
+      "wrong database refused",
+      "business rows verified",
+      "exact 1 entry 3 lines",
+      "values and links verified",
+      "no migration authorization",
+      "corruption: UPDATE pilot_bridge.source_map source_status",
+      "corruption: UPDATE operations.invoice_line gross_amount",
+      "corruption: UPDATE operations.invoice_line invoice_id",
+      "corruption: UPDATE ledger_projection.line debit",
+      "corruption: UPDATE core.company legal_name",
+      "injected changes rolled back",
+      "source immutable"
+    ],
+    "physical_contract": [
+      "162 tables / 778 FK reference",
+      "frozen SQL matches reference",
+      "valid synthetic structural evidence parsed",
+      "missing count",
+      "duplicate count",
+      "blocking issue",
+      "review issue",
+      "refuse mismatching report 0",
+      "refuse mismatching report 2",
+      "refuse mismatching report 5",
+      "refuse mismatching report 6",
+      "refuse mismatching report 7",
+      "refuse mismatching report 8",
+      "refuse mismatching report 9",
+      "invalid header",
+      "structure target not approved",
+      "Cloud4 structural target exact",
+      "transaction target separate",
+      "new profiles include physical steps",
+      "default plan only",
+      "all four isolated profiles listed",
+      "historical profiles unchanged after coordinator",
+      "missing physical dependencies blocked",
+      "fabricated green report without steps refused"
+    ]
+  },
+  "additional_corruption_injections_rejected": 5,
+  "historical_adapter_injections_rejected": 17,
+  "regression_scripts": [
+    {
+      "script": "test_postgres_orchestrator_rc301.py",
+      "returncode": 0,
+      "seconds": 1.07,
+      "output_tail": "PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.\n"
+    },
+    {
+      "script": "test_migration_map_rc061.py",
+      "returncode": 0,
+      "seconds": 12.73,
+      "output_tail": "PASS RC06.1: 48 checks; synthetic frozen-copy diagnostic: {'blocked_preserve': 0, 'projection_candidate': 34, 'unmapped_preserve': 2, 'ledger_excluded_preserve': 9}\n"
+    },
+    {
+      "script": "test_transfer_plan_rc062.py",
+      "returncode": 0,
+      "seconds": 21.52,
+      "output_tail": "PASS RC06.2: 79 checks; {'projection_candidate': 50, 'ledger_excluded_preserve': 3, 'unmapped_preserve': 5, 'blocked_preserve': 0} fields {'exact_value': 216, 'retained_unmapped_field': 7, 'retained_unprojected_row': 42, 'empty_source': 15, 'changed_preserve_original': 22, 'reference_prepared': 36, 'exact_normalization': 45, 'retained_blocked_workspace': 0} references 84\n"
+    },
+    {
+      "script": "test_special_paths_rc063.py",
+      "returncode": 0,
+      "seconds": 22.8,
+      "output_tail": "PASS RC06.3: 44 checks; special rows 10 candidates 9 target 9\n"
+    },
+    {
+      "script": "test_cloud8_recipe.py",
+      "returncode": 0,
+      "seconds": 1.92,
+      "output_tail": "PASS RC11: 53 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.\n"
+    }
+  ],
+  "physical_attempt": {
+    "status": "blocked_or_incomplete",
+    "profiles_passed": 0,
+    "profiles_total": 4,
+    "prerequisites": {
+      "programs": {
+        "docker": false,
+        "psql": false,
+        "bash": true,
+        "node": true
+      },
+      "modules": {
+        "psycopg": false,
+        "sqlalchemy": true,
+        "fastapi": true,
+        "httpx": true,
+        "openpyxl": true
+      },
+      "local_docker_socket": false
+    },
+    "postgresql_connected": false
+  },
+  "production_authorized": false,
+  "neon_connected": false,
+  "real_data_migrated": false,
+  "source_of_truth": "pilot_register"
+}

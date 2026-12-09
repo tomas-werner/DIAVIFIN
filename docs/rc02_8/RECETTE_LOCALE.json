@@ -1,0 +1,105 @@
+{
+  "version": "5.0-RC02.8",
+  "passed": 13,
+  "total": 13,
+  "checks_new": 61,
+  "postgresql_runtime_verified": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_normalized_advance_workflow_rc028.py",
+      "returncode": 0,
+      "seconds": 2.072,
+      "stdout": "{\"status\": \"PASS\", \"checks\": 61, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_auxiliary_reconciliation_rc027.py",
+      "returncode": 0,
+      "seconds": 1.857,
+      "stdout": "{\"status\": \"PASS\", \"checks\": 57, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_commercial_allocations_rc026.py",
+      "returncode": 0,
+      "seconds": 3.694,
+      "stdout": "{\"status\": \"PASS\", \"checks\": 86, \"requests\": 6, \"approved\": 5, \"rejected\": 1, \"ledger_entries_created\": 0, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_commercial_workflow_rc025.py",
+      "returncode": 0,
+      "seconds": 1.532,
+      "stdout": "{\"status\": \"PASS\", \"checks\": 63, \"fixture_entries\": 3, \"approved\": 2, \"rejected\": 1, \"events\": 6, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_commercial_drafts_rc024.py",
+      "returncode": 0,
+      "seconds": 1.241,
+      "stdout": "{\"status\": \"PASS\", \"checks\": 44, \"fixture_counts\": {\"drafts\": 5, \"lines\": 15, \"links\": 5}, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_commercial_proposals_rc023.py",
+      "returncode": 0,
+      "seconds": 3.264,
+      "stdout": "{\"status\": \"PASS\", \"checks\": 44, \"postgresql_runtime_verified\": false, \"production_authorized\": false}",
+      "stderr": ""
+    },
+    {
+      "script": "test_business_relations_rc262.py",
+      "returncode": 0,
+      "seconds": 1.058,
+      "stdout": "PASS RC26.2: shared SQL query, 19 negative scenarios, released reservations, company isolation; static inventory 145 tables/713 FKs; no PostgreSQL runtime",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_commercial_references_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.221,
+      "stdout": "PASS offline: 59 invalid contracts/targets/responses; fixed-table SQL checks and simulated commit/rollback. No physical PostgreSQL.",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_matching_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.146,
+      "stdout": "PASS offline: 76 invalid inputs/readbacks/targets rejected; age boundaries, exact residual, symmetry, net-zero without matching and static SQL contract checked.",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_bank_reconciliation_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.087,
+      "stdout": "PASS offline: 95 invalid inputs/readbacks/targets rejected; exact bank/book allocations, residuals, opening bridge, same-ID sources and static SQL contract checked.",
+      "stderr": ""
+    },
+    {
+      "script": "test_normalized_ledger_report_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.093,
+      "stdout": "PASS offline: 37 invalid requests/readbacks rejected; cents, reconciliation, isolation mocks and SQL static contract.",
+      "stderr": ""
+    },
+    {
+      "script": "test_v5_rc02_audit.py",
+      "returncode": 0,
+      "seconds": 4.42,
+      "stdout": "PASS cumulative static inventory: 162 tables, 2507 columns, 778 ordered FKs, 365 keys; deterministic read-only SQL; no physical PostgreSQL",
+      "stderr": ""
+    },
+    {
+      "script": "test_catalog_reconciliation_v4rc22.py",
+      "returncode": 0,
+      "seconds": 2.717,
+      "stdout": "PASS 115 forms, 1645 mapped fields, 8 missing definitions, 52 missing fields, 8 family links; SQLite uniqueness, preservation, rollback and reapplication; PostgreSQL not executed",
+      "stderr": ""
+    }
+  ],
+  "scope": "SQLite in-memory and static checks; no external deployment",
+  "candidate_tables": 3,
+  "historical_tables": 162,
+  "historical_relationships": 778
+}

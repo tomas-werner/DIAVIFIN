@@ -1,0 +1,30 @@
+{
+  "action": "request",
+  "company_id": 1,
+  "request_id": "v5result_allocation",
+  "payload": {
+    "kind": "allocate",
+    "fiscal_year_id": 2026,
+    "journal_id": 13,
+    "accounting_date": "2026-01-20",
+    "result_account_id": 15,
+    "opening_request_id": "v5open_sample",
+    "destinations": [
+      {
+        "account_id": 16,
+        "amount": "4000.00"
+      },
+      {
+        "account_id": 17,
+        "amount": "20000.00"
+      },
+      {
+        "account_id": 18,
+        "amount": "10000.00"
+      }
+    ],
+    "mapping_version": null,
+    "evidence_ref": "Synthetic signed decision",
+    "distribution_evidence": "Synthetic reviewed distributability evidence"
+  }
+}

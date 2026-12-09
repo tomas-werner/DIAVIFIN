@@ -1,0 +1,1 @@
+{"action":"match","company_id":1,"request_id":"v5bank_carry_example","bank_account_id":2,"bank_transaction_id":2,"journal_line_id":3,"amount":"150.00","effective_on":"2025-01-07","reason":"Synthetic carry settlement"}

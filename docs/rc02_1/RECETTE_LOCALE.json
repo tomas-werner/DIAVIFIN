@@ -1,0 +1,446 @@
+{
+  "release": "5.0-rc02.1",
+  "application_build": "4.0-rc22",
+  "scope": "targeted_local_synthetic_regression_not_full_acceptance",
+  "input_rc02_manifest_sha256": "b13b08233a2d74e4aac2f208d793779a363d8051705c1e4e973e24169d6784e7",
+  "groups": [
+    {
+      "source": "RC02 verified source",
+      "results": [
+        {
+          "script": "test_v5_preflight.py",
+          "status": "passed",
+          "seconds": 5.03,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_preferences_v5alpha.py",
+          "status": "passed",
+          "seconds": 2.71,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_references_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.44,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_commercial_references_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.39,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_accounting_setup_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.13,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_chart_batch_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.25,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_accounting_approval_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.1,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_numbered_journal_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.14,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_ledger_report_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.23,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_reversal_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.24,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_matching_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.23,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_bank_reconciliation_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.32,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_closing_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.37,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_opening_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.35,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_bank_continuity_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.37,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_statements_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.92,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_result_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.91,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_funding_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.82,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_normalized_etic_v5alpha.py",
+          "status": "passed",
+          "seconds": 1.88,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_patrimoine_v5rc01.py",
+          "status": "passed",
+          "seconds": 5.26,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_financial_package_v5rc01.py",
+          "status": "passed",
+          "seconds": 1.63,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_v5_rc02_audit.py",
+          "status": "passed",
+          "seconds": 5.38,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_final_reception_v4rc20.py",
+          "status": "passed",
+          "seconds": 1.08,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_accounting_cutover_preflight_v4rc22.py",
+          "status": "passed",
+          "seconds": 5.73,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_global_transaction_rehearsal_v4rc22.py",
+          "status": "passed",
+          "seconds": 4.03,
+          "explicit_skips": [
+            "SKIP PostgreSQL global combined transaction: run isolated v4-migration profile"
+          ]
+        },
+        {
+          "script": "test_federated_transaction_rehearsal_v4rc22.py",
+          "status": "passed",
+          "seconds": 8.33,
+          "explicit_skips": [
+            "SKIP PostgreSQL federated transaction: run isolated v4-migration profile"
+          ]
+        },
+        {
+          "script": "test_integrations_v4rc17.py",
+          "status": "passed",
+          "seconds": 3.83,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_security_admin_v4rc19.py",
+          "status": "passed",
+          "seconds": 4.62,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_migration_preservation_v4rc15.py",
+          "status": "passed",
+          "seconds": 8.66,
+          "explicit_skips": []
+        }
+      ]
+    },
+    {
+      "source": "RC02 verified source plus additive viewer not imported by tests",
+      "results": [
+        {
+          "script": "test_collaboration.py",
+          "status": "passed",
+          "seconds": 4.4,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_records.py",
+          "status": "passed",
+          "seconds": 4.41,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_entry_controls.py",
+          "status": "passed",
+          "seconds": 3.14,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_financial_server.py",
+          "status": "passed",
+          "seconds": 5.75,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_mfa_rc5.py",
+          "status": "passed",
+          "seconds": 3.55,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_write_access_rc5.py",
+          "status": "passed",
+          "seconds": 3.97,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_read_access_rc6.py",
+          "status": "passed",
+          "seconds": 3.47,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_customization_rc9.py",
+          "status": "passed",
+          "seconds": 3.33,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_grid_analysis_v4rc22.py",
+          "status": "passed",
+          "seconds": 3.2,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_grid_structure_v4rc22.py",
+          "status": "passed",
+          "seconds": 3.0,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_grid_reconciliation_v4rc22.py",
+          "status": "passed",
+          "seconds": 3.08,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_remote_grid_v4rc22.py",
+          "status": "passed",
+          "seconds": 3.75,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_remote_grid_typed_v4rc22.py",
+          "status": "passed",
+          "seconds": 3.71,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_grid_preferences_v4rc22.py",
+          "status": "passed",
+          "seconds": 2.92,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_business_cycle_rc16.py",
+          "status": "passed",
+          "seconds": 4.36,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_accounting_ledger_rc22.py",
+          "status": "passed",
+          "seconds": 4.23,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_ledger_bridge_rc26.py",
+          "status": "passed",
+          "seconds": 3.71,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_financial_analysis_rc291.py",
+          "status": "passed",
+          "seconds": 4.43,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_fpa_review_rc292.py",
+          "status": "passed",
+          "seconds": 4.24,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_analytic_budget_rc321e.py",
+          "status": "passed",
+          "seconds": 4.12,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_operational_bi_v4rc8.py",
+          "status": "passed",
+          "seconds": 5.8,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_bi_portfolio_rc18.py",
+          "status": "passed",
+          "seconds": 4.9,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_sage_sync_v4rc12.py",
+          "status": "passed",
+          "seconds": 4.56,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_sage_distribution_v4.py",
+          "status": "passed",
+          "seconds": 4.57,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_cloud_config_rc325a.py",
+          "status": "passed",
+          "seconds": 0.96,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_cloud_vault_rc325a.py",
+          "status": "passed",
+          "seconds": 2.32,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_cloud_backup_rc325a.py",
+          "status": "passed",
+          "seconds": 2.52,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_recovery_drill_rc20.py",
+          "status": "passed",
+          "seconds": 2.94,
+          "explicit_skips": []
+        }
+      ]
+    },
+    {
+      "source": "RC02.1 code before final documentation and repackaging",
+      "results": [
+        {
+          "script": "test_v5_rc02_audit.py",
+          "status": "passed",
+          "seconds": 5.0,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_patrimoine_v5rc01.py",
+          "status": "passed",
+          "seconds": 5.14,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_v5_financial_view.py",
+          "status": "passed",
+          "seconds": 4.63,
+          "explicit_skips": []
+        },
+        {
+          "script": "smoke_v5_financial_view.py",
+          "status": "passed",
+          "seconds": 6.26,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_recipe_runner_rc304.py",
+          "status": "passed",
+          "seconds": 3.5,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_final_reception_v4rc20.py",
+          "status": "passed",
+          "seconds": 0.95,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_financial_package_v5rc01.py",
+          "status": "passed",
+          "seconds": 1.57,
+          "explicit_skips": []
+        },
+        {
+          "script": "test_reception_v3_rc319.py",
+          "status": "passed",
+          "seconds": 0.85,
+          "explicit_skips": []
+        }
+      ]
+    }
+  ],
+  "executions": 65,
+  "distinct_scripts": 61,
+  "status_counts": {
+    "passed": 65
+  },
+  "explicit_skips": [
+    {
+      "script": "test_global_transaction_rehearsal_v4rc22.py",
+      "reason": "SKIP PostgreSQL global combined transaction: run isolated v4-migration profile"
+    },
+    {
+      "script": "test_federated_transaction_rehearsal_v4rc22.py",
+      "reason": "SKIP PostgreSQL federated transaction: run isolated v4-migration profile"
+    }
+  ],
+  "registered_local_scripts": 187,
+  "registered_browser_scripts_including_network": 95,
+  "full_suite_completed": false,
+  "browser_memory_view_verified": true,
+  "browser_file_navigation_verified": false,
+  "browser_network_verified": false,
+  "physical_postgresql_verified": false,
+  "external_services_verified": false,
+  "runtime_forms_validated": 0,
+  "roadmap_validated_steps": 4,
+  "roadmap_total_steps": 41,
+  "detailed_reception_criteria": 47,
+  "production_authorized": false,
+  "production_cutover": false
+}

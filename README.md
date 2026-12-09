@@ -1,3 +1,31 @@
+# DIAVIFIN V5.0 RC01 — Consolidation du patrimoine et dossier annuel de revue
+
+**Candidat de recette — NO-GO production.** Le build applicatif historique reste 4.0-rc22. Le patrimoine est integre dans [docs/patrimoine](docs/patrimoine/README.md), avec le registre Excel, le manifeste Alpha, une matrice des 115 formulaires et les controles RC01. Le dossier annuel versionne de recette reunit les moteurs analytiques existants sans autoriser la publication. Voir [LISEZ_MOI_V5_RC01.md](LISEZ_MOI_V5_RC01.md).
+
+# DIAVIFIN V4.0 RC22 - Catalogue SQL et identites
+
+**NO-GO production.** Catalogue SQL : correctif de metadonnees optionnel (8 definitions desactivees, 52 champs en lecture seule, 8 liens familles); precontrole de correspondances explicites en lecture seule. Voir [LISEZ_MOI_RC22_CATALOGUE_IDENTITES.md](LISEZ_MOI_RC22_CATALOGUE_IDENTITES.md). Aucune migration automatique, aucune activation de persistance ni bascule.
+
+# DIAVIFIN V4.0 RC22 - Vues portables et preparation du stockage SQL
+
+**NO-GO production.** Import/export de dispositions personnelles JSON validees sur le catalogue standard. Recette SQL normalisee de preferences avec rollback, a executer sur base synthetique. Aucun changement de DDL; la persistance serveur et le remappage des identites restent a valider. Voir [LISEZ_MOI_RC22_PREFERENCES.md](LISEZ_MOI_RC22_PREFERENCES.md).
+
+# DIAVIFIN V4.0 RC22 - Saisie distante typee
+
+**Candidat de recette, NO-GO production.** Six referentiels en brouillons, selection de references paginee, dates et budgets projet controles. Aucun changement de DDL ni de secrets. Voir [LISEZ_MOI_RC22_SAISIE_TYPEE.md](LISEZ_MOI_RC22_SAISIE_TYPEE.md). Les livraisons precedentes restent cumulatives.
+
+# DIAVIFIN V4.0 RC22 - Saisie distante
+
+Catalogue et pages distantes, saisie atomique de brouillons sur quatre referentiels, revision et droits, sans migration SQL. Voir [LISEZ_MOI_RC22_SAISIE_DISTANTE.md](LISEZ_MOI_RC22_SAISIE_DISTANTE.md). NO-GO production.
+
+# DIAVIFIN V4.0 RC22 - Rapprochement structurel
+
+Comparaison documentaire en lecture seule de deux formulaires du meme dossier, cles exactes composees, doublons, manquants, mesures decimales et export JSON de page. Voir [LISEZ_MOI_RC22_RAPPROCHEMENT.md](LISEZ_MOI_RC22_RAPPROCHEMENT.md). NO-GO production.
+
+# DIAVIFIN V4.0 RC22 — Ergonomie et exports du registre
+
+Voir [LISEZ_MOI_RC22_ERGONOMIE.md](LISEZ_MOI_RC22_ERGONOMIE.md). Largeurs, fixation, alertes de qualité, exports CSV/JSON après revérification. Aucune migration SQL. NO-GO production.
+
 # DIAVIFIN V4.0 RC22 — Analyse des tableaux et relations
 
 Voir [LISEZ_MOI_RC22_ANALYSE_TABLEAUX.md](LISEZ_MOI_RC22_ANALYSE_TABLEAUX.md). Filtres combinés, pivot documentaire exact, navigation maître-détail et vues personnelles locales. Aucune migration SQL nouvelle. NO-GO production.
@@ -760,3 +788,40 @@ Aucune extraction Sage réelle, aucun fichier MAE, aucune société ni aucune do
 ## 7. Recette
 
 Voir `docs/VERIFICATION.md`. La cible V1.0 reste celle validée : 18 modules totalement fonctionnels, React/TypeScript, FastAPI, PostgreSQL, OCR, sans IA générative, multi-utilisateurs, validation hiérarchique et déploiement sécurisé. Ce premier jet ne doit pas être présenté comme cette V1.0.
+
+## Objectif V5.0 — préparation de la réception
+
+Voir `LISEZ_MOI_V5_PREPARATION.md` et `docs/V5.0_CHECKLIST.md`. Contrôle Neon physique en lecture seule et matrice des 115 formulaires dans `integrations/neutral/v5_preflight/`. Le build reste `4.0-rc22`, hors production.
+
+### Préparation V5 Alpha — préférences SQL
+Consulter [LISEZ_MOI_V5_ALPHA_PREFERENCES.md](LISEZ_MOI_V5_ALPHA_PREFERENCES.md). Service de recette uniquement; NO-GO production.
+
+### Préparation V5 Alpha — référentiels SQL
+Consulter [LISEZ_MOI_V5_ALPHA_REFERENTIELS.md](LISEZ_MOI_V5_ALPHA_REFERENTIELS.md). Consultation, création et renommage de brouillons sur trois référentiels synthétiques; NO-GO production.
+
+### Préparation V5 Alpha — référentiels commerciaux SQL
+Consulter [LISEZ_MOI_V5_ALPHA_REFERENTIELS_COMMERCIAUX.md](LISEZ_MOI_V5_ALPHA_REFERENTIELS_COMMERCIAUX.md). Trois référentiels commerciaux supplémentaires en recette synthétique; six au total avec le lot précédent. Aucune activation opérationnelle; NO-GO production.
+
+## V5.0 Alpha - Socle comptable de recette
+
+Voir [LISEZ_MOI_V5_ALPHA_SOCLE_COMPTABLE.md](LISEZ_MOI_V5_ALPHA_SOCLE_COMPTABLE.md). Comptes inactifs et journaux brouillons, consultation du calendrier, aucune activation ni cloture. NO-GO.
+
+### V5.0 Alpha — Import de plan normalisé et couverture du calendrier
+
+Voir [LISEZ_MOI_V5_ALPHA_IMPORT_PLAN.md](LISEZ_MOI_V5_ALPHA_IMPORT_PLAN.md). Import CSV additif en brouillons inactifs, aperçu scellé, transaction unique et relecture; diagnostic des jours manquants et chevauchements. Recette Cloud4 exclusivement, aucun plan officiel fourni, NO-GO.
+
+## V5.0 Alpha - approbation et calendrier (recette uniquement)
+
+Voir [le guide du lot](LISEZ_MOI_V5_ALPHA_APPROBATION_CALENDRIER.md). Pas de deploiement ni de bascule.
+
+## V5.0 Alpha — numérotation transactionnelle de recette
+
+Voir [LISEZ_MOI_V5_ALPHA_NUMEROTATION.md](LISEZ_MOI_V5_ALPHA_NUMEROTATION.md). Numérotation par journal et période mensuelle, soumission existante réutilisée, relecture et idempotence; format synthétique non certifié. Aucun déploiement ni bascule.
+
+### V5.0 Alpha — Grand livre et balance normalisés (recette uniquement)
+
+Voir `LISEZ_MOI_V5_ALPHA_GRAND_LIVRE_BALANCE.md`. Lecture contrôlée de `accounting.journal_entry` et `accounting.journal_line`, avec rapprochement du grand livre et de la balance. PostgreSQL physique et activation de production non validés. Aucun changement des migrations historiques.
+
+
+## V5.0 RC06.5 — Sauvegarde et restauration
+Voir [le guide RC06.5](LISEZ_MOI_V5_RC06_5.md) et `integrations/neutral/v5_rc065_setup/`. SQL de recette cumulatif RC06.4 inchangé; nouveau kit de sauvegarde, contrôle de gel et miroir chiffré. NO-GO production.

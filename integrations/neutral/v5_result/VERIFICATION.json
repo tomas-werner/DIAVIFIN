@@ -1,0 +1,96 @@
+{
+  "status": "local_contract_passed_physical_postgresql_blocked",
+  "new_offline_negative_checks": 105,
+  "regression_negative_checks": {
+    "numbered_journal": 46,
+    "ledger_report": 37,
+    "reversal": 47,
+    "matching": 76,
+    "bank_reconciliation": 95,
+    "closing": 59,
+    "opening": 77,
+    "bank_continuity": 45,
+    "statements": 66
+  },
+  "regression_total": 548,
+  "tests": {
+    "numbered_journal": {
+      "returncode": 0,
+      "output": "PASS offline: 46 invalid contracts, targets or readbacks; exact amounts and simulated rollback. SQL static only.",
+      "negative_checks": 46
+    },
+    "ledger_report": {
+      "returncode": 0,
+      "output": "PASS offline: 37 invalid requests/readbacks rejected; cents, reconciliation, isolation mocks and SQL static contract.",
+      "negative_checks": 37
+    },
+    "reversal": {
+      "returncode": 0,
+      "output": "PASS offline: 47 invalid requests/readbacks/targets rejected; exact line symmetry, simulated rollback, static SQL contract.",
+      "negative_checks": 47
+    },
+    "matching": {
+      "returncode": 0,
+      "output": "PASS offline: 76 invalid inputs/readbacks/targets rejected; age boundaries, exact residual, symmetry, net-zero without matching and static SQL contract checked.",
+      "negative_checks": 76
+    },
+    "bank_reconciliation": {
+      "returncode": 0,
+      "output": "PASS offline: 95 invalid inputs/readbacks/targets rejected; exact bank/book allocations, residuals, opening bridge, same-ID sources and static SQL contract checked.",
+      "negative_checks": 95
+    },
+    "closing": {
+      "returncode": 0,
+      "output": "PASS offline: 59 invalid closure inputs/readbacks/targets rejected; snapshot arithmetic, dual control, and static SQL contract checked.",
+      "negative_checks": 59
+    },
+    "opening": {
+      "returncode": 0,
+      "output": "PASS offline: 77 invalid opening inputs/readbacks rejected; integer-cent residual example, separate approval and static SQL contract checked.",
+      "negative_checks": 77
+    },
+    "bank_continuity": {
+      "returncode": 0,
+      "output": "PASS offline: 45 invalid continuity/ledger contracts rejected; both carry directions, partial/full settlement, opening columns and static SQL markers checked.",
+      "negative_checks": 45
+    },
+    "statements": {
+      "returncode": 0,
+      "output": "PASS offline: 66 invalid statement contracts rejected; exact Bilan/CPC/ESG/FRF/BFG/TN, comparative net variations and documentary limitations checked.",
+      "negative_checks": 66
+    },
+    "result": {
+      "returncode": 0,
+      "output": "PASS offline: 105 invalid result contracts rejected; profit/loss allocation, exact CPC reconciliation, dual control and SQL static contract checked.",
+      "negative_checks": 105
+    }
+  },
+  "postgresql_executed": false,
+  "postgresql_recipe_status": "blocked_missing_prerequisites",
+  "frontend_connected": false,
+  "github_modified": false,
+  "neon_modified": false,
+  "production_authorized": false,
+  "new_tables": 2,
+  "new_foreign_keys": 10,
+  "new_functions": 6,
+  "new_triggers": 4,
+  "new_roles": 1,
+  "new_indexes": 2,
+  "old_sql_preserved": 62,
+  "old_sql_count": 62,
+  "base_files": 1277,
+  "new_files": 11,
+  "project_files": 1288,
+  "changed_existing_files": [
+    "tools/recipe_postgres_rc301.py",
+    "run_recipe.py",
+    "SHA256SUMS.txt"
+  ],
+  "scope": "isolated synthetic PostgreSQL recipe",
+  "build_application": "4.0-rc22",
+  "result_closing": "local contract only; SQL physical pending",
+  "result_allocation": "local contract only; SQL physical pending",
+  "statutory_approval": false,
+  "source_archive_sha256": "b2c6c88dbd85c59643124b3b6da42eae38d53894c9365621dca093674727853e"
+}

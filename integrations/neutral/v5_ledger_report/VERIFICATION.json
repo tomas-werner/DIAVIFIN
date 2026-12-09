@@ -1,0 +1,29 @@
+{
+  "version": "V5.0 Alpha Grand Livre Balance",
+  "production_authorized": false,
+  "original_archive": "DIAVIFIN_V5.0_Alpha_Numerotation_Ecritures.zip",
+  "historical_sql_unchanged": 42,
+  "offline_ledger_test": "PASS: 37 invalid requests/readbacks rejected",
+  "offline_numbering_test": "PASS: 46 invalid cases rejected",
+  "offline_orchestrator_test": "PASS (mocked)",
+  "python_compile": "PASS",
+  "physical_postgresql": "NOT RUN: no local PostgreSQL or Docker",
+  "neon_deployment": "NOT RUN",
+  "github_deployment": "NOT RUN",
+  "frontend_integration": "NOT DONE",
+  "new_files": [
+    "LISEZ_MOI_V5_ALPHA_GRAND_LIVRE_BALANCE.md",
+    "backend/normalized_ledger_report.py",
+    "tests/test_normalized_ledger_report_v5alpha.py",
+    "integrations/neutral/v5_ledger_report/01_INSTALL_RECETTE.sql",
+    "integrations/neutral/v5_ledger_report/02_REPORT.example.json",
+    "integrations/neutral/v5_ledger_report/LISEZ_MOI.md",
+    "integrations/neutral/v5_ledger_report/VERIFICATION.json"
+  ],
+  "modified_files": [
+    "README.md",
+    "SHA256SUMS.txt",
+    "run_recipe.py",
+    "tools/recipe_postgres_rc301.py"
+  ]
+}

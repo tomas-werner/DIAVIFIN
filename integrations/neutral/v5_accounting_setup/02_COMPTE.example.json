@@ -1,0 +1,11 @@
+{
+  "company_id": 1,
+  "form_code": "accounting.account",
+  "data": {
+    "code": "5141",
+    "name": "Compte de recette synthétique",
+    "nature": "asset",
+    "expected_side": "debit",
+    "parent_id": null
+  }
+}

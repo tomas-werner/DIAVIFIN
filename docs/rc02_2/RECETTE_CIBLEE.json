@@ -1,0 +1,60 @@
+{
+  "scope": "isolated_partial_recipe",
+  "private_mpi_included": false,
+  "browser_included": false,
+  "network_browser_included": false,
+  "explicit_skip_count": 0,
+  "linux_backup_recipe_included": true,
+  "version": "3.0 RC32.5A",
+  "build": "4.0-rc22",
+  "finished_utc": "2026-12-08T22:46:01.861439+00:00",
+  "manifest_sha256": "e360951247b6190d692579c52bd8c5761b7e2ecdf285db850538ca8b639b8494",
+  "passed": 7,
+  "total": 7,
+  "results": [
+    {
+      "script": "test_catalog_reconciliation_v4rc22.py",
+      "status": "passed",
+      "seconds": 3.89,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_normalized_references_v5alpha.py",
+      "status": "passed",
+      "seconds": 1.62,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_normalized_commercial_references_v5alpha.py",
+      "status": "passed",
+      "seconds": 1.62,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_normalized_accounting_setup_v5alpha.py",
+      "status": "passed",
+      "seconds": 1.57,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_patrimoine_v5rc01.py",
+      "status": "passed",
+      "seconds": 5.47,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_v5_rc02_audit.py",
+      "status": "passed",
+      "seconds": 5.26,
+      "explicit_skips": []
+    },
+    {
+      "script": "test_v5_form_contract.py",
+      "status": "passed",
+      "seconds": 5.84,
+      "explicit_skips": []
+    }
+  ],
+  "postgresql_executed": false,
+  "production_authorized": false
+}

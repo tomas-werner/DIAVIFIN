@@ -1,0 +1,90 @@
+{
+  "version": "5.0 RC05.1",
+  "base": "5.0 RC04.5",
+  "scope": "SQLite memory synthetic fixture; guarded physical transaction; local HTML generation; no new HTTP routes",
+  "new_checks": 55,
+  "scripts_passed": 12,
+  "scripts_planned": 12,
+  "scripts": [
+    {
+      "script": "test_normalized_project_chain_rc051.py",
+      "status": "passed",
+      "elapsed_seconds": 5.13,
+      "checks": 55
+    },
+    {
+      "script": "test_normalized_project_cost_rc03.py",
+      "status": "passed",
+      "elapsed_seconds": 2.2,
+      "checks": 54
+    },
+    {
+      "script": "test_normalized_cost_price_rc031.py",
+      "status": "passed",
+      "elapsed_seconds": 4.08,
+      "checks": 69
+    },
+    {
+      "script": "test_normalized_project_forecast_rc032.py",
+      "status": "passed",
+      "elapsed_seconds": 4.46,
+      "checks": 70
+    },
+    {
+      "script": "test_normalized_inventory_margin_rc033.py",
+      "status": "passed",
+      "elapsed_seconds": 5.07,
+      "checks": 88
+    },
+    {
+      "script": "test_normalized_budget_actual_rc029.py",
+      "status": "passed",
+      "elapsed_seconds": 1.57,
+      "checks": 45
+    },
+    {
+      "script": "test_normalized_fpa_rc034.py",
+      "status": "passed",
+      "elapsed_seconds": 1.79,
+      "checks": 70
+    },
+    {
+      "script": "test_workbench_rc045.py",
+      "status": "passed",
+      "elapsed_seconds": 3.75,
+      "output": "PASS RC04.5 API: 30 checks; anonymous /api/collab/workspaces/f4dd2ade-17c4-4e15-9fa7-39d65cb23cb4/workbench, unassigned /api/collab/workspaces/f4dd2ade-17c4-4e15-9fa7-39d65cb23cb4/workbench, anonymous /workspace/f4dd2ade-17c4-4e15-9fa7-39d65cb23cb4/workbench, unassigned /workspace/f4dd2ade-17c4-4e15-9fa7-39d65cb23cb4/workbench, authenticated metadata, no cache API, no cache page, catalogue, form year scope, six profiles, registered unique windows, no business rows or identity, stable local namespace, user namespace isolation, viewer no edit, editor draft rights, no write route, revision unchanged, workspace isolation, no normalized access, return link form-center, return link accounting-center, return link commercial-center, return link management-center, return link finance-center, portal link, write restrictions immediate, filtered API denied, filtered page denied, filtered original page\n"
+    },
+    {
+      "script": "test_management_center_rc043.py",
+      "status": "passed",
+      "elapsed_seconds": 4.34,
+      "output": "PASS RC04.3 API: 31 checks; anonymous /api/collab/workspaces/69cd3b87-3482-4c01-8627-65771e3779f5/management-center, outside /api/collab/workspaces/69cd3b87-3482-4c01-8627-65771e3779f5/management-center, anonymous /workspace/69cd3b87-3482-4c01-8627-65771e3779f5/management-center, outside /workspace/69cd3b87-3482-4c01-8627-65771e3779f5/management-center, page access, no store, portal link, form center link, explicit calculation, real register counts, no fictive normalized outputs, registered destinations, no write route, paired filters, revision required, stale blocked, unapproved scenario rejected, unknown plan rejected, same engine, exact aggregate, project grain, unassigned kept separate, source exclusions, period isolation, forecast isolation, unchanged revision, unmatched not zero, company scope and documentary counts, viewer read only, filtered API denied, filtered page denied\n"
+    },
+    {
+      "script": "test_finance_center_rc044.py",
+      "status": "passed",
+      "elapsed_seconds": 4.01,
+      "output": "PASS RC04.4 API: 44 checks; anonymous API, anonymous page, outsider API, outsider page, authenticated page, portal and form links, form center link, no store, explicit calculation, role and source options, all registered windows, no normalized / production claims, registers distinct, revision mandatory, current mandatory, stale revision rejected, unknown receipt rejected, exact same legacy calculations, CA and growth, EBE and TN, undefined ratios stay null, source non certified, unavailable ratios listed, incompatible comparison, forecast no store, FP&A parity, forecast exact central result, three explicit cases, bad forecast periods rejected, stale forecast rejected, forecast request guard, DCF no store, DCF parity, DCF sensitivity, invalid DCF rejected, stale DCF rejected, DCF request guard, outsider forecast, outsider valuation, workspace revision unchanged, filtered API rejected, filtered page rejected, filtered forecast rejected, filtered DCF rejected\n"
+    },
+    {
+      "script": "test_normalized_commercial_workflow_rc025.py",
+      "status": "passed",
+      "elapsed_seconds": 1.37,
+      "checks": 63
+    },
+    {
+      "script": "test_normalized_commercial_allocations_rc026.py",
+      "status": "passed",
+      "elapsed_seconds": 2.82,
+      "checks": 86
+    }
+  ],
+  "production_authorized": false,
+  "postgresql_runtime_verified": false,
+  "neon_accessed": false,
+  "browser_runtime_verified": false,
+  "ddl_changed": false,
+  "real_company_data_used": false,
+  "example_sha256": "a2c97a83e4991d1cc9d355d50b3f2141cf881d8598a6d809de18753e7d790be2",
+  "source_sha256": "a8923cd56cacf66cabaa0a7c5606896ed4881301f923c0244d069ac1b0aa2085"
+}

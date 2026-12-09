@@ -1,0 +1,295 @@
+{
+  "version": "diavifin.v5.rc064.physical-recipe.v1",
+  "scope": "synthetic_disposable_postgresql_only",
+  "profiles": {
+    "rc064-structure": {
+      "physical_pass": false,
+      "expected_steps": [
+        "compose-version",
+        "start-isolated-postgres",
+        "confirm-server-identity",
+        "rc064-structure:create-empty-db",
+        "rc064-structure:verify-db",
+        "rc064-structure:database/recipe_normalized.sh",
+        "rc064-structure:database/migrations/019_ledger_bridge_RC26.sql",
+        "rc064-structure:database/migrations/020_integrity_RC261.sql",
+        "rc064-structure:database/migrations/021_business_relations_RC262.sql",
+        "rc064-structure:database/migrations/022_legacy_normalization_RC311.sql",
+        "rc064-structure:database/migrations/023_journal_analytic_RC321D.sql",
+        "rc064-structure:database/migrations/024_budget_grain_RC321E.sql",
+        "rc064-structure:database/migrations/025_cloud4_transaction_recipe.sql",
+        "rc064-structure:database/migrations/026_cloud7_relation_indexes.sql",
+        "rc064-structure:integrations/neutral/v5_preferences/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_references/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_commercial_references/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_accounting_setup/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_accounting_approval/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_numbered_journal/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_ledger_report/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_reversal/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_matching/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_bank_reconciliation/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_closure/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_opening/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_bank_continuity/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_statements/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_result/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_funding/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_etic/01_INSTALL_RECETTE.sql",
+        "rc064-structure:integrations/neutral/v5_rc054_adapter/01_ROLE_RECETTE.sql",
+        "rc064-structure:tools/v5_rc064_recipe.py",
+        "rc064-structure:physical-readback",
+        "remove-own-project-and-volume"
+      ],
+      "report": {
+        "version": "3.0 RC32.5A",
+        "build": "4.0-rc22",
+        "scope": "synthetic_disposable_postgresql",
+        "created_utc": "2026-12-09T12:16:50.480259+00:00",
+        "profiles_requested": [
+          "rc064-structure"
+        ],
+        "profiles_passed": [],
+        "steps": [],
+        "prerequisites": {
+          "programs": {
+            "docker": false,
+            "psql": false,
+            "bash": true,
+            "node": true
+          },
+          "modules": {
+            "psycopg": false,
+            "sqlalchemy": true,
+            "fastapi": true,
+            "httpx": true,
+            "openpyxl": true
+          },
+          "local_docker_socket": false
+        },
+        "postgresql_attempted": false,
+        "postgresql_connected": false,
+        "cleanup_passed": null,
+        "production_authorized": false,
+        "production_cutover": false,
+        "status": "blocked_missing_prerequisites",
+        "all_profiles_passed": false
+      }
+    },
+    "rc064-transaction": {
+      "physical_pass": false,
+      "expected_steps": [
+        "compose-version",
+        "start-isolated-postgres",
+        "confirm-server-identity",
+        "rc064-transaction:create-empty-db",
+        "rc064-transaction:verify-db",
+        "rc064-transaction:database/recipe_normalized.sh",
+        "rc064-transaction:database/migrations/019_ledger_bridge_RC26.sql",
+        "rc064-transaction:database/migrations/020_integrity_RC261.sql",
+        "rc064-transaction:database/migrations/021_business_relations_RC262.sql",
+        "rc064-transaction:database/migrations/022_legacy_normalization_RC311.sql",
+        "rc064-transaction:database/migrations/023_journal_analytic_RC321D.sql",
+        "rc064-transaction:database/migrations/024_budget_grain_RC321E.sql",
+        "rc064-transaction:tests/test_readback_rc064.py",
+        "rc064-transaction:physical-readback",
+        "remove-own-project-and-volume"
+      ],
+      "report": {
+        "version": "3.0 RC32.5A",
+        "build": "4.0-rc22",
+        "scope": "synthetic_disposable_postgresql",
+        "created_utc": "2026-12-09T12:16:50.480675+00:00",
+        "profiles_requested": [
+          "rc064-transaction"
+        ],
+        "profiles_passed": [],
+        "steps": [],
+        "prerequisites": {
+          "programs": {
+            "docker": false,
+            "psql": false,
+            "bash": true,
+            "node": true
+          },
+          "modules": {
+            "psycopg": false,
+            "sqlalchemy": true,
+            "fastapi": true,
+            "httpx": true,
+            "openpyxl": true
+          },
+          "local_docker_socket": false
+        },
+        "postgresql_attempted": false,
+        "postgresql_connected": false,
+        "cleanup_passed": null,
+        "production_authorized": false,
+        "production_cutover": false,
+        "status": "blocked_missing_prerequisites",
+        "all_profiles_passed": false
+      }
+    },
+    "v4-migration": {
+      "physical_pass": false,
+      "expected_steps": [
+        "compose-version",
+        "start-isolated-postgres",
+        "confirm-server-identity",
+        "v4-migration:create-empty-db",
+        "v4-migration:verify-db",
+        "v4-migration:database/recipe_normalized.sh",
+        "v4-migration:database/migrations/019_ledger_bridge_RC26.sql",
+        "v4-migration:database/migrations/020_integrity_RC261.sql",
+        "v4-migration:database/migrations/021_business_relations_RC262.sql",
+        "v4-migration:database/migrations/022_legacy_normalization_RC311.sql",
+        "v4-migration:database/migrations/023_journal_analytic_RC321D.sql",
+        "v4-migration:database/migrations/024_budget_grain_RC321E.sql",
+        "v4-migration:tests/test_migration_v4rc11.py",
+        "v4-migration:tests/test_reference_migration_v4rc22.py",
+        "v4-migration:tests/test_intercompany_migration_v4rc22.py",
+        "v4-migration:tests/test_report_snapshot_migration_v4rc22.py",
+        "v4-migration:tests/test_global_transaction_rehearsal_v4rc22.py",
+        "v4-migration:database/RC22_analysis_basis_rehearsal.sql",
+        "v4-migration:database/RC312_unified_audit.sql",
+        "v4-migration:database/RC321_reconciliation_audit.sql",
+        "v4-migration:database/RC_V4_RC11_migration_audit.sql",
+        "v4-migration:physical-readback",
+        "remove-own-project-and-volume"
+      ],
+      "report": {
+        "version": "3.0 RC32.5A",
+        "build": "4.0-rc22",
+        "scope": "synthetic_disposable_postgresql",
+        "created_utc": "2026-12-09T12:16:50.480937+00:00",
+        "profiles_requested": [
+          "v4-migration"
+        ],
+        "profiles_passed": [],
+        "steps": [],
+        "prerequisites": {
+          "programs": {
+            "docker": false,
+            "psql": false,
+            "bash": true,
+            "node": true
+          },
+          "modules": {
+            "psycopg": false,
+            "sqlalchemy": true,
+            "fastapi": true,
+            "httpx": true,
+            "openpyxl": true
+          },
+          "local_docker_socket": false
+        },
+        "postgresql_attempted": false,
+        "postgresql_connected": false,
+        "cleanup_passed": null,
+        "production_authorized": false,
+        "production_cutover": false,
+        "status": "blocked_missing_prerequisites",
+        "all_profiles_passed": false
+      }
+    },
+    "cloud-journal": {
+      "physical_pass": false,
+      "expected_steps": [
+        "compose-version",
+        "start-isolated-postgres",
+        "confirm-server-identity",
+        "cloud-journal:create-empty-db",
+        "cloud-journal:verify-db",
+        "cloud-journal:database/recipe_normalized.sh",
+        "cloud-journal:database/migrations/019_ledger_bridge_RC26.sql",
+        "cloud-journal:database/migrations/020_integrity_RC261.sql",
+        "cloud-journal:database/migrations/021_business_relations_RC262.sql",
+        "cloud-journal:database/migrations/022_legacy_normalization_RC311.sql",
+        "cloud-journal:database/migrations/023_journal_analytic_RC321D.sql",
+        "cloud-journal:database/migrations/024_budget_grain_RC321E.sql",
+        "cloud-journal:database/migrations/025_cloud4_transaction_recipe.sql",
+        "cloud-journal:database/migrations/026_cloud7_relation_indexes.sql",
+        "cloud-journal:database/RC_CLOUD7_relation_test.sql",
+        "cloud-journal:integrations/neutral/v5_preferences/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_references/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_commercial_references/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_accounting_setup/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_accounting_approval/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_numbered_journal/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_ledger_report/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_reversal/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_matching/01_INSTALL_RECETTE.sql",
+        "cloud-journal:integrations/neutral/v5_bank_reconciliation/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_cloud_journal_rc325a.py",
+        "cloud-journal:tests/test_normalized_preferences_v5alpha.py",
+        "cloud-journal:tests/test_normalized_references_v5alpha.py",
+        "cloud-journal:tests/test_normalized_commercial_references_v5alpha.py",
+        "cloud-journal:tests/test_normalized_accounting_setup_v5alpha.py",
+        "cloud-journal:tests/test_normalized_accounting_approval_v5alpha.py",
+        "cloud-journal:tests/test_normalized_numbered_journal_v5alpha.py",
+        "cloud-journal:tests/test_normalized_ledger_report_v5alpha.py",
+        "cloud-journal:tests/test_normalized_reversal_v5alpha.py",
+        "cloud-journal:tests/test_normalized_matching_v5alpha.py",
+        "cloud-journal:tests/test_normalized_bank_reconciliation_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_closure/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_closing_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_opening/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_opening_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_bank_continuity/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_bank_continuity_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_statements/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_statements_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_result/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_result_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_funding/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_funding_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_etic/01_INSTALL_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_etic_v5alpha.py",
+        "cloud-journal:integrations/neutral/v5_rc054_adapter/01_ROLE_RECETTE.sql",
+        "cloud-journal:tests/test_normalized_pg_adapter_rc054.py",
+        "cloud-journal:physical-readback",
+        "remove-own-project-and-volume"
+      ],
+      "report": {
+        "version": "3.0 RC32.5A",
+        "build": "4.0-rc22",
+        "scope": "synthetic_disposable_postgresql",
+        "created_utc": "2026-12-09T12:16:50.481216+00:00",
+        "profiles_requested": [
+          "cloud-journal"
+        ],
+        "profiles_passed": [],
+        "steps": [],
+        "prerequisites": {
+          "programs": {
+            "docker": false,
+            "psql": false,
+            "bash": true,
+            "node": true
+          },
+          "modules": {
+            "psycopg": false,
+            "sqlalchemy": true,
+            "fastapi": true,
+            "httpx": true,
+            "openpyxl": true
+          },
+          "local_docker_socket": false
+        },
+        "postgresql_attempted": false,
+        "postgresql_connected": false,
+        "cleanup_passed": null,
+        "production_authorized": false,
+        "production_cutover": false,
+        "status": "blocked_missing_prerequisites",
+        "all_profiles_passed": false
+      }
+    }
+  },
+  "production_authorized": false,
+  "cutover_authorized": false,
+  "real_data_migrated": false,
+  "neon_connected": false,
+  "physical_profiles_passed": 0,
+  "status": "blocked_or_incomplete"
+}

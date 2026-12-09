@@ -1,0 +1,27 @@
+{
+  "status": "local_contract_passed_physical_postgresql_blocked",
+  "new_offline_negative_checks": 45,
+  "regression_negative_checks": {
+    "numbered_journal": 46,
+    "ledger_report": 37,
+    "reversal": 47,
+    "matching": 76,
+    "bank_reconciliation": 95,
+    "closing": 59,
+    "opening": 77
+  },
+  "postgresql_executed": false,
+  "frontend_connected": false,
+  "production_authorized": false,
+  "github_modified": false,
+  "neon_modified": false,
+  "new_tables": 0,
+  "new_foreign_keys": 0,
+  "new_functions": 2,
+  "replaced_functions": 3,
+  "previous_functions_renamed_legacy": 2,
+  "scope": "isolated synthetic PostgreSQL recipe",
+  "build_application": "4.0-rc22",
+  "bank_carry_both_directions": "implemented_not_physically_validated",
+  "opening_columns": "implemented_in_separate_report_not_physically_validated"
+}

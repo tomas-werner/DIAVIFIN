@@ -1,0 +1,502 @@
+{
+  "contract": "diavifin.v5.acceptance-plan.v1",
+  "current_build": "4.0-rc22",
+  "target": "5.0",
+  "reference": {
+    "tables": 150,
+    "columns": 2402,
+    "foreign_keys": 727,
+    "unique_key_shapes": 346,
+    "views": 28,
+    "schemas": 20,
+    "forms": 115,
+    "form_fields": 1645
+  },
+  "planned_recipes": {
+    "local_linux": 172,
+    "browser_including_network": 94,
+    "postgresql_profiles": 53
+  },
+  "tasks_total": 47,
+  "phases": [
+    {
+      "id": "A",
+      "name": "Cadrage et version de référence",
+      "tasks": [
+        {
+          "id": "V5-A01",
+          "task": "Figer le périmètre V5.0",
+          "owner_proposed": "Direction + Finance",
+          "criterion": "Liste validée des modules, 115 formulaires standards, profils, langues et intégrations; distinguer consultation, saisie et validation.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-A02",
+          "task": "Figer le dépôt et la configuration",
+          "owner_proposed": "IT",
+          "criterion": "Commit Git complet, manifeste SHA256 vérifié, dépendances verrouillées; aucun secret ni donnée privée dans Git.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-A03",
+          "task": "Définir les critères de réception",
+          "owner_proposed": "Direction + IT",
+          "criterion": "Seuils de performance, RPO/RTO, volumétrie, matrice des rôles et scénarios positifs/négatifs approuvés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-A04",
+          "task": "Créer les environnements isolés",
+          "owner_proposed": "IT",
+          "criterion": "Développement, recette, préproduction et production séparés; accès, sauvegardes et données synthétiques de recette vérifiés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Neon et intégrité SQL",
+      "tasks": [
+        {
+          "id": "V5-B01",
+          "task": "Diagnostiquer la branche Neon",
+          "owner_proposed": "IT/DBA",
+          "criterion": "Identifier le modèle réellement installé; enregistrer version PostgreSQL, branche et rôle sans secrets.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-B02",
+          "task": "Installer le schéma normalisé complet en recette",
+          "owner_proposed": "IT/DBA",
+          "criterion": "Ordre des migrations officielles respecté sur une cible isolée; aucune base pilote écrasée.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-B03",
+          "task": "Comparer le schéma physique au contrat",
+          "owner_proposed": "IT/DBA",
+          "criterion": "Diagnostic V5 : toutes les tables, colonnes, types, clés et vues attendues présentes; zéro différence bloquante et revue des extras.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-B04",
+          "task": "Aligner les métadonnées et vues SQL",
+          "owner_proposed": "IT/DBA",
+          "criterion": "Les 115 définitions et 1 645 champs correspondent au catalogue; les 8 définitions ajoutées restent protégées tant que les services ne sont pas validés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-B05",
+          "task": "Vérifier contraintes et performances SQL",
+          "owner_proposed": "IT/DBA",
+          "criterion": "FK validées, unicité, contraintes CHECK et domaines, fonctions, triggers, règles de suppression et plans EXPLAIN sous charge; écarts résolus.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-B06",
+          "task": "Vérifier les droits physiques et RLS",
+          "owner_proposed": "IT/Sécurité",
+          "criterion": "Tests avec les véritables rôles de service, y compris tentatives intersociétés et accès interdit; aucun droit excessif.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Identités, accès et préférences",
+      "tasks": [
+        {
+          "id": "V5-C01",
+          "task": "Remapper les sociétés et utilisateurs",
+          "owner_proposed": "IT + RH/Finance",
+          "criterion": "Correspondances explicites et signées; zéro compte actif non traité; identités, rôles et sociétés vérifiés sans recopier de mots de passe.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-C02",
+          "task": "Appliquer les droits fins",
+          "owner_proposed": "IT/Sécurité",
+          "criterion": "Matrice société, exercice, module, formulaire, action et champs; tests de refus et comptes désactivés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-C03",
+          "task": "Persister les vues dans PostgreSQL",
+          "owner_proposed": "Développement",
+          "criterion": "Utiliser configuration.form_preference avec identité authentifiée, audit et contrôle de concurrence; restauration après reconnexion et sur deux appareils.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-C04",
+          "task": "Finaliser authentification et workflows",
+          "owner_proposed": "IT + Finance",
+          "criterion": "MFA, sessions, révocation, délégations, séparation des tâches, circuits de validation et refus de l’auto-approbation testés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "name": "Moteur normalisé et interfaces",
+      "tasks": [
+        {
+          "id": "V5-D01",
+          "task": "Définir le contrat de chaque formulaire",
+          "owner_proposed": "Développement + Finance",
+          "criterion": "Matrice des 115 formulaires renseignée : API, table, opérations permises, règles et preuve de recette; aucune route générique ne contourne un service spécialisé.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-D02",
+          "task": "Connecter les lectures aux tables normalisées",
+          "owner_proposed": "Développement",
+          "criterion": "Chaque formulaire standard affiche les données PostgreSQL autorisées avec pagination, tri, filtres et relations correctes.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-D03",
+          "task": "Connecter les opérations de saisie autorisées",
+          "owner_proposed": "Développement",
+          "criterion": "Créations, modifications, archivages et opérations en lot transactionnels; champs non modifiables protégés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-D04",
+          "task": "Finaliser le moteur comptable normalisé",
+          "owner_proposed": "Développement + Comptabilité",
+          "criterion": "Écritures équilibrées, contreparties, numérotation, corrections, contrepassations, arrêtés et validations; montants exacts, audit et droits.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-D05",
+          "task": "Contrôler concurrence et idempotence",
+          "owner_proposed": "Développement",
+          "criterion": "Versions périmées, doublons, reprises après erreur et rollback testés; aucune écriture partielle ni écrasement silencieux.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-D06",
+          "task": "Uniformiser les interfaces et exports",
+          "owner_proposed": "Développement + Utilisateurs",
+          "criterion": "Grilles, maître-détail, rapprochements, tableaux croisés et exports cohérents; FR/EN/AR, modes clair/sombre et responsive testés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "name": "Migration et source de vérité",
+      "tasks": [
+        {
+          "id": "V5-E01",
+          "task": "Inventorier et geler les sources",
+          "owner_proposed": "IT + Finance",
+          "criterion": "Copie autorisée, chiffrée, restaurable et scellée; inventaire par dossier, formulaire, statut, pièce et historique.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-E02",
+          "task": "Reprendre les données et relations",
+          "owner_proposed": "Développement + DBA",
+          "criterion": "Migration dans l’ordre des dépendances; remappage explicite; reprise idempotente et liste des exclusions justifiées.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-E03",
+          "task": "Reprendre preuves, documents et historiques",
+          "owner_proposed": "IT + Finance",
+          "criterion": "Conservation des fichiers, empreintes, historiques, droits et validations historiques justifiés; aucune approbation synthétique transférée.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-E04",
+          "task": "Rapprocher les données migrées",
+          "owner_proposed": "Finance + DBA",
+          "criterion": "Comptages, clés, montants, soldes, statuts et pièces concordants; zéro écart inexpliqué; exclusions conservées et acceptées.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-E05",
+          "task": "Répéter la migration en préproduction",
+          "owner_proposed": "IT + Finance",
+          "criterion": "Répétition intégrale chronométrée sur copie autorisée; résultats réconciliés, plan de gel et reprise des deltas.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-E06",
+          "task": "Préparer la bascule à source unique",
+          "owner_proposed": "IT",
+          "criterion": "PostgreSQL normalisé devient maître après accord; empêcher les doubles écritures; retour arrière avec traitement des écritures post-bascule testé.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "name": "Intégrations réelles",
+      "tasks": [
+        {
+          "id": "V5-F01",
+          "task": "Valider Neon",
+          "owner_proposed": "IT/DBA",
+          "criterion": "TLS vérifié, pool, rôle minimal, branche de recette, quotas, sauvegarde/restauration et supervision contrôlés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-F02",
+          "task": "Valider Cloudinary",
+          "owner_proposed": "IT",
+          "criterion": "Stockage privé/chiffré selon le contrat, contrôle des empreintes, lecture autorisée, retrait et récupération testés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-F03",
+          "task": "Valider la synchronisation Sage",
+          "owner_proposed": "Comptabilité + IT",
+          "criterion": "Édition et interface supportées, aller-retour sur bac à sable, idempotence, conflits et rapprochement comptable validés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-F04",
+          "task": "Valider Power BI Desktop et Service",
+          "owner_proposed": "Finance/BI",
+          "criterion": "Actualisation réelle, modèle, RLS, concordance des chiffres, absence de fuite intersociétés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-F05",
+          "task": "Valider Avialux et autres interfaces retenues",
+          "owner_proposed": "Direction + IT",
+          "criterion": "Périmètre contractuel confirmé; échanges, erreurs, correspondances et sécurité validés; si hors périmètre, décision écrite et versionnée.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "name": "Recette métier et utilisateurs",
+      "tasks": [
+        {
+          "id": "V5-G01",
+          "task": "Valider CGNC et états financiers",
+          "owner_proposed": "Comptabilité + Finance",
+          "criterion": "Grand livre, balance, bilan, CPC, états complémentaires, clôture et contreparties rapprochés avec preuves approuvées.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-G02",
+          "task": "Valider achats, ventes et trésorerie",
+          "owner_proposed": "Finance + Opérations",
+          "criterion": "Cycle facture, échéance, règlement, avances, banque et rapprochement vérifié de bout en bout.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-G03",
+          "task": "Valider fiscalité et conformité",
+          "owner_proposed": "Responsable fiscal/juridique",
+          "criterion": "Règles marocaines applicables à la date et au secteur, contrôles et échéances vérifiés; déclarations autorisées par les responsables.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-G04",
+          "task": "Valider les analyses et le pilotage",
+          "owner_proposed": "Contrôle de gestion + Finance",
+          "criterion": "Budgets, coûts, FP&A, risques, stratégie, valorisation et reporting concordants; scénarios et formules validés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-G05",
+          "task": "Recetter sur plusieurs secteurs",
+          "owner_proposed": "Finance + Utilisateurs",
+          "criterion": "Dossier MPI autorisé et au moins un dossier d’un autre secteur; 115 formulaires couverts par des tests applicables, y compris refus et erreurs.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-G06",
+          "task": "Former et obtenir l’acceptation",
+          "owner_proposed": "Responsables métier",
+          "criterion": "Parcours réels des analystes, responsables, comptables et direction; guides, support et PV de recette signés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "name": "Recette technique, sécurité et exploitation",
+      "tasks": [
+        {
+          "id": "V5-H01",
+          "task": "Exécuter toute la chaîne de réception",
+          "owner_proposed": "IT/QA",
+          "criterion": "Tous les scripts locaux, parcours navigateur réseau et profils PostgreSQL physiques sur le même commit/manifeste; rapport final_reception fusionné sans omission non justifiée.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-H02",
+          "task": "Auditer la sécurité",
+          "owner_proposed": "Sécurité/IT",
+          "criterion": "Audit indépendant, dépendances, chiffrement, secrets, contrôle des accès et protection des données; zéro vulnérabilité critique ou élevée non résolue.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-H03",
+          "task": "Tester la charge et la robustesse",
+          "owner_proposed": "IT/QA",
+          "criterion": "Volumes et utilisateurs simultanés approuvés; temps de réponse et erreurs sous les seuils validés, pertes de connexion et reprise testées.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-H04",
+          "task": "Tester sauvegarde et restauration",
+          "owner_proposed": "IT/DBA",
+          "criterion": "Restauration complète PostgreSQL + pièces sur environnement isolé; RPO/RTO et contrôle d’intégrité démontrés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-H05",
+          "task": "Préparer l’exploitation",
+          "owner_proposed": "IT",
+          "criterion": "HTTPS, domaine, supervision, alertes, sauvegardes, runbook, renouvellement secrets et responsables d’astreinte/support documentés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "name": "Autorisation et mise en service V5.0",
+      "tasks": [
+        {
+          "id": "V5-I01",
+          "task": "Clôturer les écarts",
+          "owner_proposed": "Direction + QA",
+          "criterion": "Toutes les exigences obligatoires et 115 formulaires applicables validés; zéro anomalie critique ou majeure ouverte; preuves rattachées au candidat final.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-I02",
+          "task": "Signer le GO de mise en production",
+          "owner_proposed": "Direction + IT + Finance",
+          "criterion": "PV signé, commit/manifeste exact, migration et fenêtre de bascule autorisées; pas de GO automatique par la checklist.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-I03",
+          "task": "Exécuter la bascule contrôlée",
+          "owner_proposed": "IT/DBA",
+          "criterion": "Gel des écritures, sauvegarde vérifiée, migration et contrôle d’accès; aucun double maître.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-I04",
+          "task": "Vérifier après mise en service",
+          "owner_proposed": "IT + Finance",
+          "criterion": "Rapprochement post-bascule, tests de parcours essentiels, supervision et critères de retour arrière validés.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        },
+        {
+          "id": "V5-I05",
+          "task": "Clôturer et maintenir la V5.0",
+          "owner_proposed": "Direction + IT",
+          "criterion": "PV post-bascule, archive finale correspondant au commit validé, transfert au support et plan de correctifs.",
+          "status": "remaining",
+          "evidence": "",
+          "mandatory": true
+        }
+      ]
+    }
+  ],
+  "production_authorized": false,
+  "note": "Plan de réception proposé, pas une attestation. 100 % signifie exigences du périmètre validées, pas absence garantie de tout bug. Les validations manuelles ne remplacent ni les preuves ni le PV de GO."
+}

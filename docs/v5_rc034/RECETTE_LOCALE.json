@@ -1,0 +1,215 @@
+{
+  "version": "5.0 RC03.4",
+  "passed": 21,
+  "total": 21,
+  "checks_new": 70,
+  "tests": [
+    {
+      "script": "test_normalized_fpa_rc034.py",
+      "returncode": 0,
+      "seconds": 5.07,
+      "status": "PASS",
+      "stdout_tail": "ual_outside_classes\": 23}, \"posted_entry_count\": 13, \"actual_line_count\": 9, \"comparable_totals\": {\"budget\": \"-75.00\", \"actual\": \"-70.00\", \"delta\": \"5.00\"}, \"source_sha256\": \"51e8b13182618220a99872a99ae45f0a46677a2e6849f9c936e3e832ede01dcd\", \"scope\": \"validated ledger status, exact CGNC class 6/7 dimensions; no closing/opening journals; no implicit allocation or zero for missing counterpart\", \"actual_completeness_confirmed\": false, \"source_workflow_certified\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"2a4e75bce442c75341475a618a3d0bf8a35673f74437b0a4a521e09e88c4bd14\"}], \"investment_assumption\": {\"initial_outlay\": \"500\", \"annual_discount_rate\": \"0.10\", \"reference\": \"Investissement fictif externe aux CAPEX futurs\", \"outside_forecast_capex_confirmed\": true}, \"scope\": \"monthly simplified opening balance and declared drivers; base and sales/cost shocks; no certification, terminal value, automatic FX or cash balance guarantee\", \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"d89ec8b161fee34e5d452daa0a2a00355352fbbd2b19afd6233f080088b184e8\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}\n",
+      "stderr_tail": "",
+      "checks": 70
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "returncode": 0,
+      "seconds": 10.26,
+      "status": "PASS",
+      "stdout_tail": "PASS RC29.2: scenario and stress, exact roll-forward, negative liquidity, signed budget actual, nulls, receipts, revision and export, permissions.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_normalized_inventory_margin_rc033.py",
+      "returncode": 0,
+      "seconds": 8.17,
+      "status": "PASS",
+      "stdout_tail": "nventory_gross\": null, \"nrv\": null, \"impairment\": null, \"inventory_net\": null, \"cost_of_sold\": \"600.00\", \"revenue_ht\": \"900.00\", \"margin\": \"300.00\", \"margin_pct\": \"33.33\", \"sale\": {\"sale_id\": 5, \"invoice_ids\": [5, 6], \"entry_ids\": [108, 109], \"revenue_line_ids\": [116, 119], \"revenue_ht\": \"900.00\", \"recognized_on\": \"2026-03-15\", \"final_deed_on\": \"2026-03-15\"}, \"evidence_reference\": \"Acte et livraison declares\"}], \"unmatched_sales\": [], \"unassigned_sales\": [], \"other_class7\": [], \"stock_movements\": [], \"issues\": [], \"review_reference\": \"Recette isolee\", \"source_sha256\": \"e900dcfdcb9cb058ed1dfc05c6c44f4a97f75539d992ad8432e630c83bb1e6fe\", \"review_sha256\": \"aa4cf8005ab46899188f12e9981b5ce087240630d1006dc48a19fda1b6f69d10\", \"scope\": \"conditional analytical workpaper; opening and readiness/recognition evidence declared; period costs selected by RC03.1; no full-life certification, no stock posting\", \"certified_inventory_valuation\": false, \"realized_margin_certified\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"09f8bc51ff1b546422227eb07d6227af76c0d8c78eb72e294eec924dc171dcc9\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}\n",
+      "stderr_tail": "",
+      "checks": 88
+    },
+    {
+      "script": "test_normalized_project_forecast_rc032.py",
+      "returncode": 0,
+      "seconds": 6.56,
+      "status": "PASS",
+      "stdout_tail": "maining_to_invoice_ht\": null, \"known_remaining_to_invoice_ht\": \"420.00\", \"revenue_at_completion_ht\": \"3000.00\", \"forecast_margin\": \"753.33\", \"forecast_margin_pct\": \"25.11\", \"realized_margin\": null}, \"issues\": [{\"kind\": \"commitment_not_confirmed\", \"contract_id\": 2}, {\"kind\": \"contract_balance_not_comparable\", \"contract_id\": 2}, {\"kind\": \"commitment_not_confirmed\", \"contract_id\": 4}, {\"kind\": \"contract_balance_not_comparable\", \"contract_id\": 4}, {\"kind\": \"contract_balance_not_comparable\", \"contract_id\": 7}, {\"kind\": \"future_start_contract\", \"contract_id\": 7}, {\"kind\": \"excluded_cost_lines_review\"}, {\"kind\": \"unit_scope_review\", \"issues\": [{\"kind\": \"unit_excluded\", \"unit_id\": 3}]}], \"forecast_basis\": \"manual incremental cost and HT revenue estimates, no certified full-life coverage\", \"cost_scope_certified\": false, \"realized_margin_certified\": false, \"assumptions_persisted\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"assumptions_sha256\": \"2d6b4e34129abbf88eee910ed4e012292367ea81e5f15a550eb44582e465b169\", \"sha256\": \"b57417e85920449b9fd0ced37791343f2b7b29b942abd8a351f8355de4227eb6\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}\n",
+      "stderr_tail": "",
+      "checks": 70
+    },
+    {
+      "script": "test_normalized_cost_price_rc031.py",
+      "returncode": 0,
+      "seconds": 7.15,
+      "status": "PASS",
+      "stdout_tail": ", \"project_id\": 1, \"allocation_basis\": \"direct_project\", \"amount\": \"50.00\"}], \"unassigned\": [], \"excluded\": {\"capital_or_stock_not_selected\": [{\"line_id\": 105, \"entry_id\": 103, \"account_id\": 13, \"amount\": \"500.00\", \"project_id\": 1}, {\"line_id\": 106, \"entry_id\": 103, \"account_id\": 12, \"amount\": \"-500.00\", \"project_id\": 1}, {\"line_id\": 108, \"entry_id\": 104, \"account_id\": 13, \"amount\": \"-20.00\", \"project_id\": 1}], \"expense_with_capital_or_stock_review\": [{\"line_id\": 107, \"entry_id\": 104, \"account_id\": 5, \"amount\": \"20.00\", \"project_id\": 1}], \"explicitly_excluded\": [{\"line_id\": 109, \"entry_id\": 105, \"account_id\": 15, \"amount\": \"12.00\", \"project_id\": 1}]}, \"totals\": {\"selected\": \"1230.00\", \"distributed\": \"1230.00\", \"unassigned\": null}, \"policy_sha256\": \"879365c89c63cd9e2efbe29e0fadb480f94c0571f9e122f60c8f732aac6e8e78\", \"source_sha256\": \"e1ca6e08c2a2ba301cc6facf42fc920406f481ae458a0c23e6f0843a493ff33c\", \"cost_scope_complete\": false, \"certified_inventory_valuation\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"b182043db7aa083b9c0fa9e6c39f9602404d2e2a4a209ad8dd63d5396f481e02\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}\n",
+      "stderr_tail": "",
+      "checks": 69
+    },
+    {
+      "script": "test_normalized_project_cost_rc03.py",
+      "returncode": 0,
+      "seconds": 3.13,
+      "status": "PASS",
+      "stdout_tail": " \"certified_amount\": null, \"retention_amount\": null, \"subcontract_cost\": null, \"remaining_cost_estimate\": null, \"source_document_id\": null, \"amount_basis\": \"unknown_periodic_or_cumulative\"}], \"invoices_without_contract\": [], \"net_invoiced_ht_month\": \"80.00\", \"net_invoiced_ht_to_period_end\": \"80.00\", \"payment_allocated_ttc_to_period_end\": \"96.00\", \"open_invoice_ttc_to_period_end\": \"0.00\", \"issues\": [{\"kind\": \"missing_contract_amount\", \"id\": 2}, {\"kind\": \"progress_without_contract\", \"id\": 3}], \"excluded\": {\"contract_not_validated\": 1, \"contract_after_period\": 1, \"contract_not_purchase\": 1, \"progress_not_validated\": 1}, \"snapshot_scope\": \"current validated rows filtered by source dates, not historical status at cutoff\", \"contract_amount_basis_confirmed\": false, \"certified_amount_aggregation_authorized\": false, \"full_cost_price_calculated\": false, \"actual_completeness_confirmed\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"source_sha256\": \"7823a74e7874e86795778ddd7bb02ab98b17f967aa6b382bd0b11915fb2c0db4\", \"sha256\": \"85cbb2dc685144c0cbb448fe4d6492920e89fd5e8c0b8634bdf39818a89ed86b\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}\n",
+      "stderr_tail": "",
+      "checks": 54
+    },
+    {
+      "script": "test_normalized_advance_continuity_rc029.py",
+      "returncode": 0,
+      "seconds": 3.58,
+      "status": "PASS",
+      "stdout_tail": "6, \"entry_id\": 13, \"line_ids\": [31, 32], \"amount\": \"25.00\", \"plan_sha256\": \"0fbd7356bbc6ed1db1c08ca0f2a9de18da3ce15c4d56c9aca411b6732bcb386b\", \"report_sha256\": \"b3c19e2abc5ea02231d50dd39e3f47fbf9da0166c7207c079b7d09f0e12ede40\", \"approved_by\": 12}], \"sha256\": \"653b4bac5a943f60772600e602494b5cb13b5bca60d73dfcce14ddd1d8578a58\"}, \"third_receipt\": {\"schema\": \"diavifin.v5.rc028.advance-batch-receipt.v1\", \"company_id\": 1, \"batch_id\": 4, \"report_sha256\": \"b3c19e2abc5ea02231d50dd39e3f47fbf9da0166c7207c079b7d09f0e12ede40\", \"entry_ids\": [13], \"allocation_ids\": [6], \"amount\": \"25.00\", \"state\": \"validated\", \"version\": 3, \"replayed\": false, \"recipe_only\": true, \"production_authorized\": false, \"postgresql_runtime_verified\": false}, \"supplier_rejected\": {\"schema\": \"diavifin.v5.rc028.advance-batch-receipt.v1\", \"company_id\": 1, \"batch_id\": 3, \"report_sha256\": \"30955d53126c552f9958b42a8c1d5c85f3f5f1b03f6d3bd8eb99d7979a8aecfc\", \"entry_ids\": [11], \"allocation_ids\": [4], \"amount\": \"96.00\", \"state\": \"rejected\", \"version\": 3, \"replayed\": false, \"recipe_only\": true, \"production_authorized\": false, \"postgresql_runtime_verified\": false}}, \"postgresql_runtime_verified\": false, \"production_authorized\": false}\n",
+      "stderr_tail": "",
+      "checks": 67
+    },
+    {
+      "script": "test_normalized_budget_actual_rc029.py",
+      "returncode": 0,
+      "seconds": 3.06,
+      "status": "PASS",
+      "stdout_tail": "able\", \"state\": \"comparable\", \"actual_line_ids\": [2, 7, 10]}, {\"account_id\": 4, \"account_code\": \"7121\", \"project_id\": 2, \"cost_center_id\": 1, \"budget_id\": 2, \"budget\": \"-250.00\", \"actual\": \"-200.00\", \"actual_debit\": \"0.00\", \"actual_credit\": \"200.00\", \"delta\": \"50.00\", \"delta_pct\": \"20.00\", \"assessment\": \"unfavorable\", \"state\": \"comparable\", \"actual_line_ids\": [3]}], \"counts\": {\"comparable\": 3, \"budget_only\": 1, \"actual_only\": 0}, \"excluded\": {\"budget_not_validated\": 1, \"budget_outside_classes\": 1, \"actual_outside_classes\": 15}, \"posted_entry_count\": 7, \"actual_line_count\": 5, \"comparable_totals\": {\"budget\": \"-325.00\", \"actual\": \"-290.00\", \"delta\": \"35.00\"}, \"source_sha256\": \"eb7314e653eb9990be3415817627c314733e2b3e807adb8d1a29cf900eb3b27e\", \"scope\": \"validated ledger status, exact CGNC class 6/7 dimensions; no closing/opening journals; no implicit allocation or zero for missing counterpart\", \"actual_completeness_confirmed\": false, \"source_workflow_certified\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"0fdbf84c052811c34785714a2d67860f540d1ff361461545a5f9b8f58038dac6\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}\n",
+      "stderr_tail": "",
+      "checks": 45
+    },
+    {
+      "script": "test_normalized_advance_workflow_rc028.py",
+      "returncode": 0,
+      "seconds": 3.19,
+      "status": "PASS",
+      "stdout_tail": "1\", \"advance\": false}, {\"source_kind\": \"payment\", \"source_id\": 2, \"total\": \"120.00\", \"state\": \"verified\", \"entry_id\": 7, \"account_code\": \"3411\", \"advance\": true}], \"issues\": [{\"code\": \"UNLINKED_POSTED_LINE\", \"line_id\": 25, \"entry_id\": 10}, {\"code\": \"UNLINKED_POSTED_LINE\", \"line_id\": 26, \"entry_id\": 10}], \"proposals\": [], \"projected_normal\": \"0.00\", \"projected_advance\": \"-24.00\", \"projected_net\": \"-24.00\", \"scope\": \"current open-period recipe sources only; no opening balance certification\", \"state\": \"review_required\", \"posting_authorized\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"bank_evidence_certified\": false, \"sha256\": \"7c3b088ab24380c3552236f523d94946b03d4e40d569d5fd081d038777b07f8e\"}, \"receipt\": {\"schema\": \"diavifin.v5.rc028.advance-batch-receipt.v1\", \"company_id\": 1, \"batch_id\": 2, \"report_sha256\": \"30955d53126c552f9958b42a8c1d5c85f3f5f1b03f6d3bd8eb99d7979a8aecfc\", \"entry_ids\": [10], \"allocation_ids\": [4], \"amount\": \"96.00\", \"state\": \"validated\", \"version\": 3, \"replayed\": false, \"recipe_only\": true, \"production_authorized\": false, \"postgresql_runtime_verified\": false}}}, \"postgresql_runtime_verified\": false, \"production_authorized\": false}\n",
+      "stderr_tail": "",
+      "checks": 61
+    },
+    {
+      "script": "test_normalized_auxiliary_reconciliation_rc027.py",
+      "returncode": 0,
+      "seconds": 2.82,
+      "status": "PASS",
+      "stdout_tail": "e_kind\": \"invoice\", \"source_id\": 4, \"total\": \"120.00\", \"state\": \"verified\", \"entry_id\": 2, \"account_code\": \"3421\", \"advance\": false}, {\"source_kind\": \"invoice\", \"source_id\": 3, \"total\": \"36.00\", \"state\": \"verified\", \"entry_id\": 3, \"account_code\": \"3421\", \"advance\": false}, {\"source_kind\": \"payment\", \"source_id\": 1, \"total\": \"120.00\", \"state\": \"verified\", \"entry_id\": 4, \"account_code\": \"4421\", \"advance\": true}, {\"source_kind\": \"payment\", \"source_id\": 4, \"total\": \"150.00\", \"state\": \"verified\", \"entry_id\": 5, \"account_code\": \"3421\", \"advance\": false}], \"issues\": [{\"code\": \"UNLINKED_POSTED_LINE\", \"line_id\": 21, \"entry_id\": 99}, {\"code\": \"UNLINKED_POSTED_LINE\", \"line_id\": 22, \"entry_id\": 99}], \"proposals\": [], \"projected_normal\": \"234.00\", \"projected_advance\": \"-60.00\", \"projected_net\": \"174.00\", \"scope\": \"current open-period recipe sources only; no opening balance certification\", \"state\": \"review_required\", \"posting_authorized\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"bank_evidence_certified\": false, \"sha256\": \"2eb952c1a55d380a0aca597b9da59de9da57e92840bedab91cad29655213912e\"}}, \"postgresql_runtime_verified\": false, \"production_authorized\": false}\n",
+      "stderr_tail": "",
+      "checks": 57
+    },
+    {
+      "script": "test_normalized_commercial_allocations_rc026.py",
+      "returncode": 0,
+      "seconds": 5.31,
+      "status": "PASS",
+      "stdout_tail": "\"0.00\", \"open_confirmed\": \"0.00\", \"available\": \"0.00\"}], \"outstanding_invoices\": \"324.00\", \"unallocated_payments\": \"150.00\", \"unallocated_credit_notes\": \"0.00\", \"commercial_net\": \"174.00\", \"excluded_foreign_currency\": [], \"scope\": \"current commercial documents, not historical statement or GL\", \"advance_reclassification_verified\": false, \"bank_evidence_certified\": false, \"production_authorized\": false}, \"supplier\": {\"schema\": \"diavifin.v5.rc026.party-commercial-balance.v1\", \"company_id\": 1, \"party_id\": 2, \"direction\": \"purchase\", \"currency\": \"MAD\", \"invoices\": [{\"id\": 2, \"total\": \"96.00\", \"confirmed\": \"96.00\", \"reserved\": \"0.00\", \"open_confirmed\": \"0.00\", \"available\": \"0.00\", \"dues\": []}], \"payments\": [{\"id\": 2, \"total\": \"120.00\", \"confirmed\": \"96.00\", \"reserved\": \"0.00\", \"open_confirmed\": \"24.00\", \"available\": \"24.00\"}], \"credit_notes\": [], \"outstanding_invoices\": \"0.00\", \"unallocated_payments\": \"24.00\", \"unallocated_credit_notes\": \"0.00\", \"commercial_net\": \"-24.00\", \"excluded_foreign_currency\": [], \"scope\": \"current commercial documents, not historical statement or GL\", \"advance_reclassification_verified\": false, \"bank_evidence_certified\": false, \"production_authorized\": false}}}\n",
+      "stderr_tail": "",
+      "checks": 86
+    },
+    {
+      "script": "test_normalized_commercial_workflow_rc025.py",
+      "returncode": 0,
+      "seconds": 3.32,
+      "status": "PASS",
+      "stdout_tail": "{\"status\": \"PASS\", \"checks\": 63, \"fixture_entries\": 3, \"approved\": 2, \"rejected\": 1, \"events\": 6, \"example_approval\": {\"schema\": \"diavifin.v5.rc025.commercial-workflow-receipt.v1\", \"company_id\": 1, \"entry_id\": 1, \"line_ids\": [1, 2, 3, 4, 5], \"entry_number\": \"V5A-000000000001\", \"version\": 3, \"state\": \"validated\", \"posting_state\": \"posted\", \"actor_id\": 12, \"preview_sha256\": \"c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7\", \"recipe_only\": true, \"production_authorized\": false, \"postgresql_runtime_verified\": false}, \"postgresql_runtime_verified\": false, \"production_authorized\": false}\n",
+      "stderr_tail": "",
+      "checks": 63
+    },
+    {
+      "script": "test_normalized_commercial_drafts_rc024.py",
+      "returncode": 0,
+      "seconds": 1.85,
+      "status": "PASS",
+      "stdout_tail": "{\"status\": \"PASS\", \"checks\": 44, \"fixture_counts\": {\"drafts\": 5, \"lines\": 15, \"links\": 5}, \"example_receipt\": {\"schema\": \"diavifin.v5.rc024.commercial-draft-receipt.v1\", \"company_id\": 1, \"link_id\": 1, \"entry_id\": 1, \"source_kind\": \"invoice\", \"source_id\": 1, \"entry_number\": \"V5D-I-1\", \"preview_sha256\": \"c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7\", \"line_count\": 5, \"total_debit\": \"360.00\", \"total_credit\": \"360.00\", \"state\": \"draft\", \"replayed\": false, \"recipe_only\": true, \"posting_authorized\": false, \"production_authorized\": false}, \"postgresql_runtime_verified\": false, \"production_authorized\": false}\n",
+      "stderr_tail": "",
+      "checks": 44
+    },
+    {
+      "script": "test_normalized_commercial_proposals_rc023.py",
+      "returncode": 0,
+      "seconds": 4.36,
+      "status": "PASS",
+      "stdout_tail": "{\"status\": \"PASS\", \"checks\": 44, \"postgresql_runtime_verified\": false, \"production_authorized\": false}\n",
+      "stderr_tail": "",
+      "checks": 44
+    },
+    {
+      "script": "test_business_relations_rc262.py",
+      "returncode": 0,
+      "seconds": 1.49,
+      "status": "PASS",
+      "stdout_tail": "PASS RC26.2: shared SQL query, 19 negative scenarios, released reservations, company isolation; static inventory 145 tables/713 FKs; no PostgreSQL runtime\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_normalized_commercial_references_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.77,
+      "status": "PASS",
+      "stdout_tail": "PASS offline: 59 invalid contracts/targets/responses; fixed-table SQL checks and simulated commit/rollback. No physical PostgreSQL.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_normalized_matching_v5alpha.py",
+      "returncode": 0,
+      "seconds": 2.89,
+      "status": "PASS",
+      "stdout_tail": "PASS offline: 76 invalid inputs/readbacks/targets rejected; age boundaries, exact residual, symmetry, net-zero without matching and static SQL contract checked.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_normalized_bank_reconciliation_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.7,
+      "status": "PASS",
+      "stdout_tail": "PASS offline: 95 invalid inputs/readbacks/targets rejected; exact bank/book allocations, residuals, opening bridge, same-ID sources and static SQL contract checked.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_normalized_ledger_report_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.59,
+      "status": "PASS",
+      "stdout_tail": "PASS offline: 37 invalid requests/readbacks rejected; cents, reconciliation, isolation mocks and SQL static contract.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_v5_rc02_audit.py",
+      "returncode": 0,
+      "seconds": 5.27,
+      "status": "PASS",
+      "stdout_tail": "PASS cumulative static inventory: 162 tables, 2507 columns, 778 ordered FKs, 365 keys; deterministic read-only SQL; no physical PostgreSQL\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_catalog_reconciliation_v4rc22.py",
+      "returncode": 0,
+      "seconds": 3.44,
+      "status": "PASS",
+      "stdout_tail": "PASS 115 forms, 1645 mapped fields, 8 missing definitions, 52 missing fields, 8 family links; SQLite uniqueness, preservation, rollback and reapplication; PostgreSQL not executed\n",
+      "stderr_tail": ""
+    }
+  ],
+  "html_check": "Controle statique HTML (contenus, empreinte, absence de script); navigateur non recetté.",
+  "sql_diagnostic": "Relecture statique, PostgreSQL non execute",
+  "postgresql_runtime_verified": false,
+  "production_authorized": false,
+  "model_reference": {
+    "tables": 162,
+    "columns": 2507,
+    "relations": 778
+  },
+  "preservation": {
+    "previous_files": 1433,
+    "unchanged": 1432,
+    "deleted": 0,
+    "added": 9,
+    "modified": [
+      "SHA256SUMS.txt"
+    ]
+  },
+  "limits": [
+    "SQLite en memoire uniquement",
+    "Hypotheses declaratives, MAD, bilan simplifie",
+    "Comparatif budget/realise separe de la projection",
+    "Pas de nouvelle interface authentifiee",
+    "Neon non recetté",
+    "Aucune comptabilisation automatique"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "diavifin.v5.rc025.commercial-workflow-receipt.v1",
+  "company_id": 1,
+  "entry_id": 1,
+  "line_ids": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "entry_number": "V5A-000000000001",
+  "version": 3,
+  "state": "validated",
+  "posting_state": "posted",
+  "actor_id": 12,
+  "preview_sha256": "c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7",
+  "recipe_only": true,
+  "production_authorized": false,
+  "postgresql_runtime_verified": false
+}

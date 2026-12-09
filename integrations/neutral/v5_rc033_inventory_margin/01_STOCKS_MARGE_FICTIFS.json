@@ -1,0 +1,207 @@
+{
+  "primary": {
+    "schema": "diavifin.v5.rc033.inventory-margin.v1",
+    "company_id": 1,
+    "project_id": 1,
+    "start_date": "2026-03-01",
+    "cutoff": "2026-04-30",
+    "currency": "MAD",
+    "metrics": {
+      "opening_cost": "0.00",
+      "period_selected_cost": "1196.66",
+      "gross_cost": "1196.66",
+      "wip_gross": "718.00",
+      "finished_gross": "0.00",
+      "cost_of_sold": "478.66",
+      "impairment": "18.00",
+      "inventory_net": "700.00",
+      "verified_unit_revenue_ht": "100.00",
+      "unmatched_project_sales_ht": "70.00",
+      "project_revenue_ht": null,
+      "project_margin": null,
+      "project_margin_pct": null,
+      "stock_31_net_movement": "480.00"
+    },
+    "units": [
+      {
+        "unit_key": "1",
+        "label": "A-01",
+        "state": "sold",
+        "opening_cost": "0.00",
+        "period_selected_cost": "478.66",
+        "gross_cost": "478.66",
+        "inventory_gross": null,
+        "nrv": null,
+        "impairment": null,
+        "inventory_net": null,
+        "cost_of_sold": "478.66",
+        "revenue_ht": "100.00",
+        "margin": "-378.66",
+        "margin_pct": "-378.66",
+        "sale": {
+          "sale_id": 1,
+          "invoice_ids": [
+            4
+          ],
+          "entry_ids": [
+            2
+          ],
+          "revenue_line_ids": [
+            7
+          ],
+          "revenue_ht": "100.00",
+          "recognized_on": "2026-03-10",
+          "final_deed_on": "2026-03-10"
+        },
+        "evidence_reference": "Acte et livraison declares dans la recette"
+      },
+      {
+        "unit_key": "2",
+        "label": "A-02",
+        "state": "wip",
+        "opening_cost": "0.00",
+        "period_selected_cost": "718.00",
+        "gross_cost": "718.00",
+        "inventory_gross": "718.00",
+        "nrv": "700.00",
+        "impairment": "18.00",
+        "inventory_net": "700.00",
+        "cost_of_sold": null,
+        "revenue_ht": null,
+        "margin": null,
+        "margin_pct": null,
+        "sale": null,
+        "evidence_reference": "Situation technique et VNR fictives"
+      }
+    ],
+    "unmatched_sales": [
+      {
+        "line_id": 2,
+        "entry_id": 1,
+        "account_code": "7111",
+        "project_id": 1,
+        "net_credit": "100.00"
+      },
+      {
+        "line_id": 10,
+        "entry_id": 3,
+        "account_code": "7111",
+        "project_id": 1,
+        "net_credit": "-30.00"
+      }
+    ],
+    "unassigned_sales": [],
+    "other_class7": [],
+    "stock_movements": [
+      {
+        "line_id": 105,
+        "entry_id": 103,
+        "account_code": "3131",
+        "net_debit": "500.00"
+      },
+      {
+        "line_id": 108,
+        "entry_id": 104,
+        "account_code": "3131",
+        "net_debit": "-20.00"
+      }
+    ],
+    "issues": [
+      {
+        "kind": "unmatched_project_sales",
+        "line_ids": [
+          2,
+          10
+        ]
+      },
+      {
+        "kind": "cost_or_unit_scope_review"
+      }
+    ],
+    "review_reference": "Recette fictive; couts anterieurs declares nuls",
+    "source_sha256": "814a7658889b56997b4b96de80c09dd6ad53c260199289aa3b437d571bcf8394",
+    "review_sha256": "43cf299763b8ccf91ab52f48d055b9516694b5df4c0e1398f693b382db8567e0",
+    "scope": "conditional analytical workpaper; opening and readiness/recognition evidence declared; period costs selected by RC03.1; no full-life certification, no stock posting",
+    "certified_inventory_valuation": false,
+    "realized_margin_certified": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "sha256": "c56c919175f02da9f5459aab5b7f2d18aa375be72aaadccbc8f1f696adc3d0bb"
+  },
+  "complete_invoice_credit_note": {
+    "schema": "diavifin.v5.rc033.inventory-margin.v1",
+    "company_id": 1,
+    "project_id": 3,
+    "start_date": "2026-03-01",
+    "cutoff": "2026-04-30",
+    "currency": "MAD",
+    "metrics": {
+      "opening_cost": "500.00",
+      "period_selected_cost": "100.00",
+      "gross_cost": "600.00",
+      "wip_gross": "0.00",
+      "finished_gross": "0.00",
+      "cost_of_sold": "600.00",
+      "impairment": "0.00",
+      "inventory_net": "0.00",
+      "verified_unit_revenue_ht": "900.00",
+      "unmatched_project_sales_ht": "0.00",
+      "project_revenue_ht": "900.00",
+      "project_margin": "300.00",
+      "project_margin_pct": "33.33",
+      "stock_31_net_movement": null
+    },
+    "units": [
+      {
+        "unit_key": "5",
+        "label": "B-01",
+        "state": "sold",
+        "opening_cost": "500.00",
+        "period_selected_cost": "100.00",
+        "gross_cost": "600.00",
+        "inventory_gross": null,
+        "nrv": null,
+        "impairment": null,
+        "inventory_net": null,
+        "cost_of_sold": "600.00",
+        "revenue_ht": "900.00",
+        "margin": "300.00",
+        "margin_pct": "33.33",
+        "sale": {
+          "sale_id": 5,
+          "invoice_ids": [
+            5,
+            6
+          ],
+          "entry_ids": [
+            108,
+            109
+          ],
+          "revenue_line_ids": [
+            116,
+            119
+          ],
+          "revenue_ht": "900.00",
+          "recognized_on": "2026-03-15",
+          "final_deed_on": "2026-03-15"
+        },
+        "evidence_reference": "Acte et livraison declares"
+      }
+    ],
+    "unmatched_sales": [],
+    "unassigned_sales": [],
+    "other_class7": [],
+    "stock_movements": [],
+    "issues": [],
+    "review_reference": "Recette isolee",
+    "source_sha256": "e900dcfdcb9cb058ed1dfc05c6c44f4a97f75539d992ad8432e630c83bb1e6fe",
+    "review_sha256": "aa4cf8005ab46899188f12e9981b5ce087240630d1006dc48a19fda1b6f69d10",
+    "scope": "conditional analytical workpaper; opening and readiness/recognition evidence declared; period costs selected by RC03.1; no full-life certification, no stock posting",
+    "certified_inventory_valuation": false,
+    "realized_margin_certified": false,
+    "production_authorized": false,
+    "postgresql_runtime_verified": false,
+    "sha256": "09f8bc51ff1b546422227eb07d6227af76c0d8c78eb72e294eec924dc171dcc9"
+  },
+  "fictitious": true
+}

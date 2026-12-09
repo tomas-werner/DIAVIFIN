@@ -1,0 +1,31 @@
+# DIAVIFIN V5.0 Alpha — Clotures mensuelles et annuelles normalisees
+
+**NO-GO production.** Lot synthetique Cloud4 uniquement. Aucun deploiement Neon, aucune modification GitHub, aucune donnee MPI modifiee. Le build applicatif historique reste 4.0-rc22; aucune route HTTP ou interface frontend n'est raccordee par ce lot.
+
+## Structures
+
+- `core.fiscal_year.closed`, `core.period.closed`: reutilisation des indicateurs de verrouillage existants, sans second calendrier. `cloud4.period_closure`: journal de cloture mensuelle existant, renseigne lors de l'approbation.
+- `cloud4.closing_request`: societe, demande unique, exercice, periode nullable (NULL = annuelle), auteur, motif, reference textuelle du dossier justificatif, horodatage et instantane JSONB des etats soumis. Les references exercice et periode sont des FK composites avec societe; le service verifie aussi l'appartenance de la periode a l'exercice.
+- `cloud4.closing_decision`: decision unique immuable (approbation/rejet), responsable distinct, motif, horodatage; FK vers demande. Ces deux tables ne sont pas directement accessibles au role operateur. L'instantane contient les etats a date de soumission; il ne remplace ni les livres comptables ni un archivage legal certifie.
+- Role `diavifin_v5_close_operator`: consultation par analyste/reviewer/directeur/auditeur, demande par analyste/reviewer, decision par directeur distinct. Les autres droits sont denies par la recette. Un nouveau lot retire l'autorisation de l'ancienne fonction `cloud4.close_period`, trop permissive; les anciennes recettes qui la testent sont executees avant cette installation. Les anciennes clotures restent historisees mais ne permettent pas de poursuivre le calendrier V5 sans migration dediee des preuves.
+
+## Workflow
+
+1. `closing_preview`: controle d'un exercice ouvert, d'une periode ecoulee, d'un calendrier mensuel continu et non superpose (jusqu'a 24 mois, y compris exercices courts), et de toutes les clotures mensuelles precedentes. Pour une cloture annuelle, toutes les periodes doivent avoir ete approuvees dans le nouveau circuit. Les periodes futures ou en cours ne peuvent pas etre cloturees.
+2. Blocage des ecritures non resolues, demandes de lettrage et rapprochement bancaire en attente jusqu'a la date de coupure, des incoherences de dates ou des montants comptabilises hors centime. Les etats reutilisent le grand livre, la balance et la balance agee existants, ainsi que le rapport de chaque compte bancaire actif non supprime. Une couverture bancaire incomplete ou une incoherence d'un rapport bloque le circuit. Les anciens lettrages, echeances inconnues et ecarts de rapprochement visibles ne sont pas automatiquement resolus ni certifies. Les soldes ouverts sont normaux; une justification humaine documentee est indispensable.
+3. `request_closing`: enregistre l'instantane complet et une reference de dossier saisie par l'auteur. Une demande identique du meme auteur est rejouable, une demande concurrente sur la meme cible est bloquee. La reference est **textuelle, non verifiee**; pas de lien obligatoire vers un document ou controle du contenu justificatif.
+4. `decide_closing`: la direction recalcule les etats sous le verrou transactionnel commun de societe. Un instantane different bloque l'approbation. Rejeter puis soumettre avec un nouvel identifiant. En cas d'approbation, la decision et le changement de statut sont atomiques. Les demandes rejetees ne ferment pas la periode. Les triggers interdisent la reouverture, la modification/suppression du calendrier cloture et la fermeture hors decision approuvee. Les modifications de l'exercice apres une cloture mensuelle sont bloquees (sauf fermeture autorisee). Les ecritures originales ne sont pas modifiees.
+5. Cloture annuelle: verrou administratif de l'exercice, **pas** generation des ecritures d'inventaire, amortissements, provisions, impots, affectation du resultat, etats CGNC ou a-nouveaux. Ces travaux doivent etre effectues et controles avant la derniere cloture mensuelle. L'ecran de recette ne valide pas leur exhaustivite; le responsable doit justifier ces points. Aucune reouverture n'est prevue, donc ne pas fermer de donnees reelles avec ce lot. Les a-nouveaux et la continuite inter-exercices restent le prochain lot.
+
+## Installation isolee et verifications
+
+`01_INSTALL_RECETTE.sql` est transactionnel, non rejouable, reserve a PostgreSQL >=15 dans `diavifin_test_normalized_cloud4` (ou suffixe de recette). Il est applique **apres** les recettes physiques precedentes; il exige les objets Cloud4 des lots precedents et interdit les bases pilotes. Il ne faut pas l'executer sur Neon de production. Aucune migration historique n'est reecrite. Les tests admin privilegies hors services et la modification des sources bancaires apres cloture sont hors du perimetre de protection: les rapports soumis restent immuables, mais la gouvernance definitive des imports, des referentiels et des modifications de sources apres cloture reste a raccorder. Limites: 30 banques actives, 16 Mo par instantane, limites des rapports sous-jacents (10 000 lignes). Les etats annuels peuvent differer des preuves mensuelles en cas de modifications autorisees de referentiels/sources; pas de certification d'archivage legal.
+
+```sh
+python tests/test_normalized_closing_v5alpha.py
+python -m tools.recipe_postgres_rc301 --execute --profile cloud-journal
+```
+
+La premiere commande teste le contrat Python et les marqueurs SQL, pas le moteur PostgreSQL. La seconde cree un PostgreSQL local isole, execute les lots historiques avant la nouvelle installation puis la recette de cloture. Cette recette physique n'a pas ete executee dans l'environnement de generation (prerequis indisponibles).
+
+CLI de recette: `python -m backend.normalized_closing --recipe-only --input integrations/neutral/v5_closure/02_REQUEST.example.json`. Actions: preview (company_id, fiscal_year_id, period_id); request (memes champs, request_id, reason, evidence_ref); inspect (company_id, request_id); decide (company_id, request_id, decision approve/reject, reason). `period_id:null` designe l'exercice. Les identifiants des exemples sont fictifs. L'identite provient du login restreint, pas du fichier. En cas d'incertitude reseau, inspecter avant de relancer. Ne jamais reutiliser une cle de demande pour un autre contenu.

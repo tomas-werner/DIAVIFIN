@@ -1,0 +1,10 @@
+{
+  "company_id": 1,
+  "form_code": "operations.party",
+  "data": {
+    "code": "T-001",
+    "legal_name": "Tiers synthétique",
+    "is_customer": true,
+    "is_supplier": false
+  }
+}

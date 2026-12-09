@@ -1,0 +1,40 @@
+{
+  "release": "5.0-rc02-preflight",
+  "static_reference": {
+    "tables": 162,
+    "columns": 2507,
+    "foreign_keys": 778,
+    "unique_key_shapes": 365,
+    "views": 28,
+    "schemas": 20,
+    "forms": 115,
+    "form_fields": 1645
+  },
+  "baseline_reference": {
+    "tables": 150,
+    "columns": 2402,
+    "foreign_keys": 727,
+    "unique_key_shapes": 346,
+    "views": 28,
+    "schemas": 20,
+    "forms": 115,
+    "form_fields": 1645
+  },
+  "index_prefix_review_count": 526,
+  "static_fk_errors": [],
+  "tests_reexecuted_passed": [
+    "test_v5_preflight.py",
+    "test_catalog_reconciliation_v4rc22.py",
+    "test_patrimoine_v5rc01.py",
+    "test_v5_rc02_audit.py"
+  ],
+  "historical_rc01_tests_report": "docs/patrimoine/TESTS_RC01.json (22/22 reported; not all rerun)",
+  "postgresql_status": "blocked_missing_prerequisites",
+  "neon_connected": false,
+  "github_modified": false,
+  "physical_postgresql_verified": false,
+  "production_authorized": false,
+  "rc02_steps_validated": 0,
+  "roadmap_validated_steps": 4,
+  "roadmap_total_steps": 41
+}

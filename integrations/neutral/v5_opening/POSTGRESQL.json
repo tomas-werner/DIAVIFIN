@@ -1,0 +1,34 @@
+{
+  "version": "3.0 RC32.5A",
+  "build": "4.0-rc22",
+  "scope": "synthetic_disposable_postgresql",
+  "created_utc": "2026-12-08T21:17:39.442939+00:00",
+  "profiles_requested": [
+    "cloud-journal"
+  ],
+  "profiles_passed": [],
+  "steps": [],
+  "prerequisites": {
+    "programs": {
+      "docker": false,
+      "psql": false,
+      "bash": true,
+      "node": true
+    },
+    "modules": {
+      "psycopg": false,
+      "sqlalchemy": true,
+      "fastapi": true,
+      "httpx": true,
+      "openpyxl": true
+    },
+    "local_docker_socket": false
+  },
+  "postgresql_attempted": false,
+  "postgresql_connected": false,
+  "cleanup_passed": null,
+  "production_authorized": false,
+  "production_cutover": false,
+  "status": "blocked_missing_prerequisites",
+  "all_profiles_passed": false
+}

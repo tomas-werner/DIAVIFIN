@@ -1,0 +1,94 @@
+{
+  "version": "5.0 RC04.2",
+  "base": "5.0 RC04.1",
+  "scope": "Recette locale synthétique; registre pilote SQLite; Chromium via transport FastAPI TestClient",
+  "new_checks": {
+    "api": 36,
+    "browser": 20,
+    "total": 56
+  },
+  "scripts_passed": 9,
+  "scripts_planned": 11,
+  "scripts": [
+    {
+      "script": "smoke_commercial_center_rc042.py",
+      "status": "passed",
+      "output": "PASS RC04.2 Chromium: 20 checks; portal navigation, exact summary, pending documentary count, 10 destinations, desktop fits, supplier query, supplier selected, date forwarded, historical date not silently applied to new allocation, commercial return preserves cutoff, matching date forwarded, matching return preserves cutoff, mobile fits, dark mobile fits, empty not zero totals, form center crosslink, viewer role, viewer cannot create, revocation clears data, no page errors"
+    },
+    {
+      "script": "test_accounting_center_rc041.py",
+      "status": "passed",
+      "output": "PASS RC04.1 API: 30 checks; anonymous /api/collab/workspaces/{workspace}/accounting-center, outside /api/collab/workspaces/{workspace}/accounting-center, anonymous /workspace/{workspace}/accounting-center, outside /workspace/{workspace}/accounting-center, authorized page, collaboration link, no-store, latest year, statuses, legacy excluded, approved only, account count, closing sums, exact balance gaps, per period, scope not certified, data minimization, registered windows, viewer access, no new write endpoint, year isolation, closed period, invalid year, read keeps revision, viewer cannot submit, editor submits, updated counts and unchanged approved totals, filtered API, filtered page, filtered reader preserved"
+    },
+    {
+      "script": "test_bank_transactions.py",
+      "status": "passed",
+      "output": "PASS server bank validation, dates, duplicate row, account and sign, concurrent overallocations, partial matching, statement balance submission and parent lock"
+    },
+    {
+      "script": "test_business_cycle_rc16.py",
+      "status": "passed",
+      "output": "PASS RC16: exact TTC, approved exposure, dated allocations, scheduled dues, credit notes, customer/supplier, pending payment, generic guards, concurrency, write policies, filtered access."
+    },
+    {
+      "script": "test_business_integration_rc7.py",
+      "status": "passed",
+      "output": "PASS RC7: balance/journal comparison, missing amounts, discrepancy, filtered edit scope, token tampering, wrong user, replay, revocation, locked parent, restore."
+    },
+    {
+      "script": "test_commercial_center_rc042.py",
+      "status": "passed",
+      "output": "PASS RC04.2 API: 36 checks; anonymous /api/collab/workspaces/{workspace}/commercial-center, outside /api/collab/workspaces/{workspace}/commercial-center, anonymous /workspace/{workspace}/commercial-center, outside /workspace/{workspace}/commercial-center, authorized page, portal link, form center link, no-store, date preserved, document counts, sale gross open overdue, purchase exposure, pending excluded, document states, credit separate, no anomalies, bank links not certification, existing match counts, no source rows exposed, not production, 10 registered windows, viewer access, no mutation route, bad date, date required, before operations, before clearance, read revision unchanged, currency isolation, matching limit explicit, draft reservation only, approved allocation reflected, older cutoff excludes later allocation, filtered api, filtered page, filtered reader preserved"
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "status": "passed",
+      "output": "PASS RC28.2: exact property/payment/invoice allocation links, unknowns, no double cash, draft/approval, Sage package/return, digest/export freshness and access isolation."
+    },
+    {
+      "script": "test_form_center_rc04.py",
+      "status": "passed",
+      "output": "PASS RC04 API: 30 checks; anonymous form-center, outside form-center, anonymous form-center, outside form-center, page authenticated, entry in collaboration page, 115 standard forms, 1645 reference fields, 8 missing definitions and 52 fields, 6 pilot draft forms, 42 specialized links, no production or normalized access, no source data in catalogue, read unchanged revision, reference projection matches, correct project field rights, financial year selection, permanent project, all explicit destinations registered, FP&A routes retain pilot engine, viewer read-only, project read through grid, viewer rejected write, editor write, readback, stale revision rejected, policy restriction immediate, filtered API denied, filtered page denied, filtered original route preserved"
+    },
+    {
+      "script": "test_matching_v4rc4.py",
+      "status": "passed",
+      "output": "Candidate counts: {'allocation': 1, 'bank': 1, 'cheque': 1}\nPASS RC4: exact full allocation, bank ledger match, cheque date and leading zero, ambiguity, closed period, reserved capacity, role guards, atomic competing commits, approval, restoration."
+    }
+  ],
+  "not_completed": [
+    {
+      "script": "test_normalized_commercial_allocations_rc026.py",
+      "status": "interrupted by execution time limit; not verified in this run"
+    },
+    {
+      "script": "test_normalized_matching_v5alpha.py",
+      "status": "not run in this batch"
+    }
+  ],
+  "sql_changed": false,
+  "neon_verified": false,
+  "production_authorized": false,
+  "limitations": [
+    "No direct HTTP/TLS deployment or PostgreSQL test",
+    "Current saved revision, not historical snapshot",
+    "No new accounting postings or CRUD",
+    "No certified bank reconciliation or advance classification",
+    "No new normalized V5 runtime integration"
+  ],
+  "patrimoine": {
+    "previous_files": 1454,
+    "new_files": 6,
+    "modified_integration_files": [
+      "backend/server.py",
+      "frontend/collaboration.html",
+      "frontend/form_center.html",
+      "frontend/business_cycle.html",
+      "frontend/matching.html"
+    ],
+    "manifest_updated": true,
+    "unchanged_previous_files": 1448,
+    "removed_files": 0,
+    "total_files": 1460
+  }
+}

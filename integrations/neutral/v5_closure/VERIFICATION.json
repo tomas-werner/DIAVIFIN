@@ -1,0 +1,31 @@
+{
+  "status": "local_contract_passed_physical_postgresql_blocked",
+  "new_recipe_objects": {
+    "tables": 2,
+    "functions": 6,
+    "triggers": 4,
+    "indexes": 1,
+    "roles": 1,
+    "foreign_keys": 5
+  },
+  "offline_negative_checks": {
+    "closing": 59,
+    "bank_reconciliation": 95,
+    "matching": 76,
+    "reversal": 47,
+    "ledger_report": 37,
+    "numbered_journal": 46
+  },
+  "previous_archive": "DIAVIFIN_V5.0_Alpha_Rapprochement_Bancaire.zip",
+  "previous_archive_sha256": "5bd3f30df82c69e518527eb3078efa82c54cb0fe810de0356c511f91602ad550",
+  "previous_files": 1240,
+  "previous_sql_preserved": 58,
+  "previous_database_sql_preserved": 42,
+  "postgresql_executed": false,
+  "frontend_connected": false,
+  "production_authorized": false,
+  "github_modified": false,
+  "neon_modified": false,
+  "annual_accounting_operations_automated": false,
+  "reopening_supported": false
+}

@@ -1,0 +1,620 @@
+{
+  "version": "5.0 RC06.3",
+  "checks": [
+    "nine pathways present even when empty",
+    "two native frozen report receipts",
+    "all 18 persistent tables retained",
+    "native register fingerprint unchanged",
+    "candidate is never a migration",
+    "no raw identifiers or labels in aggregate",
+    "reproducible frozen source proof",
+    "tampered digest",
+    "rehashed tampered evidence",
+    "stale binding envelope refused",
+    "CLI refuses missing acknowledgements",
+    "CLI prepares private proof",
+    "private mode",
+    "CLI refuses overwrite",
+    "CLI verify succeeds",
+    "WAL refused",
+    "no source writes after CLI",
+    "all nine paths populated",
+    "nine paths reconcile source counts",
+    "all source tokens unique",
+    "all base exclusions covered",
+    "work log explicitly bound",
+    "vault metadata explicitly bound",
+    "review history explicitly bound",
+    "company bound by explicit token",
+    "bank allocations all or nothing",
+    "report provenance preserved",
+    "analysis basis never activated",
+    "source snapshot unchanged",
+    "no native secrets exported",
+    "no binding values in report",
+    "no implicit local or intercompany binding",
+    "unbound rows remain fully covered",
+    "foreign workspace binding",
+    "stale vault binding",
+    "cross-path actor alias refused",
+    "base revision mismatch",
+    "base omission refused",
+    "double migration scheduling refused",
+    "base row tamper refused",
+    "same user cannot bind to two subjects",
+    "two users cannot bind to one subject",
+    "reviewer-only vault row preserved",
+    "original source revision unchanged"
+  ],
+  "checks_passed": 44,
+  "synthetic_overlay": {
+    "contract": "diavifin.v5.rc063.special-paths.v1",
+    "workspace_count": 2,
+    "special_forms": {
+      "accounting.analysis_basis": {
+        "source_rows": 1,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 1,
+        "dispositions": {
+          "active_preserve": 1
+        },
+        "candidate_target_rows": 0,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_rows": 0,
+          "preserved_active_rows": 1,
+          "archived_rows": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "documents.document": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_rows": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reference.economic_observation": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_source_rows": 1,
+          "candidate_target_rows": 1,
+          "exact_duplicate_origins": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reference.exchange_rate": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_source_rows": 1,
+          "candidate_target_rows": 1,
+          "exact_duplicate_origins": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reporting.report_snapshot": {
+        "source_rows": 2,
+        "candidate_source_rows": 2,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 2
+        },
+        "candidate_target_rows": 2,
+        "engine_counts": {
+          "source_rows": 2,
+          "candidate_rows": 2
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "sector.intercompany_transaction": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_rows": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "treasury.reconciliation": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "archived_rows": 0,
+          "candidate_rows": 1,
+          "active_rows_preserved": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "workflow.review_event": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_rows": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "workflow.work_log": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_rows": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      }
+    },
+    "special_rows": 10,
+    "candidate_source_rows": 9,
+    "candidate_target_rows": 9,
+    "preserved_without_candidate": 1,
+    "blocked_workspaces": 0,
+    "native_evidence_counts": {
+      "native_users": 2,
+      "memberships": 2,
+      "native_document_count": 1,
+      "restricted_documents": 0,
+      "native_vault_events": 1,
+      "native_record_events": 1,
+      "review_transitions_matched": 1,
+      "historical_report_receipts": 2,
+      "historical_report_receipts_checked": 2
+    },
+    "sessions_to_revoke_on_restore": 0,
+    "all_original_rows_retained_in_source": true,
+    "normalized_rows_written": 0,
+    "postgresql_executed": false,
+    "production_authorized": false,
+    "preserved_storage_tables": 3
+  },
+  "synthetic_unbound": {
+    "contract": "diavifin.v5.rc063.special-paths.v1",
+    "workspace_count": 2,
+    "special_forms": {
+      "accounting.analysis_basis": {
+        "source_rows": 1,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 1,
+        "dispositions": {
+          "active_preserve": 1
+        },
+        "candidate_target_rows": 0,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_rows": 0,
+          "preserved_active_rows": 1,
+          "archived_rows": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "documents.document": {
+        "source_rows": 1,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 1,
+        "dispositions": {
+          "active_preserve": 1
+        },
+        "candidate_target_rows": 0,
+        "engine_counts": {
+          "source_rows": 1,
+          "unbound_preserve": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reference.economic_observation": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_source_rows": 1,
+          "candidate_target_rows": 1,
+          "exact_duplicate_origins": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reference.exchange_rate": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "candidate_source_rows": 1,
+          "candidate_target_rows": 1,
+          "exact_duplicate_origins": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reporting.report_snapshot": {
+        "source_rows": 2,
+        "candidate_source_rows": 2,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 2
+        },
+        "candidate_target_rows": 2,
+        "engine_counts": {
+          "source_rows": 2,
+          "candidate_rows": 2
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "sector.intercompany_transaction": {
+        "source_rows": 1,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 1,
+        "dispositions": {
+          "active_preserve": 1
+        },
+        "candidate_target_rows": 0,
+        "engine_counts": {
+          "source_rows": 1,
+          "binding_required_preserve": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "treasury.reconciliation": {
+        "source_rows": 1,
+        "candidate_source_rows": 1,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 1
+        },
+        "candidate_target_rows": 1,
+        "engine_counts": {
+          "source_rows": 1,
+          "archived_rows": 0,
+          "candidate_rows": 1,
+          "active_rows_preserved": 0
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "workflow.review_event": {
+        "source_rows": 1,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 1,
+        "dispositions": {
+          "active_preserve": 1
+        },
+        "candidate_target_rows": 0,
+        "engine_counts": {
+          "source_rows": 1,
+          "identity_preserve": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "workflow.work_log": {
+        "source_rows": 1,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 1,
+        "dispositions": {
+          "active_preserve": 1
+        },
+        "candidate_target_rows": 0,
+        "engine_counts": {
+          "source_rows": 1,
+          "identity_preserve": 1
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      }
+    },
+    "special_rows": 10,
+    "candidate_source_rows": 5,
+    "candidate_target_rows": 5,
+    "preserved_without_candidate": 5,
+    "blocked_workspaces": 0,
+    "native_evidence_counts": {
+      "native_users": 2,
+      "memberships": 2,
+      "native_document_count": 1,
+      "restricted_documents": 0,
+      "native_vault_events": 1,
+      "native_record_events": 1,
+      "review_transitions_matched": 1,
+      "historical_report_receipts": 2,
+      "historical_report_receipts_checked": 2
+    },
+    "sessions_to_revoke_on_restore": 0,
+    "all_original_rows_retained_in_source": true,
+    "normalized_rows_written": 0,
+    "postgresql_executed": false,
+    "production_authorized": false,
+    "preserved_storage_tables": 3
+  },
+  "verified_frozen_fixture": {
+    "contract": "diavifin.v5.rc063.special-paths.v1",
+    "workspace_count": 1,
+    "special_forms": {
+      "accounting.analysis_basis": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "documents.document": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reference.economic_observation": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reference.exchange_rate": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "reporting.report_snapshot": {
+        "source_rows": 2,
+        "candidate_source_rows": 2,
+        "preserved_without_candidate": 0,
+        "dispositions": {
+          "candidate_rehearsal_only": 2
+        },
+        "candidate_target_rows": 2,
+        "engine_counts": {
+          "source_rows": 2,
+          "candidate_rows": 2
+        },
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "sector.intercompany_transaction": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "treasury.reconciliation": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "workflow.review_event": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      },
+      "workflow.work_log": {
+        "source_rows": 0,
+        "candidate_source_rows": 0,
+        "preserved_without_candidate": 0,
+        "dispositions": {},
+        "candidate_target_rows": 0,
+        "engine_counts": {},
+        "migration_executed": false,
+        "production_authorized": false
+      }
+    },
+    "special_rows": 2,
+    "candidate_source_rows": 2,
+    "candidate_target_rows": 2,
+    "preserved_without_candidate": 0,
+    "blocked_workspaces": 0,
+    "native_evidence_counts": {
+      "native_users": 4,
+      "memberships": 3,
+      "native_document_count": 0,
+      "restricted_documents": 0,
+      "native_vault_events": 0,
+      "native_record_events": 10,
+      "review_transitions_matched": 0,
+      "historical_report_receipts": 2,
+      "historical_report_receipts_checked": 2
+    },
+    "sessions_to_revoke_on_restore": 4,
+    "all_original_rows_retained_in_source": true,
+    "normalized_rows_written": 0,
+    "postgresql_executed": false,
+    "production_authorized": false,
+    "preserved_storage_tables": 18
+  },
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "regressions": [
+    {
+      "script": "test_reference_migration_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_identity_migration_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_document_migration_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_review_migration_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_intercompany_migration_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_report_snapshot_migration_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_analysis_basis_rehearsal_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_normalized_journal_rehearsal_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_combined_transaction_rehearsal_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_global_transaction_rehearsal_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_federated_transaction_rehearsal_v4rc22.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_migration_preservation_v4rc15.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_migration_map_rc061.py",
+      "exit_code": 0,
+      "status": "passed",
+      "scope": "local; physical PostgreSQL not executed",
+      "evidence": "exit code recorded in batch stdout"
+    },
+    {
+      "script": "test_transfer_plan_rc062.py",
+      "exit_code": 0,
+      "status": "passed",
+      "checks_passed": 79,
+      "scope": "local; separate rerun"
+    }
+  ],
+  "scripts_passed": 15,
+  "initial_batch_interrupted": true,
+  "rerun_note": "The first batch returned 13 successful exit codes before timeout. RC06.2 and RC06.3 were rerun separately and exited 0."
+}

@@ -32,19 +32,42 @@ with tempfile.TemporaryDirectory() as tmp:
         pg.expose_function('testTransport',request);pg.set_content(html.replace('<head>','<head>'+storage,1));pg.wait_for_selector('#sharedbar')
         pg.evaluate("openPage('form:core.project')")
         pg.locator('#main [data-action=sharedRecordForm]').click();pg.wait_for_selector('#recordResults tr');assert pg.locator('#recordFilter').input_value()=='core.project'
+        pg.locator('#gridWidthField').select_option('name');pg.locator('#gridWidthPx').fill('240');pg.locator('#gridWidthPx').dispatch_event('change');pg.locator('#gridPinCount').select_option('2');pg.locator('#gridQuality').check()
+        assert pg.locator('#recordResults').evaluate("e=>e.classList.contains('grid-quality-on')")
+        assert pg.locator('#recordResults thead th.grid-pinned').count()==2
+        assert pg.locator('#recordResults col').evaluate_all("cs=>cs.some(c=>c.style.width==='240px')")
+        assert pg.evaluate("gridReadLayout('core.project').widths.name") == 240
         pg.locator('#recordField').select_option('budget');pg.locator('#recordOperator').select_option('gte');pg.locator('#recordValue').fill('10');pg.locator('#recordAddFilter').click()
         pg.locator('.gridExtraField').select_option('name');pg.locator('.gridExtraOperator').select_option('contains');pg.locator('.gridExtraValue').fill('2');pg.locator('#recordSearch').click();pg.wait_for_selector('#recordSummary:has-text("12 enregistrement(s)")')
         pg.locator('#recordFilterMode').select_option('any');pg.locator('#recordSearch').click();pg.wait_for_selector('#recordSummary:has-text("27 enregistrement(s)")')
         pg.locator('#recordFilterMode').select_option('all');pg.locator('#recordSearch').click();pg.wait_for_selector('#recordSummary:has-text("12 enregistrement(s)")')
         pg.locator('#recordPivot').click();pg.locator('#gridPivotRow').select_option('establishment_id');pg.locator('#gridPivotCol').select_option('status');pg.locator('#gridPivotMetric').select_option('sum');pg.locator('#gridPivotMeasure').select_option('budget');pg.locator('#gridPivotConfirm').check();pg.locator('#gridPivotRun').click();pg.wait_for_selector('#gridPivotStatus:has-text("12 ligne(s)")')
         cells=pg.locator('#gridPivotResult tbody tr').all_inner_texts();assert len(cells)==2 and any('277' in t for t in cells) and any('12' in t for t in cells),cells
+        pg.evaluate("() => { window.capturedExports=[];window.download=(name,data,type)=>{window.capturedExports.push({name,data,type})}; }")
+        pg.locator('#gridPivotJSON').click();pg.wait_for_function('capturedExports.length===1');out=pg.evaluate('JSON.parse(capturedExports[0].data)');assert out['result']['matched']==12 and out['context']['filter_count']==2 and 'filters' not in out['context']
+        pg.locator('#gridPivotCSV').click();pg.wait_for_function('capturedExports.length===2');csv=pg.evaluate('capturedExports[1].data');assert 'value_exact' in csv and '277' in csv
+        assert pg.evaluate("gridCsvCell('=1+1')").startswith('"\'=')
+        assert pg.evaluate("gridCsvCell('  +1+1')").startswith('"\'')
+        assert pg.evaluate("gridCsvCell('-9007199254740992.0001',true)")=='"-9007199254740992.0001"'
+        pg.locator('#gridPivotMetric').select_option('count');assert pg.locator('#gridPivotCSV').is_disabled()
         pg.locator('#gridPivotBack').click();pg.wait_for_selector('#recordSummary:has-text("12 enregistrement(s)")');pg.locator('.record-related').first.click();pg.wait_for_selector('#gridRelatedBack');assert 'E1' in pg.locator('#dialog').inner_text()
         pg.locator('.grid-related-open').first.click();pg.wait_for_selector('#dialog:has-text("establishment_id · 20")');pg.locator('#gridRelatedBack').click();pg.wait_for_selector('#recordSummary:has-text("12 enregistrement(s)")')
         pg.locator('#recordViewName').fill('Vue synthétique');pg.locator('#recordSaveView').click();pg.wait_for_selector('#recordSavedView option[value="Vue synthétique"]',state='attached');key=pg.evaluate("gridViewKey('core.project')");saved=pg.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',key);assert saved[0]['name']=='Vue synthétique' and 'filters' not in saved[0] and 'value' not in saved[0]
+        assert saved[0]['layout']['widths']['name']==240 and saved[0]['layout']['pin']==2 and saved[0]['layout']['quality'] is True
+        pg.locator('#gridLayoutReset').click();assert pg.locator('#recordResults thead th.grid-pinned').count()==0
         pg.locator('#recordSavedView').select_option('Vue synthétique');pg.locator('#recordLoadView').click();pg.wait_for_selector('#recordSummary:has-text("35 enregistrement(s)")')
         pg.locator('#recordSavedView').select_option('Vue synthétique');pg.locator('#recordDeleteView').click();pg.wait_for_function("gridViews('core.project').length===0")
+        assert pg.locator('#recordResults thead th.grid-pinned').count()==2
+        assert pg.evaluate("gridReadLayout('core.project').widths.name")==240
         assert not errors,errors
         assert client.get(url).json()['revision']==1
-        print('PASS Chromium: AND/OR combined filters, two-axis exact pivot, parent and child navigation, local named view save/apply/delete without filter values; source unchanged')
+        # Export revalidates the revision rather than downloading stale results.
+        pg.locator('#recordPivot').click();pg.locator('#gridPivotRow').select_option('name');pg.locator('#gridPivotMetric').select_option('sum');pg.locator('#gridPivotMeasure').select_option('budget');pg.locator('#gridPivotConfirm').check();pg.locator('#gridPivotRun').click();pg.wait_for_selector('#gridPivotStatus:has-text("35 ligne(s)")')
+        pg.locator('#gridPivotJSON').click();pg.wait_for_function('capturedExports.length===3');assert '9007199254740992.0001' in pg.evaluate('capturedExports[2].data')
+        state['rows']['core.project'][0]['values']['name']='Changed synthetic'
+        client.put(url,headers=H,json={'revision':1,'state':state}).raise_for_status()
+        pg.locator('#gridPivotCSV').click();pg.wait_for_function("document.querySelector('#gridPivotCSV').disabled && !document.querySelector('#gridPivotResult table')");assert pg.evaluate('capturedExports.length')==3
+        assert not errors,errors
+        print('PASS Chromium: AND/OR combined filters, two-axis exact pivot, parent and child navigation, layout width/pin, quality flag, view save/restore, safe CSV/JSON, exact values and stale export rejected')
         b.close()
     c._engine.dispose();c._engine=None

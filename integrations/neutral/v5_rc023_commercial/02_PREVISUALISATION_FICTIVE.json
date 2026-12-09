@@ -1,0 +1,90 @@
+{
+  "schema": "diavifin.v5.rc023.commercial-preview.v1",
+  "company_id": 1,
+  "source_kind": "invoice",
+  "source_id": 1,
+  "source_reference": "FV-1",
+  "source_document_id": 101,
+  "source_revision": 1,
+  "journal_id": 1,
+  "period_id": 1,
+  "accounting_date": "2026-03-10",
+  "net": "300.00",
+  "tax": "60.00",
+  "total": "360.00",
+  "lines": [
+    {
+      "account_id": 1,
+      "account_code": "3421",
+      "label": "Facture FV-1",
+      "debit": "360.00",
+      "credit": "0.00",
+      "auxiliary_code": "C001",
+      "source_line_id": null,
+      "project_id": null,
+      "cost_center_id": null
+    },
+    {
+      "account_id": 3,
+      "account_code": "7111",
+      "label": "Ligne 1",
+      "debit": "0.00",
+      "credit": "100.00",
+      "auxiliary_code": null,
+      "source_line_id": 1,
+      "project_id": 1,
+      "cost_center_id": 1
+    },
+    {
+      "account_id": 4,
+      "account_code": "7121",
+      "label": "Ligne 2",
+      "debit": "0.00",
+      "credit": "200.00",
+      "auxiliary_code": null,
+      "source_line_id": 2,
+      "project_id": 2,
+      "cost_center_id": 1
+    },
+    {
+      "account_id": 6,
+      "account_code": "4455",
+      "label": "TVA FV-1",
+      "debit": "0.00",
+      "credit": "20.00",
+      "auxiliary_code": null,
+      "source_line_id": null,
+      "project_id": 1,
+      "cost_center_id": 1
+    },
+    {
+      "account_id": 6,
+      "account_code": "4455",
+      "label": "TVA FV-1",
+      "debit": "0.00",
+      "credit": "40.00",
+      "auxiliary_code": null,
+      "source_line_id": null,
+      "project_id": 2,
+      "cost_center_id": 1
+    }
+  ],
+  "source_digest": "5a0fb51649d67916390b1144c5c39a22558271ccce92df8f650b1b22d94f8e24",
+  "configuration": {
+    "kind": "invoice",
+    "source_id": 1,
+    "journal_id": 1,
+    "party_account_id": 1,
+    "tax_account_id": 6,
+    "payment_purpose": "settlement",
+    "confirm_no_duplicate": true
+  },
+  "state": "preview_only",
+  "duplicate_screen": "no_local_reference_collision_not_proof",
+  "production_authorized": false,
+  "posting_authorized": false,
+  "bank_evidence_certified": false,
+  "allocation_certified": false,
+  "postgresql_runtime_verified": false,
+  "sha256": "c8909bd3b8d84857a891ccac11b6a1fca7f34bea7595a893096d47c992b818f7"
+}

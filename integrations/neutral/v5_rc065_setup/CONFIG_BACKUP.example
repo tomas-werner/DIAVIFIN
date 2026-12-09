@@ -1,0 +1,18 @@
+# RC06.5: add ONLY absent variables to the existing PRIVATE server configuration.
+# Do not overwrite the existing .env, the pilot DATABASE_URL or either key.
+# Separate synthetic recipe project, direct host (not -pooler), verify-full TLS.
+DIAVIFIN_RC065_PG_SOURCE_URL=
+DIAVIFIN_RC065_PG_RESTORE_URL=
+# Example source: postgresql+psycopg://USER:PASSWORD@HOST/diavifin_test_normalized_cloud4?sslmode=verify-full&sslrootcert=system
+# Example restore: postgresql+psycopg://USER:PASSWORD@HOST/diavifin_test_restore_rc065?sslmode=verify-full&sslrootcert=system
+# Use absolute paths to EXISTING independent 32-byte key files, outside repository/scratch.
+# DIAVIFIN_ARCHIVE_KEY_FILE=/srv/diavifin/keys/archive.key
+# DIAVIFIN_BACKUP_KEY_FILE=/srv/diavifin/keys/backup.key
+# Cloudinary: dedicated test account/namespace, backend secrets only.
+# DIAVIFIN_CLOUD_MIRROR=1
+# DIAVIFIN_CLOUD_NAMESPACE=diavifin-v5-recette
+# CLOUDINARY_CLOUD_NAME=
+# CLOUDINARY_API_KEY=
+# CLOUDINARY_API_SECRET=
+# Existing pilot PG backup uses DIAVIFIN_DATABASE_URL and DIAVIFIN_RESTORE_DATABASE_URL.
+# Keep those URLs separate from the normalized DB. No production enablement here.

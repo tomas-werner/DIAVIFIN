@@ -1,0 +1,113 @@
+{
+  "company_id": 1,
+  "fiscal_year_id": 2025,
+  "confirm_general_cgnc": true,
+  "review_reference": "Synthetic annual review",
+  "declarations": [
+    {
+      "account_id": 30,
+      "section": "provisions",
+      "amounts": {
+        "dotations": "500.00",
+        "other_in": "0.00",
+        "reprises": "80.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11
+    },
+    {
+      "account_id": 2,
+      "section": "immobilisations",
+      "amounts": {
+        "acquisitions": "30000.00",
+        "transfers_in": "0.00",
+        "other_in": "0.00",
+        "disposals": "500.00",
+        "transfers_out": "0.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11
+    },
+    {
+      "account_id": 9,
+      "section": "amortissements",
+      "amounts": {
+        "dotations": "5000.00",
+        "other_in": "0.00",
+        "disposals": "0.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11
+    },
+    {
+      "account_id": 3,
+      "section": "creances",
+      "amounts": {
+        "overdue": "0.00",
+        "within_year": "30000.00",
+        "beyond_year": "0.00",
+        "unknown": "0.00"
+      },
+      "document_id": 11
+    },
+    {
+      "account_id": 29,
+      "section": "provisions",
+      "amounts": {
+        "dotations": "100.00",
+        "other_in": "0.00",
+        "reprises": "0.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11
+    },
+    {
+      "account_id": 4,
+      "section": "dettes",
+      "amounts": {
+        "overdue": "0.00",
+        "within_year": "25000.00",
+        "beyond_year": "0.00",
+        "unknown": "0.00"
+      },
+      "document_id": 11
+    }
+  ],
+  "notes": {
+    "methods": {
+      "status": "documented",
+      "text": "Synthetic historical cost method",
+      "document_id": 11
+    },
+    "derogations": {
+      "status": "not_applicable",
+      "text": "Synthetic review: none",
+      "document_id": 11
+    }
+  },
+  "guarantees": [
+    {
+      "guarantee_id": 91,
+      "document_id": 12
+    }
+  ],
+  "commitments": [
+    {
+      "reference": "SYN-01",
+      "kind": "purchase_commitment",
+      "direction": "given",
+      "amount": "500.00",
+      "document_id": 11,
+      "description": "Synthetic purchase contract"
+    },
+    {
+      "reference": "SYN-02",
+      "kind": "sale_commitment",
+      "direction": "received",
+      "amount": "600.00",
+      "document_id": 11,
+      "description": "Synthetic sales contract"
+    }
+  ],
+  "commitments_review_document_id": 11
+}

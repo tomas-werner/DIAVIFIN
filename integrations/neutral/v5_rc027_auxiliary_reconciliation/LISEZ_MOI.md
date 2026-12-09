@@ -1,0 +1,3 @@
+# RC02.7 — Diagnostic auxiliaire
+
+`00_DIAGNOSTIC_AUXILIAIRES_LECTURE_SEULE.sql` est un diagnostic candidat sans DDL/DML, dans une transaction en lecture seule terminée par ROLLBACK. Non exécuté sur PostgreSQL/Neon. Branche de recette uniquement, rôle restreint et RLS vérifiées. Les résultats peuvent contenir des codes auxiliaires et montants confidentiels. Ne pas partager les données réelles sans autorisation. `01_EXEMPLES_FICTIFS.json` provient de la recette SQLite RC02.7 et illustre les propositions non comptabilisées. Le diagnostic SQL n'effectue pas le rapprochement commercial ni la validation de la provenance. Aucune migration officielle additionnelle.

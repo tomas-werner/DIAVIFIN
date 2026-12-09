@@ -1,0 +1,41 @@
+{
+  "release": "V5.0 RC02.3",
+  "scripts_passed": 6,
+  "scripts_total": 6,
+  "checks_new": 44,
+  "physical_postgresql_verified": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_normalized_commercial_proposals_rc023.py",
+      "exit_code": 0,
+      "checks": 44,
+      "output": "PASS synthetic normalized SQLite projections, static SQL column inventory, no writes by preview, isolation and guarded target."
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "exit_code": 0,
+      "output": "PASS RC27.1: approved sources, sale/purchase/credit/payment/advance, explicit TVA, exact cents, revisions, digest, duplicate prevention, immutable provenance, stale source, human review and permissions."
+    },
+    {
+      "script": "test_cycle_trace_rc282.py",
+      "exit_code": 0,
+      "output": "PASS RC28.2: exact property/payment/invoice allocation links, unknowns, no double cash, draft/approval, Sage package/return, digest/export freshness and access isolation."
+    },
+    {
+      "script": "test_normalized_commercial_references_v5alpha.py",
+      "exit_code": 0,
+      "output": "PASS offline: 59 invalid contracts/targets/responses; fixed-table SQL checks and simulated commit/rollback. No physical PostgreSQL."
+    },
+    {
+      "script": "test_v5_form_contract.py",
+      "exit_code": 0,
+      "output": "PASS 115 forms / 1645 fields, original and repaired metadata simulations, 8 invalid CSV rejected, deterministic read-only SQL; no physical PostgreSQL"
+    },
+    {
+      "script": "test_v5_rc02_audit.py",
+      "exit_code": 0,
+      "output": "PASS cumulative static inventory: 162 tables, 2507 columns, 778 ordered FKs, 365 keys; deterministic read-only SQL; no physical PostgreSQL"
+    }
+  ]
+}

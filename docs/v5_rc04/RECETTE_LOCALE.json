@@ -1,0 +1,83 @@
+{
+  "version": "5.0 RC04",
+  "passed_scripts": 8,
+  "total_scripts": 8,
+  "new_api_checks": 30,
+  "new_browser_checks": 14,
+  "standard_forms": 115,
+  "standard_reference_fields": 1645,
+  "specialized_navigation_forms": 42,
+  "pilot_draft_create_forms_with_rights": 6,
+  "source_files": 1442,
+  "new_files": 6,
+  "historical_files_identical": 1439,
+  "modified_historical_files": [
+    "backend/server.py",
+    "frontend/collaboration.html"
+  ],
+  "manifest_updated": true,
+  "deleted_files": 0,
+  "total_files": 1448,
+  "tests": [
+    {
+      "script": "test_form_center_rc04.py",
+      "returncode": 0,
+      "seconds": 5.32,
+      "stdout_tail": "PASS RC04 API: 30 checks; anonymous form-center, outside form-center, anonymous form-center, outside form-center, page authenticated, entry in collaboration page, 115 standard forms, 1645 reference fields, 8 missing definitions and 52 fields, 6 pilot draft forms, 42 specialized links, no production or normalized access, no source data in catalogue, read unchanged revision, reference projection matches, correct project field rights, financial year selection, permanent project, all explicit destinations registered, FP&A routes retain pilot engine, viewer read-only, project read through grid, viewer rejected write, editor write, readback, stale revision rejected, policy restriction immediate, filtered API denied, filtered page denied, filtered original route preserved\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "smoke_form_center_rc04.py",
+      "returncode": 0,
+      "seconds": 7.79,
+      "stdout_tail": "PASS RC04 Chromium: 14 checks; catalogue from collaboration, desktop fits, accent-insensitive search, field table and permissions, exact deep link, pilot write from linked window, six editable forms, fpa specialized link, year in query, mobile fits, dark mobile fits, viewer no draft actions, filtered denied page, no page errors\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_remote_grid_typed_v4rc22.py",
+      "returncode": 0,
+      "seconds": 5.37,
+      "stdout_tail": "PASS typed remote grid: six reference forms, paged lookup, exact decimal, date and link checks, archived/inactive/foreign-type rejection, cycles, referenced-row locks, atomic rollback, explicit roles, enum, permissions\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_remote_grid_v4rc22.py",
+      "returncode": 0,
+      "seconds": 5.37,
+      "stdout_tail": "PASS remote grid: catalogue without snapshot, paging, strict field-only batch, atomic rollback, exact untouched values, server IDs, revisions, history, import/status locks, read/write policy, concurrent conflict\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "returncode": 0,
+      "seconds": 4.52,
+      "stdout_tail": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_fpa_review_rc292.py",
+      "returncode": 0,
+      "seconds": 5.21,
+      "stdout_tail": "PASS RC29.2: scenario and stress, exact roll-forward, negative liquidity, signed budget actual, nulls, receipts, revision and export, permissions.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_normalized_fpa_rc034.py",
+      "returncode": 0,
+      "seconds": 2.32,
+      "stdout_tail": "al_line_ids\": [2, 7, 10]}, {\"account_id\": 4, \"account_code\": \"7121\", \"project_id\": 2, \"cost_center_id\": 1, \"budget_id\": null, \"budget\": null, \"actual\": \"-200.00\", \"actual_debit\": \"0.00\", \"actual_credit\": \"200.00\", \"delta\": null, \"delta_pct\": null, \"assessment\": null, \"state\": \"actual_only\", \"actual_line_ids\": [3]}], \"counts\": {\"comparable\": 2, \"budget_only\": 1, \"actual_only\": 3}, \"excluded\": {\"actual_outside_classes\": 23}, \"posted_entry_count\": 13, \"actual_line_count\": 9, \"comparable_totals\": {\"budget\": \"-75.00\", \"actual\": \"-70.00\", \"delta\": \"5.00\"}, \"source_sha256\": \"51e8b13182618220a99872a99ae45f0a46677a2e6849f9c936e3e832ede01dcd\", \"scope\": \"validated ledger status, exact CGNC class 6/7 dimensions; no closing/opening journals; no implicit allocation or zero for missing counterpart\", \"actual_completeness_confirmed\": false, \"source_workflow_certified\": false, \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"2a4e75bce442c75341475a618a3d0bf8a35673f74437b0a4a521e09e88c4bd14\"}], \"investment_assumption\": {\"initial_outlay\": \"500\", \"annual_discount_rate\": \"0.10\", \"reference\": \"Investissement fictif externe aux CAPEX futurs\", \"outside_forecast_capex_confirmed\": true}, \"scope\": \"monthly simplified opening balance and declared drivers; base and sales/cost shocks; no certification, terminal value, automatic FX or cash balance guarantee\", \"production_authorized\": false, \"postgresql_runtime_verified\": false, \"sha256\": \"d89ec8b161fee34e5d452daa0a2a00355352fbbd2b19afd6233f080088b184e8\"}, \"production_authorized\": false, \"postgresql_runtime_verified\": false}\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_grid_structure_v4rc22.py",
+      "returncode": 0,
+      "seconds": 3.83,
+      "stdout_tail": "PASS grid API: exact decimal comparison, text accents, zero/null, dates, booleans, stable sort/page, schema rejection, read policy, stale revision, unchanged source\n",
+      "stderr_tail": ""
+    }
+  ],
+  "test_scope": "Synthetic SQLite and Chromium with local FastAPI test transport; selected regression scripts, no actual HTTP deployment or TLS; no Neon or PostgreSQL physical verification.",
+  "physical_postgresql_verified": false,
+  "v5_normalized_runtime_connected": false,
+  "production_authorized": false
+}

@@ -1,0 +1,377 @@
+{
+  "recipe_only": true,
+  "production_authorized": false,
+  "published": false,
+  "complete_etic": false,
+  "company_id": 1,
+  "fiscal_year_id": 2025,
+  "cutoff": "2025-12-31",
+  "currency": "MAD",
+  "status": "draft_partial",
+  "source_sha256": "520f32b07148c74bfbd9e665850fec24f4f592119b8d92c4bef6736cb82aae76",
+  "evidence_sha256": "a5589c070e4f180fa28922defc9e9d983967f35d6dc5ee7ec29dd4676b2288aa",
+  "review_sha256": "7d1ed938b6e570c77a170110e2b0a6b8527bc2c41c3074754e9384b05ab90043",
+  "closure_request_id": "v5close_year",
+  "result_request_id": "v5result_close",
+  "mapping_version": 1,
+  "review_reference": "Synthetic annual review",
+  "sections": [
+    {
+      "section": "immobilisations",
+      "accounts": 1,
+      "reconciled": 1,
+      "status": "reconciled_in_scope"
+    },
+    {
+      "section": "amortissements",
+      "accounts": 1,
+      "reconciled": 1,
+      "status": "reconciled_in_scope"
+    },
+    {
+      "section": "provisions",
+      "accounts": 2,
+      "reconciled": 2,
+      "status": "reconciled_in_scope"
+    },
+    {
+      "section": "creances",
+      "accounts": 1,
+      "reconciled": 1,
+      "status": "reconciled_in_scope"
+    },
+    {
+      "section": "dettes",
+      "accounts": 1,
+      "reconciled": 1,
+      "status": "reconciled_in_scope"
+    }
+  ],
+  "rows": [
+    {
+      "section": "provisions",
+      "account_id": 30,
+      "account_code": "1511",
+      "account_name": "1511",
+      "mapping_rule_id": 130,
+      "mapping_rule_version": 1,
+      "opening": "0.00",
+      "closing": "420.00",
+      "movement_in": "500.00",
+      "movement_out": "80.00",
+      "declared": {
+        "dotations": "500.00",
+        "other_in": "0.00",
+        "reprises": "80.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11,
+      "calculated": "420.00",
+      "closing_gap": "0.00",
+      "movement_in_gap": "0.00",
+      "movement_out_gap": "0.00",
+      "unknown_maturity": null,
+      "status": "reconciled"
+    },
+    {
+      "section": "immobilisations",
+      "account_id": 2,
+      "account_code": "2351",
+      "account_name": "2351",
+      "mapping_rule_id": 102,
+      "mapping_rule_version": 1,
+      "opening": "0.00",
+      "closing": "29500.00",
+      "movement_in": "30000.00",
+      "movement_out": "500.00",
+      "declared": {
+        "acquisitions": "30000.00",
+        "transfers_in": "0.00",
+        "other_in": "0.00",
+        "disposals": "500.00",
+        "transfers_out": "0.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11,
+      "calculated": "29500.00",
+      "closing_gap": "0.00",
+      "movement_in_gap": "0.00",
+      "movement_out_gap": "0.00",
+      "unknown_maturity": null,
+      "status": "reconciled"
+    },
+    {
+      "section": "amortissements",
+      "account_id": 9,
+      "account_code": "2835",
+      "account_name": "2835",
+      "mapping_rule_id": 109,
+      "mapping_rule_version": 1,
+      "opening": "0.00",
+      "closing": "5000.00",
+      "movement_in": "5000.00",
+      "movement_out": "0.00",
+      "declared": {
+        "dotations": "5000.00",
+        "other_in": "0.00",
+        "disposals": "0.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11,
+      "calculated": "5000.00",
+      "closing_gap": "0.00",
+      "movement_in_gap": "0.00",
+      "movement_out_gap": "0.00",
+      "unknown_maturity": null,
+      "status": "reconciled"
+    },
+    {
+      "section": "creances",
+      "account_id": 3,
+      "account_code": "3421",
+      "account_name": "3421",
+      "mapping_rule_id": 103,
+      "mapping_rule_version": 1,
+      "opening": "0.00",
+      "closing": "30000.00",
+      "movement_in": "80000.00",
+      "movement_out": "50000.00",
+      "declared": {
+        "overdue": "0.00",
+        "within_year": "30000.00",
+        "beyond_year": "0.00",
+        "unknown": "0.00"
+      },
+      "document_id": 11,
+      "calculated": "30000.00",
+      "closing_gap": "0.00",
+      "movement_in_gap": null,
+      "movement_out_gap": null,
+      "unknown_maturity": "0.00",
+      "status": "reconciled"
+    },
+    {
+      "section": "provisions",
+      "account_id": 29,
+      "account_code": "3950",
+      "account_name": "3950",
+      "mapping_rule_id": 129,
+      "mapping_rule_version": 1,
+      "opening": "0.00",
+      "closing": "100.00",
+      "movement_in": "100.00",
+      "movement_out": "0.00",
+      "declared": {
+        "dotations": "100.00",
+        "other_in": "0.00",
+        "reprises": "0.00",
+        "other_out": "0.00"
+      },
+      "document_id": 11,
+      "calculated": "100.00",
+      "closing_gap": "0.00",
+      "movement_in_gap": "0.00",
+      "movement_out_gap": "0.00",
+      "unknown_maturity": null,
+      "status": "reconciled"
+    },
+    {
+      "section": "dettes",
+      "account_id": 4,
+      "account_code": "4411",
+      "account_name": "4411",
+      "mapping_rule_id": 104,
+      "mapping_rule_version": 1,
+      "opening": "0.00",
+      "closing": "25000.00",
+      "movement_in": "25000.00",
+      "movement_out": "0.00",
+      "declared": {
+        "overdue": "0.00",
+        "within_year": "25000.00",
+        "beyond_year": "0.00",
+        "unknown": "0.00"
+      },
+      "document_id": 11,
+      "calculated": "25000.00",
+      "closing_gap": "0.00",
+      "movement_in_gap": null,
+      "movement_out_gap": null,
+      "unknown_maturity": "0.00",
+      "status": "reconciled"
+    }
+  ],
+  "notes": [
+    {
+      "code": "methods",
+      "status": "documented",
+      "text": "Synthetic historical cost method",
+      "document_id": 11
+    },
+    {
+      "code": "derogations",
+      "status": "not_applicable",
+      "text": "Synthetic review: none",
+      "document_id": 11
+    },
+    {
+      "code": "method_changes",
+      "status": "missing",
+      "text": null,
+      "document_id": null
+    },
+    {
+      "code": "subsequent_events",
+      "status": "missing",
+      "text": null,
+      "document_id": null
+    },
+    {
+      "code": "other_significant_information",
+      "status": "missing",
+      "text": null,
+      "document_id": null
+    }
+  ],
+  "documents": [
+    {
+      "document_id": 11,
+      "company_id": 1,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "issued_on": "2026-01-05"
+    },
+    {
+      "document_id": 12,
+      "company_id": 1,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "issued_on": "2025-01-01"
+    }
+  ],
+  "guarantees": {
+    "rows": [
+      {
+        "guarantee_id": 91,
+        "company_id": 1,
+        "direction": "given",
+        "amount": "1000.00",
+        "currency": "MAD",
+        "start_date": "2025-01-01",
+        "expiry_date": "2026-01-01",
+        "document_id": 12,
+        "row_version": 2,
+        "guarantee_type": "Synthetic guarantee"
+      }
+    ],
+    "selected_totals": {
+      "given": "1000.00",
+      "received": "0.00"
+    },
+    "historical_snapshot_verified": false
+  },
+  "other_commitments": {
+    "rows": [
+      {
+        "reference": "SYN-01",
+        "kind": "purchase_commitment",
+        "direction": "given",
+        "amount": "500.00",
+        "document_id": 11,
+        "description": "Synthetic purchase contract"
+      },
+      {
+        "reference": "SYN-02",
+        "kind": "sale_commitment",
+        "direction": "received",
+        "amount": "600.00",
+        "document_id": 11,
+        "description": "Synthetic sales contract"
+      }
+    ],
+    "declared_totals": {
+      "given": "500.00",
+      "received": "600.00"
+    },
+    "review_document_id": 11,
+    "completeness_verified": false
+  },
+  "excluded_accounts": [
+    {
+      "account_id": 1,
+      "account_code": "1111"
+    },
+    {
+      "account_id": 31,
+      "account_code": "3111"
+    },
+    {
+      "account_id": 5,
+      "account_code": "5141"
+    },
+    {
+      "account_id": 13,
+      "account_code": "5161"
+    },
+    {
+      "account_id": 6,
+      "account_code": "6121"
+    },
+    {
+      "account_id": 14,
+      "account_code": "6122"
+    },
+    {
+      "account_id": 7,
+      "account_code": "6171"
+    },
+    {
+      "account_id": 8,
+      "account_code": "6193"
+    },
+    {
+      "account_id": 22,
+      "account_code": "6196"
+    },
+    {
+      "account_id": 11,
+      "account_code": "6311"
+    },
+    {
+      "account_id": 21,
+      "account_code": "6392"
+    },
+    {
+      "account_id": 26,
+      "account_code": "6513"
+    },
+    {
+      "account_id": 24,
+      "account_code": "6591"
+    },
+    {
+      "account_id": 12,
+      "account_code": "6701"
+    },
+    {
+      "account_id": 10,
+      "account_code": "7121"
+    },
+    {
+      "account_id": 23,
+      "account_code": "7194"
+    },
+    {
+      "account_id": 28,
+      "account_code": "7393"
+    },
+    {
+      "account_id": 27,
+      "account_code": "7513"
+    },
+    {
+      "account_id": 25,
+      "account_code": "7594"
+    }
+  ],
+  "note": "Indicative net-account review. Gross underlying items, fixed asset register, document contents and statutory ETIC completeness not verified. Guarantee register is current and selected; no combined commitment totals or historical certification.",
+  "digest": "0ca80735334ab82e619c4e801fd0d400255440a63976ff6431cdeb09597d7dc3"
+}

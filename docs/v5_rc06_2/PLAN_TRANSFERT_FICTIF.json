@@ -1,0 +1,5098 @@
+{
+  "contract": "diavifin.v5.rc062.transfer-plan.v1",
+  "scope": "private_offline_transformation_evidence",
+  "source_sha256": "b0056191445f12355e8cad0de6168c07034be4d0397962fe10f29c7323a66a62",
+  "catalog_sha256": "6ac14bfeb655bc0784b11737ff386449f94088b08cc3eb0faadaacbc451c97de",
+  "static_contract_sha256": "d0604ee572df9e3f59d4bc66fea3b5c25f91967f714220656a7ff35ef928b20c",
+  "source_unchanged": true,
+  "workspace_count": 3,
+  "row_counts": {
+    "projection_candidate": 50,
+    "ledger_excluded_preserve": 3,
+    "unmapped_preserve": 5,
+    "blocked_preserve": 0
+  },
+  "field_counts": {
+    "reference_prepared": 36,
+    "exact_value": 216,
+    "empty_source": 15,
+    "exact_normalization": 45,
+    "retained_unmapped_field": 7,
+    "changed_preserve_original": 22,
+    "retained_unprojected_row": 42,
+    "retained_blocked_workspace": 0
+  },
+  "workspaces": [
+    {
+      "workspace_id": "75581e50-99a0-4086-b650-78763c8a8fab",
+      "revision": 10,
+      "state_sha256": "a84ee5903ebf89675c2a786ce54aa73fb0bcc27865be53053c5d80337ca3c5ea",
+      "status": "prepared_not_migrated",
+      "row_counts": {
+        "projection_candidate": 49,
+        "ledger_excluded_preserve": 3,
+        "unmapped_preserve": 5
+      },
+      "field_counts": {
+        "reference_prepared": 36,
+        "exact_value": 211,
+        "empty_source": 15,
+        "exact_normalization": 45,
+        "retained_unmapped_field": 7,
+        "changed_preserve_original": 22,
+        "retained_unprojected_row": 42
+      },
+      "records": [
+        {
+          "source_id": "0215f787-5fe4-4411-a088-f1eb5f33354a",
+          "source_form": "accounting.journal_line",
+          "source_sha256": "1ad2be88e02bb2e42fdc4f0b382ede4a98ebab4621fc70c20d68ebb2e40f9052",
+          "source_status": "approved",
+          "field_dispositions": {
+            "account_id": {
+              "action": "reference_prepared",
+              "target_column": "account_id"
+            },
+            "auxiliary_code": {
+              "action": "exact_value",
+              "target_column": "auxiliary_code"
+            },
+            "cheque_number": {
+              "action": "empty_source",
+              "target_column": "cheque_number"
+            },
+            "credit": {
+              "action": "exact_normalization",
+              "target_column": "credit"
+            },
+            "debit": {
+              "action": "exact_normalization",
+              "target_column": "debit"
+            },
+            "entry_id": {
+              "action": "reference_prepared",
+              "target_column": "source_entry_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "line_number": {
+              "action": "exact_value",
+              "target_column": "line_number"
+            },
+            "matching_code": {
+              "action": "empty_source",
+              "target_column": "matching_code"
+            },
+            "source_type": {
+              "action": "retained_unmapped_field",
+              "target_column": null
+            }
+          },
+          "target_table": "ledger_projection.line",
+          "token": "d672759c2c34c941f4d199f6f68c32a93e4a47626a9a5ec3fb3c0bc3e90c46da",
+          "target_values": {
+            "account_code": [
+              "text",
+              "3421"
+            ],
+            "account_name": [
+              "text",
+              "Clients"
+            ],
+            "auxiliary_code": [
+              "text",
+              "C1"
+            ],
+            "cheque_number": [
+              "text",
+              ""
+            ],
+            "credit": [
+              "decimal",
+              "0.0000"
+            ],
+            "debit": [
+              "decimal",
+              "1200.0000"
+            ],
+            "label": [
+              "text",
+              "Facture F-01"
+            ],
+            "line_number": [
+              "integer",
+              "1"
+            ],
+            "matching_code": [
+              "text",
+              ""
+            ],
+            "source_line_id": [
+              "text",
+              "0215f787-5fe4-4411-a088-f1eb5f33354a"
+            ]
+          },
+          "references": {
+            "account_id": {
+              "source_id": "f74bebed-6ed1-4f30-ade4-0547207e54f5",
+              "target_table": "accounting.account",
+              "token": "b360df581a8507cf0e1f1ec81372367972bf1fd2a33e9692238dde0f4c0574d1",
+              "key_kind": "future_sql_id"
+            },
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "source_entry_id": {
+              "source_id": "290e6f38-f5f6-4fa5-94a3-040fd3ef17ba",
+              "target_table": "ledger_projection.entry",
+              "token": "556d1301ec75f306121926f29d9cfd3611d5880859a0aa1b8c45b08cc448e5ec",
+              "key_kind": "source_entry_key"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": true
+        },
+        {
+          "source_id": "08221aeb-2855-4046-bf38-d5e02ada94f7",
+          "source_form": "accounting.account",
+          "source_sha256": "51b6d4080dff4275d7ae8676211b8a1517fb1e11aa31cac7e3bd6cf43b354d6f",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "af671c860dea60729ba4bf3b5482a579c281dabb70d272bd0263951aaf87e61a",
+          "target_values": {
+            "account_class": [
+              "text",
+              "5"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "5141"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Banques (soldes débiteurs)"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "119251d5-d118-4768-bbe9-8e1ebed82b7a",
+          "source_form": "accounting.journal_line",
+          "source_sha256": "80f47fed23efde404f8c08cd6f9bf35ae696d6d189dedb0d87514530fe15dd71",
+          "source_status": "approved",
+          "field_dispositions": {
+            "account_id": {
+              "action": "reference_prepared",
+              "target_column": "account_id"
+            },
+            "auxiliary_code": {
+              "action": "empty_source",
+              "target_column": "auxiliary_code"
+            },
+            "cheque_number": {
+              "action": "empty_source",
+              "target_column": "cheque_number"
+            },
+            "credit": {
+              "action": "exact_normalization",
+              "target_column": "credit"
+            },
+            "debit": {
+              "action": "exact_normalization",
+              "target_column": "debit"
+            },
+            "entry_id": {
+              "action": "reference_prepared",
+              "target_column": "source_entry_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "line_number": {
+              "action": "exact_value",
+              "target_column": "line_number"
+            },
+            "matching_code": {
+              "action": "empty_source",
+              "target_column": "matching_code"
+            },
+            "source_type": {
+              "action": "retained_unmapped_field",
+              "target_column": null
+            }
+          },
+          "target_table": "ledger_projection.line",
+          "token": "d8a28d9947c6c54bd94e989eefbe79671b149b86208c2430eb42622161658c2d",
+          "target_values": {
+            "account_code": [
+              "text",
+              "4455"
+            ],
+            "account_name": [
+              "text",
+              "TVA facturée"
+            ],
+            "auxiliary_code": [
+              "text",
+              ""
+            ],
+            "cheque_number": [
+              "text",
+              ""
+            ],
+            "credit": [
+              "decimal",
+              "200.0000"
+            ],
+            "debit": [
+              "decimal",
+              "0.0000"
+            ],
+            "label": [
+              "text",
+              "Facture F-01"
+            ],
+            "line_number": [
+              "integer",
+              "3"
+            ],
+            "matching_code": [
+              "text",
+              ""
+            ],
+            "source_line_id": [
+              "text",
+              "119251d5-d118-4768-bbe9-8e1ebed82b7a"
+            ]
+          },
+          "references": {
+            "account_id": {
+              "source_id": "d359cc4d-5eb2-43d4-9a07-740952c1424b",
+              "target_table": "accounting.account",
+              "token": "9925813f31fa45f1edda24bccf6515bc744a68299320378bc261094a948c6ac6",
+              "key_kind": "future_sql_id"
+            },
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "source_entry_id": {
+              "source_id": "290e6f38-f5f6-4fa5-94a3-040fd3ef17ba",
+              "target_table": "ledger_projection.entry",
+              "token": "556d1301ec75f306121926f29d9cfd3611d5880859a0aa1b8c45b08cc448e5ec",
+              "key_kind": "source_entry_key"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": true
+        },
+        {
+          "source_id": "1b20c0b9-38eb-44c9-810b-6e941a490352",
+          "source_form": "accounting.account",
+          "source_sha256": "cde9154ef6542f503874686b0d6170cc5225f2b31735ae6d6dacd070a23d51c1",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "3202d3b767b0870fce444eaa908455016637a67c9a51f28cb6403518a49b1176",
+          "target_values": {
+            "account_class": [
+              "text",
+              "4"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "4421"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Avances et acomptes reçus des clients"
+            ],
+            "nature": [
+              "text",
+              "liability"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "248a9b6e-4834-4c9c-9923-e3166360e06c",
+          "source_form": "accounting.account",
+          "source_sha256": "973bcdc0a1e7597983e4547583fd0e091500e3fb8242ecf0de9f8fc3c5479b79",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "8579d1f92ed11eb2ff6a388b04feaf822541448646567b9ceeea40237415901d",
+          "target_values": {
+            "account_class": [
+              "text",
+              "6"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "6171"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Rémunérations du personnel"
+            ],
+            "nature": [
+              "text",
+              "expense"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "290e6f38-f5f6-4fa5-94a3-040fd3ef17ba",
+          "source_form": "accounting.journal_entry",
+          "source_sha256": "6fca8952162e768f04890b935acdc157df6c9d3ee5a2813923303e5566d0538b",
+          "source_status": "approved",
+          "field_dispositions": {
+            "accounting_date": {
+              "action": "exact_value",
+              "target_column": "accounting_date"
+            },
+            "entry_number": {
+              "action": "exact_value",
+              "target_column": "entry_number"
+            },
+            "journal_id": {
+              "action": "reference_prepared",
+              "target_column": "journal_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "period_id": {
+              "action": "reference_prepared",
+              "target_column": "period_id"
+            },
+            "piece_date": {
+              "action": "retained_unmapped_field",
+              "target_column": null
+            },
+            "piece_reference": {
+              "action": "exact_value",
+              "target_column": "piece_reference"
+            },
+            "posting_state": {
+              "action": "retained_unmapped_field",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unmapped_field",
+              "target_column": null
+            }
+          },
+          "target_table": "ledger_projection.entry",
+          "token": "556d1301ec75f306121926f29d9cfd3611d5880859a0aa1b8c45b08cc448e5ec",
+          "target_values": {
+            "accounting_date": [
+              "text",
+              "2026-02-01"
+            ],
+            "entry_number": [
+              "text",
+              "P-F01"
+            ],
+            "fiscal_year_label": [
+              "text",
+              "2026"
+            ],
+            "journal_code": [
+              "text",
+              "VT"
+            ],
+            "label": [
+              "text",
+              "Facture F-01"
+            ],
+            "piece_reference": [
+              "text",
+              "F-01"
+            ],
+            "reversal_of": [
+              "null"
+            ],
+            "source_entry_id": [
+              "text",
+              "290e6f38-f5f6-4fa5-94a3-040fd3ef17ba"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "journal_id": {
+              "source_id": "d6b0e0b0-b101-4491-a651-ea1baf84361c",
+              "target_table": "accounting.journal",
+              "token": "1eec11eb70da5972a69261b930866296ffdf0b46301d1003aa0f5ecdcbbaebb8",
+              "key_kind": "future_sql_id"
+            },
+            "period_id": {
+              "source_id": "period",
+              "target_table": "core.period",
+              "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": true
+        },
+        {
+          "source_id": "378a34d7-2ea5-45b8-b151-d810e5e7b56c",
+          "source_form": "accounting.account",
+          "source_sha256": "5e15b36a87bfc73045d56beb4cf158622bdc52e4a2e31eade02ba6c8ce2e9333",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "a52eeabd5b2a627c291a5b36da7206a7424551fd22efef79ba04594c36693652",
+          "target_values": {
+            "account_class": [
+              "text",
+              "7"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "7121"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Ventes de biens produits au Maroc"
+            ],
+            "nature": [
+              "text",
+              "income"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "537366a7-a328-4fb6-b757-b51e00adc6ed",
+          "source_form": "accounting.account",
+          "source_sha256": "0696076b58fed45eed34ceb3332c3631c95cfa72030ce76acad1201638ba4426",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "e0b8da80efad6e41ef924768efea94e64ea21b1036712d8778b95f6b26436f5d",
+          "target_values": {
+            "account_class": [
+              "text",
+              "5"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "5161"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Caisses"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "771f1e79-438a-450d-bedf-802321694cfc",
+          "source_form": "accounting.journal_line",
+          "source_sha256": "798c53bd707a765bbf1be5744e959ff349bf1146533418f089cb66793531a0a6",
+          "source_status": "approved",
+          "field_dispositions": {
+            "account_id": {
+              "action": "reference_prepared",
+              "target_column": "account_id"
+            },
+            "auxiliary_code": {
+              "action": "empty_source",
+              "target_column": "auxiliary_code"
+            },
+            "cheque_number": {
+              "action": "empty_source",
+              "target_column": "cheque_number"
+            },
+            "credit": {
+              "action": "exact_normalization",
+              "target_column": "credit"
+            },
+            "debit": {
+              "action": "exact_normalization",
+              "target_column": "debit"
+            },
+            "entry_id": {
+              "action": "reference_prepared",
+              "target_column": "source_entry_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "line_number": {
+              "action": "exact_value",
+              "target_column": "line_number"
+            },
+            "matching_code": {
+              "action": "empty_source",
+              "target_column": "matching_code"
+            },
+            "source_type": {
+              "action": "retained_unmapped_field",
+              "target_column": null
+            }
+          },
+          "target_table": "ledger_projection.line",
+          "token": "d209f38104093b16b9ad1afc38a823eb01c8cb45b469d5373fd19f6c18932f36",
+          "target_values": {
+            "account_code": [
+              "text",
+              "7111"
+            ],
+            "account_name": [
+              "text",
+              "Ventes de marchandises"
+            ],
+            "auxiliary_code": [
+              "text",
+              ""
+            ],
+            "cheque_number": [
+              "text",
+              ""
+            ],
+            "credit": [
+              "decimal",
+              "1000.0000"
+            ],
+            "debit": [
+              "decimal",
+              "0.0000"
+            ],
+            "label": [
+              "text",
+              "Facture F-01"
+            ],
+            "line_number": [
+              "integer",
+              "2"
+            ],
+            "matching_code": [
+              "text",
+              ""
+            ],
+            "source_line_id": [
+              "text",
+              "771f1e79-438a-450d-bedf-802321694cfc"
+            ]
+          },
+          "references": {
+            "account_id": {
+              "source_id": "8f7cf12e-7010-4b44-89c2-d23beeb32a07",
+              "target_table": "accounting.account",
+              "token": "fcb0c938251b8852ef77e29620bd5b56d5d6f0d4852835d735b66158be9d1974",
+              "key_kind": "future_sql_id"
+            },
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "source_entry_id": {
+              "source_id": "290e6f38-f5f6-4fa5-94a3-040fd3ef17ba",
+              "target_table": "ledger_projection.entry",
+              "token": "556d1301ec75f306121926f29d9cfd3611d5880859a0aa1b8c45b08cc448e5ec",
+              "key_kind": "source_entry_key"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": true
+        },
+        {
+          "source_id": "7ed8e644-f6fe-4f1b-adeb-d18cd0ba77f7",
+          "source_form": "accounting.account",
+          "source_sha256": "c1dec0f580d6e44d6634386294726dfe29c7ff8c9ff801625647f965ace99180",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "3633904b2cfd65413f2b00df8ad7f5a2a385892228323f10993e92f8ac5494db",
+          "target_values": {
+            "account_class": [
+              "text",
+              "4"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "4411"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Fournisseurs"
+            ],
+            "nature": [
+              "text",
+              "liability"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "875e7089-97c1-4b54-bb13-176264a06fb7",
+          "source_form": "accounting.account",
+          "source_sha256": "4d481a0fa42a9e2f7e61b558c3222f6d03f70820cd492928a151c8d7d829d240",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "c9417806382a914d0fcf928e2a7befc1441d0d58e7c2dc046925a0d17be60caa",
+          "target_values": {
+            "account_class": [
+              "text",
+              "1"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "1111"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Capital social"
+            ],
+            "nature": [
+              "text",
+              "equity"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "8bbd53c7-8fa3-4449-a4f6-7fdf0644dfb3",
+          "source_form": "accounting.account",
+          "source_sha256": "4e3886b9fbf522bfae71db812d84299f138b6aea77ba26ff104a39f977fe4ab2",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "13ba560a55a962c82d1e286f35d3681cdd7a8a4e4b89a903c1cc9aab95d4beab",
+          "target_values": {
+            "account_class": [
+              "text",
+              "1"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "1481"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Emprunts auprès des établissements de crédit"
+            ],
+            "nature": [
+              "text",
+              "liability"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "8f7cf12e-7010-4b44-89c2-d23beeb32a07",
+          "source_form": "accounting.account",
+          "source_sha256": "547fef8a36d13e596fe3138e34f2d67d5a925ef77c84000ab008dcc1dbb0a830",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "fcb0c938251b8852ef77e29620bd5b56d5d6f0d4852835d735b66158be9d1974",
+          "target_values": {
+            "account_class": [
+              "text",
+              "7"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "7111"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Ventes de marchandises"
+            ],
+            "nature": [
+              "text",
+              "income"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "906a4e57-b652-4970-85f0-b94ea802031b",
+          "source_form": "accounting.account",
+          "source_sha256": "0ba1004fe59a5f4545871dc321202c953618304aedbf8e897218cbab4e138049",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "528b4e6a66576ee8a297bc83d07bf5eabcf584c8f5480abe3cb038f3770d394b",
+          "target_values": {
+            "account_class": [
+              "text",
+              "2"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "2355"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Matériel informatique"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "bc967b9c-9ef5-48ba-8cfc-7671494a1110",
+          "source_form": "accounting.account",
+          "source_sha256": "21d96ba08bc0aab0f9f8fa9eb54b3bdc43974804be20c1408286b3cc232c6372",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "b6012e934c7c28f9ee89f354f8b403bd8750a3ac7aa843f422458bac1d2ec127",
+          "target_values": {
+            "account_class": [
+              "text",
+              "3"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "3411"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Avances et acomptes versés aux fournisseurs"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "branch",
+          "source_form": "core.establishment",
+          "source_sha256": "215bc7df0ba5201a6ef60d9aedd660d6c77df3906e67b00c50fb0ab0dbc97147",
+          "source_status": "draft",
+          "field_dispositions": {
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            }
+          },
+          "target_table": "core.establishment",
+          "token": "fcc40ead409b279ca7d6fbd5e2b2583d6c0bcca83d23e63cd491b12734b88370",
+          "target_values": {
+            "active": [
+              "boolean",
+              true
+            ],
+            "address": [
+              "null"
+            ],
+            "city": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "E1"
+            ],
+            "name": [
+              "text",
+              "Agence fictive"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "cash",
+          "source_form": "treasury.cash_account",
+          "source_sha256": "be15aa7d5d51be12c517d9f37109eb5488477c6429dd550c0acc395f9bbe904e",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            }
+          },
+          "target_table": "treasury.cash_account",
+          "token": "48febe2777dbf7905478bd4a1f508eab289a4e19d831b584506424517d17e56c",
+          "target_values": {
+            "code": [
+              "text",
+              "CS"
+            ],
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "label": [
+              "text",
+              "Cash"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "child",
+          "source_form": "core.cost_center",
+          "source_sha256": "a1fa8626861c07fc2388665001008ebab2e2dd4d8c0b913c1bb1cd8165d96852",
+          "source_status": "draft",
+          "field_dispositions": {
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "parent_id": {
+              "action": "reference_prepared",
+              "target_column": "parent_id"
+            }
+          },
+          "target_table": "core.cost_center",
+          "token": "556e30d22021a99a6bbbd7502ff16450adda364c56da41ca2fa9602fe330bdde",
+          "target_values": {
+            "active": [
+              "boolean",
+              true
+            ],
+            "code": [
+              "text",
+              "CC2"
+            ],
+            "name": [
+              "text",
+              "Atelier"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "parent_id": {
+              "source_id": "parent",
+              "target_table": "core.cost_center",
+              "token": "220fa5f714f951bde4d45ca210d6b8d47224f17346980dbe045fd96107f50241",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "cn",
+          "source_form": "operations.invoice",
+          "source_sha256": "ac646ed3ea46216818dff8a356ee547de63a4127c53390ecd09603393c447295",
+          "source_status": "approved",
+          "field_dispositions": {
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "direction": {
+              "action": "exact_value",
+              "target_column": "direction"
+            },
+            "invoice_date": {
+              "action": "exact_normalization",
+              "target_column": "invoice_date"
+            },
+            "invoice_kind": {
+              "action": "exact_value",
+              "target_column": "invoice_kind"
+            },
+            "invoice_number": {
+              "action": "exact_value",
+              "target_column": "invoice_number"
+            },
+            "original_invoice_id": {
+              "action": "reference_prepared",
+              "target_column": "original_invoice_id"
+            },
+            "party_id": {
+              "action": "reference_prepared",
+              "target_column": "party_id"
+            },
+            "period_id": {
+              "action": "reference_prepared",
+              "target_column": "period_id"
+            }
+          },
+          "target_table": "operations.invoice",
+          "token": "2df39bb64bc1e39202c6df99257d275947013c92d77b321ff24198ad440d1fbc",
+          "target_values": {
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "direction": [
+              "text",
+              "sale"
+            ],
+            "due_date": [
+              "null"
+            ],
+            "fx_rate_to_base": [
+              "decimal",
+              "1"
+            ],
+            "invoice_date": [
+              "date",
+              "2026-02-01"
+            ],
+            "invoice_kind": [
+              "text",
+              "credit_note"
+            ],
+            "invoice_number": [
+              "text",
+              "AV-1"
+            ],
+            "notes": [
+              "null"
+            ],
+            "reference": [
+              "null"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "original_invoice_id": {
+              "source_id": "inv-b",
+              "target_table": "operations.invoice",
+              "token": "38e216bfedf737412d7b795a572678175abdf009451e7a852f0e5d48a26e1bf8",
+              "key_kind": "future_sql_id"
+            },
+            "party_id": {
+              "source_id": "cust",
+              "target_table": "operations.party",
+              "token": "1d2489b93ebce0c80d0700ce0410dbf8f8d2109aff2bcf69992faa9160637c8c",
+              "key_kind": "future_sql_id"
+            },
+            "period_id": {
+              "source_id": "period",
+              "target_table": "core.period",
+              "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "co",
+          "source_form": "core.company",
+          "source_sha256": "243f9f28262b254d4da43e6fa16da8c154dc8fd30a87ef8f41dfb370c0ed5539",
+          "source_status": "draft",
+          "field_dispositions": {
+            "accounting_standard": {
+              "action": "exact_value",
+              "target_column": "accounting_standard"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "country_code": {
+              "action": "exact_value",
+              "target_column": "country_code"
+            },
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "legal_name": {
+              "action": "exact_value",
+              "target_column": "legal_name"
+            }
+          },
+          "target_table": "core.company",
+          "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+          "target_values": {
+            "accounting_standard": [
+              "text",
+              "CGNC"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "capital": [
+              "null"
+            ],
+            "city": [
+              "null"
+            ],
+            "cnss_number": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "RC312"
+            ],
+            "country_code": [
+              "text",
+              "MA"
+            ],
+            "creation_date": [
+              "null"
+            ],
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "headquarters_address": [
+              "null"
+            ],
+            "ice": [
+              "null"
+            ],
+            "legal_form": [
+              "null"
+            ],
+            "legal_name": [
+              "text",
+              "Synthetic RC312"
+            ],
+            "main_activity": [
+              "null"
+            ],
+            "paid_up_capital": [
+              "null"
+            ],
+            "secondary_activity": [
+              "null"
+            ],
+            "sector_code": [
+              "null"
+            ],
+            "tax_identifier": [
+              "null"
+            ],
+            "trade_name": [
+              "null"
+            ],
+            "trade_register": [
+              "null"
+            ],
+            "trade_register_city": [
+              "null"
+            ]
+          },
+          "references": {},
+          "target_id": null,
+          "organization_binding_required": true,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "cust",
+          "source_form": "operations.party",
+          "source_sha256": "c8d8af78b6a4ec3fca2fda5fcbf2b887e06853c63fbfde06b3d0e2abcf08e0e7",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "is_customer": {
+              "action": "exact_value",
+              "target_column": "is_customer"
+            },
+            "legal_name": {
+              "action": "exact_value",
+              "target_column": "legal_name"
+            }
+          },
+          "target_table": "operations.party",
+          "token": "1d2489b93ebce0c80d0700ce0410dbf8f8d2109aff2bcf69992faa9160637c8c",
+          "target_values": {
+            "category": [
+              "null"
+            ],
+            "city": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "C1"
+            ],
+            "contact_reference": [
+              "null"
+            ],
+            "country_code": [
+              "null"
+            ],
+            "credit_limit": [
+              "null"
+            ],
+            "currency_code": [
+              "null"
+            ],
+            "ice": [
+              "null"
+            ],
+            "is_customer": [
+              "boolean",
+              true
+            ],
+            "is_supplier": [
+              "boolean",
+              false
+            ],
+            "legal_name": [
+              "text",
+              "Customer RC312"
+            ],
+            "payment_terms_days": [
+              "null"
+            ],
+            "sector_code": [
+              "null"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "d1",
+          "source_form": "operations.invoice_due",
+          "source_sha256": "66903d254495bfcbb68cbd790162b83e1fb4604bf873a8b5bea2a273bd5196fe",
+          "source_status": "approved",
+          "field_dispositions": {
+            "amount": {
+              "action": "exact_normalization",
+              "target_column": "amount"
+            },
+            "due_date": {
+              "action": "exact_normalization",
+              "target_column": "due_date"
+            },
+            "invoice_id": {
+              "action": "reference_prepared",
+              "target_column": "invoice_id"
+            },
+            "sequence_no": {
+              "action": "exact_value",
+              "target_column": "sequence_no"
+            }
+          },
+          "target_table": "operations.invoice_due",
+          "token": "c58b4edd2ae73ad1a773f40ba88f3ef2f7b7b40a917192ea41279ae7b56f6829",
+          "target_values": {
+            "amount": [
+              "decimal",
+              "600"
+            ],
+            "due_date": [
+              "date",
+              "2026-03-01"
+            ],
+            "sequence_no": [
+              "integer",
+              "1"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "invoice_id": {
+              "source_id": "inv-a",
+              "target_table": "operations.invoice",
+              "token": "8e3e27fbbea3bf30044de482dc7e98bd142a3bfaf5f51a2e01a5f1a23c197481",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "d2",
+          "source_form": "operations.invoice_due",
+          "source_sha256": "645d358c25262a6cf8438dfa2ee739e27d9fb8c1cffb401884cb836e5886a4be",
+          "source_status": "approved",
+          "field_dispositions": {
+            "amount": {
+              "action": "exact_normalization",
+              "target_column": "amount"
+            },
+            "due_date": {
+              "action": "exact_normalization",
+              "target_column": "due_date"
+            },
+            "invoice_id": {
+              "action": "reference_prepared",
+              "target_column": "invoice_id"
+            },
+            "sequence_no": {
+              "action": "exact_value",
+              "target_column": "sequence_no"
+            }
+          },
+          "target_table": "operations.invoice_due",
+          "token": "d44ea908c7ce593e379d1c27a121c8c4747fe6d07352c76a3e4bdaaad0a52f57",
+          "target_values": {
+            "amount": [
+              "decimal",
+              "600"
+            ],
+            "due_date": [
+              "date",
+              "2026-04-01"
+            ],
+            "sequence_no": [
+              "integer",
+              "2"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "invoice_id": {
+              "source_id": "inv-a",
+              "target_table": "operations.invoice",
+              "token": "8e3e27fbbea3bf30044de482dc7e98bd142a3bfaf5f51a2e01a5f1a23c197481",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "d359cc4d-5eb2-43d4-9a07-740952c1424b",
+          "source_form": "accounting.account",
+          "source_sha256": "a580c9aafb433dd483038227d39786e9641503fcaebe928fbb98c9babf959a8b",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "9925813f31fa45f1edda24bccf6515bc744a68299320378bc261094a948c6ac6",
+          "target_values": {
+            "account_class": [
+              "text",
+              "4"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "4455"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "TVA facturée"
+            ],
+            "nature": [
+              "text",
+              "liability"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "d6b0e0b0-b101-4491-a651-ea1baf84361c",
+          "source_form": "accounting.journal",
+          "source_sha256": "422c49a6702a59e18893bb084d45368eca1a8ea8b3f749af39ae5aa91edebc8f",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "journal_type": {
+              "action": "exact_value",
+              "target_column": "journal_type"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "source_type": {
+              "action": "retained_unmapped_field",
+              "target_column": null
+            }
+          },
+          "target_table": "accounting.journal",
+          "token": "1eec11eb70da5972a69261b930866296ffdf0b46301d1003aa0f5ecdcbbaebb8",
+          "target_values": {
+            "code": [
+              "text",
+              "VT"
+            ],
+            "journal_type": [
+              "text",
+              "sale"
+            ],
+            "name": [
+              "text",
+              "Ventes"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "df24a549-ca23-4dcb-a343-836c652953f3",
+          "source_form": "accounting.account",
+          "source_sha256": "716351ef228319da5b5aa2dea304f71cf374f52295a152078dd84a6cda82e355",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "45fd9c890897582fe00ed4411766a63499a8881ea83f228bd79a86c9bd5430c9",
+          "target_values": {
+            "account_class": [
+              "text",
+              "4"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "4456"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "TVA due"
+            ],
+            "nature": [
+              "text",
+              "liability"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "e2095a16-f193-42e6-b56d-7e2cd87fd27d",
+          "source_form": "accounting.account",
+          "source_sha256": "4fce4389fc76bb1eff62b9818bc7d106b1b5ecec981c4aa2d9a22875d24ea56b",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "e62b167ffb3d73c6aecc3635a00275901c32936680e8a55f30a8e8747c344b4c",
+          "target_values": {
+            "account_class": [
+              "text",
+              "7"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "7124"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Ventes de services produits au Maroc"
+            ],
+            "nature": [
+              "text",
+              "income"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "e5883009-39fa-4cb9-a6fb-dfa769431909",
+          "source_form": "accounting.account",
+          "source_sha256": "a4286f1a3148747c7647fd1f43dd6f68899d59fee78ba3c6e14e3f3fb4c5f920",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "0ef5d099d2c884119e10c0195300c415d1abcd6b03b340a96da41db5364224e2",
+          "target_values": {
+            "account_class": [
+              "text",
+              "6"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "6131"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Locations et charges locatives"
+            ],
+            "nature": [
+              "text",
+              "expense"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "e8a679eb-989e-4a03-99cc-2c97ff726324",
+          "source_form": "accounting.account",
+          "source_sha256": "460812f5d9b9f76974cff69152813a6cf664b9d7df0e583260d54429655a0ec6",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "246860139aeb18f86a75ec8589114286baba80f0f4c80e25fb0479c1f6cf6128",
+          "target_values": {
+            "account_class": [
+              "text",
+              "2"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "2311"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Terrains nus"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "e9c99663-1c89-4105-b27f-64276cc5e1dc",
+          "source_form": "accounting.account",
+          "source_sha256": "c939f17f8b42cc85b37901076336683a9289e135945d88b152b3369ba5a3dbd9",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "0b13c3052732cf7a8750e0994760847b17922cd54b0c592c4a6c4e260afffda6",
+          "target_values": {
+            "account_class": [
+              "text",
+              "3"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "34551"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "TVA récupérable sur immobilisations"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "eeb14b55-08b5-4f43-b27f-58ba66e99bb4",
+          "source_form": "accounting.account",
+          "source_sha256": "bd2d82207297bd6cf46de1ca45ae2364eed9c834c9f633d0e14018b33acbb455",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "b4a41ee7368d14683a3a2cb3b6aa927ee7d6f05d381e453e145eacbb09109e9c",
+          "target_values": {
+            "account_class": [
+              "text",
+              "6"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "6111"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Achats de marchandises"
+            ],
+            "nature": [
+              "text",
+              "expense"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "f5f76ba3-211c-4226-ab0d-d9058d862ad2",
+          "source_form": "accounting.account",
+          "source_sha256": "ad432637f88a2ebdd162c7fd4864deb0713fc633b5b585c86c8f32967eee80e7",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "ff95ee8031fb632cf64795e399704bd6c873279cac7f373b04257811d8868614",
+          "target_values": {
+            "account_class": [
+              "text",
+              "3"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "34552"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "TVA récupérable : intitulé selon plan applicable"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "f74bebed-6ed1-4f30-ade4-0547207e54f5",
+          "source_form": "accounting.account",
+          "source_sha256": "6460917ffd0d196131b1a668405dab1152bcf44727bedf9734d25cb9a39419cc",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "b360df581a8507cf0e1f1ec81372367972bf1fd2a33e9692238dde0f4c0574d1",
+          "target_values": {
+            "account_class": [
+              "text",
+              "3"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "3421"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Clients"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "f85de955-8c00-410a-a0d1-89e850847c89",
+          "source_form": "accounting.account",
+          "source_sha256": "eabbb1ab3bc4617d12287baf5d5e0ebd81a23dff3897edbb9b1209419d6ff774",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "611f8c33f68f4d5f9a0024557316fcfd9009f99e92aed838eabf2ed6725e83a9",
+          "target_values": {
+            "account_class": [
+              "text",
+              "5"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "5541"
+            ],
+            "expected_side": [
+              "text",
+              "credit"
+            ],
+            "name": [
+              "text",
+              "Banques (soldes créditeurs)"
+            ],
+            "nature": [
+              "text",
+              "liability"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "fb0c2658-129c-412d-b8fd-444869eb3670",
+          "source_form": "accounting.account",
+          "source_sha256": "06e383fabe1955d87ee3ee29ab2ec5f6a7e84190310eb08afc8cd598d04cf68c",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_class": {
+              "action": "exact_value",
+              "target_column": "account_class"
+            },
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "expected_side": {
+              "action": "exact_value",
+              "target_column": "expected_side"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "nature": {
+              "action": "exact_value",
+              "target_column": "nature"
+            },
+            "source_type": {
+              "action": "changed_preserve_original",
+              "target_column": "source_type"
+            }
+          },
+          "target_table": "accounting.account",
+          "token": "656e7b69cbb4a3c2627d5011934681943bb16637f00be64ad0f505ee0e22416c",
+          "target_values": {
+            "account_class": [
+              "text",
+              "5"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "auxiliary_type": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "5111"
+            ],
+            "expected_side": [
+              "text",
+              "debit"
+            ],
+            "name": [
+              "text",
+              "Chèques à encaisser ou à l’encaissement"
+            ],
+            "nature": [
+              "text",
+              "asset"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "fy",
+          "source_form": "core.fiscal_year",
+          "source_sha256": "af31d5d38dd5bdab23ba30a6986449ab574444f717776257fcff6fac66c88f8e",
+          "source_status": "draft",
+          "field_dispositions": {
+            "end_date": {
+              "action": "exact_normalization",
+              "target_column": "end_date"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "start_date": {
+              "action": "exact_normalization",
+              "target_column": "start_date"
+            }
+          },
+          "target_table": "core.fiscal_year",
+          "token": "df12c494d70bba3a3d58a9bcb322ece575660f825676bac4d384a30f1bb1bfc4",
+          "target_values": {
+            "closed": [
+              "boolean",
+              false
+            ],
+            "end_date": [
+              "date",
+              "2026-12-31"
+            ],
+            "label": [
+              "text",
+              "2026"
+            ],
+            "start_date": [
+              "date",
+              "2026-01-01"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "inv-a",
+          "source_form": "operations.invoice",
+          "source_sha256": "e5bea78612ee09886e8c189bff702e86d0bcc11132f7b8cabd5b8e1865fe71d3",
+          "source_status": "approved",
+          "field_dispositions": {
+            "cost_center_id": {
+              "action": "reference_prepared",
+              "target_column": "cost_center_id"
+            },
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "direction": {
+              "action": "exact_value",
+              "target_column": "direction"
+            },
+            "invoice_date": {
+              "action": "exact_normalization",
+              "target_column": "invoice_date"
+            },
+            "invoice_kind": {
+              "action": "exact_value",
+              "target_column": "invoice_kind"
+            },
+            "invoice_number": {
+              "action": "exact_value",
+              "target_column": "invoice_number"
+            },
+            "party_id": {
+              "action": "reference_prepared",
+              "target_column": "party_id"
+            },
+            "period_id": {
+              "action": "reference_prepared",
+              "target_column": "period_id"
+            },
+            "project_id": {
+              "action": "reference_prepared",
+              "target_column": "project_id"
+            }
+          },
+          "target_table": "operations.invoice",
+          "token": "8e3e27fbbea3bf30044de482dc7e98bd142a3bfaf5f51a2e01a5f1a23c197481",
+          "target_values": {
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "direction": [
+              "text",
+              "sale"
+            ],
+            "due_date": [
+              "null"
+            ],
+            "fx_rate_to_base": [
+              "decimal",
+              "1"
+            ],
+            "invoice_date": [
+              "date",
+              "2026-02-01"
+            ],
+            "invoice_kind": [
+              "text",
+              "invoice"
+            ],
+            "invoice_number": [
+              "text",
+              "F-01"
+            ],
+            "notes": [
+              "null"
+            ],
+            "reference": [
+              "null"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "cost_center_id": {
+              "source_id": "parent",
+              "target_table": "core.cost_center",
+              "token": "220fa5f714f951bde4d45ca210d6b8d47224f17346980dbe045fd96107f50241",
+              "key_kind": "future_sql_id"
+            },
+            "party_id": {
+              "source_id": "cust",
+              "target_table": "operations.party",
+              "token": "1d2489b93ebce0c80d0700ce0410dbf8f8d2109aff2bcf69992faa9160637c8c",
+              "key_kind": "future_sql_id"
+            },
+            "period_id": {
+              "source_id": "period",
+              "target_table": "core.period",
+              "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+              "key_kind": "future_sql_id"
+            },
+            "project_id": {
+              "source_id": "project",
+              "target_table": "core.project",
+              "token": "67560073f02a9fd8db70c161acd7d19dc69df038de564f288a4ef7e2f158371e",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "inv-b",
+          "source_form": "operations.invoice",
+          "source_sha256": "ec4e42a71c0f587731b0ec4702c7b5bb833dfe08e5495b74e6e7e4c07ec2e73f",
+          "source_status": "approved",
+          "field_dispositions": {
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "direction": {
+              "action": "exact_value",
+              "target_column": "direction"
+            },
+            "due_date": {
+              "action": "exact_normalization",
+              "target_column": "due_date"
+            },
+            "invoice_date": {
+              "action": "exact_normalization",
+              "target_column": "invoice_date"
+            },
+            "invoice_kind": {
+              "action": "exact_value",
+              "target_column": "invoice_kind"
+            },
+            "invoice_number": {
+              "action": "exact_value",
+              "target_column": "invoice_number"
+            },
+            "party_id": {
+              "action": "reference_prepared",
+              "target_column": "party_id"
+            },
+            "period_id": {
+              "action": "reference_prepared",
+              "target_column": "period_id"
+            }
+          },
+          "target_table": "operations.invoice",
+          "token": "38e216bfedf737412d7b795a572678175abdf009451e7a852f0e5d48a26e1bf8",
+          "target_values": {
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "direction": [
+              "text",
+              "sale"
+            ],
+            "due_date": [
+              "date",
+              "2026-03-15"
+            ],
+            "fx_rate_to_base": [
+              "decimal",
+              "1"
+            ],
+            "invoice_date": [
+              "date",
+              "2026-02-01"
+            ],
+            "invoice_kind": [
+              "text",
+              "invoice"
+            ],
+            "invoice_number": [
+              "text",
+              "F-02"
+            ],
+            "notes": [
+              "null"
+            ],
+            "reference": [
+              "null"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "party_id": {
+              "source_id": "cust",
+              "target_table": "operations.party",
+              "token": "1d2489b93ebce0c80d0700ce0410dbf8f8d2109aff2bcf69992faa9160637c8c",
+              "key_kind": "future_sql_id"
+            },
+            "period_id": {
+              "source_id": "period",
+              "target_table": "core.period",
+              "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "inv-c",
+          "source_form": "operations.invoice",
+          "source_sha256": "5a2d81a44c6df5f7c8103d17e898d0eedbfacd126c7999fc28b67bc1eb2bfdd6",
+          "source_status": "approved",
+          "field_dispositions": {
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "direction": {
+              "action": "exact_value",
+              "target_column": "direction"
+            },
+            "invoice_date": {
+              "action": "exact_normalization",
+              "target_column": "invoice_date"
+            },
+            "invoice_kind": {
+              "action": "exact_value",
+              "target_column": "invoice_kind"
+            },
+            "invoice_number": {
+              "action": "exact_value",
+              "target_column": "invoice_number"
+            },
+            "party_id": {
+              "action": "reference_prepared",
+              "target_column": "party_id"
+            },
+            "period_id": {
+              "action": "reference_prepared",
+              "target_column": "period_id"
+            }
+          },
+          "target_table": "operations.invoice",
+          "token": "5a79862698393b2b5af2a8cdec9bdeb806b5a45e2b92d0e6184f9b92bd50f6c8",
+          "target_values": {
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "direction": [
+              "text",
+              "purchase"
+            ],
+            "due_date": [
+              "null"
+            ],
+            "fx_rate_to_base": [
+              "decimal",
+              "1"
+            ],
+            "invoice_date": [
+              "date",
+              "2026-02-01"
+            ],
+            "invoice_kind": [
+              "text",
+              "invoice"
+            ],
+            "invoice_number": [
+              "text",
+              "A-01"
+            ],
+            "notes": [
+              "null"
+            ],
+            "reference": [
+              "null"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "party_id": {
+              "source_id": "supp",
+              "target_table": "operations.party",
+              "token": "6000a18c4eb7526350d800b689b6f5071d2ff6e76a09ce8eca2419f8062c90be",
+              "key_kind": "future_sql_id"
+            },
+            "period_id": {
+              "source_id": "period",
+              "target_table": "core.period",
+              "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "la",
+          "source_form": "operations.invoice_line",
+          "source_sha256": "0176080fc784d85eb2ca9a942f40badf6398be667a882674eae70e89d0c4dc6c",
+          "source_status": "approved",
+          "field_dispositions": {
+            "cost_center_id": {
+              "action": "reference_prepared",
+              "target_column": "cost_center_id"
+            },
+            "discount_rate": {
+              "action": "exact_normalization",
+              "target_column": "discount_rate"
+            },
+            "gross_amount": {
+              "action": "exact_normalization",
+              "target_column": "gross_amount"
+            },
+            "invoice_id": {
+              "action": "reference_prepared",
+              "target_column": "invoice_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "line_number": {
+              "action": "exact_value",
+              "target_column": "line_number"
+            },
+            "quantity": {
+              "action": "exact_normalization",
+              "target_column": "quantity"
+            },
+            "tax_rate": {
+              "action": "exact_normalization",
+              "target_column": "tax_rate"
+            },
+            "unit_price": {
+              "action": "exact_normalization",
+              "target_column": "unit_price"
+            }
+          },
+          "target_table": "operations.invoice_line",
+          "token": "91434476ebdc52691e3b06091af83987978f98758ee91ad6b35abde63cdfac8e",
+          "target_values": {
+            "direct_unit_cost": [
+              "null"
+            ],
+            "discount_rate": [
+              "decimal",
+              "0"
+            ],
+            "gross_amount": [
+              "decimal",
+              "1200.0000"
+            ],
+            "label": [
+              "text",
+              "Service"
+            ],
+            "line_number": [
+              "integer",
+              "1"
+            ],
+            "net_amount": [
+              "decimal",
+              "1000.0000"
+            ],
+            "quantity": [
+              "decimal",
+              "1"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "tax_amount": [
+              "decimal",
+              "200.0000"
+            ],
+            "tax_rate": [
+              "decimal",
+              "0.2"
+            ],
+            "unit_price": [
+              "decimal",
+              "1000"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "cost_center_id": {
+              "source_id": "child",
+              "target_table": "core.cost_center",
+              "token": "556e30d22021a99a6bbbd7502ff16450adda364c56da41ca2fa9602fe330bdde",
+              "key_kind": "future_sql_id"
+            },
+            "invoice_id": {
+              "source_id": "inv-a",
+              "target_table": "operations.invoice",
+              "token": "8e3e27fbbea3bf30044de482dc7e98bd142a3bfaf5f51a2e01a5f1a23c197481",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "lb",
+          "source_form": "operations.invoice_line",
+          "source_sha256": "0fe68c72e9053ab9e3917cf876431d0f38cc76fb97610726bd6a344b53d0a2c7",
+          "source_status": "approved",
+          "field_dispositions": {
+            "discount_rate": {
+              "action": "exact_normalization",
+              "target_column": "discount_rate"
+            },
+            "invoice_id": {
+              "action": "reference_prepared",
+              "target_column": "invoice_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "line_number": {
+              "action": "exact_value",
+              "target_column": "line_number"
+            },
+            "quantity": {
+              "action": "exact_normalization",
+              "target_column": "quantity"
+            },
+            "tax_rate": {
+              "action": "exact_normalization",
+              "target_column": "tax_rate"
+            },
+            "unit_price": {
+              "action": "exact_normalization",
+              "target_column": "unit_price"
+            }
+          },
+          "target_table": "operations.invoice_line",
+          "token": "37b25a2f088b457f2031c0f5a43221ef87d99c8b06255cd80247c1a029cff828",
+          "target_values": {
+            "direct_unit_cost": [
+              "null"
+            ],
+            "discount_rate": [
+              "decimal",
+              "0"
+            ],
+            "gross_amount": [
+              "decimal",
+              "500.0000"
+            ],
+            "label": [
+              "text",
+              "Service"
+            ],
+            "line_number": [
+              "integer",
+              "1"
+            ],
+            "net_amount": [
+              "decimal",
+              "500.0000"
+            ],
+            "quantity": [
+              "decimal",
+              "1"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "tax_amount": [
+              "decimal",
+              "0.0000"
+            ],
+            "tax_rate": [
+              "decimal",
+              "0"
+            ],
+            "unit_price": [
+              "decimal",
+              "500"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "invoice_id": {
+              "source_id": "inv-b",
+              "target_table": "operations.invoice",
+              "token": "38e216bfedf737412d7b795a572678175abdf009451e7a852f0e5d48a26e1bf8",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "lc",
+          "source_form": "operations.invoice_line",
+          "source_sha256": "2ad0733ba8aa05a4022e201aec4f4fcf14fbc597b8c84456bbb5f08f338b906d",
+          "source_status": "approved",
+          "field_dispositions": {
+            "discount_rate": {
+              "action": "exact_normalization",
+              "target_column": "discount_rate"
+            },
+            "invoice_id": {
+              "action": "reference_prepared",
+              "target_column": "invoice_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "line_number": {
+              "action": "exact_value",
+              "target_column": "line_number"
+            },
+            "quantity": {
+              "action": "exact_normalization",
+              "target_column": "quantity"
+            },
+            "tax_rate": {
+              "action": "exact_normalization",
+              "target_column": "tax_rate"
+            },
+            "unit_price": {
+              "action": "exact_normalization",
+              "target_column": "unit_price"
+            }
+          },
+          "target_table": "operations.invoice_line",
+          "token": "193a679af7b0df07dc8723e7f733036a099698188e97efd3a36299ef51f70a21",
+          "target_values": {
+            "direct_unit_cost": [
+              "null"
+            ],
+            "discount_rate": [
+              "decimal",
+              "0"
+            ],
+            "gross_amount": [
+              "decimal",
+              "700.0000"
+            ],
+            "label": [
+              "text",
+              "Service"
+            ],
+            "line_number": [
+              "integer",
+              "1"
+            ],
+            "net_amount": [
+              "decimal",
+              "700.0000"
+            ],
+            "quantity": [
+              "decimal",
+              "1"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "tax_amount": [
+              "decimal",
+              "0.0000"
+            ],
+            "tax_rate": [
+              "decimal",
+              "0"
+            ],
+            "unit_price": [
+              "decimal",
+              "700"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "invoice_id": {
+              "source_id": "inv-c",
+              "target_table": "operations.invoice",
+              "token": "5a79862698393b2b5af2a8cdec9bdeb806b5a45e2b92d0e6184f9b92bd50f6c8",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "ln",
+          "source_form": "operations.invoice_line",
+          "source_sha256": "95bce5491b9b921ababa20fe8c01036f1f4625dbad1ebfaba3cb362f6b426dd5",
+          "source_status": "approved",
+          "field_dispositions": {
+            "discount_rate": {
+              "action": "exact_normalization",
+              "target_column": "discount_rate"
+            },
+            "invoice_id": {
+              "action": "reference_prepared",
+              "target_column": "invoice_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "line_number": {
+              "action": "exact_value",
+              "target_column": "line_number"
+            },
+            "quantity": {
+              "action": "exact_normalization",
+              "target_column": "quantity"
+            },
+            "tax_rate": {
+              "action": "exact_normalization",
+              "target_column": "tax_rate"
+            },
+            "unit_price": {
+              "action": "exact_normalization",
+              "target_column": "unit_price"
+            }
+          },
+          "target_table": "operations.invoice_line",
+          "token": "c065a744dfa0a3b06b722ffd097d7e16f1462f5c93c93167ca739ac4f068fecf",
+          "target_values": {
+            "direct_unit_cost": [
+              "null"
+            ],
+            "discount_rate": [
+              "decimal",
+              "0"
+            ],
+            "gross_amount": [
+              "decimal",
+              "100.0000"
+            ],
+            "label": [
+              "text",
+              "Service"
+            ],
+            "line_number": [
+              "integer",
+              "1"
+            ],
+            "net_amount": [
+              "decimal",
+              "100.0000"
+            ],
+            "quantity": [
+              "decimal",
+              "1"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "tax_amount": [
+              "decimal",
+              "0.0000"
+            ],
+            "tax_rate": [
+              "decimal",
+              "0"
+            ],
+            "unit_price": [
+              "decimal",
+              "100"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "invoice_id": {
+              "source_id": "cn",
+              "target_table": "operations.invoice",
+              "token": "2df39bb64bc1e39202c6df99257d275947013c92d77b321ff24198ad440d1fbc",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "p1",
+          "source_form": "treasury.payment",
+          "source_sha256": "9bba19829c69dfb4998cf9a6eb179ca6d7fb91ada971cd4d89c0061dc34fd5ee",
+          "source_status": "approved",
+          "field_dispositions": {
+            "amount": {
+              "action": "exact_normalization",
+              "target_column": "amount"
+            },
+            "cash_account_id": {
+              "action": "reference_prepared",
+              "target_column": "cash_account_id"
+            },
+            "cleared_on": {
+              "action": "exact_normalization",
+              "target_column": "cleared_on"
+            },
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "direction": {
+              "action": "exact_value",
+              "target_column": "direction"
+            },
+            "method": {
+              "action": "exact_value",
+              "target_column": "method"
+            },
+            "party_id": {
+              "action": "reference_prepared",
+              "target_column": "party_id"
+            },
+            "payment_date": {
+              "action": "exact_normalization",
+              "target_column": "payment_date"
+            },
+            "payment_reference": {
+              "action": "exact_value",
+              "target_column": "payment_reference"
+            },
+            "payment_state": {
+              "action": "exact_value",
+              "target_column": "payment_state"
+            },
+            "period_id": {
+              "action": "reference_prepared",
+              "target_column": "period_id"
+            }
+          },
+          "target_table": "treasury.payment",
+          "token": "682b891941b04152c9fa7223f9b4876e3957ef93c0826afd375473cb5516b0a9",
+          "target_values": {
+            "amount": [
+              "decimal",
+              "900.1250"
+            ],
+            "cheque_number": [
+              "null"
+            ],
+            "cleared_on": [
+              "date",
+              "2026-02-20"
+            ],
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "direction": [
+              "text",
+              "incoming"
+            ],
+            "fx_rate_to_base": [
+              "decimal",
+              "1"
+            ],
+            "method": [
+              "text",
+              "cash"
+            ],
+            "notes": [
+              "null"
+            ],
+            "payment_date": [
+              "date",
+              "2026-02-15"
+            ],
+            "payment_reference": [
+              "text",
+              "p1"
+            ],
+            "payment_state": [
+              "text",
+              "cleared"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "cash_account_id": {
+              "source_id": "cash",
+              "target_table": "treasury.cash_account",
+              "token": "48febe2777dbf7905478bd4a1f508eab289a4e19d831b584506424517d17e56c",
+              "key_kind": "future_sql_id"
+            },
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "party_id": {
+              "source_id": "cust",
+              "target_table": "operations.party",
+              "token": "1d2489b93ebce0c80d0700ce0410dbf8f8d2109aff2bcf69992faa9160637c8c",
+              "key_kind": "future_sql_id"
+            },
+            "period_id": {
+              "source_id": "period",
+              "target_table": "core.period",
+              "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "p2",
+          "source_form": "treasury.payment",
+          "source_sha256": "53b48b6e357ce2d6e13a6222d9cecebd3cc9abac74e4187d275314a1e94927f5",
+          "source_status": "approved",
+          "field_dispositions": {
+            "amount": {
+              "action": "exact_normalization",
+              "target_column": "amount"
+            },
+            "cash_account_id": {
+              "action": "reference_prepared",
+              "target_column": "cash_account_id"
+            },
+            "cleared_on": {
+              "action": "exact_normalization",
+              "target_column": "cleared_on"
+            },
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "direction": {
+              "action": "exact_value",
+              "target_column": "direction"
+            },
+            "method": {
+              "action": "exact_value",
+              "target_column": "method"
+            },
+            "party_id": {
+              "action": "reference_prepared",
+              "target_column": "party_id"
+            },
+            "payment_date": {
+              "action": "exact_normalization",
+              "target_column": "payment_date"
+            },
+            "payment_reference": {
+              "action": "exact_value",
+              "target_column": "payment_reference"
+            },
+            "payment_state": {
+              "action": "exact_value",
+              "target_column": "payment_state"
+            },
+            "period_id": {
+              "action": "reference_prepared",
+              "target_column": "period_id"
+            }
+          },
+          "target_table": "treasury.payment",
+          "token": "9cf09146740b9303a0db219c6d748a5c96d66fe4fcea5f1fad4d46a063cd7b20",
+          "target_values": {
+            "amount": [
+              "decimal",
+              "300"
+            ],
+            "cheque_number": [
+              "null"
+            ],
+            "cleared_on": [
+              "date",
+              "2026-02-20"
+            ],
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "direction": [
+              "text",
+              "outgoing"
+            ],
+            "fx_rate_to_base": [
+              "decimal",
+              "1"
+            ],
+            "method": [
+              "text",
+              "cash"
+            ],
+            "notes": [
+              "null"
+            ],
+            "payment_date": [
+              "date",
+              "2026-02-15"
+            ],
+            "payment_reference": [
+              "text",
+              "p2"
+            ],
+            "payment_state": [
+              "text",
+              "cleared"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "cash_account_id": {
+              "source_id": "cash",
+              "target_table": "treasury.cash_account",
+              "token": "48febe2777dbf7905478bd4a1f508eab289a4e19d831b584506424517d17e56c",
+              "key_kind": "future_sql_id"
+            },
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "party_id": {
+              "source_id": "supp",
+              "target_table": "operations.party",
+              "token": "6000a18c4eb7526350d800b689b6f5071d2ff6e76a09ce8eca2419f8062c90be",
+              "key_kind": "future_sql_id"
+            },
+            "period_id": {
+              "source_id": "period",
+              "target_table": "core.period",
+              "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "parent",
+          "source_form": "core.cost_center",
+          "source_sha256": "105bae0ed98026c4b0bb455a0ffdd4d3fe7bfeb9a79a4a41f0fadd73abd69cf7",
+          "source_status": "draft",
+          "field_dispositions": {
+            "active": {
+              "action": "exact_value",
+              "target_column": "active"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            }
+          },
+          "target_table": "core.cost_center",
+          "token": "220fa5f714f951bde4d45ca210d6b8d47224f17346980dbe045fd96107f50241",
+          "target_values": {
+            "active": [
+              "boolean",
+              true
+            ],
+            "code": [
+              "text",
+              "CC1"
+            ],
+            "name": [
+              "text",
+              "Direction"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "period",
+          "source_form": "core.period",
+          "source_sha256": "a5a49dea697ddb67e0d60e08d218b5c6b68e1e7586458b64d2c8f0322061e78b",
+          "source_status": "draft",
+          "field_dispositions": {
+            "end_date": {
+              "action": "exact_normalization",
+              "target_column": "end_date"
+            },
+            "fiscal_year_id": {
+              "action": "reference_prepared",
+              "target_column": "fiscal_year_id"
+            },
+            "label": {
+              "action": "exact_value",
+              "target_column": "label"
+            },
+            "period_type": {
+              "action": "exact_value",
+              "target_column": "period_type"
+            },
+            "start_date": {
+              "action": "exact_normalization",
+              "target_column": "start_date"
+            }
+          },
+          "target_table": "core.period",
+          "token": "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+          "target_values": {
+            "closed": [
+              "boolean",
+              false
+            ],
+            "end_date": [
+              "date",
+              "2026-12-31"
+            ],
+            "label": [
+              "text",
+              "2026"
+            ],
+            "period_type": [
+              "text",
+              "year"
+            ],
+            "start_date": [
+              "date",
+              "2026-01-01"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "fiscal_year_id": {
+              "source_id": "fy",
+              "target_table": "core.fiscal_year",
+              "token": "df12c494d70bba3a3d58a9bcb322ece575660f825676bac4d384a30f1bb1bfc4",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "project",
+          "source_form": "core.project",
+          "source_sha256": "3a2618e4d9bf70c05652af84596b6ea0fe07fe09b555337cb9e39e77973bdfa8",
+          "source_status": "draft",
+          "field_dispositions": {
+            "budget": {
+              "action": "exact_normalization",
+              "target_column": "budget"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "cost_center_id": {
+              "action": "reference_prepared",
+              "target_column": "cost_center_id"
+            },
+            "end_date": {
+              "action": "exact_normalization",
+              "target_column": "end_date"
+            },
+            "establishment_id": {
+              "action": "reference_prepared",
+              "target_column": "establishment_id"
+            },
+            "name": {
+              "action": "exact_value",
+              "target_column": "name"
+            },
+            "start_date": {
+              "action": "exact_normalization",
+              "target_column": "start_date"
+            },
+            "status": {
+              "action": "exact_value",
+              "target_column": "status"
+            }
+          },
+          "target_table": "core.project",
+          "token": "67560073f02a9fd8db70c161acd7d19dc69df038de564f288a4ef7e2f158371e",
+          "target_values": {
+            "budget": [
+              "decimal",
+              "1000.1234"
+            ],
+            "code": [
+              "text",
+              "P1"
+            ],
+            "end_date": [
+              "date",
+              "2026-12-31"
+            ],
+            "name": [
+              "text",
+              "Projet fictif"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "start_date": [
+              "date",
+              "2026-01-01"
+            ],
+            "status": [
+              "text",
+              "planned"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            },
+            "cost_center_id": {
+              "source_id": "child",
+              "target_table": "core.cost_center",
+              "token": "556e30d22021a99a6bbbd7502ff16450adda364c56da41ca2fa9602fe330bdde",
+              "key_kind": "future_sql_id"
+            },
+            "establishment_id": {
+              "source_id": "branch",
+              "target_table": "core.establishment",
+              "token": "fcc40ead409b279ca7d6fbd5e2b2583d6c0bcca83d23e63cd491b12734b88370",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        },
+        {
+          "source_id": "supp",
+          "source_form": "operations.party",
+          "source_sha256": "80a3f146463b79b2c609e444c269741ffbf72f23b27c160ff36bf914f081305c",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "is_supplier": {
+              "action": "exact_value",
+              "target_column": "is_supplier"
+            },
+            "legal_name": {
+              "action": "exact_value",
+              "target_column": "legal_name"
+            }
+          },
+          "target_table": "operations.party",
+          "token": "6000a18c4eb7526350d800b689b6f5071d2ff6e76a09ce8eca2419f8062c90be",
+          "target_values": {
+            "category": [
+              "null"
+            ],
+            "city": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "S1"
+            ],
+            "contact_reference": [
+              "null"
+            ],
+            "country_code": [
+              "null"
+            ],
+            "credit_limit": [
+              "null"
+            ],
+            "currency_code": [
+              "null"
+            ],
+            "ice": [
+              "null"
+            ],
+            "is_customer": [
+              "boolean",
+              false
+            ],
+            "is_supplier": [
+              "boolean",
+              true
+            ],
+            "legal_name": [
+              "text",
+              "Supplier RC312"
+            ],
+            "payment_terms_days": [
+              "null"
+            ],
+            "sector_code": [
+              "null"
+            ],
+            "source_type": [
+              "text",
+              "import"
+            ],
+            "validation_status": [
+              "text",
+              "draft"
+            ]
+          },
+          "references": {
+            "company_id": {
+              "source_id": "co",
+              "target_table": "core.company",
+              "token": "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5",
+              "key_kind": "future_sql_id"
+            }
+          },
+          "target_id": null,
+          "organization_binding_required": false,
+          "ledger_scope_binding_required": false
+        }
+      ],
+      "preserved_rows": [
+        {
+          "source_id": "2229d6fc-84db-4e96-ab5c-aefb3c7d6939",
+          "source_form": "accounting.journal_entry",
+          "source_sha256": "429c1045ee9a0a13dd2a78448152803e483e0e03e472244d9173ede8358b8bd5",
+          "source_status": "draft",
+          "field_dispositions": {
+            "accounting_date": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "entry_number": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "journal_id": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "label": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "period_id": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "piece_date": {
+              "action": "empty_source",
+              "target_column": null
+            },
+            "piece_reference": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "posting_state": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "ledger_excluded_preserve"
+        },
+        {
+          "source_id": "24b42857-edc2-4e2c-b41c-d4495d55cc48",
+          "source_form": "accounting.journal_line",
+          "source_sha256": "8f24482a76bbd6228890ee35a715879f0ba22f6f9fea7641c4e704bd5a0024d9",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_id": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "auxiliary_code": {
+              "action": "empty_source",
+              "target_column": null
+            },
+            "cheque_number": {
+              "action": "empty_source",
+              "target_column": null
+            },
+            "credit": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "debit": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "entry_id": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "label": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "line_number": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "matching_code": {
+              "action": "empty_source",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "ledger_excluded_preserve"
+        },
+        {
+          "source_id": "5ab37ffa-bcc6-42e6-a84a-22fc021ea12f",
+          "source_form": "accounting.journal",
+          "source_sha256": "ecf47c8d8096d30a53c6c76e58833e0d699798730efb7d45c908e6337fbd8a17",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "journal_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "name": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "unmapped_preserve"
+        },
+        {
+          "source_id": "82fddf1e-3df7-4458-9f3a-dfab599912e9",
+          "source_form": "accounting.journal_line",
+          "source_sha256": "ccf0c30b5bc1e9b22513a3fed3b22d2be1c6565d55a670df68edab4eeb11e4f2",
+          "source_status": "draft",
+          "field_dispositions": {
+            "account_id": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "auxiliary_code": {
+              "action": "empty_source",
+              "target_column": null
+            },
+            "cheque_number": {
+              "action": "empty_source",
+              "target_column": null
+            },
+            "credit": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "debit": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "entry_id": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "label": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "line_number": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "matching_code": {
+              "action": "empty_source",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "ledger_excluded_preserve"
+        },
+        {
+          "source_id": "949ade9a-ff46-434a-9a87-5bd33fab160e",
+          "source_form": "accounting.journal",
+          "source_sha256": "dc6c9053addb3a3ae48eedf028194b213e80de0d9d001f26fd313673f9c94903",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "journal_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "name": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "unmapped_preserve"
+        },
+        {
+          "source_id": "c27a6400-61d3-474b-8acf-3189e24dadca",
+          "source_form": "accounting.journal",
+          "source_sha256": "99c05f3e4984ee6c01f88a76da23e111ee38d612a522371d1c659acdf652412b",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "journal_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "name": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "unmapped_preserve"
+        },
+        {
+          "source_id": "de967fea-cfc2-4855-8d0c-d80af24a5174",
+          "source_form": "accounting.journal",
+          "source_sha256": "450e6613e2b5d6ba7509391043326dc79b44e823420b07563bd902c9da7a6ca2",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "journal_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "name": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "unmapped_preserve"
+        },
+        {
+          "source_id": "ea645938-20b5-4123-806e-dd100006b604",
+          "source_form": "accounting.journal",
+          "source_sha256": "3f735dd94390cf1b4d672b98b57ff8b94f583a064f6a1423009a4417914a37a4",
+          "source_status": "draft",
+          "field_dispositions": {
+            "code": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "journal_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "name": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            },
+            "source_type": {
+              "action": "retained_unprojected_row",
+              "target_column": null
+            }
+          },
+          "disposition": "unmapped_preserve"
+        }
+      ],
+      "staging": {
+        "identity_rows": 49,
+        "reference_edges": 84,
+        "foreign_key_check": "passed",
+        "scope": "generic_sqlite_identity_graph_only"
+      },
+      "dependencies": {
+        "layers": [
+          [
+            "be6139bb5be5cc681f21733f4b7ba85d4e834fc246956b8570afd2843c5a39e5"
+          ],
+          [
+            "0b13c3052732cf7a8750e0994760847b17922cd54b0c592c4a6c4e260afffda6",
+            "0ef5d099d2c884119e10c0195300c415d1abcd6b03b340a96da41db5364224e2",
+            "13ba560a55a962c82d1e286f35d3681cdd7a8a4e4b89a903c1cc9aab95d4beab",
+            "1d2489b93ebce0c80d0700ce0410dbf8f8d2109aff2bcf69992faa9160637c8c",
+            "1eec11eb70da5972a69261b930866296ffdf0b46301d1003aa0f5ecdcbbaebb8",
+            "220fa5f714f951bde4d45ca210d6b8d47224f17346980dbe045fd96107f50241",
+            "246860139aeb18f86a75ec8589114286baba80f0f4c80e25fb0479c1f6cf6128",
+            "3202d3b767b0870fce444eaa908455016637a67c9a51f28cb6403518a49b1176",
+            "3633904b2cfd65413f2b00df8ad7f5a2a385892228323f10993e92f8ac5494db",
+            "45fd9c890897582fe00ed4411766a63499a8881ea83f228bd79a86c9bd5430c9",
+            "48febe2777dbf7905478bd4a1f508eab289a4e19d831b584506424517d17e56c",
+            "528b4e6a66576ee8a297bc83d07bf5eabcf584c8f5480abe3cb038f3770d394b",
+            "6000a18c4eb7526350d800b689b6f5071d2ff6e76a09ce8eca2419f8062c90be",
+            "611f8c33f68f4d5f9a0024557316fcfd9009f99e92aed838eabf2ed6725e83a9",
+            "656e7b69cbb4a3c2627d5011934681943bb16637f00be64ad0f505ee0e22416c",
+            "8579d1f92ed11eb2ff6a388b04feaf822541448646567b9ceeea40237415901d",
+            "9925813f31fa45f1edda24bccf6515bc744a68299320378bc261094a948c6ac6",
+            "a52eeabd5b2a627c291a5b36da7206a7424551fd22efef79ba04594c36693652",
+            "af671c860dea60729ba4bf3b5482a579c281dabb70d272bd0263951aaf87e61a",
+            "b360df581a8507cf0e1f1ec81372367972bf1fd2a33e9692238dde0f4c0574d1",
+            "b4a41ee7368d14683a3a2cb3b6aa927ee7d6f05d381e453e145eacbb09109e9c",
+            "b6012e934c7c28f9ee89f354f8b403bd8750a3ac7aa843f422458bac1d2ec127",
+            "c9417806382a914d0fcf928e2a7befc1441d0d58e7c2dc046925a0d17be60caa",
+            "df12c494d70bba3a3d58a9bcb322ece575660f825676bac4d384a30f1bb1bfc4",
+            "e0b8da80efad6e41ef924768efea94e64ea21b1036712d8778b95f6b26436f5d",
+            "e62b167ffb3d73c6aecc3635a00275901c32936680e8a55f30a8e8747c344b4c",
+            "fcb0c938251b8852ef77e29620bd5b56d5d6f0d4852835d735b66158be9d1974",
+            "fcc40ead409b279ca7d6fbd5e2b2583d6c0bcca83d23e63cd491b12734b88370",
+            "ff95ee8031fb632cf64795e399704bd6c873279cac7f373b04257811d8868614"
+          ],
+          [
+            "20c163b93e0b8c0563a05756a2c1e214ad8465ac13a777b9b83da045268d7b76",
+            "556e30d22021a99a6bbbd7502ff16450adda364c56da41ca2fa9602fe330bdde"
+          ],
+          [
+            "38e216bfedf737412d7b795a572678175abdf009451e7a852f0e5d48a26e1bf8",
+            "556d1301ec75f306121926f29d9cfd3611d5880859a0aa1b8c45b08cc448e5ec",
+            "5a79862698393b2b5af2a8cdec9bdeb806b5a45e2b92d0e6184f9b92bd50f6c8",
+            "67560073f02a9fd8db70c161acd7d19dc69df038de564f288a4ef7e2f158371e",
+            "682b891941b04152c9fa7223f9b4876e3957ef93c0826afd375473cb5516b0a9",
+            "9cf09146740b9303a0db219c6d748a5c96d66fe4fcea5f1fad4d46a063cd7b20"
+          ],
+          [
+            "193a679af7b0df07dc8723e7f733036a099698188e97efd3a36299ef51f70a21",
+            "2df39bb64bc1e39202c6df99257d275947013c92d77b321ff24198ad440d1fbc",
+            "37b25a2f088b457f2031c0f5a43221ef87d99c8b06255cd80247c1a029cff828",
+            "8e3e27fbbea3bf30044de482dc7e98bd142a3bfaf5f51a2e01a5f1a23c197481",
+            "d209f38104093b16b9ad1afc38a823eb01c8cb45b469d5373fd19f6c18932f36",
+            "d672759c2c34c941f4d199f6f68c32a93e4a47626a9a5ec3fb3c0bc3e90c46da",
+            "d8a28d9947c6c54bd94e989eefbe79671b149b86208c2430eb42622161658c2d"
+          ],
+          [
+            "91434476ebdc52691e3b06091af83987978f98758ee91ad6b35abde63cdfac8e",
+            "c065a744dfa0a3b06b722ffd097d7e16f1462f5c93c93167ca739ac4f068fecf",
+            "c58b4edd2ae73ad1a773f40ba88f3ef2f7b7b40a917192ea41279ae7b56f6829",
+            "d44ea908c7ce593e379d1c27a121c8c4747fe6d07352c76a3e4bdaaad0a52f57"
+          ]
+        ],
+        "blocked_by_cycle_or_dependency": [],
+        "actual_insert_order_verified": false
+      },
+      "monetary_controls": {
+        "rows_by_kind": {
+          "invoice_lines": 4,
+          "operations.invoice_due": 2,
+          "treasury.payment": 2,
+          "approved_ledger_lines": 3
+        },
+        "rows_checked": 11,
+        "sql_readback_verified": false
+      },
+      "ledger": {
+        "entries": 1,
+        "lines": 3,
+        "debit": "1200.0000",
+        "credit": "1200.0000",
+        "official_posting": false
+      },
+      "state_sections_to_preserve": {
+        "version": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+        "imports": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customForms": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customModules": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customFields": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "formulas": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "workflow": "df76d362f990933c0221cba6e474ddf43d992ba5cb34a2113e8db1380a346a5e",
+        "audit": "431ba245d630288c3f05b607fc736ef204f54cd550e05ea5f76bd10b820e92c6",
+        "prefs": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "views": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      },
+      "complete_sql_insert_payload": false,
+      "target_defaults_and_global_references_pending": true,
+      "source_approvals_transferred": false
+    },
+    {
+      "workspace_id": "f695578f-851a-4b87-8238-b626ea903652",
+      "revision": 1,
+      "state_sha256": "1826f7d4f448d7b06979a5e09431ff4d9abca180ff738db641ec632cba1601f9",
+      "status": "prepared_not_migrated",
+      "row_counts": {
+        "projection_candidate": 1
+      },
+      "field_counts": {
+        "exact_value": 5
+      },
+      "records": [
+        {
+          "source_id": "co",
+          "source_form": "core.company",
+          "source_sha256": "1257d80385ef49ade83efb444dccef2145b280a650205c3a7e96eca4c6be8385",
+          "source_status": "draft",
+          "field_dispositions": {
+            "accounting_standard": {
+              "action": "exact_value",
+              "target_column": "accounting_standard"
+            },
+            "code": {
+              "action": "exact_value",
+              "target_column": "code"
+            },
+            "country_code": {
+              "action": "exact_value",
+              "target_column": "country_code"
+            },
+            "currency_code": {
+              "action": "exact_value",
+              "target_column": "currency_code"
+            },
+            "legal_name": {
+              "action": "exact_value",
+              "target_column": "legal_name"
+            }
+          },
+          "target_table": "core.company",
+          "token": "517aef8600f93589c943c1e687465595ab7b0d84ee3dedd918bb6c1f2d26f4f6",
+          "target_values": {
+            "accounting_standard": [
+              "text",
+              "CGNC"
+            ],
+            "active": [
+              "boolean",
+              true
+            ],
+            "capital": [
+              "null"
+            ],
+            "city": [
+              "null"
+            ],
+            "cnss_number": [
+              "null"
+            ],
+            "code": [
+              "text",
+              "SECOND"
+            ],
+            "country_code": [
+              "text",
+              "MA"
+            ],
+            "creation_date": [
+              "null"
+            ],
+            "currency_code": [
+              "text",
+              "MAD"
+            ],
+            "headquarters_address": [
+              "null"
+            ],
+            "ice": [
+              "null"
+            ],
+            "legal_form": [
+              "null"
+            ],
+            "legal_name": [
+              "text",
+              "Private fictive company sentinel"
+            ],
+            "main_activity": [
+              "null"
+            ],
+            "paid_up_capital": [
+              "null"
+            ],
+            "secondary_activity": [
+              "null"
+            ],
+            "sector_code": [
+              "null"
+            ],
+            "tax_identifier": [
+              "null"
+            ],
+            "trade_name": [
+              "null"
+            ],
+            "trade_register": [
+              "null"
+            ],
+            "trade_register_city": [
+              "null"
+            ]
+          },
+          "references": {},
+          "target_id": null,
+          "organization_binding_required": true,
+          "ledger_scope_binding_required": false
+        }
+      ],
+      "preserved_rows": [],
+      "staging": {
+        "identity_rows": 1,
+        "reference_edges": 0,
+        "foreign_key_check": "passed",
+        "scope": "generic_sqlite_identity_graph_only"
+      },
+      "dependencies": {
+        "layers": [
+          [
+            "517aef8600f93589c943c1e687465595ab7b0d84ee3dedd918bb6c1f2d26f4f6"
+          ]
+        ],
+        "blocked_by_cycle_or_dependency": [],
+        "actual_insert_order_verified": false
+      },
+      "monetary_controls": {
+        "rows_by_kind": {},
+        "rows_checked": 0,
+        "sql_readback_verified": false
+      },
+      "ledger": {
+        "entries": 0,
+        "lines": 0,
+        "debit": "0",
+        "credit": "0",
+        "official_posting": false
+      },
+      "state_sections_to_preserve": {
+        "version": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+        "imports": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customForms": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customModules": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customFields": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "formulas": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "workflow": "df76d362f990933c0221cba6e474ddf43d992ba5cb34a2113e8db1380a346a5e",
+        "audit": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "prefs": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "views": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      },
+      "complete_sql_insert_payload": false,
+      "target_defaults_and_global_references_pending": true,
+      "source_approvals_transferred": false
+    },
+    {
+      "workspace_id": "fdebb3e2-7c16-44bc-9a05-3b0871f01ca9",
+      "revision": 0,
+      "state_sha256": "66f6ec840ebb71a7c428b5a2af803296225bbe225872a322d1d09654a706d482",
+      "status": "blocked_preserve",
+      "error_type": "ValueError",
+      "row_counts": {
+        "blocked_preserve": 0
+      },
+      "field_counts": {
+        "retained_blocked_workspace": 0
+      },
+      "records": [],
+      "preserved_rows": [],
+      "state_sections_to_preserve": {
+        "version": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+        "imports": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customForms": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customModules": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "customFields": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "formulas": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "workflow": "df76d362f990933c0221cba6e474ddf43d992ba5cb34a2113e8db1380a346a5e",
+        "audit": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "prefs": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "views": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    }
+  ],
+  "preserved_table_hashes": {
+    "pilot_admin_events": {
+      "rows": 4,
+      "sha256": "20bf51a60f5ebe92e504bbaa8c7ade7ec40206fdda0696cf3e9759105d43c8fa"
+    },
+    "pilot_financial_proofs": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_login_limits": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_memberships": {
+      "rows": 4,
+      "sha256": "8a5ba6bc75095a85ab873ca2ffdde0a8f2a09ff82e70df81d8cbc44b870d55ad"
+    },
+    "pilot_mfa_credentials": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_read_policies": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_record_checkpoints": {
+      "rows": 3,
+      "sha256": "0e007bd5d2a4161c46cbb4b4073ed882d5ad1f6b06ab09274cc0851d5367692a"
+    },
+    "pilot_record_events": {
+      "rows": 106,
+      "sha256": "bf5fd9394acdbabaefb854b13659cb25ef2bc48717a04b0349f20c9b87cee5cf"
+    },
+    "pilot_records": {
+      "rows": 58,
+      "sha256": "a21012bcc7d69162229166835c3b045c4422e6e3281e0dfb1e895e1c43eed532"
+    },
+    "pilot_team_events": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_team_tasks": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_users": {
+      "rows": 3,
+      "sha256": "2c4ea8a7073160bc7d126d36f9d50ee3239cf02a8f924f6f4d17dc532a4c88f2"
+    },
+    "pilot_vault_documents": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_vault_events": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_versions": {
+      "rows": 14,
+      "sha256": "b9eeec93dd320ef4b24eef426f337d15ae5a6c7df1751b73f637bc06b4e2c054"
+    },
+    "pilot_workflow_policies": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot_workspaces": {
+      "rows": 3,
+      "sha256": "ea6e776b2606d7e1c63cccb39b3761e8f959bf390d4ed178ebdcb2db35b8c08f"
+    },
+    "pilot_write_policies": {
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "sessions_to_revoke": 3,
+  "source_backup_verified": false,
+  "source_of_truth": "pilot_register",
+  "normalized_rows_written": 0,
+  "postgresql_executed": false,
+  "production_authorized": false,
+  "cutover_authorized": false,
+  "plan_sha256": "b1eb539d5efd48ea3aeb14548f510169d5f1ea1a4d606f7dc24d49721e45cd8e"
+}

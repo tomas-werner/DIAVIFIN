@@ -1,0 +1,396 @@
+{
+  "schema": "diavifin.v5.rc032.project-forecast.v1",
+  "company_id": 1,
+  "project_id": 1,
+  "scenario_id": 1,
+  "currency": "MAD",
+  "cutoff": "2026-04-30",
+  "completion_date": "2026-12-31",
+  "revision": 1,
+  "reference": "Hypotheses fictives de fin de projet",
+  "coverage_confirmed_by_request": true,
+  "source": {
+    "schema": "diavifin.v5.rc032.forecast-source.v1",
+    "company_id": 1,
+    "project_id": 1,
+    "scenario_id": 1,
+    "period_ids": [
+      1,
+      2
+    ],
+    "start_date": "2026-03-01",
+    "cutoff": "2026-04-30",
+    "currency": "MAD",
+    "actual": {
+      "project_id": 1,
+      "total_selected_cost": "1196.66",
+      "categories": {
+        "construction": "130.00",
+        "indirect": "66.66",
+        "terrain": "1000.00"
+      },
+      "source_line_ids": [
+        17,
+        101,
+        103,
+        111,
+        113
+      ],
+      "unit_result": {
+        "basis": "m2",
+        "origin": "property_register_current",
+        "denominator": "150",
+        "cost_per_basis": "7.98",
+        "units": [
+          {
+            "key": "1",
+            "label": "A-01",
+            "weight": "60",
+            "allocated_cost": "478.66"
+          },
+          {
+            "key": "2",
+            "label": "A-02",
+            "weight": "90",
+            "allocated_cost": "718.00"
+          }
+        ],
+        "issues": [
+          {
+            "kind": "unit_excluded",
+            "unit_id": 3
+          }
+        ],
+        "source_sha256": "7a0e1a370e1ed03ea91fe55e4173ffc6452807cb2430f6770e014c63d6d44db5",
+        "programs": [
+          {
+            "program_id": 1,
+            "planned_units": 2,
+            "selected_units": 2
+          }
+        ]
+      }
+    },
+    "contracts": [
+      {
+        "contract_id": 1,
+        "reference": "M-001",
+        "start_date": "2026-01-01",
+        "source_document_id": 101,
+        "amount_recorded": "500.00",
+        "net_invoiced_ht": "80.00",
+        "future_start": false,
+        "invoice_ids": [
+          2
+        ]
+      },
+      {
+        "contract_id": 2,
+        "reference": "M-002",
+        "start_date": "2026-02-01",
+        "source_document_id": 102,
+        "amount_recorded": null,
+        "net_invoiced_ht": "0.00",
+        "future_start": false,
+        "invoice_ids": []
+      },
+      {
+        "contract_id": 4,
+        "reference": "M-FUTURE",
+        "start_date": "2026-04-01",
+        "source_document_id": null,
+        "amount_recorded": "800.00",
+        "net_invoiced_ht": "0.00",
+        "future_start": false,
+        "invoice_ids": []
+      },
+      {
+        "contract_id": 7,
+        "reference": "M-MAI",
+        "start_date": "2026-05-01",
+        "source_document_id": 107,
+        "amount_recorded": "250.00",
+        "net_invoiced_ht": null,
+        "future_start": true,
+        "invoice_ids": []
+      }
+    ],
+    "company_unassigned_cost": null,
+    "excluded_cost_lines": {
+      "capital_or_stock_not_selected": [
+        {
+          "line_id": 105,
+          "entry_id": 103,
+          "account_id": 13,
+          "amount": "500.00",
+          "project_id": 1
+        },
+        {
+          "line_id": 106,
+          "entry_id": 103,
+          "account_id": 12,
+          "amount": "-500.00",
+          "project_id": 1
+        },
+        {
+          "line_id": 108,
+          "entry_id": 104,
+          "account_id": 13,
+          "amount": "-20.00",
+          "project_id": 1
+        }
+      ],
+      "expense_with_capital_or_stock_review": [
+        {
+          "line_id": 107,
+          "entry_id": 104,
+          "account_id": 5,
+          "amount": "20.00",
+          "project_id": 1
+        }
+      ],
+      "explicitly_excluded": [
+        {
+          "line_id": 109,
+          "entry_id": 105,
+          "account_id": 15,
+          "amount": "12.00",
+          "project_id": 1
+        }
+      ]
+    },
+    "operation_issues": [
+      {
+        "kind": "missing_contract_amount",
+        "id": 2
+      }
+    ],
+    "class7_net_credit": "170.00",
+    "class6_net_debit": "162.00",
+    "class7_line_ids": [
+      2,
+      7,
+      10
+    ],
+    "class6_line_ids": [
+      17,
+      107,
+      109,
+      113
+    ],
+    "period_class6_budget": "75.00",
+    "cost_report_sha256": "e19a31467324116742bf00dfc5c4aa909d0fdc11a06ce73a48b1ccc71e02f1f3",
+    "operations_sha256": "20005f61d8c77f60005c668e3188a756301f1d66dbe3dd604f3ba3252d86c30a",
+    "future_contracts_sha256": "3343b11e8c217febb2e62d21929f04ca8ce0c5ce21fd361f5f0f3e4e8fdf99e2",
+    "monthly_budget_sha256": "54b67722f90bd07d9f0ecd78b44e07dcb7ebae48cc6d8e87dd01d751365cceff",
+    "source_scope": "current validated records, not historical status; selected months and cost policy, not full project life",
+    "sha256": "4c3633036e4faff8820003e65f855c638a3d03766e1b0ce17da5e38c5079d4f3"
+  },
+  "contract_estimates": [
+    {
+      "contract_id": 1,
+      "reference": "M-001",
+      "start_date": "2026-01-01",
+      "source_document_id": 101,
+      "amount_recorded": "500.00",
+      "net_invoiced_ht": "80.00",
+      "future_start": false,
+      "invoice_ids": [
+        2
+      ],
+      "commitment_confirmed": true,
+      "amount_basis": "HT",
+      "remaining_cost": "420.00",
+      "remaining_to_invoice_ht": "420.00",
+      "over_invoiced_ht": "0.00",
+      "reason": "Estimation de charge restante verifiee dans la simulation"
+    },
+    {
+      "contract_id": 2,
+      "reference": "M-002",
+      "start_date": "2026-02-01",
+      "source_document_id": 102,
+      "amount_recorded": null,
+      "net_invoiced_ht": "0.00",
+      "future_start": false,
+      "invoice_ids": [],
+      "commitment_confirmed": false,
+      "amount_basis": "unknown",
+      "remaining_cost": "50.00",
+      "remaining_to_invoice_ht": null,
+      "over_invoiced_ht": null,
+      "reason": "Montant contractuel a regulariser"
+    },
+    {
+      "contract_id": 4,
+      "reference": "M-FUTURE",
+      "start_date": "2026-04-01",
+      "source_document_id": null,
+      "amount_recorded": "800.00",
+      "net_invoiced_ht": "0.00",
+      "future_start": false,
+      "invoice_ids": [],
+      "commitment_confirmed": false,
+      "amount_basis": "unknown",
+      "remaining_cost": "200.00",
+      "remaining_to_invoice_ht": null,
+      "over_invoiced_ht": null,
+      "reason": "Marche de perimetre futur sans preuve de signature"
+    },
+    {
+      "contract_id": 7,
+      "reference": "M-MAI",
+      "start_date": "2026-05-01",
+      "source_document_id": 107,
+      "amount_recorded": "250.00",
+      "net_invoiced_ht": null,
+      "future_start": true,
+      "invoice_ids": [],
+      "commitment_confirmed": true,
+      "amount_basis": "HT",
+      "remaining_cost": "250.00",
+      "remaining_to_invoice_ht": null,
+      "over_invoiced_ht": null,
+      "reason": "Marche debut futur dans la simulation"
+    }
+  ],
+  "other_estimates": [
+    {
+      "category": "administratif",
+      "to_engage": "0.00",
+      "other_remaining": "0.00",
+      "reason": "Hypothese explicite pour la recette"
+    },
+    {
+      "category": "autre",
+      "to_engage": "0.00",
+      "other_remaining": "0.00",
+      "reason": "Hypothese explicite pour la recette"
+    },
+    {
+      "category": "construction",
+      "to_engage": "0.00",
+      "other_remaining": "0.00",
+      "reason": "Hypothese explicite pour la recette"
+    },
+    {
+      "category": "etudes",
+      "to_engage": "0.00",
+      "other_remaining": "0.00",
+      "reason": "Hypothese explicite pour la recette"
+    },
+    {
+      "category": "financement",
+      "to_engage": "0.00",
+      "other_remaining": "0.00",
+      "reason": "Hypothese explicite pour la recette"
+    },
+    {
+      "category": "indirect",
+      "to_engage": "0.00",
+      "other_remaining": "30.01",
+      "reason": "Hypothese explicite pour la recette"
+    },
+    {
+      "category": "terrain",
+      "to_engage": "0.00",
+      "other_remaining": "0.00",
+      "reason": "Hypothese explicite pour la recette"
+    },
+    {
+      "category": "vrd",
+      "to_engage": "100.00",
+      "other_remaining": "0.00",
+      "reason": "Hypothese explicite pour la recette"
+    }
+  ],
+  "unit_estimates": [
+    {
+      "key": "1",
+      "label": "A-01",
+      "weight": "60",
+      "actual_cost": "478.66",
+      "remaining_cost": "420.00",
+      "eac": "898.66",
+      "revenue_ht": "1200.00",
+      "margin": "301.34",
+      "margin_pct": "25.11"
+    },
+    {
+      "key": "2",
+      "label": "A-02",
+      "weight": "90",
+      "actual_cost": "718.00",
+      "remaining_cost": "630.01",
+      "eac": "1348.01",
+      "revenue_ht": "1800.00",
+      "margin": "451.99",
+      "margin_pct": "25.11"
+    }
+  ],
+  "metrics": {
+    "actual_selected_cost": "1196.66",
+    "contract_remaining_cost": "920.00",
+    "confirmed_commitment_remaining_cost": "670.00",
+    "unconfirmed_contract_remaining_cost": "250.00",
+    "additional_to_engage": "100.00",
+    "other_remaining_cost": "30.01",
+    "remaining_cost": "1050.01",
+    "cost_at_completion": "2246.67",
+    "budget_total_manual": "2200.00",
+    "cost_variance": "46.67",
+    "cost_variance_pct": "2.12",
+    "remaining_to_invoice_ht": null,
+    "known_remaining_to_invoice_ht": "420.00",
+    "revenue_at_completion_ht": "3000.00",
+    "forecast_margin": "753.33",
+    "forecast_margin_pct": "25.11",
+    "realized_margin": null
+  },
+  "issues": [
+    {
+      "kind": "commitment_not_confirmed",
+      "contract_id": 2
+    },
+    {
+      "kind": "contract_balance_not_comparable",
+      "contract_id": 2
+    },
+    {
+      "kind": "commitment_not_confirmed",
+      "contract_id": 4
+    },
+    {
+      "kind": "contract_balance_not_comparable",
+      "contract_id": 4
+    },
+    {
+      "kind": "contract_balance_not_comparable",
+      "contract_id": 7
+    },
+    {
+      "kind": "future_start_contract",
+      "contract_id": 7
+    },
+    {
+      "kind": "excluded_cost_lines_review"
+    },
+    {
+      "kind": "unit_scope_review",
+      "issues": [
+        {
+          "kind": "unit_excluded",
+          "unit_id": 3
+        }
+      ]
+    }
+  ],
+  "forecast_basis": "manual incremental cost and HT revenue estimates, no certified full-life coverage",
+  "cost_scope_certified": false,
+  "realized_margin_certified": false,
+  "assumptions_persisted": false,
+  "production_authorized": false,
+  "postgresql_runtime_verified": false,
+  "assumptions_sha256": "2d6b4e34129abbf88eee910ed4e012292367ea81e5f15a550eb44582e465b169",
+  "sha256": "b57417e85920449b9fd0ced37791343f2b7b29b942abd8a351f8355de4227eb6"
+}

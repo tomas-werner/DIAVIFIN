@@ -1,0 +1,9 @@
+{
+  "kind": "invoice",
+  "source_id": 1,
+  "journal_id": 1,
+  "party_account_id": 1,
+  "tax_account_id": 6,
+  "payment_purpose": "settlement",
+  "confirm_no_duplicate": true
+}

@@ -365,6 +365,45 @@ def export(fmt: Literal['xlsx','docx','pptx'],report:Report):
 from backend.collaboration import router as collaboration_router
 from backend import financial_server  # Register RC3 routes before inclusion.
 app.include_router(collaboration_router)
+from backend.remote_grid import router as remote_grid_router
+app.include_router(remote_grid_router)
+from backend.integration_center import router as integration_center_router
+app.include_router(integration_center_router)
+
+@app.get('/workspace/{workspace_id}/integration-center', include_in_schema=False)
+def integration_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'integration_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.workbench import router as workbench_router
+app.include_router(workbench_router)
+
+@app.get('/workspace/{workspace_id}/workbench', include_in_schema=False)
+def workbench_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'workbench.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.form_center import router as form_center_router
+app.include_router(form_center_router)
+
+@app.get('/workspace/{workspace_id}/form-center', include_in_schema=False)
+def form_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'form_center.html', media_type='text/html; charset=utf-8')
+
+from backend.grid_preferences import router as grid_preferences_router
+app.include_router(grid_preferences_router)
+
+@app.get('/workspace/{workspace_id}/remote-grid', include_in_schema=False)
+def remote_grid_page(workspace_id: str):
+    return FileResponse(ROOT/'frontend'/'remote_grid.html', media_type='text/html; charset=utf-8')
+
 from backend.write_access import router as write_policy_router
 app.include_router(write_policy_router)
 from backend.read_access import router as read_policy_router
@@ -489,6 +528,46 @@ app.include_router(estate_router)
 @app.get('/workspace/{workspace_id}/real-estate')
 def real_estate_page(workspace_id: str):
     return FileResponse(ROOT/'frontend'/'real_estate.html', media_type='text/html; charset=utf-8')
+
+from backend.finance_center import router as finance_center_router
+app.include_router(finance_center_router)
+
+@app.get('/workspace/{workspace_id}/finance-center', include_in_schema=False)
+def finance_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'finance_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.management_center import router as management_center_router
+app.include_router(management_center_router)
+
+@app.get('/workspace/{workspace_id}/management-center', include_in_schema=False)
+def management_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'management_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.commercial_center import router as commercial_center_router
+app.include_router(commercial_center_router)
+
+@app.get('/workspace/{workspace_id}/commercial-center', include_in_schema=False)
+def commercial_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'commercial_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.accounting_center import router as accounting_center_router
+app.include_router(accounting_center_router)
+
+@app.get('/workspace/{workspace_id}/accounting-center', include_in_schema=False)
+def accounting_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'accounting_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
 from backend.accounting_ledger import router as ledger_router
 app.include_router(ledger_router)

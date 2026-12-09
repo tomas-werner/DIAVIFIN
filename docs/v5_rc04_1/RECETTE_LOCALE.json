@@ -1,0 +1,104 @@
+{
+  "version": "5.0 RC04.1",
+  "passed_scripts": 11,
+  "total_scripts": 11,
+  "new_api_checks": 30,
+  "new_browser_checks": 18,
+  "accounting_destinations": 12,
+  "year_preserving_ledger_links": 5,
+  "source_files": 1448,
+  "new_files": 6,
+  "historical_files_identical": 1443,
+  "modified_historical_files": [
+    "backend/server.py",
+    "frontend/accounting_ledger.html",
+    "frontend/collaboration.html",
+    "frontend/form_center.html"
+  ],
+  "manifest_updated": true,
+  "deleted_files": 0,
+  "total_files": 1454,
+  "tests": [
+    {
+      "script": "test_accounting_center_rc041.py",
+      "returncode": 0,
+      "seconds": 5.59,
+      "stdout_tail": "PASS RC04.1 API: 30 checks; anonymous /api/collab/workspaces/67906641-d2f3-476a-b19a-85900db5cd37/accounting-center, outside /api/collab/workspaces/67906641-d2f3-476a-b19a-85900db5cd37/accounting-center, anonymous /workspace/67906641-d2f3-476a-b19a-85900db5cd37/accounting-center, outside /workspace/67906641-d2f3-476a-b19a-85900db5cd37/accounting-center, authorized page, collaboration link, no-store, latest year, statuses, legacy excluded, approved only, account count, closing sums, exact balance gaps, per period, scope not certified, data minimization, registered windows, viewer access, no new write endpoint, year isolation, closed period, invalid year, read keeps revision, viewer cannot submit, editor submits, updated counts and unchanged approved totals, filtered API, filtered page, filtered reader preserved\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "smoke_accounting_center_rc041.py",
+      "returncode": 0,
+      "seconds": 9.85,
+      "stdout_tail": "PASS RC04.1 Chromium: 18 checks; navigation from collaboration, real API data, balance scope, 12 destinations, desktop no overflow, closed period shown, selected year link, correct year in ledger, return preserves year, journal shows draft, submission reflected in center, mobile no overflow, dark mobile no overflow, form center crosslink, viewer cockpit, viewer no transitions, revocation clears old data, no JS errors\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_form_center_rc04.py",
+      "returncode": 0,
+      "seconds": 5.81,
+      "stdout_tail": "PASS RC04 API: 30 checks; anonymous form-center, outside form-center, anonymous form-center, outside form-center, page authenticated, entry in collaboration page, 115 standard forms, 1645 reference fields, 8 missing definitions and 52 fields, 6 pilot draft forms, 42 specialized links, no production or normalized access, no source data in catalogue, read unchanged revision, reference projection matches, correct project field rights, financial year selection, permanent project, all explicit destinations registered, FP&A routes retain pilot engine, viewer read-only, project read through grid, viewer rejected write, editor write, readback, stale revision rejected, policy restriction immediate, filtered API denied, filtered page denied, filtered original route preserved\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "smoke_form_center_rc04.py",
+      "returncode": 0,
+      "seconds": 9.42,
+      "stdout_tail": "PASS RC04 Chromium: 14 checks; catalogue from collaboration, desktop fits, accent-insensitive search, field table and permissions, exact deep link, pilot write from linked window, six editable forms, fpa specialized link, year in query, mobile fits, dark mobile fits, viewer no draft actions, filtered denied page, no page errors\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_accounting_ledger_rc22.py",
+      "returncode": 0,
+      "seconds": 6.35,
+      "stdout_tail": "PASS RC22: draft, double entry, compound counterparties, atomic review/post, exact reversal, AN, closed period, stale revision, generic bypass, filtered access and CSV.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_accounting_proposals_rc271.py",
+      "returncode": 0,
+      "seconds": 6.33,
+      "stdout_tail": "PASS RC27.1: approved sources, sale/purchase/credit/payment/advance, explicit TVA, exact cents, revisions, digest, duplicate prevention, immutable provenance, stale source, human review and permissions.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_accounting_reference_rc272.py",
+      "returncode": 0,
+      "seconds": 7.1,
+      "stdout_tail": "PASS RC27.2: versioned profiles, date bounds, explicit rule selection, rate arithmetic, credit signs, mapping freshness, scope and roles, forged/changed/deleted receipt rejection, restore, no posting.\nPASS RC27.2 handoff: complete documented mapping, protected rules, RC15 Bilan/CPC/ESG draft, stale reference rejection and restore.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_closing_review_rc274.py",
+      "returncode": 0,
+      "seconds": 5.72,
+      "stdout_tail": "PASS RC27.4: cutoff, independent reference, pending and stale control, frozen balance, RC15 43 rubrics, RAN preparation, access and restore.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_closing_operations_rc275.py",
+      "returncode": 0,
+      "seconds": 5.81,
+      "stdout_tail": "PASS RC27.5: adjustment sign, source distinction, duplicate, workflow, RAN postclosing, annual variation, access, restore.\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_read_access_rc6.py",
+      "returncode": 0,
+      "seconds": 4.3,
+      "stdout_tail": "PASS RC6: filtered fields only, approved-only, forbidden derived/raw APIs, role/revocation/strict mode, nested/long values omitted, restoration and additive schema checks (SQLite).\n",
+      "stderr_tail": ""
+    },
+    {
+      "script": "test_normalized_ledger_report_v5alpha.py",
+      "returncode": 0,
+      "seconds": 1.25,
+      "stdout_tail": "PASS offline: 37 invalid requests/readbacks rejected; cents, reconciliation, isolation mocks and SQL static contract.\n",
+      "stderr_tail": ""
+    }
+  ],
+  "test_scope": "Synthetic SQLite and Chromium with local FastAPI TestClient transport; direct browser network unavailable; no live HTTP/TLS, Neon or physical PostgreSQL verification. The accounting cockpit uses the existing historical pilot ledger, not the normalized RC02/RC03 engines. No schema change.",
+  "physical_postgresql_verified": false,
+  "v5_normalized_runtime_connected": false,
+  "production_authorized": false
+}
