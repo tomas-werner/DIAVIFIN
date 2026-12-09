@@ -41,16 +41,16 @@ def encrypt_dump(src, dst, key):
     header = MAGIC + secrets.token_bytes(12)
     cipher = Cipher(algorithms.AES(key), modes.GCM(header[-12:])).encryptor()
     cipher.authenticate_additional_data(header)
-    with _write(dst) as out:
-        try:
-            with src.open('rb') as f:
-                out.write(header)
-                for chunk in iter(lambda: f.read(CHUNK), b''):
-                    out.write(cipher.update(chunk))
-                out.write(cipher.finalize()); out.write(cipher.tag)
-                out.flush(); os.fsync(out.fileno())
-        except BaseException:
-            dst.unlink(missing_ok=True); raise
+    out = _write(dst)  # Exclusive creation: never clean up a destination we did not create.
+    try:
+        with out, src.open('rb') as f:
+            out.write(header)
+            for chunk in iter(lambda: f.read(CHUNK), b''):
+                out.write(cipher.update(chunk))
+            out.write(cipher.finalize()); out.write(cipher.tag)
+            out.flush(); os.fsync(out.fileno())
+    except BaseException:
+        dst.unlink(missing_ok=True); raise
 
 
 def decrypt_dump(src, dst, key):
@@ -64,8 +64,9 @@ def decrypt_dump(src, dst, key):
         f.seek(-16, 2); tag = f.read(16); f.seek(len(header))
         cipher = Cipher(algorithms.AES(key), modes.GCM(header[-12:], tag)).decryptor()
         cipher.authenticate_additional_data(header)
+        out = _write(dst)  # On FileExistsError, preserve the pre-existing file.
         try:
-            with _write(dst) as out:
+            with out:
                 while remaining:
                     b = f.read(min(CHUNK, remaining))
                     if not b: raise ValueError('Truncated dump.')
