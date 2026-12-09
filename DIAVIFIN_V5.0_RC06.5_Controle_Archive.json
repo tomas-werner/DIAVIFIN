@@ -1,0 +1,31 @@
+{
+  "archive": "DIAVIFIN_V5.0_RC06.5_Projet_Cumulatif.zip",
+  "files": 1559,
+  "identical_historical_files": 1541,
+  "added_files": [
+    "LISEZ_MOI_V5_RC06_5.md",
+    "docs/v5_rc06_5/DIAGNOSTIC.html",
+    "docs/v5_rc06_5/RECETTE_LOCALE.json",
+    "integrations/neutral/v5_rc065_setup/00_DIAGNOSTIC_NEON.sql",
+    "integrations/neutral/v5_rc065_setup/01_INSTALLATION_CUMULATIVE_RECETTE.sql",
+    "integrations/neutral/v5_rc065_setup/02_CONTROLE_STRUCTURE_162_TABLES.sql",
+    "integrations/neutral/v5_rc065_setup/03_CONTROLE_DROITS_RLS.sql",
+    "integrations/neutral/v5_rc065_setup/CONFIG_BACKUP.example",
+    "integrations/neutral/v5_rc065_setup/GUIDE_NEON_CLOUDINARY.md",
+    "integrations/neutral/v5_rc065_setup/RAPPORT_VERIFICATIONS.json",
+    "tests/test_backup_rc065.py",
+    "tools/v5_rc065_documents.py",
+    "tools/v5_rc065_freeze.py",
+    "tools/v5_rc065_pg.py",
+    "tools/v5_rc065_remote.py"
+  ],
+  "modified_files": [
+    "README.md",
+    "SHA256SUMS.txt",
+    "tools/package_release.py"
+  ],
+  "removed_files": [],
+  "archive_sha256": "882079299d80fc1cf90354ca28c7622dc3a1882a0d0b1fcf304bdc68d30112bc",
+  "size_bytes": 18333962,
+  "manifest_verified": true
+}

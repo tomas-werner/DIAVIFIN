@@ -1,0 +1,86 @@
+{
+  "version": "5.0 RC06.5",
+  "scope": "synthetic local recipe; remote and PostgreSQL client command substitutes",
+  "date": "2026-12-09",
+  "source_archive": "DIAVIFIN_V5.0_RC06.4_Projet_Cumulatif.zip",
+  "source_sha256": "7f30360473fd873b36a1eea53c5ac8406a6b0808705fafe23408061ba70d379b",
+  "new_unittest_cases_passed": 2,
+  "scripts_passed": 8,
+  "scripts_failed": 0,
+  "pilot_fixture": {
+    "persistent_tables_compared": 18,
+    "source_rows": 11,
+    "encrypted_archive_bytes": 188464,
+    "remote_test_part_bytes": 65536,
+    "parts": 3,
+    "documents_restored": 1,
+    "sessions_revoked": 1,
+    "tables_changed_detected": 5
+  },
+  "pg_fixture": {
+    "encryption_roundtrip_bytes": 2097157,
+    "client_commands_simulated": 12,
+    "physical_connections": 0
+  },
+  "dependencies_available": {
+    "pg_dump": false,
+    "pg_restore": false,
+    "psql": false,
+    "cloudinary": false,
+    "psycopg": false
+  },
+  "actual_neon_connection": false,
+  "actual_cloudinary_connection": false,
+  "automatic_scheduling_enabled": false,
+  "production_authorized": false,
+  "tests": [
+    {
+      "script": "test_backup_rc065.py",
+      "returncode": 0,
+      "seconds": 3.24,
+      "output_tail": "{\"pg_command_calls_simulated\": 12, \"pg_physical_connections\": 0, \"encrypted_dump_roundtrip_bytes\": 2097157}\n{\"pilot_tables\": 18, \"pilot_source_rows\": 11, \"remote_parts_test_64KiB\": 3, \"archive_bytes\": 188464, \"documents_restored\": 1, \"sessions_revoked\": 1, \"changed_tables_detected\": 5}\n\ntest_pg_encryption_guards_and_native_command_contract (__main__.BackupTests.test_pg_encryption_guards_and_native_command_contract) ... ok\ntest_pilot_remote_recovery_and_freeze (__main__.BackupTests.test_pilot_remote_recovery_and_freeze) ... ok\n\n----------------------------------------------------------------------\nRan 2 tests in 0.732s\n\nOK\n"
+    },
+    {
+      "script": "test_encrypted_backup.py",
+      "returncode": 0,
+      "seconds": 2.51,
+      "output_tail": "PASS RC4 encrypted full backup: actual vault blob and metadata, independent keys, tag validation, tamper rejection, original intact, sessions revoked, no overwrite.\n\n"
+    },
+    {
+      "script": "test_backup_job_rc303.py",
+      "returncode": 0,
+      "seconds": 3.64,
+      "output_tail": "PASS RC30.3 encrypted backup job {\"backup_ms\": 9.2, \"bytes\": 311344, \"elapsed_ms\": 32.5, \"restore_and_verify_ms\": 22.8, \"revoked_sessions\": 5, \"tables_checked\": 19}\n\n"
+    },
+    {
+      "script": "test_cloud_backup_rc325a.py",
+      "returncode": 0,
+      "seconds": 2.86,
+      "output_tail": "\n..\n----------------------------------------------------------------------\nRan 2 tests in 0.640s\n\nOK\n"
+    },
+    {
+      "script": "test_cloud_vault_rc325a.py",
+      "returncode": 0,
+      "seconds": 2.42,
+      "output_tail": "\n.\n----------------------------------------------------------------------\nRan 1 test in 0.350s\n\nOK\n"
+    },
+    {
+      "script": "test_document_vault.py",
+      "returncode": 0,
+      "seconds": 3.09,
+      "output_tail": "PASS RC2 vault: scope, roles, saved record, bounded raw upload, key, AES-GCM, SHA-256, dedupe, withdrawal, audit, backup/restore and tamper rejection.\n\n"
+    },
+    {
+      "script": "test_recovery_drill_rc20.py",
+      "returncode": 0,
+      "seconds": 3.12,
+      "output_tail": "PASS RC20 isolated recovery {'scope': 'offline_synthetic_sqlite_drill', 'backup_bytes': 213040, 'backup_ms': 6.4, 'restore_and_verify_ms': 17.8, 'revoked_sessions': 5, 'tables_checked': 19, 'integrity_verified': True, 'production_authorized': False, 'source_unchanged': True, 'temporary_candidate_removed': True, 'elapsed_ms': 25.1}\n\n"
+    },
+    {
+      "script": "test_readback_rc064.py",
+      "returncode": 0,
+      "seconds": 4.8,
+      "output_tail": "PASS injected corruptions rejected with atomic rollback: 17\nRC064_READBACK={\"business_rows\": 45, \"credit\": \"1200\", \"debit\": \"1200\", \"engine\": \"sqlite\", \"full_migration\": false, \"ledger_rows\": 4, \"production_authorized\": false, \"references_checked\": 84, \"scope\": \"synthetic_projection_only\", \"source_rows_preserved_outside_projection\": 8, \"values_checked\": 457}\nPASS SQLite adapter: actual extension and ledger readback, forced rollback, no official entry\nRC064_CHECKS=[\"exact decimal\", \"decimal drift rejected\", \"float not exact\", \"bool not int\", \"null not empty\", \"leading zeros not dropped\", \"sqlite bool representation\", \"postgres bool strict\", \"nested exact values\", \"remote refused\", \"wrong database refused\", \"business rows verified\", \"exact 1 entry 3 lines\", \"values and links verified\", \"no migration authorization\", \"corruption: UPDATE pilot_bridge.source_map source_status\", \"corruption: UPDATE operations.invoice_line gross_amount\", \"corruption: UPDATE operations.invoice_line invoice_id\", \"corruption: UPDATE ledger_projection.line debit\", \"corruption: UPDATE core.company legal_name\", \"injected changes rolled back\", \"source immutable\"]\nPASS RC06.4 independent source-to-target readback; engine=sqlite\n\n"
+    }
+  ]
+}
