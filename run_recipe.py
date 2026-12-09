@@ -78,14 +78,16 @@ def run_one(item,timeout):
 
 def main():
  if not __debug__:raise RuntimeError('Run without Python optimization: test assertions are required')
- p=argparse.ArgumentParser();p.add_argument('--browser',action='store_true');p.add_argument('--browser-only',action='store_true',help='Run the browser suite without repeating local scripts');p.add_argument('--only',action='append',default=[],help='Run named scripts only; partial evidence, never full acceptance');p.add_argument('--network-browser',action='store_true',help='Also run real loopback Chromium navigation; requires a permitted target host');p.add_argument('--private-mpi',action='store_true',help='Explicit opt-in to isolated private MPI fixture tests; never use public CI');p.add_argument('--timeout',type=int,default=120);p.add_argument('--jobs',type=int,default=1);p.add_argument('--report',type=Path);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--browser',action='store_true');p.add_argument('--browser-only',action='store_true',help='Run the browser suite without repeating local scripts');p.add_argument('--only',action='append',default=[],help='Run named scripts only; partial evidence, never full acceptance');p.add_argument('--network-browser',action='store_true',help='Also run real loopback Chromium navigation; requires a permitted target host');p.add_argument('--public-recipe',action='store_true',help='Neutral CI only; historical workbook not certified');p.add_argument('--private-mpi',action='store_true',help='Explicit opt-in to isolated private MPI fixture tests; never use public CI');p.add_argument('--timeout',type=int,default=120);p.add_argument('--jobs',type=int,default=1);p.add_argument('--report',type=Path);a=p.parse_args()
  if not 1<=a.jobs<=4 or not 10<=a.timeout<=600:p.error('jobs 1..4, timeout 10..600 seconds')
  if a.browser_only:a.browser=True
  if a.browser and a.jobs!=1:p.error('Browser suite writes screenshots; use --jobs 1')
  if a.network_browser and not a.browser:p.error('--network-browser requires --browser')
+ if a.public_recipe and a.private_mpi:p.error('Public recipe cannot include private MPI')
  if a.private_mpi and not (ROOT/'private'/'mpi_workspace.json').is_file():p.error('Private MPI fixture unavailable')
  if a.report and a.report.exists():p.error('Report already exists; choose a new file')
- tests=[(['node','tests/'+f],f) for f in JS]+[([sys.executable,'tests/'+f],f) for f in PY+(PRIVATE_PY if a.private_mpi else [])+(UI if a.browser else [])+(PRIVATE_UI if a.browser and a.private_mpi else [])+(['smoke_shared_browser.py'] if a.network_browser else [])];results=[]
+ py=[('test_public_recipe_rc072.py' if f=='test_patrimoine_v5rc01.py' else f) for f in PY] if a.public_recipe else PY
+ tests=[(['node','tests/'+f],f) for f in JS]+[([sys.executable,'tests/'+f],f) for f in py+(PRIVATE_PY if a.private_mpi else [])+(UI if a.browser else [])+(PRIVATE_UI if a.browser and a.private_mpi else [])+(['smoke_shared_browser.py'] if a.network_browser else [])];results=[]
  if a.browser_only:tests=[item for item in tests if item[1] in UI+PRIVATE_UI+['smoke_shared_browser.py']]
  if a.only:
   if len(set(a.only))!=len(a.only) or not set(a.only)<={f for _,f in tests}:p.error('Unknown or repeated script selection')
@@ -96,6 +98,10 @@ def main():
    if item['status']!='passed':print(log[-8000:],flush=True)
  manifest=ROOT/'SHA256SUMS.txt'
  report={'scope':'isolated_partial_recipe' if a.only else ('isolated_browser_recipe' if a.browser_only else 'isolated_local_recipe'),'private_mpi_included':a.private_mpi,'browser_included':a.browser,'network_browser_included':a.network_browser,'explicit_skip_count':sum(len(r['explicit_skips']) for r in results),'linux_backup_recipe_included':sys.platform.startswith('linux'),'version':RECIPE_VERSION,'build':RELEASE,'finished_utc':datetime.now(timezone.utc).isoformat(),'manifest_sha256':hashlib.sha256(manifest.read_bytes()).hexdigest() if manifest.is_file() else None,'passed':sum(r['status']=='passed' for r in results),'total':len(results),'results':results,'postgresql_executed':False,'production_authorized':False}
+ if a.public_recipe:
+  report['scope']='isolated_public_partial_recipe' if a.only else ('isolated_public_browser_recipe' if a.browser_only else 'isolated_public_local_recipe')
+  report['historical_register_verified']=False
+  report['excluded_full_release_checks']=['test_patrimoine_v5rc01.py']
  print(f"\n{report['passed']}/{report['total']} scripts completed successfully.",flush=True)
  if a.report:
   with a.report.open('x',encoding='utf-8') as f:json.dump(report,f,ensure_ascii=False,indent=2);f.write('\n')

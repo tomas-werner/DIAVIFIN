@@ -80,7 +80,7 @@ class ProjectConfigTests(unittest.TestCase):
             p=Path(td)
             for name in ('.env','.env.local.example','test.env','dummy.key'):(p/name).write_text('FAKE=synthetic\n')
             (p/'secrets').mkdir();(p/'secrets'/'reader.json').write_text('{}')
-            files={f.as_posix() for f in safe_files()}
+            files={f.as_posix() for f in safe_files(public_recipe=True)}
             self.assertIn('.env.example',files);self.assertIn('.env.neon.example',files)
             self.assertFalse(any(f.startswith(p.relative_to(ROOT).as_posix()+'/') for f in files))
 

@@ -4,7 +4,7 @@ This detects damage and accidental omissions, not a maliciously re-signed releas
 from pathlib import Path, PurePosixPath
 import argparse, hashlib, json, re, sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.package_release import ROOT, safe_files, private_files
+from tools.package_release import ROOT, REGISTRY_PATH, safe_files, private_files
 
 
 def verify_manifest(root, expected_paths):
@@ -27,8 +27,12 @@ def verify_manifest(root, expected_paths):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--private',action='store_true',help='Verify exact confidential MPI release manifest');args=p.parse_args()
-    try:print(json.dumps(verify_manifest(ROOT,{f.as_posix() for f in safe_files()+(private_files() if args.private else [])}),indent=2));return 0
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--private',action='store_true',help='Verify exact confidential MPI release manifest');p.add_argument('--public-recipe',action='store_true',help='Verify neutral CI archive, not the full historical release');args=p.parse_args()
+    try:
+        if args.public_recipe and (args.private or (ROOT/REGISTRY_PATH).exists() or (ROOT/'private').exists()):raise ValueError('Private assets in public recipe')
+        result=verify_manifest(ROOT,{f.as_posix() for f in safe_files(public_recipe=args.public_recipe)+(private_files() if args.private else [])})
+        result['scope']='public_recipe' if args.public_recipe else 'full_release'
+        print(json.dumps(result,indent=2));return 0
     except Exception as exc:print(json.dumps({'verified':False,'error_type':type(exc).__name__}));return 1
 
 if __name__=='__main__':raise SystemExit(main())

@@ -289,19 +289,26 @@ ROOT_NAMES.add('LISEZ_MOI_V5_RC06_4.md')
 REQUIRED.update({'LISEZ_MOI_V5_RC06_4.md','tools/v5_rc064_reconcile.py','tools/v5_rc064_recipe.py','tests/test_readback_rc064.py','tests/test_recipe_rc064.py','docs/v5_rc06_4/RECETTE_LOCALE.json','docs/v5_rc06_4/RECETTE_POSTGRESQL.json','docs/v5_rc06_4/DIAGNOSTIC.html'})
 ROOT_NAMES.add('LISEZ_MOI_V5_RC06_5.md')
 REQUIRED.update({'LISEZ_MOI_V5_RC06_5.md','tools/v5_rc065_pg.py','tools/v5_rc065_remote.py','tools/v5_rc065_freeze.py','tools/v5_rc065_documents.py','tests/test_backup_rc065.py','docs/v5_rc06_5/RECETTE_LOCALE.json','docs/v5_rc06_5/DIAGNOSTIC.html','integrations/neutral/v5_rc065_setup/00_DIAGNOSTIC_NEON.sql','integrations/neutral/v5_rc065_setup/01_INSTALLATION_CUMULATIVE_RECETTE.sql','integrations/neutral/v5_rc065_setup/02_CONTROLE_STRUCTURE_162_TABLES.sql','integrations/neutral/v5_rc065_setup/03_CONTROLE_DROITS_RLS.sql','integrations/neutral/v5_rc065_setup/CONFIG_BACKUP.example','integrations/neutral/v5_rc065_setup/GUIDE_NEON_CLOUDINARY.md','integrations/neutral/v5_rc065_setup/RAPPORT_VERIFICATIONS.json'})
-def safe_files():
+REGISTRY_PATH = 'docs/patrimoine/Registre_Existant_2026-12-08.xlsx'
+REGISTRY_SHA256 = '424400a395b94c48eb8985850d31a58ee05af8ef17ecab3e347bbed83c2274de'
+REQUIRED.update({'tools/prepare_public_recipe.py','tests/test_public_recipe_rc072.py','docs/v5_rc07_1/RECETTE_PUBLIQUE.md'})
+
+def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):
         if not p.is_file() or p.is_symlink():continue
         r=p.relative_to(ROOT);parts=r.parts
+        if public_recipe and r.as_posix()==REGISTRY_PATH:continue
         if any(x in EXCLUDED for x in parts):continue
         if any(x=='.env' or x.startswith('.env.') or x.endswith('.env') for x in parts) and r.as_posix() not in {'.env.example','.env.neon.example'}:continue
         if len(parts)==1:
             if p.name in ROOT_NAMES or p.suffix in {'.bat','.sh'}:files.append(r)
         elif parts[0] in DIRS:
             if p.suffix in EXTS or r.as_posix() in RC01_ASSETS or r.as_posix() in {'integrations/neutral/sage_return_v4.csv','integrations/neutral/v5_preflight/03_RECETTE_115_FORMULAIRES.csv','integrations/neutral/v5_chart_batch/01_PLAN_FICTIF.csv'} or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt','requirements-cloud.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh'}):files.append(r)
-    names={x.as_posix() for x in files};missing=REQUIRED-names
+    names={x.as_posix() for x in files};missing=(REQUIRED-({REGISTRY_PATH} if public_recipe else set()))-names
     if missing:raise RuntimeError('Missing release assets: '+', '.join(sorted(missing)))
+    if not public_recipe and hashlib.sha256((ROOT/REGISTRY_PATH).read_bytes()).hexdigest()!=REGISTRY_SHA256:
+        raise RuntimeError('Historical register checksum mismatch')
     return sorted(files,key=lambda p:p.as_posix())
 PRIVATE_REQUIRED={'DIAVIFIN_MPI.html','private/mpi 2023.txt','private/mpi 2024.txt','private/mpi 2025.txt','private/mpi 2026.txt','private/mpi_rc24_load.sql','private/mpi_workspace.json'}
 def private_files():
@@ -310,8 +317,9 @@ def private_files():
         f=ROOT/p
         if not f.is_file() or any(q.is_symlink() for q in [f,*f.parents] if q==ROOT or ROOT in q.parents):raise RuntimeError('Missing or linked private asset: '+str(p))
     return paths
-def package(output,include_private=False):
-    files=sorted(safe_files()+(private_files() if include_private else []),key=lambda p:p.as_posix());prefix='DIAVIFIN_V4_RC22'
+def package(output,include_private=False,public_recipe=False):
+    if public_recipe and include_private:raise ValueError('Public recipe cannot contain private data')
+    files=sorted(safe_files(public_recipe=public_recipe)+(private_files() if include_private else []),key=lambda p:p.as_posix());prefix='DIAVIFIN_V4_RC22'
     manifest=''.join(hashlib.sha256((ROOT/p).read_bytes()).hexdigest()+'  '+p.as_posix()+'\n' for p in files)
     with ZipFile(output,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
         for p in files:z.write(ROOT/p,prefix+'/'+p.as_posix())
@@ -322,7 +330,8 @@ def package(output,include_private=False):
             if z.read(prefix+'/'+p.as_posix())!=(ROOT/p).read_bytes():raise RuntimeError('Content mismatch: '+str(p))
         print(f'Archive verified: {len(z.namelist())} files, {output.stat().st_size} bytes; SHA256 manifest included')
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--output',type=Path);a.add_argument('--check-only',action='store_true');a.add_argument('--include-private',action='store_true',help='Include confidential MPI seed and exact source allowlist; never distribute publicly.');p=a.parse_args()
-    if p.check_only:print('Required release assets present:',len(safe_files()+(private_files() if p.include_private else [])))
-    elif p.output:package(p.output,p.include_private)
+    a=argparse.ArgumentParser();a.add_argument('--output',type=Path);a.add_argument('--check-only',action='store_true');a.add_argument('--include-private',action='store_true',help='Include confidential MPI seed and exact source allowlist; never distribute publicly.');a.add_argument('--public-recipe',action='store_true',help='Neutral synthetic CI only; exclude historical workbook. Not full release.');p=a.parse_args()
+    if p.public_recipe and p.include_private:a.error('Public recipe cannot contain private data')
+    if p.check_only:print('Required assets present:',len(safe_files(public_recipe=p.public_recipe)+(private_files() if p.include_private else [])), '| scope:', 'public_recipe' if p.public_recipe else 'full_release')
+    elif p.output:package(p.output,p.include_private,p.public_recipe)
     else:a.error('--output or --check-only required')
