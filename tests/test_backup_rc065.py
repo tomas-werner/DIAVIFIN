@@ -1,5 +1,6 @@
 """RC06.5: real local encrypted pilot recovery; remote and PG service substitutes."""
 import hashlib, json, os, sqlite3, sys, tempfile, unittest
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import quote
 from unittest.mock import patch
@@ -45,7 +46,7 @@ class BackupTests(unittest.TestCase):
                     again=remote.publish(archive,scratch,fake);self.assertEqual(again['archive_sha256'],a['archive_sha256']);self.assertEqual(fake.new,a['parts']+2)
                     dest=out/'recovered.dfb';b=remote.recover(a['recovery_id'],dest,scratch,fake);self.assertEqual(b['archive_sha256'],a['archive_sha256']);self.assertEqual(dest.read_bytes(),archive.read_bytes())
                     restored=scratch/'restored.sqlite3';proof=open_backup(dest,restored,scratch=scratch);self.assertEqual(proof['documents_verified'],1);self.assertGreater(proof['revoked_sessions'],0)
-                    with sqlite3.connect(restored) as conn:self.assertEqual(conn.execute('SELECT count(*) FROM pilot_sessions').fetchone()[0],0)
+                    with closing(sqlite3.connect(restored)) as conn:self.assertEqual(conn.execute('SELECT count(*) FROM pilot_sessions').fetchone()[0],0)
                     restored.unlink()
                     remote.receipt(journal,b);self.assertEqual(len(list(journal.iterdir())),1)
                     with self.assertRaises(ValueError):remote.recover(a['recovery_id'],dest,scratch,fake)
@@ -93,6 +94,11 @@ class BackupTests(unittest.TestCase):
             with patch.dict(os.environ,{'DIAVIFIN_ARCHIVE_KEY_FILE':str(d/'archive.key'),'DIAVIFIN_BACKUP_KEY_FILE':str(d/'backup.key')}):
                 init_key();provision();key=read_key();plain=scratch/'native.dump';plain.write_bytes(b'PGDMP'+os.urandom(2*1024*1024));enc=repo/'test.pgdfb';decoded=scratch/'decoded.dump'
                 pg.encrypt_dump(plain,enc,key);pg.decrypt_dump(enc,decoded,key);self.assertEqual(plain.read_bytes(),decoded.read_bytes());self.assertNotIn(plain.read_bytes()[:100],enc.read_bytes())
+                # Exclusive creation must never unlink a pre-existing destination.
+                existing=scratch/'existing.dump';existing.write_bytes(b'preserve existing file')
+                for operation,source_file in ((pg.encrypt_dump,plain),(pg.decrypt_dump,enc)):
+                    with self.assertRaises(FileExistsError):operation(source_file,existing,key)
+                    self.assertEqual(existing.read_bytes(),b'preserve existing file')
                 tamper=repo/'tamper.pgdfb';raw=enc.read_bytes();tamper.write_bytes(raw[:-1]+bytes([raw[-1]^1]));tamper.chmod(0o600)
                 for p,k in [(tamper,key),(enc,os.urandom(32))]:
                     with self.assertRaises(Exception):pg.decrypt_dump(p,scratch/'bad.dump',k)
