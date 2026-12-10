@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from backend import cloud_journal as j
 from sqlalchemy.engine import URL
-from tools.recipe_failure_diagnostic import diagnostic_line
+from tools.recipe_failure_diagnostic import diagnostic_line, execution_stage
 
 
 def fails(fn):
@@ -65,6 +65,34 @@ def offline():
         conn.execute.side_effect=results
         fails(lambda:j.execute('inspect',params,base))
         assert conn.execute.call_count==5
+        # A driver failure at each SQL call must retain its bounded diagnostic stage.
+        from sqlalchemy.exc import DBAPIError
+        results[4].fetchone.return_value=(False,)
+        for index,stage in enumerate(('cloud4_search_path','cloud4_statement_timeout',
+                                      'cloud4_lock_timeout','cloud4_identity_guard',
+                                      'cloud4_pilot_guard','cloud4_sql_command')):
+            error=DBAPIError(None,None,Exception('synthetic private detail'),hide_parameters=True)
+            steps=list(results);steps[index]=error
+            conn.execute.side_effect=steps
+            try:
+                j.execute('inspect',params,base)
+            except DBAPIError as exc:
+                assert execution_stage(exc)==stage
+                assert 'synthetic private detail' not in diagnostic_line(stage,exc)
+            else:
+                raise AssertionError('Driver error swallowed')
+        for method,stage in (('__enter__','cloud4_connect'),('__exit__','cloud4_commit')):
+            mock=getattr(context,method)
+            mock.side_effect=DBAPIError(None,None,Exception('private'),hide_parameters=True)
+            conn.execute.side_effect=results
+            try:
+                j.execute('inspect',params,base)
+            except DBAPIError as exc:
+                assert execution_stage(exc)==stage
+            else:
+                raise AssertionError('Transaction error swallowed')
+            finally:
+                mock.side_effect=None
         factory.reset_mock()
         fails(lambda:j.execute('inspect',{'company_id':1},base))
         factory.assert_not_called()
@@ -166,12 +194,8 @@ def postgres():
         eid=run('author','submit',p)
     except Exception as exc:
         print(diagnostic_line('cloud4_client', exc), file=sys.stderr, flush=True)
-        # Inspect the SQLAlchemy statement locally; publish only a fixed token.
-        statement = getattr(exc, 'statement', None)
-        normalized = ' '.join(statement.lower().split()).rstrip(';').strip() if isinstance(statement, str) else ''
-        stages = {'select pg_catalog.version()':'cloud4_sql_version', 'select current_schema()':'cloud4_sql_schema', 'show transaction isolation level':'cloud4_sql_isolation', 'show standard_conforming_strings':'cloud4_sql_strings', 'show max_identifier_length':'cloud4_sql_identifier'}
-        stage = stages.get(normalized, 'cloud4_sql_other' if normalized else 'cloud4_sql_missing')
-        print(diagnostic_line(stage, exc), file=sys.stderr, flush=True)
+        # The driver adapter records the exact failing stage without SQL or parameters.
+        print(diagnostic_line(execution_stage(exc), exc), file=sys.stderr, flush=True)
         # Distinguish driver authentication from SQLAlchemy initialization.
         # Direct probe is read-only, on the same disposable local role/database.
         try:

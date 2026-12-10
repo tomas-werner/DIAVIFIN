@@ -10,7 +10,7 @@ import tempfile
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools import recipe_postgres_rc301 as r
-from tools.recipe_failure_diagnostic import diagnostic_line, parse_diagnostics
+from tools.recipe_failure_diagnostic import diagnostic_line, parse_diagnostics, execution_stage
 
 # Failure evidence must retain a fixed code/category, never the secret message.
 class OperationalError(Exception):
@@ -23,6 +23,19 @@ assert parse_diagnostics(diagnostic_line('cloud4_direct'))[0]['category'] == 'ok
 assert parse_diagnostics('DIAVIFIN_PG_DIAG cloud4_client SECRET other none unknown') == []
 assert parse_diagnostics('DIAVIFIN_PG_DIAG cloud4_client other other SECRET unknown') == []
 assert parse_diagnostics('DIAVIFIN_PG_DIAG cloud4_client other other none SECRET') == []
+from types import SimpleNamespace
+class InsufficientPrivilege(Exception):
+    sqlstate='42501'
+    diag=SimpleNamespace(message_primary='permission denied for schema accounting')
+e=InsufficientPrivilege('permission denied for schema accounting; SECRET')
+e.recipe_stage='cloud4_sql_command'
+assert execution_stage(e)=='cloud4_sql_command'
+p=diagnostic_line(execution_stage(e),e)
+assert 'SECRET' not in p and parse_diagnostics(p)[0]['category']=='permission_schema_accounting'
+e.diag=SimpleNamespace(message_primary='permission denied for table SECRET')
+assert parse_diagnostics(diagnostic_line('cloud4_sql_command',e))[0]['category']=='permission_table_other'
+e.recipe_stage='SECRET'
+assert execution_stage(e)=='cloud4_sql_missing'
 
 
 GOOD = {'database_is_disposable':True,'server_version_num':160005,'encoding':'UTF8','schemas':19,'tables':147,'foreign_keys':720,'rls_expected':12,'sage_views_expected':6,'production_authorized':False,'fk_without_complete_btree_prefix':525}

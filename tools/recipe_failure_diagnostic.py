@@ -19,6 +19,50 @@ CATEGORIES = (
     ('tls', ('ssl error', 'certificate verify failed', 'tls error')),
 )
 STAGES = {'cloud4_client', 'cloud4_direct', 'cloud4_metadata', 'cloud4_hstore'} | {'cloud4_sql_version', 'cloud4_sql_schema', 'cloud4_sql_isolation', 'cloud4_sql_strings', 'cloud4_sql_identifier', 'cloud4_sql_other', 'cloud4_sql_missing'}
+EXECUTION_STAGES = frozenset({'cloud4_connect','cloud4_search_path','cloud4_statement_timeout',
+                              'cloud4_lock_timeout','cloud4_identity_guard','cloud4_pilot_guard',
+                              'cloud4_sql_command','cloud4_commit'})
+STAGES |= EXECUTION_STAGES
+
+# Public schema identifiers only. Never copy an arbitrary object name from an error.
+PERMISSION_OBJECTS = {
+    'schema': frozenset({'cloud4','core','accounting','audit','pg_catalog','public','treasury'}),
+    'table': frozenset({'pg_roles','pg_authid','pg_class','pg_namespace','login_scope','submission',
+                        'period_closure','journal_entry','journal_line','journal','account',
+                        'company','app_user','company_access','organization_member','organization',
+                        'period','fiscal_year','change_log','business_proposal'}),
+    'function': frozenset({'submit','actor','lock_company','rc261_lock','require_open','validate_lines',
+                           'inspect','amend','decide','close_period','capture_row','check_posting',
+                           'freeze_posted_lines','rc261_posting_checks'}),
+    'parameter': frozenset({'search_path','statement_timeout','lock_timeout'}),
+    'sequence': frozenset({'journal_entry_id_seq','journal_line_id_seq','change_log_id_seq'}),
+}
+PERMISSION_CATEGORIES = frozenset(
+    'permission_'+kind+'_'+name
+    for kind,names in PERMISSION_OBJECTS.items() for name in names|{'other'}
+)
+
+
+def execution_stage(exc):
+    stage=getattr(exc,'recipe_stage',None)
+    return stage if isinstance(stage,str) and stage in EXECUTION_STAGES else 'cloud4_sql_missing'
+
+
+def permission_category(driver):
+    if getattr(driver,'sqlstate',None)!='42501':
+        return None
+    primary=getattr(getattr(driver,'diag',None),'message_primary',None)
+    if not isinstance(primary,str):
+        return None
+    # Match a narrow error form and emit only predeclared tokens.
+    match=re.fullmatch(r'permission denied for (schema|table|relation|function|parameter|sequence) (.+)',primary.strip().lower())
+    if not match:
+        return None
+    kind,name=match.groups()
+    kind='table' if kind=='relation' else kind
+    name=name.split('.')[-1].strip('"')
+    return 'permission_'+kind+'_'+(name if name in PERMISSION_OBJECTS[kind] else 'other')
+
 
 
 def diagnostic_line(stage, exc=None):
@@ -39,12 +83,14 @@ def diagnostic_line(stage, exc=None):
         if matched:
             category = name
             break
+    if category=='permission_denied':
+        category=permission_category(driver) or category
     return ' '.join(('DIAVIFIN_PG_DIAG', stage, outer if outer in CLASSES else 'other',
                      inner if inner in CLASSES else 'other', state, category))
 
 
 def parse_diagnostics(stderr):
-    allowed = {n for n, _ in CATEGORIES} | {'unknown', 'ok'}
+    allowed = {n for n, _ in CATEGORIES} | {'unknown', 'ok'} | PERMISSION_CATEGORIES
     result = []
     for line in stderr.splitlines():
         parts = line.split(' ')

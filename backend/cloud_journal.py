@@ -159,17 +159,30 @@ def execute(action,params,env=None):
     if set(params)!=required:
         raise JournalRecipeError('Parametres de commande invalides.')
     bound=re.sub(r'(?<!:):([A-Za-z_][A-Za-z_0-9]*)',r'%(\1)s',command)
-    with _connection(target) as conn:
-        conn.execute("SET LOCAL search_path=pg_catalog")
-        conn.execute("SET LOCAL statement_timeout='30s'")
-        conn.execute("SET LOCAL lock_timeout='10s'")
-        info=conn.execute("SELECT current_database(),current_setting('server_version_num')::int,session_user,current_user,pg_has_role(session_user,'diavifin_cloud4_operator','MEMBER'),rolsuper,rolcreaterole,rolcreatedb,rolbypassrls,rolreplication,rolcanlogin FROM pg_catalog.pg_roles WHERE rolname=session_user").fetchone()
-        if info is None or info[0]!=target.database or info[1]<150000 or info[2]!=target.username or info[2]!=info[3] or not info[4] or any(info[5:10]) or not info[10]:
-            raise JournalRecipeError('Login operateur individuel non privilegie requis.')
-        # Catalog inspection does not depend on USAGE of the public schema.
-        if conn.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND left(c.relname,6)='pilot_')").fetchone()[0]:
-            raise JournalRecipeError('Registre pilote interdit.')
-        value=conn.execute(bound,params).fetchone()[0]
+    stage='cloud4_connect'
+    try:
+        with _connection(target) as conn:
+            stage='cloud4_search_path'
+            conn.execute("SET LOCAL search_path=pg_catalog")
+            stage='cloud4_statement_timeout'
+            conn.execute("SET LOCAL statement_timeout='30s'")
+            stage='cloud4_lock_timeout'
+            conn.execute("SET LOCAL lock_timeout='10s'")
+            stage='cloud4_identity_guard'
+            info=conn.execute("SELECT current_database(),current_setting('server_version_num')::int,session_user,current_user,pg_has_role(session_user,'diavifin_cloud4_operator','MEMBER'),rolsuper,rolcreaterole,rolcreatedb,rolbypassrls,rolreplication,rolcanlogin FROM pg_catalog.pg_roles WHERE rolname=session_user").fetchone()
+            if info is None or info[0]!=target.database or info[1]<150000 or info[2]!=target.username or info[2]!=info[3] or not info[4] or any(info[5:10]) or not info[10]:
+                raise JournalRecipeError('Login operateur individuel non privilegie requis.')
+            # Catalog inspection does not depend on USAGE of the public schema.
+            stage='cloud4_pilot_guard'
+            if conn.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND left(c.relname,6)='pilot_')").fetchone()[0]:
+                raise JournalRecipeError('Registre pilote interdit.')
+            stage='cloud4_sql_command'
+            value=conn.execute(bound,params).fetchone()[0]
+            stage='cloud4_commit'
+    except DBAPIError as exc:
+        # Only a fixed stage label; do not attach SQL, parameters or driver text.
+        exc.recipe_stage=stage
+        raise
     return value
 
 
