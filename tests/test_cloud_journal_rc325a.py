@@ -34,28 +34,40 @@ def offline():
     fails(lambda:j.target_url({**base,'DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'0'}))
     fails(lambda:j.target_url({**base,'DIAVIFIN_NORMALIZED_DATABASE_URL':base['DIAVIFIN_CLOUD4_DATABASE_URL']}))
     fails(lambda:j.target_url({**base,'DIAVIFIN_CLOUD4_DATABASE_URL':base['DIAVIFIN_CLOUD4_DATABASE_URL'].replace('127.0.0.1','example.com')}))
-    # Verify the engine contract without a network or elevated PostgreSQL role.
-    from sqlalchemy.dialects.postgresql.psycopg import PGDialect_psycopg
-    assert not PGDialect_psycopg(use_native_hstore=False).use_native_hstore
-    with patch.object(j,'create_engine') as factory:
-        engine=factory.return_value
-        conn=engine.begin.return_value.__enter__.return_value
-        results=[MagicMock() for _ in range(5)]
-        results[2].one.return_value=('diavifin_test_normalized_cloud4',160000,'alice','alice',True,False,False,False,False)
-        results[3].scalar_one.return_value=False
-        results[4].scalar_one.return_value=17
+    # Verify the direct-driver contract offline, without requiring psycopg or a server.
+    with patch.object(j,'_connection') as factory:
+        context=factory.return_value
+        conn=context.__enter__.return_value
+        results=[MagicMock() for _ in range(6)]
+        results[3].fetchone.return_value=('diavifin_test_normalized_cloud4',160000,'alice','alice',True,False,False,False,False,False,True)
+        results[4].fetchone.return_value=(False,)
+        results[5].fetchone.return_value=(17,)
+        params={'company_id':1,'request_id':'synthetic'}
         conn.execute.side_effect=results
-        assert j.execute('inspect',{'company_id':1,'request_id':'synthetic'},base)==17
-        options=factory.call_args.kwargs
-        assert options['use_native_hstore'] is False and options['hide_parameters'] is True
-        assert options['json_deserializer']('{"amount":123.45}')['amount']==Decimal('123.45')
-        engine.dispose.assert_called_once()
-        # Privileged login still fails before any journal command executes.
+        assert j.execute('inspect',params,base)==17
+        assert factory.call_args.args[0]==j.target_url(base)
+        assert j._decode_json('{"amount":123.45}')['amount']==Decimal('123.45')
+        assert conn.execute.call_args.args==('SELECT cloud4.inspect(%(company_id)s,%(request_id)s)',params)
+        assert conn.execute.call_args_list[0].args==("SET LOCAL search_path=pg_catalog",)
+        assert context.__exit__.call_args.args==(None,None,None)
+        for index,value in ((5,True),(6,True),(7,True),(8,True),(9,True),(10,False),(4,False)):
+            conn.execute.reset_mock()
+            ident=['diavifin_test_normalized_cloud4',160000,'alice','alice',True,False,False,False,False,False,True]
+            ident[index]=value
+            results[3].fetchone.return_value=tuple(ident)
+            conn.execute.side_effect=results
+            fails(lambda:j.execute('inspect',params,base))
+            assert conn.execute.call_count==4
+            assert context.__exit__.call_args.args[0] is j.JournalRecipeError
+        results[3].fetchone.return_value=('diavifin_test_normalized_cloud4',160000,'alice','alice',True,False,False,False,False,False,True)
+        results[4].fetchone.return_value=(True,)
         conn.execute.reset_mock()
-        results[2].one.return_value=('diavifin_test_normalized_cloud4',160000,'alice','alice',True,True,False,False,False)
         conn.execute.side_effect=results
-        fails(lambda:j.execute('inspect',{'company_id':1,'request_id':'synthetic'},base))
-        assert conn.execute.call_count==3
+        fails(lambda:j.execute('inspect',params,base))
+        assert conn.execute.call_count==5
+        factory.reset_mock()
+        fails(lambda:j.execute('inspect',{'company_id':1},base))
+        factory.assert_not_called()
     good=payload();parsed=j.parse_submission(json.dumps(good));assert parsed['lines'].count('123.45')==2 and parsed['accounting_date'].isoformat()=='2026-01-15' 
     exact=json.dumps(good).replace('123.45','9999999999999999.99')
     assert j.parse_submission(exact)['lines'].count('9999999999999999.99')==2

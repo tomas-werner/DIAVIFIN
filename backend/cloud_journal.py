@@ -9,8 +9,8 @@ import os
 from pathlib import Path
 import re
 import sys
-from sqlalchemy import create_engine, text
-from sqlalchemy.pool import NullPool
+from contextlib import contextmanager
+from sqlalchemy.exc import DBAPIError
 from .cloud_config import ROOT, load_project_env, database_url
 from .pg_recipe_url import recipe_url
 
@@ -130,25 +130,47 @@ COMMANDS={
 }
 
 
+# Bypass generic SQLAlchemy initialization, which fails for the restricted
+# journal login. Keep the approved URL, bound SQL, and one atomic transaction.
+def _decode_json(value):
+    return json.loads(value, parse_float=Decimal)
+
+
+@contextmanager
+def _connection(target):
+    import psycopg
+    from psycopg.types.json import set_json_loads
+    args=target.translate_connect_args(username='user',database='dbname')
+    args.update(target.query)
+    try:
+        # psycopg commits on success, rolls back on exception, and closes.
+        with psycopg.connect(**args,connect_timeout=5,autocommit=False) as conn:
+            set_json_loads(_decode_json, conn)
+            yield conn
+    except psycopg.Error as exc:
+        # Preserve the existing DBAPIError contract without exposing parameters.
+        raise DBAPIError.instance(None,None,exc,psycopg.Error,hide_parameters=True) from None
+
+
 def execute(action,params,env=None):
     target=target_url(env)
-    # The restricted journal uses JSONB, not HSTORE. Avoid optional type discovery
-    # at first connection; keep SQL authorization and transaction checks intact.
-    engine=create_engine(target,poolclass=NullPool,hide_parameters=True,use_native_hstore=False,
-                         connect_args={'connect_timeout':5},json_deserializer=lambda v:json.loads(v,parse_float=Decimal))
-    try:
-        with engine.begin() as conn:
-            conn.execute(text("SET LOCAL statement_timeout='30s'"))
-            conn.execute(text("SET LOCAL lock_timeout='10s'"))
-            info=conn.execute(text("SELECT current_database(),current_setting('server_version_num')::int,session_user,current_user,pg_has_role(session_user,'diavifin_cloud4_operator','MEMBER'),rolsuper,rolcreaterole,rolcreatedb,rolbypassrls FROM pg_roles WHERE rolname=session_user")).one()
-            if info[0]!=target.database or info[1]<150000 or info[2]!=target.username or info[2]!=info[3] or not info[4] or any(info[5:]):
-                raise JournalRecipeError('Login operateur individuel non privilegie requis.')
-            if conn.execute(text("SELECT to_regclass('public.pilot_records') IS NOT NULL")).scalar_one():
-                raise JournalRecipeError('Registre pilote interdit.')
-            value=conn.execute(text(COMMANDS[action]),params).scalar_one()
-        return value
-    finally:
-        engine.dispose()
+    command=COMMANDS[action]
+    required=set(re.findall(r'(?<!:):([A-Za-z_][A-Za-z_0-9]*)',command))
+    if set(params)!=required:
+        raise JournalRecipeError('Parametres de commande invalides.')
+    bound=re.sub(r'(?<!:):([A-Za-z_][A-Za-z_0-9]*)',r'%(\1)s',command)
+    with _connection(target) as conn:
+        conn.execute("SET LOCAL search_path=pg_catalog")
+        conn.execute("SET LOCAL statement_timeout='30s'")
+        conn.execute("SET LOCAL lock_timeout='10s'")
+        info=conn.execute("SELECT current_database(),current_setting('server_version_num')::int,session_user,current_user,pg_has_role(session_user,'diavifin_cloud4_operator','MEMBER'),rolsuper,rolcreaterole,rolcreatedb,rolbypassrls,rolreplication,rolcanlogin FROM pg_catalog.pg_roles WHERE rolname=session_user").fetchone()
+        if info is None or info[0]!=target.database or info[1]<150000 or info[2]!=target.username or info[2]!=info[3] or not info[4] or any(info[5:10]) or not info[10]:
+            raise JournalRecipeError('Login operateur individuel non privilegie requis.')
+        # Catalog inspection does not depend on USAGE of the public schema.
+        if conn.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND left(c.relname,6)='pilot_')").fetchone()[0]:
+            raise JournalRecipeError('Registre pilote interdit.')
+        value=conn.execute(bound,params).fetchone()[0]
+    return value
 
 
 def main():
