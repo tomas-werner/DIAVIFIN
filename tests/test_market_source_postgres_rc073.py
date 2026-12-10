@@ -119,6 +119,7 @@ def main():
         if submission:
             conn.execute((docs/'05_SOUMISSION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
             conn.execute((docs/'06_DECISION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
+            conn.execute((docs/'07_HISTORIQUE_DECOMPTES_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
         assert not one(conn,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='market_rc073.certificate_source(bigint,bigint,integer)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')")
         conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(group)))
         conn.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(group)))
@@ -522,6 +523,121 @@ def main():
             c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(decision_role),sql.Identifier(name)))
     assert snapshot()==terminal
     print(f'PASS RC07.3 initial decision: {rejects-decision_start} denied operations, distinct reviewer, rejection and approval rollback, committed approval, unchanged seal, no postings')
+
+    # Successive certificate rehearsal: a future signed revision and cleared
+    # advance must not alter the first validated certificate's financial seal.
+    # Seed the second draft administratively ONLY in this disposable database.
+    # No successive-certificate writer is authorized by the history function.
+    history_role='diavifin_rc073_history_recipe'
+    history_query='SELECT market_rc073.verify_prior_certificates(%s,%s,%s)'
+    signature='market_rc073.verify_prior_certificates(bigint,bigint,integer)'
+    with psycopg.connect(**admin) as c:
+        assert not one(c,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=%s::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')",(signature,))
+        c.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(history_role)))
+        c.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(history_role)))
+        c.execute(sql.SQL('GRANT EXECUTE ON FUNCTION market_rc073.verify_prior_certificates(bigint,bigint,integer) TO {}').format(sql.Identifier(history_role)))
+        for name in names.values():
+            c.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(history_role),sql.Identifier(name)))
+        feb=one(c,"SELECT id FROM core.period WHERE (company_id,fiscal_year_id)=(%s,%s) AND label='February'",(co,fy))
+        party=one(c,"SELECT party_id FROM operations.contract WHERE (company_id,id)=(%s,%s)",(co,ct))
+        doc2=one(c,"INSERT INTO documents.document(company_id,document_type,title,file_name,storage_key,sha256) VALUES(%s,'contract','Synthetic amendment and February certificate','test2.txt','rc073-history-fixture',repeat('b',64)) RETURNING id",(co,))
+        c.execute("INSERT INTO market_rc073.revision(company_id,contract_id,revision_no,previous_revision_no,effective_on,reference,document_id,state) VALUES(%s,%s,2,1,'2024-02-01','M-02',%s,'validated')",(co,ct,doc2))
+        c.execute("INSERT INTO market_rc073.revision_item VALUES(%s,%s,2,'A',1100,1100,0.2)",(co,ct))
+        cash=one(c,"INSERT INTO treasury.cash_account(company_id,code,label,currency_code) VALUES(%s,'RC073-CASH','Synthetic advance account','MAD') RETURNING id",(co,))
+        payment=one(c,"INSERT INTO treasury.payment(company_id,party_id,period_id,cash_account_id,payment_date,cleared_on,direction,method,amount,currency_code,payment_state,validation_status,source_document_id) VALUES(%s,%s,%s,%s,'2024-02-05','2024-02-06','outgoing','cash',50000,'MAD','cleared','validated',%s) RETURNING id",(co,party,feb,cash,doc2))
+        c.execute("INSERT INTO market_rc073.advance(company_id,contract_id,advance_no,payment_id,document_id,amount_ttc) VALUES(%s,%s,1,%s,%s,50000)",(co,ct,payment,doc2))
+        c.execute("INSERT INTO market_rc073.certificate(company_id,contract_id,certificate_no,revision_no,period_id,measured_on,reference,document_id) VALUES(%s,%s,2,2,%s,'2024-02-29','D-2',%s)",(co,ct,feb,doc2))
+        c.execute("INSERT INTO market_rc073.certificate_review(company_id,contract_id,certificate_no,author_id) VALUES(%s,%s,2,%s)",(co,ct,users['author']))
+        c.execute("INSERT INTO market_rc073.certificate_line VALUES(%s,%s,2,2,'A',150)",(co,ct))
+        c.execute("INSERT INTO market_rc073.adjustment(company_id,contract_id,certificate_no,line_no,kind,advance_no,settlement_ttc,reason,document_id) VALUES(%s,%s,2,1,'advance_recovery',1,20000,'Synthetic recovery',%s)",(co,ct,doc2))
+        c.execute("INSERT INTO market_rc073.adjustment(company_id,contract_id,certificate_no,line_no,kind,settlement_ttc,reason,document_id) VALUES(%s,%s,2,2,'retention_withheld',5000,'Synthetic withholding',%s),(%s,%s,2,3,'penalty',3000,'Synthetic penalty',%s)",(co,ct,doc2,co,ct,doc2))
+
+    def history_snapshot():
+        with psycopg.connect(**admin) as c:
+            return one(c,"SELECT jsonb_build_object('headers',(SELECT jsonb_agg(to_jsonb(h) ORDER BY h.certificate_no) FROM market_rc073.certificate h WHERE (h.company_id,h.contract_id)=(%s,%s)),'events',(SELECT count(*) FROM market_rc073.certificate_event e WHERE (e.company_id,e.contract_id)=(%s,%s)),'seals',(SELECT count(*) FROM market_rc073.submission_snapshot s WHERE (s.company_id,s.contract_id)=(%s,%s)),'postings',(SELECT count(*) FROM accounting.journal_entry j WHERE j.company_id=%s))",(co,ct,co,ct,co,ct,co))
+
+    history_before=history_snapshot()
+    assert history_before['headers'][0]['state']=='validated'
+    assert history_before['headers'][1]['state']=='draft'
+    assert history_before['events']==2 and history_before['seals']==1 and history_before['postings']==0
+    history=writer_call('author',history_query,(co,ct,2))
+    assert history==writer_call('author',history_query,(co,ct,2))
+    assert history['verified_count']==1 and history['historical_seals_verified'] is True
+    assert history['verified']==[dict(certificate_no=1,cutoff='2024-01-31',source_sha256=review['source_sha256'],
+                                      cumulative_certified_ht='200000.00',cumulative_net_to_pay='230000.00')]
+    for key in ('document_content_verified','submission_authorized','approval_authorized','posting_authorized','production_authorized'):
+        assert history[key] is False
+    second_source=history['source']
+    second_report=adapter.build(dict(company_id=co,contract_id=ct,certificate_no=2,actor_id=users['author']),second_source)['report']
+    with psycopg.connect(**admin) as c:
+        assert compare_amounts(c,second_source['calculation_inputs'])==second_report
+    assert second_report['certificates'][0]==result['report']['certificates'][0]
+    assert second_report['certificates'][1]['certified_ht']=='165000.00'
+    assert second_report['certificates'][1]['gross_ttc']=='198000.00'
+    assert second_report['certificates'][1]['net_to_pay']=='170000.00'
+    assert second_report['current_contract_ht']=='1210000.00'
+    assert second_report['cumulative_certified_ht']=='365000.00'
+    assert second_report['cumulative_net_to_pay']=='400000.00'
+    assert second_report['remaining_quantity_estimate_ht']=='825000.00'
+    assert second_report['advance_outstanding']=='30000.00'
+    assert second_report['retention_outstanding']=='15000.00'
+    assert history_snapshot()==history_before
+
+    history_denied_start=rejects
+    for name in ('reviewer','director','peer','outsider','unmapped'):
+        refuse(name,history_query,(co,ct,2),'42501')
+    refuse('author',history_query,(foreign,ct,2),'42501')
+    refuse('author',history_query,(co,ct,1),'22023')
+    refuse('author',history_query,(co,ct,101),'22023')
+    refuse('author',history_query,(co,ct,3),'42501')
+    refuse('author',history_query,(co,ct,2),'25000',isolation='READ COMMITTED')
+    refuse('author','SELECT count(*) FROM market_rc073.submission_snapshot',(),'42501')
+
+    # A later document is not part of the first seal; a changed old document,
+    # old price, or retroactive revision date invalidates that seal.
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE documents.document SET sha256=repeat('c',64) WHERE (company_id,id)=(%s,%s)",(co,doc2))
+    later=writer_call('author',history_query,(co,ct,2))
+    assert later['verified']==history['verified'] and later['source']['document_evidence']!=history['source']['document_evidence']
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE documents.document SET sha256=repeat('b',64) WHERE (company_id,id)=(%s,%s)",(co,doc2))
+        c.execute("UPDATE documents.document SET sha256=repeat('d',64) WHERE (company_id,id)=(%s,%s)",(co,doc))
+    refuse('author',history_query,(co,ct,2),'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE documents.document SET sha256=repeat('a',64) WHERE (company_id,id)=(%s,%s)",(co,doc))
+        c.execute("UPDATE market_rc073.revision_item SET unit_price_ht=1001 WHERE (company_id,contract_id,revision_no)=(%s,%s,1)",(co,ct))
+    refuse('author',history_query,(co,ct,2),'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.revision_item SET unit_price_ht=1000 WHERE (company_id,contract_id,revision_no)=(%s,%s,1)",(co,ct))
+        c.execute("UPDATE market_rc073.revision SET effective_on='2024-01-15' WHERE (company_id,contract_id,revision_no)=(%s,%s,2)",(co,ct))
+    refuse('author',history_query,(co,ct,2),'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.revision SET effective_on='2024-02-01' WHERE (company_id,contract_id,revision_no)=(%s,%s,2)",(co,ct))
+    assert history==writer_call('author',history_query,(co,ct,2))
+    assert history_snapshot()==history_before
+
+    # The historical verifier is NOT a second-certificate approval gate.
+    # An invalid current draft still requires the full Python validation.
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.certificate_line SET period_quantity=901 WHERE (company_id,contract_id,certificate_no)=(%s,%s,2)",(co,ct))
+    excessive=writer_call('author',history_query,(co,ct,2))
+    assert excessive['verified_count']==1 and excessive['submission_authorized'] is False
+    try:
+        adapter.build(dict(company_id=co,contract_id=ct,certificate_no=2,actor_id=users['author']),excessive['source'])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Cumulative overrun accepted by calculation engine')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.certificate_line SET period_quantity=150 WHERE (company_id,contract_id,certificate_no)=(%s,%s,2)",(co,ct))
+    assert history==writer_call('author',history_query,(co,ct,2))
+    with psycopg.connect(**admin) as c:
+        for name in names.values():
+            c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(history_role),sql.Identifier(name)))
+        assert one(c,"SELECT material FROM market_rc073.submission_snapshot WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))==preview['material']
+    assert history_snapshot()==history_before
+    print(f'PASS RC07.3 successive history: {rejects-history_denied_start} refusals, first seal unchanged, revision and advance parity, current draft not authorized; no postings')
+
 
 
 
