@@ -183,6 +183,12 @@ BEGIN
  OR (material->'amounts') IS DISTINCT FROM p_expected_amounts THEN
   RAISE EXCEPTION 'Stale financial material or amount discrepancy' USING ERRCODE='55000';
  END IF;
+ -- The four lifecycle checks are deferred until all four records exist.
+ -- Run them before returning from this restricted SECURITY DEFINER function;
+ -- their invoker context must not be the unprivileged application session.
+ -- No direct table grants, disabled triggers or suppressed exceptions.
+ SET CONSTRAINTS market_rc073.certificate_lifecycle_check, market_rc073.review_lifecycle_check,
+  market_rc073.event_lifecycle_check, market_rc073.sealed_submission_check DEFERRED;
  UPDATE market_rc073.certificate_review SET submitted_sha256=proof
  WHERE (company_id,contract_id,certificate_no)=(p_company,p_contract,1)
  AND author_id=who AND submitted_sha256 IS NULL;
@@ -197,6 +203,10 @@ BEGIN
  VALUES(p_company,p_contract,1,2,'submit',who,who,p_reason,proof);
  INSERT INTO market_rc073.submission_snapshot(company_id,contract_id,certificate_no,author_id,source_sha256,material)
  VALUES(p_company,p_contract,1,who,proof,material);
+ SET CONSTRAINTS market_rc073.certificate_lifecycle_check, market_rc073.review_lifecycle_check,
+  market_rc073.event_lifecycle_check, market_rc073.sealed_submission_check IMMEDIATE;
+ SET CONSTRAINTS market_rc073.certificate_lifecycle_check, market_rc073.review_lifecycle_check,
+  market_rc073.event_lifecycle_check, market_rc073.sealed_submission_check DEFERRED;
  RETURN jsonb_build_object('schema','diavifin.market-certificate.initial-submission-receipt.v1',
  'company_id',p_company,'contract_id',p_contract,'certificate_no',1,'author_id',who,
  'state','submitted','row_version',2,'source_sha256',proof,'recipe_only',true,
