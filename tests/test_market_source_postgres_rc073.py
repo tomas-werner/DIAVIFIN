@@ -29,7 +29,7 @@ def main():
     def one(c,q,p=()):
         return c.execute(q,p).fetchone()[0]
     group='diavifin_rc073_source_reader'
-    names={k:'rc073_source_'+k for k in ('author','reviewer','peer','outsider','unmapped')}
+    names={k:'rc073_source_'+k for k in ('author','reviewer','director','peer','outsider','unmapped')}
     docs=ROOT/'docs'/'v5_rc073'
     pre=(docs/'01_MODELE_MARCHES_DECOMPTES_PROPOSITION.sql').read_text(encoding='utf-8').strip()
     if not pre.startswith('-- RC07.3') or '\nBEGIN;\n' not in pre or not pre.endswith('\nROLLBACK;'):
@@ -64,19 +64,20 @@ def main():
             if k=='unmapped':continue
             uid=one(conn,'INSERT INTO core.app_user(external_subject,email,display_name) VALUES(%s,%s,%s) RETURNING id',(login,login+'@example.invalid',login));users[k]=uid
             conn.execute('INSERT INTO cloud4.login_scope VALUES(%s,%s)',(login,uid))
-            role='reviewer' if k=='reviewer' else 'analyst'
+            role=k if k in ('reviewer','director') else 'analyst'
             conn.execute('INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES(%s,%s,%s)',(org,uid,role))
             conn.execute('INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES(%s,%s,%s,%s)',(org,foreign if k=='outsider' else co,uid,role))
-        fy=one(conn,"INSERT INTO core.fiscal_year(company_id,label,start_date,end_date) VALUES(%s,'2027','2027-01-01','2027-12-31') RETURNING id",(co,))
-        per=one(conn,"INSERT INTO core.period(company_id,fiscal_year_id,label,period_type,start_date,end_date) VALUES(%s,%s,'January','month','2027-01-01','2027-01-31') RETURNING id",(co,fy))
+        fy=one(conn,"INSERT INTO core.fiscal_year(company_id,label,start_date,end_date) VALUES(%s,'Short 2024','2024-01-01','2024-02-29') RETURNING id",(co,))
+        per=one(conn,"INSERT INTO core.period(company_id,fiscal_year_id,label,period_type,start_date,end_date) VALUES(%s,%s,'January','month','2024-01-01','2024-01-31') RETURNING id",(co,fy))
+        one(conn,"INSERT INTO core.period(company_id,fiscal_year_id,label,period_type,start_date,end_date) VALUES(%s,%s,'February','month','2024-02-01','2024-02-29') RETURNING id",(co,fy))
         project=one(conn,"INSERT INTO core.project(company_id,code,name,validation_status) VALUES(%s,'P','Synthetic project','validated') RETURNING id",(co,))
         party=one(conn,"INSERT INTO operations.party(company_id,code,legal_name,is_supplier,validation_status) VALUES(%s,'F','Synthetic supplier',true,'validated') RETURNING id",(co,))
         doc=one(conn,"INSERT INTO documents.document(company_id,document_type,title,file_name,storage_key,sha256) VALUES(%s,'contract','Synthetic evidence','test.txt','rc073-source-fixture',repeat('a',64)) RETURNING id",(co,))
-        ct=one(conn,"INSERT INTO operations.contract(company_id,party_id,reference,contract_type,start_date,currency_code,project_id,source_document_id,validation_status) VALUES(%s,%s,'M-01','purchase','2027-01-01','MAD',%s,%s,'validated') RETURNING id",(co,party,project,doc))
+        ct=one(conn,"INSERT INTO operations.contract(company_id,party_id,reference,contract_type,start_date,currency_code,project_id,source_document_id,validation_status) VALUES(%s,%s,'M-01','purchase','2024-01-01','MAD',%s,%s,'validated') RETURNING id",(co,party,project,doc))
         conn.execute("INSERT INTO market_rc073.item VALUES(%s,%s,'A','Synthetic works','m2')",(co,ct))
-        conn.execute("INSERT INTO market_rc073.revision(company_id,contract_id,revision_no,effective_on,reference,document_id,state) VALUES(%s,%s,1,'2027-01-01','M-01',%s,'validated')",(co,ct,doc))
+        conn.execute("INSERT INTO market_rc073.revision(company_id,contract_id,revision_no,effective_on,reference,document_id,state) VALUES(%s,%s,1,'2024-01-01','M-01',%s,'validated')",(co,ct,doc))
         conn.execute("INSERT INTO market_rc073.revision_item VALUES(%s,%s,1,'A',1000,1000,0.2)",(co,ct))
-        conn.execute("INSERT INTO market_rc073.certificate(company_id,contract_id,certificate_no,revision_no,period_id,measured_on,reference,document_id) VALUES(%s,%s,1,1,%s,'2027-01-31','D-1',%s)",(co,ct,per,doc))
+        conn.execute("INSERT INTO market_rc073.certificate(company_id,contract_id,certificate_no,revision_no,period_id,measured_on,reference,document_id) VALUES(%s,%s,1,1,%s,'2024-01-31','D-1',%s)",(co,ct,per,doc))
         conn.execute("INSERT INTO market_rc073.certificate_review(company_id,contract_id,certificate_no,author_id) VALUES(%s,%s,1,%s)",(co,ct,users['author']))
         conn.execute("INSERT INTO market_rc073.certificate_line VALUES(%s,%s,1,1,'A',200)",(co,ct))
         conn.execute("INSERT INTO market_rc073.adjustment(company_id,contract_id,certificate_no,line_no,kind,settlement_ttc,reason,document_id) VALUES(%s,%s,1,1,'retention_withheld',10000,'Synthetic retention',%s)",(co,ct,doc))
@@ -108,7 +109,7 @@ def main():
         assert report['report']['remaining_quantity_estimate_ht']=='800000.00'
         assert not report['approval_authorized'] and not report['production_authorized']
         checks+=1
-        for name in ('reviewer','peer','outsider','unmapped'):denied(name)
+        for name in ('reviewer','director','peer','outsider','unmapped'):denied(name)
         denied('author',params=(foreign,ct,1))
         denied('author',q='SELECT count(*) FROM market_rc073.certificate',params=())
         denied('author',q='SELECT cloud4.actor(%s,ARRAY[\'analyst\'])',params=(co,))
@@ -117,9 +118,25 @@ def main():
             conn.execute("UPDATE documents.document SET sha256=NULL WHERE company_id=%s AND id=%s",(co,doc))
             denied('author',code='23514')
             conn.execute("UPDATE documents.document SET sha256=repeat('a',64) WHERE company_id=%s AND id=%s",(co,doc))
-            conn.execute("UPDATE core.period SET closed=true WHERE company_id=%s AND id=%s",(co,per))
+        # The existing V5 closure trigger forbids direct flag updates or
+        # reopening. Exercise the real two-actor closing workflow in a
+        # rollback-only savepoint rather than modifying that protection.
+        assert one(conn,'SELECT closed FROM core.period WHERE (company_id,id)=(%s,%s)',(co,per)) is False
+        with conn.transaction(force_rollback=True):
+            for name in ('author','director'):
+                conn.execute(sql.SQL('GRANT diavifin_v5_close_operator TO {}').format(sql.Identifier(names[name])))
+            request_id='v5close_rc073_source_jan'
+            submitted=scoped('author','SELECT cloud4.request_closing(%s,%s,%s,%s,%s,%s)',
+                             (co,request_id,fy,per,'Synthetic monthly closing','RC073-SYNTHETIC'))
+            assert submitted['state']=='submitted' and submitted['author_id']==users['author']
+            approved=scoped('director','SELECT cloud4.decide_closing(%s,%s,%s,%s)',
+                            (co,request_id,'approve','Synthetic director approval'))
+            assert approved['state']=='approved' and approved['reviewer_id']==users['director']
+            assert one(conn,'SELECT closed FROM core.period WHERE (company_id,id)=(%s,%s)',(co,per)) is True
             denied('author',code='23514')
-            conn.execute("UPDATE core.period SET closed=false WHERE company_id=%s AND id=%s",(co,per))
+        assert one(conn,'SELECT closed FROM core.period WHERE (company_id,id)=(%s,%s)',(co,per)) is False
+        assert not one(conn,'SELECT EXISTS(SELECT 1 FROM cloud4.closing_request WHERE company_id=%s AND request_id=%s)',(co,request_id))
+        checks+=1
         # Synthetic administrative submission; not a production decision service.
         conn.execute("UPDATE market_rc073.certificate_review SET submitted_sha256=repeat('b',64) WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
         conn.execute("UPDATE market_rc073.certificate SET state='submitted',row_version=2 WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
