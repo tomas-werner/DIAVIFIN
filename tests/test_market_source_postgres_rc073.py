@@ -113,9 +113,11 @@ def main():
         assert d['retention_outstanding']=='13000.00'
         print(f'PASS RC07.3 exact SQL/Python arithmetic parity: {len(scenarios)} synthetic scenarios')
 
-    def seed(conn,password=None):
+    def seed(conn,password=None,submission=False):
         for fragment in fragments:
             conn.execute(fragment,prepare=False)
+        if submission:
+            conn.execute((docs/'05_SOUMISSION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
         assert not one(conn,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='market_rc073.certificate_source(bigint,bigint,integer)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')")
         conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(group)))
         conn.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(group)))
@@ -260,7 +262,7 @@ def main():
         assert one(c,'SELECT current_database()')==env['PGDATABASE']
         assert one(c,"SELECT to_regnamespace('market_rc073') IS NULL AND to_regprocedure('cloud4.actor(bigint,text[])') IS NOT NULL")
         assert one(c,"SELECT rolsuper FROM pg_roles WHERE rolname=session_user")
-        co,foreign,users,fy,per,doc,ct=seed(c,password)
+        co,foreign,users,fy,per,doc,ct=seed(c,password,submission=True)
 
     def live(name,override=None):
         request=dict(company_id=co,contract_id=ct,certificate_no=1,actor_id=users.get(name,users['author']))
@@ -301,12 +303,127 @@ def main():
         live_denied(name)
     live_denied('author',{'company_id':foreign})
     live_denied('author',{'actor_id':users['reviewer']})
-    # Synthetic administrative transition to exercise the submitted read
-    # contract. This is not an application writer and does not certify amounts.
+    # A separate test-only group is provisioned in the disposable database.
+    # It grants only the two prototype entry points, never direct table DML.
+    # The existing read-only adapter is tested before and after membership.
+    writer='diavifin_rc073_submit_recipe'
+    first_query='SELECT market_rc073.first_submission_material(%s,%s)'
+    submit_query='SELECT market_rc073.submit_first_certificate(%s,%s,%s,%s,%s,%s)'
     with psycopg.connect(**admin) as c:
-        c.execute("UPDATE market_rc073.certificate_review SET submitted_sha256=repeat('b',64) WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
-        c.execute("UPDATE market_rc073.certificate SET state='submitted',row_version=2 WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
-        c.execute("INSERT INTO market_rc073.certificate_event(company_id,contract_id,certificate_no,version,action,author_id,actor_id,reason,source_sha256) VALUES(%s,%s,1,2,'submit',%s,%s,'Synthetic independent read',repeat('b',64))",(co,ct,users['author'],users['author']))
+        for signature in ('market_rc073.first_submission_material(bigint,bigint)',
+                          'market_rc073.submit_first_certificate(bigint,bigint,integer,text,jsonb,text)'):
+            assert not one(c,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=%s::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')",(signature,))
+        c.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(writer)))
+        c.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(writer)))
+        c.execute(sql.SQL('GRANT EXECUTE ON FUNCTION market_rc073.first_submission_material(bigint,bigint), market_rc073.submit_first_certificate(bigint,bigint,integer,text,jsonb,text) TO {}').format(sql.Identifier(writer)))
+        for name in names.values():
+            c.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(writer),sql.Identifier(name)))
+
+    def writer_call(name,q,params,commit=False,isolation='SERIALIZABLE'):
+        with psycopg.connect(**{**admin,'user':names[name],'password':password}) as c:
+            c.execute('SET TRANSACTION ISOLATION LEVEL '+isolation+' READ WRITE')
+            c.execute("SET LOCAL statement_timeout='30s'")
+            c.execute("SET LOCAL lock_timeout='5s'")
+            assert one(c,'SELECT session_user')==names[name]
+            value=one(c,q,params)
+            c.execute('SET CONSTRAINTS ALL IMMEDIATE')
+            if not commit:
+                c.rollback()
+            return value
+
+    def snapshot():
+        with psycopg.connect(**admin) as c:
+            return one(c,"SELECT jsonb_build_object('header',to_jsonb(h),'review',to_jsonb(r),'events',(SELECT count(*) FROM market_rc073.certificate_event e WHERE (e.company_id,e.contract_id)=(h.company_id,h.contract_id)),'seals',(SELECT count(*) FROM market_rc073.submission_snapshot s WHERE (s.company_id,s.contract_id)=(h.company_id,h.contract_id)),'postings',(SELECT count(*) FROM accounting.journal_entry j WHERE j.company_id=h.company_id)) FROM market_rc073.certificate h JOIN market_rc073.certificate_review r USING(company_id,contract_id,certificate_no) WHERE (h.company_id,h.contract_id,h.certificate_no)=(%s,%s,1)",(co,ct))
+
+    initial=snapshot()
+    assert initial['header']['state']=='draft' and initial['review']['submitted_sha256'] is None
+    assert initial['events']==initial['seals']==initial['postings']==0
+    preview=writer_call('author',first_query,(co,ct))
+    assert preview==writer_call('author',first_query,(co,ct))
+    assert preview['author_id']==users['author'] and preview['row_version']==1
+    assert preview['recipe_only'] is True and not preview['production_authorized']
+    inputs=preview['material']['source']['calculation_inputs']
+    expected=adapter.compare_arithmetic(inputs,preview['material']['amounts'])
+    assert expected==result['report']
+    projected=adapter._expected_crosscheck(inputs,expected)
+    assert projected==preview['material']['amounts']
+    assert projected['certificates'][0]['net_to_pay']=='230000.00'
+    args=(co,ct,1,preview['source_sha256'],Jsonb(projected),'Synthetic controlled submission')
+    rejects=0
+
+    def refuse(name,q,params,code,isolation='SERIALIZABLE'):
+        nonlocal rejects
+        baseline=snapshot()
+        try:
+            writer_call(name,q,params,commit=True,isolation=isolation)
+        except psycopg.Error as exc:
+            assert exc.sqlstate==code,(exc.sqlstate,code)
+        else:
+            raise AssertionError('Forbidden submission operation accepted')
+        assert snapshot()==baseline
+        rejects+=1
+
+    for name in ('reviewer','director','peer','outsider','unmapped'):
+        refuse(name,first_query,(co,ct),'42501')
+        refuse(name,submit_query,args,'42501')
+    refuse('author',first_query,(foreign,ct),'42501')
+    refuse('author',first_query,(co,ct),'25000',isolation='READ COMMITTED')
+    refuse('author',submit_query,(co,ct,2,*args[3:]),'22023')
+    refuse('author',submit_query,(co,ct,1,'0'*64,*args[4:]),'55000')
+    incorrect=deepcopy(projected)
+    incorrect['certificates'][0]['net_to_pay']='230000.01'
+    refuse('author',submit_query,(*args[:4],Jsonb(incorrect),args[5]),'55000')
+    refuse('author',submit_query,(*args[:5],''),'22023')
+    refuse('author','SELECT count(*) FROM market_rc073.submission_snapshot',(),'42501')
+    refuse('author','SELECT count(*) FROM market_rc073.certificate',(),'42501')
+    assert snapshot()==initial
+
+    # Changing a quantity or a document invalidates the displayed proof.
+    # Restore the synthetic fixture only after checking the refusal.
+    with psycopg.connect(**admin) as c:
+        c.execute('UPDATE market_rc073.certificate_line SET period_quantity=201 WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)',(co,ct))
+    refuse('author',submit_query,args,'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute('UPDATE market_rc073.certificate_line SET period_quantity=1001 WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)',(co,ct))
+    refuse('author',first_query,(co,ct),'23514')
+    with psycopg.connect(**admin) as c:
+        c.execute('UPDATE market_rc073.certificate_line SET period_quantity=200 WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)',(co,ct))
+        c.execute("UPDATE documents.document SET sha256=repeat('c',64) WHERE (company_id,id)=(%s,%s)",(co,doc))
+    refuse('author',submit_query,args,'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE documents.document SET sha256=repeat('a',64) WHERE (company_id,id)=(%s,%s)",(co,doc))
+    assert preview==writer_call('author',first_query,(co,ct))
+
+    # Successful transition with explicit transaction rollback, then commit
+    # exactly once on the isolated fixture.
+    rolled_back=writer_call('author',submit_query,args)
+    assert rolled_back['state']=='submitted' and snapshot()==initial
+    receipt=writer_call('author',submit_query,args,commit=True)
+    assert receipt==rolled_back and receipt['source_sha256']==preview['source_sha256']
+    assert receipt['state']=='submitted' and receipt['row_version']==2
+    assert not receipt['approval_authorized'] and not receipt['posting_authorized'] and not receipt['production_authorized']
+    final=snapshot()
+    assert final['header']['state']=='submitted' and final['header']['row_version']==2
+    assert final['events']==final['seals']==1 and final['postings']==0
+    assert final['review']['submitted_sha256']==preview['source_sha256']
+    refuse('author',submit_query,args,'42501')
+    with psycopg.connect(**admin) as c:
+        assert one(c,"SELECT material FROM market_rc073.submission_snapshot WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))==preview['material']
+        for statement in ('UPDATE market_rc073.submission_snapshot SET material=material WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)',
+                          'DELETE FROM market_rc073.submission_snapshot WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)'):
+            try:
+                with c.transaction():
+                    c.execute(statement,(co,ct))
+            except psycopg.Error as exc:
+                assert exc.sqlstate=='55000'
+                rejects+=1
+            else:
+                raise AssertionError('Immutable snapshot changed')
+        for name in names.values():
+            c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(writer),sql.Identifier(name)))
+    assert snapshot()==final
+    print(f'PASS RC07.3 initial submission: {rejects} denied operations, rollback then committed fixture seal, no postings')
+
     for name in ('author','reviewer','director'):
         reviewed=live(name)
         assert reviewed['actual_state']=='submitted' and reviewed['row_version']==2
