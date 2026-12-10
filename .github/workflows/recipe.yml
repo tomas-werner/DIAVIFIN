@@ -6,7 +6,9 @@ permissions:
   contents: read
 jobs:
   local-recipe:
-    runs-on: ubuntu-latest
+    # Keep the OCR/browser recipe on a stable LTS runner; ubuntu-latest
+    # switched to 26.04 on an execution with missing Ubuntu APT indexes.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
