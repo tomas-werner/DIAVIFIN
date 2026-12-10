@@ -1,0 +1,147 @@
+"""Physical source SQL + Python calculation on the existing disposable Cloud4 profile.
+
+The entire fixture (schemas, synthetic data, temporary test roles and grants)
+is rolled back. SET SESSION AUTHORIZATION exercises real PostgreSQL
+session_user checks under a test administrator; independent login/connection
+and the adapter's read_preview() runtime guard are separate acceptance gates.
+"""
+import os
+import sys
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from backend import market_pg_adapter_rc073 as adapter
+
+
+def main():
+    import psycopg
+    from psycopg import sql
+    env=os.environ
+    if (env.get('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1'
+        or env.get('PGHOST')!='127.0.0.1'
+        or env.get('PGDATABASE')!='diavifin_test_normalized_cloud4'
+        or env.get('PGUSER')!='diavifin_test'):
+        raise RuntimeError('Dedicated local Cloud4 recipe required')
+    port=int(env['PGPORT'])
+    if not 1024<=port<=65535 or not env.get('PGPASSWORD'):
+        raise RuntimeError('Invalid disposable recipe connection')
+    def one(c,q,p=()):
+        return c.execute(q,p).fetchone()[0]
+    group='diavifin_rc073_source_reader'
+    names={k:'rc073_source_'+k for k in ('author','reviewer','peer','outsider','unmapped')}
+    docs=ROOT/'docs'/'v5_rc073'
+    pre=(docs/'01_MODELE_MARCHES_DECOMPTES_PROPOSITION.sql').read_text(encoding='utf-8').strip()
+    if not pre.startswith('-- RC07.3') or '\nBEGIN;\n' not in pre or not pre.endswith('\nROLLBACK;'):
+        raise RuntimeError('Unexpected proposal boundaries')
+    fragments=[pre.split('\nBEGIN;\n',1)[1].rsplit('\nROLLBACK;',1)[0]]
+    for file in ('02_CONTROLES_VALIDATION_PROPOSITION.sql','03_SOURCE_POSTGRESQL_PROPOSITION.sql'):
+        fragments.append((docs/file).read_text(encoding='utf-8'))
+    conn=psycopg.connect(host='127.0.0.1',port=port,dbname=env['PGDATABASE'],
+                         user=env['PGUSER'],password=env['PGPASSWORD'],connect_timeout=5)
+    checks=0
+    try:
+        conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ WRITE')
+        conn.execute("SET LOCAL search_path=pg_catalog")
+        conn.execute("SET LOCAL statement_timeout='45s'")
+        conn.execute("SET LOCAL lock_timeout='5s'")
+        assert one(conn,'SELECT current_database()')==env['PGDATABASE']
+        assert one(conn,"SELECT to_regnamespace('market_rc073') IS NULL AND to_regprocedure('cloud4.actor(bigint,text[])') IS NOT NULL AND to_regclass('public.pilot_records') IS NULL")
+        assert one(conn,"SELECT rolsuper FROM pg_roles WHERE rolname=session_user")
+        for fragment in fragments:
+            conn.execute(fragment,prepare=False)
+        assert not one(conn,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='market_rc073.certificate_source(bigint,bigint,integer)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')")
+        conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(group)))
+        conn.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(group)))
+        conn.execute(sql.SQL('GRANT EXECUTE ON FUNCTION market_rc073.certificate_source(bigint,bigint,integer) TO {}').format(sql.Identifier(group)))
+        org=one(conn,"INSERT INTO core.organization(code,name) VALUES('RC073_SOURCE_TEST','Synthetic source test') RETURNING id")
+        co=one(conn,"INSERT INTO core.company(organization_id,code,legal_name) VALUES(%s,'A','Synthetic A') RETURNING id",(org,))
+        foreign=one(conn,"INSERT INTO core.company(organization_id,code,legal_name) VALUES(%s,'B','Synthetic B') RETURNING id",(org,))
+        users={}
+        for k,login in names.items():
+            conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login)))
+            conn.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(group),sql.Identifier(login)))
+            if k=='unmapped':continue
+            uid=one(conn,'INSERT INTO core.app_user(external_subject,email,display_name) VALUES(%s,%s,%s) RETURNING id',(login,login+'@example.invalid',login));users[k]=uid
+            conn.execute('INSERT INTO cloud4.login_scope VALUES(%s,%s)',(login,uid))
+            role='reviewer' if k=='reviewer' else 'analyst'
+            conn.execute('INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES(%s,%s,%s)',(org,uid,role))
+            conn.execute('INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES(%s,%s,%s,%s)',(org,foreign if k=='outsider' else co,uid,role))
+        fy=one(conn,"INSERT INTO core.fiscal_year(company_id,label,start_date,end_date) VALUES(%s,'2027','2027-01-01','2027-12-31') RETURNING id",(co,))
+        per=one(conn,"INSERT INTO core.period(company_id,fiscal_year_id,label,period_type,start_date,end_date) VALUES(%s,%s,'January','month','2027-01-01','2027-01-31') RETURNING id",(co,fy))
+        project=one(conn,"INSERT INTO core.project(company_id,code,name,validation_status) VALUES(%s,'P','Synthetic project','validated') RETURNING id",(co,))
+        party=one(conn,"INSERT INTO operations.party(company_id,code,legal_name,is_supplier,validation_status) VALUES(%s,'F','Synthetic supplier',true,'validated') RETURNING id",(co,))
+        doc=one(conn,"INSERT INTO documents.document(company_id,document_type,title,file_name,storage_key,sha256) VALUES(%s,'contract','Synthetic evidence','test.txt','rc073-source-fixture',repeat('a',64)) RETURNING id",(co,))
+        ct=one(conn,"INSERT INTO operations.contract(company_id,party_id,reference,contract_type,start_date,currency_code,project_id,source_document_id,validation_status) VALUES(%s,%s,'M-01','purchase','2027-01-01','MAD',%s,%s,'validated') RETURNING id",(co,party,project,doc))
+        conn.execute("INSERT INTO market_rc073.item VALUES(%s,%s,'A','Synthetic works','m2')",(co,ct))
+        conn.execute("INSERT INTO market_rc073.revision(company_id,contract_id,revision_no,effective_on,reference,document_id,state) VALUES(%s,%s,1,'2027-01-01','M-01',%s,'validated')",(co,ct,doc))
+        conn.execute("INSERT INTO market_rc073.revision_item VALUES(%s,%s,1,'A',1000,1000,0.2)",(co,ct))
+        conn.execute("INSERT INTO market_rc073.certificate(company_id,contract_id,certificate_no,revision_no,period_id,measured_on,reference,document_id) VALUES(%s,%s,1,1,%s,'2027-01-31','D-1',%s)",(co,ct,per,doc))
+        conn.execute("INSERT INTO market_rc073.certificate_review(company_id,contract_id,certificate_no,author_id) VALUES(%s,%s,1,%s)",(co,ct,users['author']))
+        conn.execute("INSERT INTO market_rc073.certificate_line VALUES(%s,%s,1,1,'A',200)",(co,ct))
+        conn.execute("INSERT INTO market_rc073.adjustment(company_id,contract_id,certificate_no,line_no,kind,settlement_ttc,reason,document_id) VALUES(%s,%s,1,1,'retention_withheld',10000,'Synthetic retention',%s)",(co,ct,doc))
+        conn.execute('SET CONSTRAINTS ALL IMMEDIATE')
+        conn.execute('SET CONSTRAINTS ALL DEFERRED')
+        query='SELECT market_rc073.certificate_source(%s,%s,%s)'
+        def scoped(name,q,params=()):
+            conn.execute(sql.SQL('SET SESSION AUTHORIZATION {}').format(sql.Identifier(names[name])))
+            try:
+                with conn.transaction():
+                    assert one(conn,'SELECT session_user')==names[name]
+                    return one(conn,q,params)
+            finally:
+                conn.execute('RESET SESSION AUTHORIZATION')
+        def denied(name,q=query,params=None,code='42501'):
+            nonlocal checks
+            try:scoped(name,q,(co,ct,1) if params is None else params)
+            except psycopg.Error as exc:
+                assert exc.sqlstate==code,exc.sqlstate
+                checks+=1
+                return
+            raise AssertionError('Forbidden source access accepted')
+        def build(name):
+            request=dict(company_id=co,contract_id=ct,certificate_no=1,actor_id=users[name])
+            return adapter.build(request,scoped(name,query,(co,ct,1)))
+        report=build('author')
+        assert report['actual_state']=='draft' and report['document_count']==1
+        assert report['report']['certificates'][0]['net_to_pay']=='230000.00'
+        assert report['report']['remaining_quantity_estimate_ht']=='800000.00'
+        assert not report['approval_authorized'] and not report['production_authorized']
+        checks+=1
+        for name in ('reviewer','peer','outsider','unmapped'):denied(name)
+        denied('author',params=(foreign,ct,1))
+        denied('author',q='SELECT count(*) FROM market_rc073.certificate',params=())
+        denied('author',q='SELECT cloud4.actor(%s,ARRAY[\'analyst\'])',params=(co,))
+        # Scope and provenance refusals while the candidate is still draft.
+        with conn.transaction() as sp:
+            conn.execute("UPDATE documents.document SET sha256=NULL WHERE company_id=%s AND id=%s",(co,doc))
+            denied('author',code='23514')
+            conn.execute("UPDATE documents.document SET sha256=repeat('a',64) WHERE company_id=%s AND id=%s",(co,doc))
+            conn.execute("UPDATE core.period SET closed=true WHERE company_id=%s AND id=%s",(co,per))
+            denied('author',code='23514')
+            conn.execute("UPDATE core.period SET closed=false WHERE company_id=%s AND id=%s",(co,per))
+        # Synthetic administrative submission; not a production decision service.
+        conn.execute("UPDATE market_rc073.certificate_review SET submitted_sha256=repeat('b',64) WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
+        conn.execute("UPDATE market_rc073.certificate SET state='submitted',row_version=2 WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
+        conn.execute("INSERT INTO market_rc073.certificate_event(company_id,contract_id,certificate_no,version,action,author_id,actor_id,reason,source_sha256) VALUES(%s,%s,1,2,'submit',%s,%s,'Synthetic source review',repeat('b',64))",(co,ct,users['author'],users['author']))
+        conn.execute('SET CONSTRAINTS ALL IMMEDIATE')
+        conn.execute('SET CONSTRAINTS ALL DEFERRED')
+        reviewed=build('reviewer')
+        assert reviewed['actual_state']=='submitted' and reviewed['row_version']==2
+        assert reviewed['report']==report['report'] and reviewed['actor_id']==users['reviewer']
+        assert reviewed['source_snapshot_sha256']!=report['source_snapshot_sha256']
+        checks+=1
+        for name in ('peer','outsider','unmapped'):denied(name)
+        assert not one(conn,'SELECT EXISTS(SELECT 1 FROM accounting.journal_entry WHERE company_id=%s)',(co,))
+    finally:
+        conn.rollback()
+        conn.close()
+    with psycopg.connect(host='127.0.0.1',port=port,dbname=env['PGDATABASE'],user=env['PGUSER'],password=env['PGPASSWORD'],connect_timeout=5) as verify:
+        assert one(verify,"SELECT to_regnamespace('market_rc073') IS NULL")
+        assert not one(verify,"SELECT EXISTS(SELECT 1 FROM core.organization WHERE code='RC073_SOURCE_TEST')")
+        assert not one(verify,"SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=ANY(%s))",([group,*names.values()],))
+    print(f'PASS RC07.3 physical SQL source + Python contract: {checks} checks, rollback verified; session authorization simulation only')
+
+
+if __name__=='__main__':
+    main()
