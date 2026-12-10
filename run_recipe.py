@@ -70,6 +70,7 @@ V5_PY=[
  'test_integration_center_rc055.py',
  'test_management_center_rc043.py',
  'test_market_certificate_rc073.py',
+ 'test_market_workflow_rc073.py',
  'test_migration_map_rc061.py',
  'test_normalized_advance_continuity_rc029.py',
  'test_normalized_advance_workflow_rc028.py',
