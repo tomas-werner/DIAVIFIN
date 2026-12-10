@@ -14,6 +14,9 @@ TAG='rc262_'+secrets.token_hex(6)
 with connect() as c:
  assert scalar(c,'SELECT current_database()')==kw['dbname']
  assert scalar(c,"SELECT to_regclass('accounting.business_proposal') IS NOT NULL")
+ # Runtime catalogue: trigger-only checker executes as its owner, never PUBLIC.
+ assert scalar(c,"SELECT prosecdef AND proconfig=ARRAY['search_path=pg_catalog']::text[] AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') FROM pg_proc WHERE oid='operations.rc262_check()'::regprocedure")
+ assert scalar(c,"SELECT count(*) FROM pg_trigger WHERE tgfoid='operations.rc262_check()'::regprocedure AND tgdeferrable AND tginitdeferred AND NOT tgisinternal")==15
  with c.transaction():
   org=scalar(c,'INSERT INTO core.organization(code,name) VALUES(%s,%s) RETURNING id',(TAG,'Synthetic RC26.2'))
   co=scalar(c,"INSERT INTO core.company(organization_id,code,legal_name) VALUES(%s,'A','Synthetic A') RETURNING id",(org,))

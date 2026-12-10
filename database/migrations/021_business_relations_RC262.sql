@@ -111,7 +111,11 @@ BEGIN
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
  RETURN NEW;
 END $$;
-CREATE FUNCTION operations.rc262_check() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+-- Deferred checks can fire at COMMIT after a SECURITY DEFINER API returned,
+-- under the restricted session login. Keep the same company-scoped invariant
+-- and run its trigger as the trusted migration owner; no application table grants.
+-- Fixed search_path and the existing explicit PUBLIC EXECUTE revocation are mandatory.
+CREATE FUNCTION operations.rc262_check() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $
 DECLARE cid bigint;
 BEGIN
  IF TG_TABLE_SCHEMA='core' AND TG_TABLE_NAME='company' THEN cid:=NEW.id;

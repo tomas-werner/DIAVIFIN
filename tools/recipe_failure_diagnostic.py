@@ -26,7 +26,7 @@ STAGES |= EXECUTION_STAGES
 
 # Public schema identifiers only. Never copy an arbitrary object name from an error.
 PERMISSION_OBJECTS = {
-    'schema': frozenset({'cloud4','core','accounting','audit','pg_catalog','public','treasury'}),
+    'schema': frozenset({'cloud4','core','accounting','audit','pg_catalog','public','treasury','operations','ledger_projection'}),
     'table': frozenset({'pg_roles','pg_authid','pg_class','pg_namespace','login_scope','submission',
                         'period_closure','journal_entry','journal_line','journal','account',
                         'company','app_user','company_access','organization_member','organization',

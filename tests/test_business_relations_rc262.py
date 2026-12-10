@@ -16,6 +16,10 @@ assert ('accounting.business_proposal',('company_id','invoice_id'),'operations.i
 assert ('accounting.business_proposal',('company_id','payment_id'),'treasury.payment',('company_id','id')) in inv.fks
 assert ('accounting.business_proposal',('company_id','entry_id'),'accounting.journal_entry',('company_id','id')) in inv.fks
 assert parts(source)
+# Deferred integrity checks must survive the restricted login's COMMIT.
+# No change to the invariant query, locking, or PUBLIC EXECUTE revocation.
+assert 'CREATE FUNCTION operations.rc262_check() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $' in source
+assert 'REVOKE ALL ON FUNCTION operations.rc262_guard(),operations.rc262_check(),operations.rc262_no_truncate(),accounting.rc262_proposal_immutable() FROM PUBLIC;' in source
 c=sqlite3.connect(':memory:')
 for schema in ('core','operations','treasury','accounting'):c.execute(f"ATTACH ':memory:' AS {schema}")
 cols={

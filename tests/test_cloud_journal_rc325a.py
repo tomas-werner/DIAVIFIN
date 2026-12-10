@@ -167,6 +167,14 @@ def postgres():
         a1=one(c,"INSERT INTO accounting.account(company_id,code,name,account_class,nature,validation_status) VALUES(%s,'5141','Bank','5','asset','validated') RETURNING id",(co,))
         a2=one(c,"INSERT INTO accounting.account(company_id,code,name,account_class,nature,validation_status) VALUES(%s,'7111','Sales','7','income','validated') RETURNING id",(co,))
         foreign=one(c,"INSERT INTO accounting.account(company_id,code,name,account_class,nature,validation_status) VALUES(%s,'5141','Bank','5','asset','validated') RETURNING id",(other,))
+    # Keep the application role unable to call internal integrity routines
+    # or read business tables; the deferred trigger must work at real COMMIT.
+    with psycopg.connect(**admin) as c:
+        assert one(c,"SELECT prosecdef AND proconfig=ARRAY['search_path=pg_catalog']::text[] FROM pg_proc WHERE oid='operations.rc262_check()'::regprocedure")
+        assert not one(c,"SELECT has_schema_privilege('cloud4_author','operations','USAGE')")
+        assert not one(c,"SELECT has_table_privilege('cloud4_author','operations.invoice','SELECT')")
+        assert not one(c,"SELECT has_function_privilege('cloud4_author','operations.rc262_check()','EXECUTE')")
+        assert not one(c,"SELECT has_function_privilege('cloud4_author','operations.rc262_assert_company(bigint)','EXECUTE')")
     def env(name):
         return {'DIAVIFIN_DB_MODE':'sqlite','DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'1','DIAVIFIN_CLOUD4_DATABASE_URL':URL.create('postgresql+psycopg',username='cloud4_'+name,password=password,host='127.0.0.1',port=port,database=db).render_as_string(hide_password=False)}
     def run(name,action,params):return j.execute(action,params,env(name))
