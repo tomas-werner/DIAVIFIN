@@ -28,7 +28,159 @@ def sample(year=2025, scale=1):
     return a,source
 
 
+
+def neon_synthetic_replay():
+    """Reproduce the RC07.2 synthetic Neon readback without network or secrets."""
+    from backend import normalized_finance_chain as chain
+    source=json.loads(r'''{
+    "ledger": {
+        "ledger": [
+            {
+                "debit": "123.45",
+                "credit": "0.00",
+                "line_id": 5,
+                "entry_id": 3,
+                "account_id": 3,
+                "line_label": "Debit",
+                "entry_label": "Synthetic test",
+                "line_number": 1,
+                "account_code": "5141",
+                "account_name": "Synthetic Bank",
+                "entry_number": "OD-RC072-001",
+                "journal_code": "OD",
+                "accounting_date": "2026-01-15",
+                "running_balance": "123.45"
+            },
+            {
+                "debit": "0.00",
+                "credit": "123.45",
+                "line_id": 6,
+                "entry_id": 3,
+                "account_id": 4,
+                "line_label": "Credit",
+                "entry_label": "Synthetic test",
+                "line_number": 2,
+                "account_code": "7111",
+                "account_name": "Synthetic Sales",
+                "entry_number": "OD-RC072-001",
+                "journal_code": "OD",
+                "accounting_date": "2026-01-15",
+                "running_balance": "-123.45"
+            }
+        ],
+        "balance": [
+            {
+                "account_id": 3,
+                "account_code": "5141",
+                "account_name": "Synthetic Bank",
+                "closing_debit": "123.45",
+                "opening_debit": "0.00",
+                "closing_credit": "0.00",
+                "movement_debit": "123.45",
+                "opening_credit": "0.00",
+                "movement_credit": "0.00"
+            },
+            {
+                "account_id": 4,
+                "account_code": "7111",
+                "account_name": "Synthetic Sales",
+                "closing_debit": "0.00",
+                "opening_debit": "0.00",
+                "closing_credit": "123.45",
+                "movement_debit": "0.00",
+                "opening_credit": "0.00",
+                "movement_credit": "123.45"
+            }
+        ],
+        "currency": "MAD",
+        "end_date": "2026-12-31",
+        "company_id": 2,
+        "start_date": "2026-01-01",
+        "recipe_only": true,
+        "fiscal_year_id": 2,
+        "fiscal_year_start": "2026-01-01"
+    },
+    "accounts": [
+        {
+            "deleted": false,
+            "account_id": 3,
+            "account_code": "5141",
+            "account_class": "5",
+            "validation_status": "validated"
+        },
+        {
+            "deleted": false,
+            "account_id": 4,
+            "account_code": "7111",
+            "account_class": "7",
+            "validation_status": "validated"
+        }
+    ],
+    "mappings": [
+        {
+            "deleted": false,
+            "rule_id": 1,
+            "line_code": "CASH_A",
+            "account_id": 3,
+            "valid_from": "2026-01-01",
+            "row_version": 1,
+            "valid_until": null,
+            "statement_type": "balance_sheet",
+            "mapping_version": 1,
+            "sign_multiplier": 1,
+            "allocation_ratio": "1.00000000",
+            "validation_status": "validated"
+        },
+        {
+            "deleted": false,
+            "rule_id": 2,
+            "line_code": "MERCH_SALES",
+            "account_id": 4,
+            "valid_from": "2026-01-01",
+            "row_version": 1,
+            "valid_until": null,
+            "statement_type": "income_statement",
+            "mapping_version": 1,
+            "sign_multiplier": -1,
+            "allocation_ratio": "1.00000000",
+            "validation_status": "validated"
+        }
+    ],
+    "company_id": 2,
+    "recipe_only": true,
+    "fiscal_year_id": 2,
+    "fiscal_year_end": "2026-12-31",
+    "mapping_version": 1,
+    "preclosing_evidence": "Synthetic preclosing evidence"
+}''')
+    args=dict(company_id=2,fiscal_year_id=2,end_date='2026-12-31',mapping_version=1,preclosing_evidence='Synthetic preclosing evidence')
+    r=st.build(args,source)
+    assert r['bilan']['total_assets']==r['bilan']['total_liabilities']==r['cpc']['net_result']=='123.45'
+    assert r['bilan']['balance_gap']=='0.00' and r['esg']['gross_operating_surplus']=='123.45'
+    assert r['source_sha256']=='99cb6e56147737078ed6c6f3b2d6661b02ff25bf076355c0b0e835a36dfb8a8c'
+    assert r['status']=='draft' and r['production_authorized'] is False
+    i=chain.indicators(r)
+    assert i['FRNG']==i['TN']=='123.45' and i['BFR']=='0.00' and i['net_margin_pct']=='100.00'
+    assert i['current_ratio'] is None and i['quick_ratio'] is None and i['financial_expenses_coverage'] is None
+    assert chain.opening_bridge(r)==dict(OPEN_FIXED='0.00',OPEN_BFR='0.00',OPEN_CASH='123.45',OPEN_DEBT='0.00',OPEN_EQUITY='123.45')
+    for mutate in (
+        lambda t:t['mappings'].pop(),
+        lambda t:t['ledger']['ledger'][0].update(running_balance='123.44'),
+        lambda t:t.update(company_id=3),
+        lambda t:t['mappings'][0].update(sign_multiplier=-1),
+    ):
+        altered=deepcopy(source)
+        mutate(altered)
+        try:
+            st.build(args,altered)
+        except ValueError:
+            continue
+        raise AssertionError('Altered synthetic Neon source accepted')
+    print('PASS RC07.2 synthetic Neon readback: statements, ratios, FP&A opening and four rejection checks')
+
+
 def offline():
+    neon_synthetic_replay()
     n=0
     def reject(f):
         nonlocal n
