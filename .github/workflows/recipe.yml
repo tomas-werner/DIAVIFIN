@@ -156,6 +156,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r backend/requirements-postgres.txt httpx
+      - run: python tests/test_market_postgres_rc073.py
+        env:
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
       - run: python tests/test_sage_security_rc25.py
         env:
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
