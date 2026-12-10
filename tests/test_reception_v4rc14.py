@@ -5,7 +5,7 @@ from copy import deepcopy
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools.reception_v3 import local_coverage, DEFERRED_POSTGRES, VERSION, RELEASE
 from tools.recipe_postgres_rc301 import PROFILES, postgres_skip_check
-from run_recipe import PY, JS, UI, PRIVATE_PY, PRIVATE_UI
+from run_recipe import PY, JS, UI, PRIVATE_PY, PRIVATE_UI, V5_PY, V5_UI
 names=list(DEFERRED_POSTGRES)
 assert set(names)<=set(PY) and all(profile in PROFILES for _,profile in DEFERRED_POSTGRES.values())
 report={'version':VERSION,'build':RELEASE,'scope':'isolated_local_recipe','production_authorized':False,'manifest_sha256':'a'*64,'passed':len(names),'total':len(names),'explicit_skip_count':len(names),'results':[{'script':n,'status':'passed','explicit_skips':[DEFERRED_POSTGRES[n][0]]} for n in names]}
@@ -30,6 +30,13 @@ assert public_alternatives<=actual, 'Missing public recipe test'
 assert 'test_patrimoine_v5rc01.py' in PY, 'Missing full-release historical-register test'
 postgres_only={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py'}
 assert actual-listed==postgres_only, ('Unexpected test inventory',sorted(actual-listed-postgres_only),sorted(postgres_only-(actual-listed)))
+# Test presence alone is insufficient: every cumulative neutral script must be scheduled.
+assert len(PY)==len(set(PY)) and len(UI)==len(set(UI)), 'Duplicate test registration'
+assert set(V5_PY)<=set(PY) and set(V5_PY)<=actual
+browser_files={p.name for p in (Path(__file__).resolve().parents[1]/'tests').glob('smoke_*.py') if p.is_file()}
+assert set(V5_UI)<=set(UI) and set(V5_UI)<=browser_files
+unknown_browser=browser_files-set(PY+UI+PRIVATE_UI+['smoke_shared_browser.py'])
+assert not unknown_browser, ('Unregistered browser tests',sorted(unknown_browser))
 assert postgres_skip_check('annual:tests/test_annual_close_rc313.py','SKIP SQLite-only restoration in PostgreSQL profile','')==(1,True)
 assert postgres_skip_check('bridge:tests/test_normalized_bridge.py','SKIP PostgreSQL apply: no disposable server configured','')==(1,False)
 assert postgres_skip_check('annual:tests/test_annual_close_rc313.py','','  SKIP unknown')==(1,False)

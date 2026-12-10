@@ -59,6 +59,53 @@ PY.extend(['test_v5_rc02_audit.py','test_v5_financial_view.py'])
 UI.append('smoke_v5_financial_view.py')
 # RC02.2: field-level normalized form contract and evidence import.
 PY.append('test_v5_form_contract.py')
+# RC02.3--RC06.5: cumulative neutral tests must actually run in CI.
+# Physical variants remain separately gated by the PostgreSQL orchestrator.
+V5_PY=[
+ 'test_accounting_center_rc041.py',
+ 'test_backup_rc065.py',
+ 'test_commercial_center_rc042.py',
+ 'test_finance_center_rc044.py',
+ 'test_form_center_rc04.py',
+ 'test_integration_center_rc055.py',
+ 'test_management_center_rc043.py',
+ 'test_migration_map_rc061.py',
+ 'test_normalized_advance_continuity_rc029.py',
+ 'test_normalized_advance_workflow_rc028.py',
+ 'test_normalized_auxiliary_reconciliation_rc027.py',
+ 'test_normalized_budget_actual_rc029.py',
+ 'test_normalized_commercial_allocations_rc026.py',
+ 'test_normalized_commercial_drafts_rc024.py',
+ 'test_normalized_commercial_proposals_rc023.py',
+ 'test_normalized_commercial_workflow_rc025.py',
+ 'test_normalized_cost_price_rc031.py',
+ 'test_normalized_finance_chain_rc053.py',
+ 'test_normalized_fpa_rc034.py',
+ 'test_normalized_inventory_margin_rc033.py',
+ 'test_normalized_pg_adapter_rc054.py',
+ 'test_normalized_project_chain_rc051.py',
+ 'test_normalized_project_cost_rc03.py',
+ 'test_normalized_project_forecast_rc032.py',
+ 'test_normalized_trade_chain_rc052.py',
+ 'test_readback_rc064.py',
+ 'test_recipe_rc064.py',
+ 'test_special_paths_rc063.py',
+ 'test_transfer_plan_rc062.py',
+ 'test_workbench_rc045.py',
+]
+V5_UI=[
+ 'smoke_accounting_center_rc041.py',
+ 'smoke_commercial_center_rc042.py',
+ 'smoke_finance_center_rc044.py',
+ 'smoke_form_center_rc04.py',
+ 'smoke_integration_center_rc055.py',
+ 'smoke_management_center_rc043.py',
+ 'smoke_migration_map_rc061.py',
+ 'smoke_workbench_rc045.py',
+]
+PY.extend(V5_PY)
+UI.extend(V5_UI)
+
 def run_one(item,timeout):
  cmd,f=item;start=time.monotonic()
  # Fail safely even if a script accidentally falls back to configured storage.
