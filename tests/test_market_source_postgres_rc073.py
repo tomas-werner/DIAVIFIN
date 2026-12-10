@@ -1,9 +1,10 @@
 """Physical source SQL + Python calculation on the existing disposable Cloud4 profile.
 
-The entire fixture (schemas, synthetic data, temporary test roles and grants)
-is rolled back. SET SESSION AUTHORIZATION exercises real PostgreSQL
-session_user checks under a test administrator; independent login/connection
-and the adapter's read_preview() runtime guard are separate acceptance gates.
+First, the fixture is rolled back after session-identity and closure tests.
+Second, a new synthetic fixture is committed ONLY in the disposable Cloud8
+container to exercise independent least-privilege login connections through
+read_preview(). The existing orchestrator removes its own container/volume.
+No external database or production authorization.
 """
 import os
 import sys
@@ -37,17 +38,7 @@ def main():
     fragments=[pre.split('\nBEGIN;\n',1)[1].rsplit('\nROLLBACK;',1)[0]]
     for file in ('02_CONTROLES_VALIDATION_PROPOSITION.sql','03_SOURCE_POSTGRESQL_PROPOSITION.sql'):
         fragments.append((docs/file).read_text(encoding='utf-8'))
-    conn=psycopg.connect(host='127.0.0.1',port=port,dbname=env['PGDATABASE'],
-                         user=env['PGUSER'],password=env['PGPASSWORD'],connect_timeout=5)
-    checks=0
-    try:
-        conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ WRITE')
-        conn.execute("SET LOCAL search_path=pg_catalog")
-        conn.execute("SET LOCAL statement_timeout='45s'")
-        conn.execute("SET LOCAL lock_timeout='5s'")
-        assert one(conn,'SELECT current_database()')==env['PGDATABASE']
-        assert one(conn,"SELECT to_regnamespace('market_rc073') IS NULL AND to_regprocedure('cloud4.actor(bigint,text[])') IS NOT NULL AND to_regclass('public.pilot_records') IS NULL")
-        assert one(conn,"SELECT rolsuper FROM pg_roles WHERE rolname=session_user")
+    def seed(conn,password=None):
         for fragment in fragments:
             conn.execute(fragment,prepare=False)
         assert not one(conn,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='market_rc073.certificate_source(bigint,bigint,integer)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')")
@@ -59,7 +50,10 @@ def main():
         foreign=one(conn,"INSERT INTO core.company(organization_id,code,legal_name) VALUES(%s,'B','Synthetic B') RETURNING id",(org,))
         users={}
         for k,login in names.items():
-            conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login)))
+            if password is None:
+                conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login)))
+            else:
+                conn.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login),sql.Literal(password)))
             conn.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(group),sql.Identifier(login)))
             if k=='unmapped':continue
             uid=one(conn,'INSERT INTO core.app_user(external_subject,email,display_name) VALUES(%s,%s,%s) RETURNING id',(login,login+'@example.invalid',login));users[k]=uid
@@ -83,6 +77,19 @@ def main():
         conn.execute("INSERT INTO market_rc073.adjustment(company_id,contract_id,certificate_no,line_no,kind,settlement_ttc,reason,document_id) VALUES(%s,%s,1,1,'retention_withheld',10000,'Synthetic retention',%s)",(co,ct,doc))
         conn.execute('SET CONSTRAINTS ALL IMMEDIATE')
         conn.execute('SET CONSTRAINTS ALL DEFERRED')
+        return co,foreign,users,fy,per,doc,ct
+    conn=psycopg.connect(host='127.0.0.1',port=port,dbname=env['PGDATABASE'],
+                         user=env['PGUSER'],password=env['PGPASSWORD'],connect_timeout=5)
+    checks=0
+    try:
+        conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ WRITE')
+        conn.execute("SET LOCAL search_path=pg_catalog")
+        conn.execute("SET LOCAL statement_timeout='45s'")
+        conn.execute("SET LOCAL lock_timeout='5s'")
+        assert one(conn,'SELECT current_database()')==env['PGDATABASE']
+        assert one(conn,"SELECT to_regnamespace('market_rc073') IS NULL AND to_regprocedure('cloud4.actor(bigint,text[])') IS NOT NULL AND to_regclass('public.pilot_records') IS NULL")
+        assert one(conn,"SELECT rolsuper FROM pg_roles WHERE rolname=session_user")
+        co,foreign,users,fy,per,doc,ct=seed(conn)
         query='SELECT market_rc073.certificate_source(%s,%s,%s)'
         def scoped(name,q,params=()):
             conn.execute(sql.SQL('SET SESSION AUTHORIZATION {}').format(sql.Identifier(names[name])))
@@ -157,7 +164,79 @@ def main():
         assert one(verify,"SELECT to_regnamespace('market_rc073') IS NULL")
         assert not one(verify,"SELECT EXISTS(SELECT 1 FROM core.organization WHERE code='RC073_SOURCE_TEST')")
         assert not one(verify,"SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=ANY(%s))",([group,*names.values()],))
-    print(f'PASS RC07.3 physical SQL source + Python contract: {checks} checks, rollback verified; session authorization simulation only')
+    print(f'PASS RC07.3 physical SQL source + Python contract: {checks} checks, rollback verified')
+    # The first fixture is gone. Independent connections cannot see an
+    # uncommitted fixture, so persist a SECOND fixture in the disposable
+    # orchestrator database only. Never run this outside its dedicated target.
+    import secrets
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import URL
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.pool import NullPool
+    password=secrets.token_hex(24)
+    admin=dict(host='127.0.0.1',port=port,dbname=env['PGDATABASE'],
+               user=env['PGUSER'],password=env['PGPASSWORD'],connect_timeout=5)
+    with psycopg.connect(**admin) as c:
+        assert one(c,'SELECT current_database()')==env['PGDATABASE']
+        assert one(c,"SELECT to_regnamespace('market_rc073') IS NULL AND to_regprocedure('cloud4.actor(bigint,text[])') IS NOT NULL")
+        assert one(c,"SELECT rolsuper FROM pg_roles WHERE rolname=session_user")
+        co,foreign,users,fy,per,doc,ct=seed(c,password)
+
+    def live(name,override=None):
+        request=dict(company_id=co,contract_id=ct,certificate_no=1,actor_id=users.get(name,users['author']))
+        request.update(override or {})
+        url=URL.create('postgresql+psycopg',username=names[name],password=password,
+                       host='127.0.0.1',port=port,database=env['PGDATABASE'])
+        engine=create_engine(url,poolclass=NullPool,hide_parameters=True,
+                             isolation_level='REPEATABLE READ',connect_args={'connect_timeout':5})
+        try:
+            with engine.connect() as connection:
+                tx=connection.begin()
+                try:
+                    return adapter.read_preview(connection,request)
+                finally:
+                    tx.rollback()
+        finally:
+            engine.dispose()
+
+    def live_denied(name,override=None):
+        try:
+            live(name,override)
+        except DBAPIError as exc:
+            assert exc.orig.sqlstate=='42501',exc.orig.sqlstate
+            return
+        except ValueError as exc:
+            # The only expected local refusal is a mismatched actor request.
+            assert override=={'actor_id':users['reviewer']} and str(exc)=='Perimetre de lecture divergent'
+            return
+        raise AssertionError('Forbidden independent read accepted')
+
+    result=live('author')
+    assert result==live('author') and result['actual_state']=='draft'
+    assert result['actor_id']==users['author']
+    assert result['report']['certificates'][0]['net_to_pay']=='230000.00'
+    assert result['report']['remaining_quantity_estimate_ht']=='800000.00'
+    assert not result['approval_authorized'] and not result['posting_authorized'] and not result['production_authorized']
+    for name in ('reviewer','director','peer','outsider','unmapped'):
+        live_denied(name)
+    live_denied('author',{'company_id':foreign})
+    live_denied('author',{'actor_id':users['reviewer']})
+    # Synthetic administrative transition to exercise the submitted read
+    # contract. This is not an application writer and does not certify amounts.
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.certificate_review SET submitted_sha256=repeat('b',64) WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
+        c.execute("UPDATE market_rc073.certificate SET state='submitted',row_version=2 WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))
+        c.execute("INSERT INTO market_rc073.certificate_event(company_id,contract_id,certificate_no,version,action,author_id,actor_id,reason,source_sha256) VALUES(%s,%s,1,2,'submit',%s,%s,'Synthetic independent read',repeat('b',64))",(co,ct,users['author'],users['author']))
+    for name in ('author','reviewer','director'):
+        reviewed=live(name)
+        assert reviewed['actual_state']=='submitted' and reviewed['row_version']==2
+        assert reviewed['actor_id']==users[name] and reviewed['report']==result['report']
+    for name in ('peer','outsider','unmapped'):
+        live_denied(name)
+    with psycopg.connect(**admin) as c:
+        assert one(c,'SELECT count(*) FROM market_rc073.certificate_event WHERE company_id=%s AND contract_id=%s',(co,ct))==1
+        assert not one(c,'SELECT EXISTS(SELECT 1 FROM accounting.journal_entry WHERE company_id=%s)',(co,))
+    print('PASS RC07.3 independent PostgreSQL logins: exact restricted adapter path, repeated reads, actor binding, company isolation, no postings; disposable fixture only')
 
 
 if __name__=='__main__':
