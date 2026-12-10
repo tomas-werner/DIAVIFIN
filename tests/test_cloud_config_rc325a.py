@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from backend.cloud_config import database_url,load_project_env,ConfigError
-from backend.cloudinary_storage import MAGIC,CloudinaryMirror,MirrorError,asset_id,config,envelope,mirror_document
+from backend.cloudinary_storage import MAGIC,CloudinaryMirror,MirrorError,asset_id,config,envelope,mirror_document,PART_BYTES,TEXT_LIMIT,MAX_PAYLOAD,digest
 from backend.pg_recipe_url import recipe_url
 
 PG='postgresql://user:encoded%40secret@neon.example/diavifin_test_cloud?sslmode=verify-full&channel_binding=require'
@@ -31,6 +31,9 @@ class CloudTests(unittest.TestCase):
         self.assertIsNone(config({}))
         self.assertEqual(config(C),('recipe-test','fictional','test-key','test-secret'))
         with self.assertRaises(MirrorError):config({**C,'CLOUDINARY_API_SECRET':''})
+        with self.assertRaises(MirrorError):config({**C,'DIAVIFIN_CLOUD_TRANSPORT':'unknown'})
+        self.assertEqual(config({**C,'DIAVIFIN_CLOUD_TRANSPORT':'base64-parts-v1'}),
+                         (*config(C),'base64-parts-v1'))
         self.assertEqual(config({'DIAVIFIN_CLOUD_MIRROR':'1','DIAVIFIN_CLOUD_NAMESPACE':'recipe-test','CLOUDINARY_URL':'cloudinary://test-key:test-secret@fictional'}),config(C))
     def test_cloud_ping(self):
         sdk=types.ModuleType('cloudinary');sdk.config=lambda **kw:None
@@ -61,5 +64,75 @@ class CloudTests(unittest.TestCase):
         with patch.dict(os.environ,{},clear=True):self.assertEqual(mirror_document(b'N'*12,b'C'*48),'disabled')
         with patch.dict(os.environ,C,clear=True),patch('backend.cloudinary_storage.CloudinaryMirror',side_effect=MirrorError('offline')):
             self.assertEqual(mirror_document(b'N'*12,b'C'*48),'pending')
+
+    def test_base64_parts_transport(self):
+        # Real AES-GCM synthetic ciphertext; mock only Cloudinary and HTTPS.
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        key=b'K'*32; nonce=b'N'*12; plain=b'Synthetic only' * (PART_BYTES//14+20)
+        data=envelope(nonce,AESGCM(key).encrypt(nonce,plain,None))
+        self.assertGreater(len(data),PART_BYTES)
+        store={}; uploads=[]; reads=[]; failure={'manifest':True}
+        def upload(file,**kw):
+            pid=kw['public_id']; payload=file.read()
+            self.assertTrue(pid.endswith('.txt'))
+            self.assertLessEqual(len(payload),10*1024*1024)
+            self.assertFalse(kw['overwrite'])
+            self.assertEqual((kw['resource_type'],kw['type']),('raw','authenticated'))
+            if failure['manifest'] and pid.endswith('/manifest.txt'):
+                raise RuntimeError('private-sentinel')
+            if pid in store:self.assertEqual(store[pid],payload)
+            else:store[pid]=payload
+            uploads.append(pid)
+            return {'public_id':pid,'resource_type':'raw','type':'authenticated','bytes':len(payload),'version':1}
+        def signed(pid,**kw):
+            self.assertTrue(kw['sign_url']);self.assertTrue(kw['secure'])
+            self.assertEqual(kw['type'],'authenticated')
+            return 'https://example.invalid/'+pid,{}
+        def read(url,**kw):
+            pid=url.removeprefix('https://example.invalid/');reads.append(pid)
+            if pid not in store:raise FileNotFoundError('private-sentinel')
+            return io.BytesIO(store[pid])
+        sdk=types.ModuleType('cloudinary');sdk.config=lambda **kw:None
+        sdk.uploader=types.SimpleNamespace(upload=upload)
+        sdk.utils=types.SimpleNamespace(cloudinary_url=signed)
+        cfg=config({**C,'DIAVIFIN_CLOUD_TRANSPORT':'base64-parts-v1'})
+        with patch.dict(sys.modules,{'cloudinary':sdk}),patch('backend.cloudinary_storage.urlopen',side_effect=read):
+            mirror=CloudinaryMirror(cfg)
+            root='recipe-test/vault/'+digest(data)+'/b64-v1'
+            manifest=root+'/manifest.txt';first=root+'/part-0000.txt';second=root+'/part-0001.txt'
+            with self.assertRaises(MirrorError) as err:mirror.put_verified(data)
+            self.assertNotIn('private-sentinel',str(err.exception))
+            self.assertNotIn(manifest,store)
+            self.assertEqual(set(store),{first,second})
+            failure['manifest']=False
+            self.assertEqual(mirror.put_verified(data),'verified')
+            self.assertEqual(uploads[-1],manifest)
+            self.assertLessEqual(len(store[first]),TEXT_LIMIT)
+            restored=mirror.read_verified(data)
+            self.assertEqual(restored,data)
+            self.assertEqual(AESGCM(key).decrypt(restored[len(MAGIC):len(MAGIC)+12],restored[len(MAGIC)+12:],None),plain)
+            self.assertNotIn(plain[:100],b''.join(store.values()))
+            old=store[first];store[first]=old[:-2]+b'!\n'
+            with self.assertRaises(MirrorError):mirror.read_verified(data)
+            store[first]=old
+            missing=store.pop(second)
+            with self.assertRaises(MirrorError):mirror.read_verified(data)
+            store[second]=missing
+            original=store[manifest];store[manifest]=b'{}'
+            with self.assertRaises(MirrorError):mirror.read_verified(data)
+            store[manifest]=original
+            self.assertEqual(mirror.put_verified(data),'verified')
+            n=len(uploads)
+            for prefix,blob in [('invalid',b'a'),('vault',b''),('vault',b'x'*(MAX_PAYLOAD+1))]:
+                with self.assertRaises(MirrorError):mirror.put_blob(prefix,blob)
+            self.assertEqual(len(uploads),n)
+            # Same transport is used for encrypted backup parts and authenticated
+            # backup manifests; their historical logical hashes do not change.
+            for kind,blob in [('part',data),('manifest',b'{"synthetic":true}')]:
+                identifier=mirror.put_blob('backup_rc065/'+kind,blob)
+                self.assertEqual(identifier,digest(blob))
+                self.assertEqual(mirror.read_blob('backup_rc065/'+kind,identifier,len(blob)),blob)
+                with self.assertRaises(MirrorError):mirror.read_blob('backup_rc065/'+kind,identifier,len(blob)-1)
+        self.assertTrue(reads)
 
 if __name__=='__main__':unittest.main()

@@ -4,8 +4,6 @@ Explicit operator action only. No credentials, plaintext, deletion or public URL
 import argparse, hashlib, hmac, json, os, re, secrets, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
-from urllib.request import urlopen
 from backend.backup_job import private_dir, validate_paths, fsync_dir, digest
 from backend.encrypted_backup import read_key, open_backup
 from backend.cloudinary_storage import config, CloudinaryMirror
@@ -31,26 +29,16 @@ class Remote:
         if cfg is None or not cfg[0].endswith(('-recette','_recette')): raise ValueError('Dedicated recipe namespace required.')
         self.mirror=CloudinaryMirror(cfg); self.namespace=self.mirror.namespace
         self.mirror.ping()
+    def prefix(self,kind):
+        if kind not in {'part','manifest'}: raise ValueError('Invalid remote kind.')
+        return 'backup_rc065/'+kind
     def pid(self,kind,identifier):
-        if kind not in {'part','manifest'} or not HASH.fullmatch(identifier): raise ValueError('Invalid remote identifier.')
-        return f'{self.namespace}/backup_rc065/{kind}/{identifier}.bin'
+        if not HASH.fullmatch(identifier): raise ValueError('Invalid remote identifier.')
+        return f'{self.namespace}/{self.prefix(kind)}/{identifier}.bin'
     def get(self,kind,identifier,limit):
-        pid=self.pid(kind,identifier)
-        url,_=self.mirror.utils.cloudinary_url(pid,resource_type='raw',type='authenticated',sign_url=True,secure=True)
-        if urlsplit(url).scheme!='https':raise ValueError('HTTPS required.')
-        with urlopen(url,timeout=60) as response:
-            raw=response.read(limit+1)
-        if not raw or len(raw)>limit or sha(raw)!=identifier:raise ValueError('Remote checksum or size mismatch.')
-        return raw
+        return self.mirror.read_blob(self.prefix(kind),identifier,limit,timeout=60)
     def put(self,kind,raw):
-        import io
-        identifier=sha(raw);pid=self.pid(kind,identifier)
-        response=self.mirror.uploader.upload(io.BytesIO(raw),resource_type='raw',type='authenticated',public_id=pid,overwrite=False,timeout=60)
-        # If already present, validate the original through an authenticated readback.
-        if response.get('public_id')!=pid or response.get('resource_type')!='raw' or response.get('type')!='authenticated':
-            raise ValueError('Unexpected cloud asset response.')
-        if self.get(kind,identifier,len(raw))!=raw:raise ValueError('Remote readback mismatch.')
-        return identifier
+        return self.mirror.put_blob(self.prefix(kind),raw,timeout=60)
 
 
 def verify_archive(path,scratch):

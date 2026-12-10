@@ -3,10 +3,8 @@ All SQL and vault metadata remain authoritative. No publication of plaintext or 
 """
 import argparse, hashlib, json, tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
-from urllib.request import urlopen
 from sqlalchemy import select
-from backend.cloudinary_storage import CloudinaryMirror, config, envelope, asset_id
+from backend.cloudinary_storage import CloudinaryMirror, config, envelope
 from backend.cloud_config import load_project_env
 from backend.document_vault import documents, decrypt
 from backend.archive_key import load_key
@@ -20,11 +18,7 @@ class DocumentRemote:
     def __init__(self,cfg):
         if cfg is None or not cfg[0].endswith(('-recette','_recette')):raise ValueError('Dedicated recipe namespace required.')
         self.mirror=CloudinaryMirror(cfg);self.namespace=self.mirror.namespace;self.mirror.ping()
-    def read(self,payload):
-        pid=asset_id(self.namespace,payload)
-        url,_=self.mirror.utils.cloudinary_url(pid,resource_type='raw',type='authenticated',sign_url=True,secure=True)
-        if urlsplit(url).scheme!='https':raise ValueError('HTTPS required.')
-        with urlopen(url,timeout=30) as response:return response.read(len(payload)+1)
+    def read(self,payload):return self.mirror.read_verified(payload)
     def put(self,payload):return self.mirror.put_verified(payload)
 
 
