@@ -10,7 +10,10 @@ with tempfile.TemporaryDirectory() as td:
     a.post(base+'/references',headers=H,json={'kind':'starter','revision':a.get(base).json()['revision']}).raise_for_status()
     data=a.get(base).json();accounts={r['code']:r['id'] for r in data['accounts']};journals={r['code']:r['id'] for r in data['journals']}
     with sync_playwright() as p:
-        browser=p.chromium.launch(executable_path=shutil.which('chromium'),headless=True,args=['--no-sandbox']);pg=browser.new_page(viewport={'width':1500,'height':1000},accept_downloads=True);errors=[];pg.on('pageerror',lambda err:errors.append(str(err)));pg.on('dialog',lambda dialog:dialog.accept());pg.set_default_timeout(10000)
+        # Prefer the Playwright-matched browser installed by CI, rather than a
+        # potentially incompatible system Chromium. No retry on test failure.
+        executable=None if Path(p.chromium.executable_path).is_file() else shutil.which('chromium')
+        browser=p.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox']);pg=browser.new_page(viewport={'width':1500,'height':1000},accept_downloads=True);errors=[];pg.on('pageerror',lambda err:errors.append(str(err)));pg.on('dialog',lambda dialog:dialog.accept());pg.set_default_timeout(10000)
         def bridge(path,method,headers,body):
             r=current[0].request(method,path,headers=headers,content=body);return {'status':r.status_code,'text':r.text,'type':r.headers.get('content-type','application/json')}
         pg.expose_function('recipeTransport',bridge)
