@@ -24,6 +24,97 @@ def fixture_source():
     return request,source
 
 
+
+def test_review_preview():
+    from decimal import Decimal
+    req,source=fixture_source()
+    inputs=source['calculation_inputs']
+    report=calculate(**inputs)
+    # Simulated SQL result for offline contract tests only. The Cloud8
+    # physical recipe independently runs amounts_crosscheck against PG.
+    sql_result=adapter._expected_crosscheck(inputs,report)
+    before=deepcopy((req,source,sql_result))
+    first=adapter.build_review_preview(req,source,sql_result)
+    assert adapter.compare_arithmetic(inputs,sql_result)==report
+    assert first==adapter.build_review_preview(req,source,sql_result)
+    assert (req,source,sql_result)==before
+    assert first['compared_totals']==13
+    assert first['compared_certificate_fields']==38
+    assert first['arithmetic_agrees'] is True
+    for key in ('sql_execution_verified','historical_seals_verified','source_completeness_verified',
+                'document_content_verified','submission_authorized','approval_authorized',
+                'posting_authorized','production_authorized'):
+        assert first[key] is False
+    material=first['material_preview_sha256']
+    assert len(material)==64
+    submitted=deepcopy(source)
+    submitted.update(actual_state='submitted',row_version=2,actor_id=12)
+    review=adapter.build_review_preview(dict(req,actor_id=12),submitted,sql_result)
+    assert review['material_preview_sha256']==material
+    assert review['preview']['source_snapshot_sha256']!=first['preview']['source_snapshot_sha256']
+    assert review['preview']['actor_id']==12 and review['preview']['row_version']==2
+
+    # The financial fingerprint must change even if the computed totals do
+    # not (document reference, market version or project identity).
+    for key,value in [('market_row_version',3),('project_id',99),('party_id',88)]:
+        changed=deepcopy(source);changed[key]=value
+        assert adapter.build_review_preview(req,changed,sql_result)['material_preview_sha256']!=material
+    changed=deepcopy(source);changed['document_evidence'][0]['sha256']='f'*64
+    assert adapter.build_review_preview(req,changed,sql_result)['material_preview_sha256']!=material
+    changed=deepcopy(source)
+    changed['calculation_inputs']['certificates'][-1]['adjustments'][0]['reason']='Different evidence reason'
+    assert adapter.build_review_preview(req,changed,sql_result)['material_preview_sha256']!=material
+    changed=deepcopy(source)
+    changed['calculation_inputs']['certificates'][-1]['lines'][0]['period_quantity']='201'
+    changed_report=calculate(**changed['calculation_inputs'])
+    changed_sql=adapter._expected_crosscheck(changed['calculation_inputs'],changed_report)
+    assert adapter.build_review_preview(req,changed,changed_sql)['material_preview_sha256']!=material
+
+    count=0
+    def deny(change):
+        nonlocal count
+        actual=deepcopy(sql_result);change(actual)
+        baseline=deepcopy((req,source,actual))
+        try:
+            adapter.build_review_preview(req,source,actual)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Divergent arithmetic accepted')
+        assert (req,source,actual)==baseline
+        count+=1
+    def plus_cent(value):
+        return format(Decimal(value)+Decimal('0.01'),'.2f')
+    for key in adapter.TOTAL_KEYS:
+        deny(lambda a,key=key:a.update({key:plus_cent(a[key])}))
+    for index in range(len(sql_result['certificates'])):
+        for key in adapter.CERTIFICATE_KEYS:
+            deny(lambda a,i=index,k=key:a['certificates'][i].update(
+                {k:a['certificates'][i][k]+1 if k=='certificate_no' else plus_cent(a['certificates'][i][k])}))
+    for change in (
+        lambda a:a.update(schema='incorrect'),
+        lambda a:a.update(currency='EUR'),
+        lambda a:a.update(arithmetic_only=1),
+        lambda a:a.update(approval_authorized=True),
+        lambda a:a.update(production_authorized=True),
+        lambda a:a.update(line_count=True),
+        lambda a:a.update(matched_line_count=a['line_count']-1),
+        lambda a:a.update(current_contract_ht=1100000.0),
+        lambda a:a.update(current_contract_ht='1100000.0'),
+        lambda a:a.update(current_contract_ht=None),
+        lambda a:a.update(unexpected=0),
+        lambda a:a.pop('advance_outstanding'),
+        lambda a:a['certificates'].pop(),
+        lambda a:a['certificates'].reverse(),
+        lambda a:a['certificates'][0].update(certificate_no=True),
+        lambda a:a['certificates'][0].update(extra='unexpected'),
+        lambda a:a['certificates'][0].pop('net_to_pay'),
+        lambda a:a.update(certificates=None),
+    ):deny(change)
+    assert count==69
+    print(f'PASS RC07.3 review-preview contract: {count} divergent results rejected, stable review material, no write authorization')
+
+
 def main():
     req,source=fixture_source();original=deepcopy((req,source))
     result=adapter.build(req,source)
@@ -79,5 +170,6 @@ def main():
         lambda r,s:s['calculation_inputs']['revisions'][0]['items'].extend([{}]*10001),
     ]:reject(change)
     print(f'PASS RC07.3 PostgreSQL source contract: deterministic preview and {checks} rejection cases; no physical database')
+    test_review_preview()
 
 if __name__=='__main__':main()
