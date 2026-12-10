@@ -28,7 +28,9 @@ listed=set(JS+PY+UI+PRIVATE_PY+PRIVATE_UI+['smoke_shared_browser.py'])|public_al
 actual={p.name for p in (Path(__file__).resolve().parents[1]/'tests').glob('test_*') if p.is_file()}
 assert public_alternatives<=actual, 'Missing public recipe test'
 assert 'test_patrimoine_v5rc01.py' in PY, 'Missing full-release historical-register test'
-postgres_only={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py'}
+postgres_only={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py','test_market_postgres_rc073.py','test_market_source_postgres_rc073.py'}
+assert ('python','tests/test_market_source_postgres_rc073.py') in PROFILES['cloud-journal'][1]
+assert 'python tests/test_market_postgres_rc073.py' in (Path(__file__).resolve().parents[1]/'.github/workflows/recipe.yml').read_text(encoding='utf-8')
 assert actual-listed==postgres_only, ('Unexpected test inventory',sorted(actual-listed-postgres_only),sorted(postgres_only-(actual-listed)))
 # Test presence alone is insufficient: every cumulative neutral script must be scheduled.
 assert len(PY)==len(set(PY)) and len(UI)==len(set(UI)), 'Duplicate test registration'
