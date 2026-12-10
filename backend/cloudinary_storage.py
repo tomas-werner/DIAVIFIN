@@ -10,9 +10,10 @@ import os
 import re
 from urllib.parse import urlsplit, unquote
 from urllib.request import urlopen
+from .document_limits import MAX_DOCUMENT_BYTES
 
 MAGIC = b'DIAVIFIN-VAULT-MIRROR-1\x00'
-MAX_PAYLOAD = 20 * 1024 * 1024 + len(MAGIC) + 12 + 16
+MAX_PAYLOAD = MAX_DOCUMENT_BYTES + len(MAGIC) + 12 + 16
 # 6 MiB encrypted bytes become 8 MiB Base64, below the 10 MiB raw asset
 # ceiling even after the fixed text envelope. Never encode plaintext.
 PART_BYTES = 6 * 1024 * 1024
@@ -56,7 +57,7 @@ def config(env=None):
 
 def envelope(nonce, ciphertext):
     nonce, ciphertext = bytes(nonce), bytes(ciphertext)
-    if len(nonce) != 12 or not 16 < len(ciphertext) <= 20*1024*1024+16:
+    if len(nonce) != 12 or not 16 < len(ciphertext) <= MAX_DOCUMENT_BYTES+16:
         raise MirrorError('Enveloppe chiffree invalide.')
     return MAGIC + nonce + ciphertext
 

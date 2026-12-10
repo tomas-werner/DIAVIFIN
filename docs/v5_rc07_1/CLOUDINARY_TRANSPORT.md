@@ -28,10 +28,22 @@ d'origine. Le nouveau mode ne prétend pas avoir migré ces objets ; un audit
 explicite est requis. Pour répliquer des documents existants, utiliser la
 recette document depuis une copie figée vérifiée, dans le namespace dédié.
 
-La limite d'entrée du coffre documentaire reste 20 Mio par document.
-Le PDF MPI de 22 037 583 octets dépasse encore cette limite : il nécessite
-un traitement distinct. Les limites de sauvegarde et de sécurité ne sont
-pas augmentées par ce changement.
+La limite d'entrée du coffre documentaire reste 20 Mio par défaut. Pour
+un justificatif de 22 037 583 octets, une option bornée permet de conserver
+les octets d'origine :
+
+```dotenv
+DIAVIFIN_VAULT_MAX_MIB=24
+```
+
+Le proxy de recette limite déjà la requête à 32 Mio. Le serveur et le
+navigateur partagent la limite effective. Le quota total de 250 Mio et
+500 documents reste inchangé. Le mode fractionné est requis pour la copie
+distante sur un compte avec plafond raw de 10 Mio. Après retour à 20 Mio,
+la lecture, la restauration et l'inventaire des documents déjà acceptés
+restent compatibles. Le contrôle de format ne remplace pas un antivirus.
+Cette adaptation concerne l'archivage, pas la conversion/OCR ni
+l'extraction des transactions : leurs plafonds restent distincts.
 
 Les essais simulés vérifient l'encodage, les parties multiples, les refus,
 l'intégrité, le rejeu et les formats de sauvegarde. Un essai réel du SDK

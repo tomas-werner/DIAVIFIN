@@ -13,6 +13,7 @@ from sqlalchemy import text
 from . import normalized_bridge as b, legacy_normalization as legacy
 from . import unified_projection as unified, migration_readback as readback
 from .identity_migration import identifier, verified_target
+from .document_limits import MAX_DOCUMENT_BYTES
 
 FORM = 'documents.document'
 FIELDS = {'period_id','document_type','title','file_name','storage_key','mime_type',
@@ -107,7 +108,7 @@ def prepare(snap,wid,binding):
             title=legacy.exact(v,'title',12000);legacy.exact(v,'storage_key',2048)
             mime=legacy.exact(v,'mime_type',64);h=legacy.exact(v,'sha256',64)
             size=v.get('size_bytes')
-            if isinstance(size,bool) or not re.fullmatch(r'[0-9]{1,10}',str(size)) or not 0<int(size)<=20*1024*1024:raise ValueError('Invalid size')
+            if isinstance(size,bool) or not re.fullmatch(r'[0-9]{1,10}',str(size)) or not 0<int(size)<=MAX_DOCUMENT_BYTES:raise ValueError('Invalid size')
             if (category,name,mime,h,int(size))!=(d['category'],d['name'],d['media_type'],d['sha256'],d['size']) or not re.fullmatch(r'[0-9a-f]{64}',h):raise ValueError('Vault metadata disagreement')
             if v.get('confidential') is not True:raise ValueError('Confidentiality must be explicit')
             issued=optional_date(v,'issued_on');received=optional_date(v,'received_on')

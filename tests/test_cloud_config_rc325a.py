@@ -68,9 +68,10 @@ class CloudTests(unittest.TestCase):
     def test_base64_parts_transport(self):
         # Real AES-GCM synthetic ciphertext; mock only Cloudinary and HTTPS.
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        key=b'K'*32; nonce=b'N'*12; plain=b'Synthetic only' * (PART_BYTES//14+20)
+        key=b'K'*32; nonce=b'N'*12; plain=(b'Synthetic only' * (22037583//14+1))[:22037583]
         data=envelope(nonce,AESGCM(key).encrypt(nonce,plain,None))
-        self.assertGreater(len(data),PART_BYTES)
+        self.assertEqual(len(plain),22037583)
+        self.assertEqual((len(data)+PART_BYTES-1)//PART_BYTES,4)
         store={}; uploads=[]; reads=[]; failure={'manifest':True}
         def upload(file,**kw):
             pid=kw['public_id']; payload=file.read()
@@ -103,7 +104,7 @@ class CloudTests(unittest.TestCase):
             with self.assertRaises(MirrorError) as err:mirror.put_verified(data)
             self.assertNotIn('private-sentinel',str(err.exception))
             self.assertNotIn(manifest,store)
-            self.assertEqual(set(store),{first,second})
+            self.assertEqual(set(store),{root+'/part-%04d.txt'%i for i in range(4)})
             failure['manifest']=False
             self.assertEqual(mirror.put_verified(data),'verified')
             self.assertEqual(uploads[-1],manifest)
@@ -128,7 +129,7 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(len(uploads),n)
             # Same transport is used for encrypted backup parts and authenticated
             # backup manifests; their historical logical hashes do not change.
-            for kind,blob in [('part',data),('manifest',b'{"synthetic":true}')]:
+            for kind,blob in [('part',data[:8*1024*1024]),('manifest',b'{"synthetic":true}')]:
                 identifier=mirror.put_blob('backup_rc065/'+kind,blob)
                 self.assertEqual(identifier,digest(blob))
                 self.assertEqual(mirror.read_blob('backup_rc065/'+kind,identifier,len(blob)),blob)

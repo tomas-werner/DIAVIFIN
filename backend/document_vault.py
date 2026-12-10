@@ -14,8 +14,9 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 from . import collaboration as c
 from .archive_key import load_key
+from .document_limits import DEFAULT_DOCUMENT_BYTES, MIB, deposit_limit
 
-MAX_BYTES=20*1024*1024
+MAX_BYTES=DEFAULT_DOCUMENT_BYTES
 MAX_TOTAL=250*1024*1024
 MAX_DOCS=500
 TYPES={'invoice','bank','financial','contract','other'}
@@ -42,6 +43,15 @@ AAD_FIELDS=('workspace_id','id','name','category','scope','reference','record_id
 PUBLIC_FIELDS=tuple(x for x in AAD_FIELDS if x!='key_id')+('withdrawn',)
 
 def aad(row):return json.dumps([row[k] for k in AAD_FIELDS],ensure_ascii=False,separators=(',',':')).encode('utf-8')
+
+def upload_limit():
+    try:return deposit_limit()
+    except ValueError as e:raise HTTPException(503,str(e)) from None
+
+
+def size_error(limit):
+    return HTTPException(413,f'{limit//MIB} Mio maximum par document.')
+
 
 def get_key():
     try:return load_key()
@@ -93,6 +103,9 @@ def store_document(conn,space,role,user,data,name,category,scope,reference,year_
         raise HTTPException(403,'Droit de depot insuffisant.')
     from .write_access import enforce_special
     enforce_special(conn,wid,user,'vault_deposit')
+    limit=upload_limit()
+    if not data:raise HTTPException(422,'Fichier vide.')
+    if len(data)>limit:raise size_error(limit)
     key=get_key();digest=sha256(data).hexdigest();did=did or str(uuid4());nonce=secrets.token_bytes(12)
     state=json.loads(space['state'])
     if year_id and not any(r['id']==year_id and not r.get('deleted') and r.get('company')==space['company_id'] for r in state['rows'].get('core.fiscal_year',[])):
@@ -129,7 +142,7 @@ def listing(wid:str,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=100),in
         years=[{'id':r['id'],'label':str(r['values'].get('label') or r['id'])} for r in state['rows'].get('core.fiscal_year',[]) if not r.get('deleted') and r.get('company')==space['company_id']]
     try:key=load_key();ready=not keys or keys=={sha256(key).hexdigest()}
     except ValueError:ready=False
-    return {'workspace':space['label'],'role':role,'key_ready':ready,'total':total,'rows':rows,'years':years}
+    return {'workspace':space['label'],'role':role,'key_ready':ready,'total':total,'rows':rows,'years':years,'max_document_bytes':upload_limit()}
 
 @router.post('/{wid}/vault',dependencies=[Depends(c.write_guard)],status_code=201)
 async def upload(wid:str,request:Request,user=Depends(c.require_user)):
@@ -147,9 +160,10 @@ async def upload(wid:str,request:Request,user=Depends(c.require_user)):
     if category not in TYPES or scope not in SCOPES or len(reference)>180 or len(year_id)>128 or len(record_id)>128:raise HTTPException(422,'Metadonnees invalides.')
     if scope=='reviewers' and role!='reviewer':raise HTTPException(403,'Droit de depot insuffisant.')
     # Bounded streaming, even without a Content-Length header.
+    limit=upload_limit()
     raw=bytearray()
     async for chunk in request.stream():
-        if len(raw)+len(chunk)>MAX_BYTES:raise HTTPException(413,'20 Mio maximum par document.')
+        if len(raw)+len(chunk)>limit:raise size_error(limit)
         raw.extend(chunk)
     if not raw:raise HTTPException(422,'Fichier vide.')
     data=bytes(raw)
