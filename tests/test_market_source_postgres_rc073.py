@@ -120,6 +120,7 @@ def main():
             conn.execute((docs/'05_SOUMISSION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
             conn.execute((docs/'06_DECISION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
             conn.execute((docs/'07_HISTORIQUE_DECOMPTES_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
+            conn.execute((docs/'08_DECOMPTES_SUCCESSIFS_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
         assert not one(conn,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='market_rc073.certificate_source(bigint,bigint,integer)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')")
         conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(group)))
         conn.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(group)))
@@ -637,6 +638,168 @@ def main():
         assert one(c,"SELECT material FROM market_rc073.submission_snapshot WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))==preview['material']
     assert history_snapshot()==history_before
     print(f'PASS RC07.3 successive history: {rejects-history_denied_start} refusals, first seal unchanged, revision and advance parity, current draft not authorized; no postings')
+
+    # Full successive lifecycle on a disposable DB. Independent authenticated
+    # sessions receive only the prototype entry points; no direct DML grants.
+    successive_role='diavifin_rc073_successive_recipe'
+    next_preview='SELECT market_rc073.successive_material(%s,%s,%s,%s)'
+    next_transition='SELECT market_rc073.transition_successive(%s,%s,%s,%s,%s,%s,%s,%s)'
+    with psycopg.connect(**admin) as c:
+        for signature in ('market_rc073.successive_material(bigint,bigint,integer,text)',
+                          'market_rc073.transition_successive(bigint,bigint,integer,integer,text,jsonb,text,text)',
+                          'market_rc073.assert_successive_inputs(bigint,bigint,integer,date)'):
+            assert not one(c,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=%s::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')",(signature,))
+        c.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(successive_role)))
+        c.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(successive_role)))
+        c.execute(sql.SQL('GRANT EXECUTE ON FUNCTION market_rc073.successive_material(bigint,bigint,integer,text),market_rc073.transition_successive(bigint,bigint,integer,integer,text,jsonb,text,text) TO {}').format(sql.Identifier(successive_role)))
+        for name in names.values():
+            c.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(successive_role),sql.Identifier(name)))
+
+    # Capture every seal, review and event, not just counts, so refusals
+    # and rollbacks must leave the complete audit trail unchanged.
+    def successive_snapshot():
+        with psycopg.connect(**admin) as c:
+            return one(c,"SELECT jsonb_build_object('headers',(SELECT jsonb_agg(to_jsonb(h) ORDER BY certificate_no) FROM market_rc073.certificate h WHERE (company_id,contract_id)=(%s,%s)),'reviews',(SELECT jsonb_agg(to_jsonb(r) ORDER BY certificate_no) FROM market_rc073.certificate_review r WHERE (company_id,contract_id)=(%s,%s)),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY certificate_no,version) FROM market_rc073.certificate_event e WHERE (company_id,contract_id)=(%s,%s)),'seals',(SELECT jsonb_agg(to_jsonb(s) ORDER BY certificate_no) FROM market_rc073.submission_snapshot s WHERE (company_id,contract_id)=(%s,%s)),'postings',(SELECT count(*) FROM accounting.journal_entry WHERE company_id=%s))",(co,ct,co,ct,co,ct,co,ct,co))
+
+    denied_count=0
+    def refuse_next(name,q,params,code,isolation='SERIALIZABLE'):
+        nonlocal denied_count
+        before=successive_snapshot()
+        try:
+            writer_call(name,q,params,commit=True,isolation=isolation)
+        except psycopg.Error as exc:
+            assert exc.sqlstate==code,(exc.sqlstate,code)
+        else:
+            raise AssertionError('Forbidden successive operation accepted')
+        assert successive_snapshot()==before
+        denied_count+=1
+
+    second_before=successive_snapshot()
+    p2=writer_call('author',next_preview,(co,ct,2,'submit'))
+    assert p2==writer_call('author',next_preview,(co,ct,2,'submit'))
+    assert p2['verified_prior_count']==1 and p2['row_version']==1
+    inp2=p2['material']['source']['calculation_inputs']
+    assert adapter.compare_arithmetic(inp2,p2['material']['amounts'])==second_report
+    amounts2=adapter._expected_crosscheck(inp2,second_report)
+    assert amounts2==p2['material']['amounts']
+    args2=(co,ct,2,1,p2['source_sha256'],Jsonb(amounts2),'submit','Synthetic second submission')
+    for name in ('reviewer','director','peer','outsider','unmapped'):
+        refuse_next(name,next_preview,(co,ct,2,'submit'),'42501')
+        refuse_next(name,next_transition,args2,'42501')
+    refuse_next('author',next_preview,(foreign,ct,2,'submit'),'42501')
+    refuse_next('author',next_preview,(co,ct,1,'submit'),'22023')
+    refuse_next('author',next_preview,(co,ct,2,'submit'),'25000',isolation='READ COMMITTED')
+    refuse_next('author',next_transition,(*args2[:3],2,*args2[4:]),'22023')
+    refuse_next('author',next_transition,(*args2[:4],'0'*64,*args2[5:]),'55000')
+    wrong2=deepcopy(amounts2);wrong2['certificates'][-1]['net_to_pay']='170000.01'
+    refuse_next('author',next_transition,(*args2[:5],Jsonb(wrong2),*args2[6:]),'55000')
+    refuse_next('author','SELECT count(*) FROM market_rc073.submission_snapshot',(),'42501')
+
+    # The database itself, not only Python, must reject these invalid
+    # financial inputs. Restore each deliberately damaged synthetic draft.
+    for statement,restore in (
+        ("UPDATE market_rc073.certificate_line SET period_quantity=901 WHERE (company_id,contract_id,certificate_no)=(%s,%s,2)",
+         "UPDATE market_rc073.certificate_line SET period_quantity=150 WHERE (company_id,contract_id,certificate_no)=(%s,%s,2)"),
+        ("UPDATE market_rc073.revision_item SET contracted_quantity=199 WHERE (company_id,contract_id,revision_no)=(%s,%s,2)",
+         "UPDATE market_rc073.revision_item SET contracted_quantity=1100 WHERE (company_id,contract_id,revision_no)=(%s,%s,2)"),
+        ("UPDATE market_rc073.adjustment SET settlement_ttc=50001 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,2,1)",
+         "UPDATE market_rc073.adjustment SET settlement_ttc=20000 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,2,1)"),
+        ("UPDATE market_rc073.adjustment SET kind='retention_released',settlement_ttc=10001 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,2,2)",
+         "UPDATE market_rc073.adjustment SET kind='retention_withheld',settlement_ttc=5000 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,2,2)"),
+        ("UPDATE market_rc073.adjustment SET settlement_ttc=300000 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,2,3)",
+         "UPDATE market_rc073.adjustment SET settlement_ttc=3000 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,2,3)"),
+    ):
+        with psycopg.connect(**admin) as c:
+            c.execute(statement,(co,ct))
+        refuse_next('author',next_preview,(co,ct,2,'submit'),'23514')
+        with psycopg.connect(**admin) as c:
+            c.execute(restore,(co,ct))
+    assert p2==writer_call('author',next_preview,(co,ct,2,'submit'))
+    assert successive_snapshot()==second_before
+    rolled2=writer_call('author',next_transition,args2)
+    assert rolled2['state']=='submitted' and successive_snapshot()==second_before
+
+    # Race two identical submissions through separate serializable sessions.
+    # Exactly one may commit; a stale/serialization refusal is expected.
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    barrier=Barrier(2,timeout=10)
+    def concurrent_submit():
+        barrier.wait()
+        try:
+            return ('committed',writer_call('author',next_transition,args2,commit=True))
+        except psycopg.Error as exc:
+            return ('refused',exc.sqlstate)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures=[executor.submit(concurrent_submit) for _ in range(2)]
+        outcomes=[future.result(timeout=45) for future in futures]
+    wins=[v for k,v in outcomes if k=='committed']
+    losses=[v for k,v in outcomes if k=='refused']
+    assert wins==[rolled2] and len(losses)==1 and losses[0] in ('40001','42501'),outcomes
+    submitted2=successive_snapshot()
+    assert [h['state'] for h in submitted2['headers']]==['validated','submitted']
+    assert len(submitted2['events'])==3 and len(submitted2['seals'])==2 and submitted2['postings']==0
+    assert submitted2['seals'][0]==second_before['seals'][0]
+    refuse_next('author',next_transition,args2,'42501')
+
+    review2=writer_call('reviewer',next_preview,(co,ct,2,'decide'))
+    assert review2['material']==p2['material'] and review2['source_sha256']==p2['source_sha256']
+    assert review2['actor_id']==users['reviewer'] and review2['row_version']==2
+    args_review2=(co,ct,2,2,p2['source_sha256'],Jsonb(amounts2),'approve','Synthetic second approval')
+    for name in ('author','peer','outsider','unmapped'):
+        refuse_next(name,next_transition,args_review2,'42501')
+    # Author has both analyst and reviewer role, so this is a genuine
+    # dual-role self-approval refusal. Later document changes also fail.
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE documents.document SET sha256=repeat('c',64) WHERE (company_id,id)=(%s,%s)",(co,doc2))
+    refuse_next('reviewer',next_transition,args_review2,'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE documents.document SET sha256=repeat('b',64) WHERE (company_id,id)=(%s,%s)",(co,doc2))
+    rejected2=writer_call('director',next_transition,(*args_review2[:6],'reject','Synthetic reasoned rejection'))
+    assert rejected2['state']=='rejected' and successive_snapshot()==submitted2
+    approved2=writer_call('reviewer',next_transition,args_review2,commit=True)
+    assert approved2['state']=='validated' and approved2['row_version']==3
+    assert not approved2['posting_authorized'] and not approved2['production_authorized']
+    terminal2=successive_snapshot()
+    assert [h['state'] for h in terminal2['headers']]==['validated','validated']
+    assert terminal2['seals']==submitted2['seals'] and len(terminal2['events'])==4 and terminal2['postings']==0
+    refuse_next('reviewer',next_transition,args_review2,'42501')
+
+    # A third draft in the same monthly accounting period is allowed by
+    # the existing chronology policy. It exercises both historical seals.
+    with psycopg.connect(**admin) as c:
+        doc3=one(c,"INSERT INTO documents.document(company_id,document_type,title,file_name,storage_key,sha256) VALUES(%s,'contract','Synthetic third certificate','test3.txt','rc073-third-fixture',repeat('e',64)) RETURNING id",(co,))
+        c.execute("INSERT INTO market_rc073.certificate(company_id,contract_id,certificate_no,revision_no,period_id,measured_on,reference,document_id) VALUES(%s,%s,3,2,%s,'2024-02-29','D-3',%s)",(co,ct,feb,doc3))
+        c.execute("INSERT INTO market_rc073.certificate_review(company_id,contract_id,certificate_no,author_id) VALUES(%s,%s,3,%s)",(co,ct,users['author']))
+        c.execute("INSERT INTO market_rc073.certificate_line VALUES(%s,%s,3,2,'A',50)",(co,ct))
+        c.execute("INSERT INTO market_rc073.adjustment(company_id,contract_id,certificate_no,line_no,kind,advance_no,settlement_ttc,reason,document_id) VALUES(%s,%s,3,1,'advance_recovery',1,10000,'Synthetic third recovery',%s)",(co,ct,doc3))
+    before3=successive_snapshot()
+    p3=writer_call('author',next_preview,(co,ct,3,'submit'))
+    assert p3['verified_prior_count']==2
+    inp3=p3['material']['source']['calculation_inputs']
+    report3=adapter.compare_arithmetic(inp3,p3['material']['amounts'])
+    assert report3['certificates'][:2]==second_report['certificates']
+    assert report3['certificates'][2]['net_to_pay']=='56000.00'
+    assert report3['cumulative_certified_ht']=='420000.00'
+    assert report3['cumulative_net_to_pay']=='456000.00'
+    assert report3['advance_outstanding']=='20000.00'
+    assert report3['remaining_quantity_estimate_ht']=='770000.00'
+    assert successive_snapshot()==before3
+    # Individually valid recovery 40000 would exceed the advance when
+    # added to the previous recovery 20000.
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.adjustment SET settlement_ttc=40000 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,3,1)",(co,ct))
+    refuse_next('author',next_preview,(co,ct,3,'submit'),'23514')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.adjustment SET settlement_ttc=10000 WHERE (company_id,contract_id,certificate_no,line_no)=(%s,%s,3,1)",(co,ct))
+    assert p3==writer_call('author',next_preview,(co,ct,3,'submit'))
+    assert successive_snapshot()==before3
+    with psycopg.connect(**admin) as c:
+        for name in names.values():
+            c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(successive_role),sql.Identifier(name)))
+    assert successive_snapshot()==before3
+    print(f'PASS RC07.3 successive lifecycle: {denied_count} denied operations, exactly one concurrent submission, second approval and rejection rollback, two historical seals verified for third draft, no postings')
+
 
 
 
