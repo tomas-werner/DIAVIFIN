@@ -171,7 +171,12 @@ def postgres():
     foreign=create(A,{**AD,'code':'05'},'outside',other)
     assert a['active'] is False and a['validation_status']=='draft' and j['validation_status']=='draft'
     assert listing(A,key='0514')['rows']==[a] and listing(J,key=JD['code'])['rows']==[j]
-    assert listing(A,'bob',key='0514')['rows']==[] and listing(J,'bob')['rows']==[]
+    # Peers cannot see another author's draft, but must see shared validated references.
+    assert listing(A,'bob',key='0514')['rows']==[]
+    assert listing(J,'bob',key=JD['code'])['rows']==[]
+    shared=listing(J,'bob')['rows']
+    assert [(row['id'],row['validation_status']) for row in shared]==[(valid_j,'validated')]
+    assert all(row['id']!=j['id'] for row in shared)
     assert listing(A,'bob',key='7')['rows'][0]['id']==valid
     denied(lambda:create(A,{**AD,'code':'052','parent_id':foreign['id']}))
     denied(lambda:create(A,{**AD,'code':'052','parent_id':root['id']},'bob'))
