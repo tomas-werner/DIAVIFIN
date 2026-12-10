@@ -111,6 +111,87 @@ def build(request,source):
                 production_authorized=False)
 
 
+
+# The cross-check is a strict data contract, not a permission to submit.
+# Both calculators must consume the same trusted server-side source in the
+# eventual service. Never accept a caller-supplied report as approval evidence.
+SQL_CHECK_SCHEMA='diavifin.market-certificate.sql-crosscheck.v1'
+REVIEW_SCHEMA='diavifin.market-certificate.review-preview.v1'
+TOTAL_KEYS=(
+    'initial_contract_ht','initial_contract_tax','current_contract_ht','current_contract_tax',
+    'current_contract_ttc','contract_change_ht','remaining_quantity_estimate_ht',
+    'cumulative_base_ht','cumulative_certified_ht','cumulative_tax','cumulative_net_to_pay',
+    'retention_outstanding','advance_outstanding',
+)
+CERTIFICATE_KEYS=(
+    'certificate_no','base_ht','price_adjustment_ht','price_adjustment_tax','certified_ht',
+    'tax','gross_ttc','net_to_pay','retention_withheld','retention_released',
+    'retention_outstanding','advance_recovery','penalties','other_deduction','other_addition',
+    'cumulative_base_ht','cumulative_certified_ht','cumulative_tax','cumulative_net_to_pay',
+)
+
+
+def _expected_crosscheck(inputs,report):
+    lines=sum(len(c['lines']) for c in inputs['certificates'])
+    return dict(schema=SQL_CHECK_SCHEMA,currency='MAD',arithmetic_only=True,
+                approval_authorized=False,production_authorized=False,
+                line_count=lines,matched_line_count=lines,
+                **{k:report[k] for k in TOTAL_KEYS},
+                certificates=[{k:c[k] for k in CERTIFICATE_KEYS} for c in report['certificates']])
+
+
+def _check_amounts(inputs,report,sql_amounts):
+    expected=_expected_crosscheck(inputs,report)
+    calc.shape(sql_amounts,' '.join(expected))
+    calc.require(type(sql_amounts['certificates']) is list
+                 and len(sql_amounts['certificates'])==len(expected['certificates']),
+                 'Nombre de de comptes divergent')
+    # Compare scalar types as well as values: Python otherwise treats bools
+    # as equal to 0/1. Numeric amounts must be exact two-decimal strings.
+    def equal_scalars(a,b):
+        calc.require(type(a) is dict and set(a)==set(b),'Champs du controle financier divergents')
+        for key in b:
+            calc.require(type(a[key]) is type(b[key]) and a[key]==b[key],
+                         'Ecart SQL/Python: '+key)
+    equal_scalars({k:v for k,v in sql_amounts.items() if k!='certificates'},
+                  {k:v for k,v in expected.items() if k!='certificates'})
+    for row,expected_row in zip(sql_amounts['certificates'],expected['certificates']):
+        equal_scalars(row,expected_row)
+    return expected
+
+
+def compare_arithmetic(inputs,sql_amounts):
+    """Pure comparison on one input; not evidence that SQL ran or was authorized."""
+    report=calc.calculate(**inputs)
+    _check_amounts(inputs,report,sql_amounts)
+    return report
+
+
+def build_review_preview(request,source,sql_amounts):
+    """Offline review envelope, not a persisted seal or a submission token.
+
+    The material fingerprint binds only the available source contract and
+    arithmetic. It excludes the current actor, candidate lifecycle state and
+    lifecycle version so an author and a reviewer can compare the same
+    financial material. All three remain in the separate preview identity.
+    Full historical seals, evidence bytes, independent trusted SQL execution
+    and server-side concurrency controls are still mandatory before writes.
+    """
+    preview=build(request,source)
+    amounts=_check_amounts(source['calculation_inputs'],preview['report'],sql_amounts)
+    material={k:v for k,v in source.items() if k not in
+              ('actor_id','actual_state','row_version')}
+    # Hash domain is explicit and separate from source_snapshot_sha256.
+    fingerprint=sha256(_json(dict(schema='diavifin.market-certificate.material-preview.v1',
+                                  source=material,amounts=amounts))).hexdigest()
+    return dict(schema=REVIEW_SCHEMA,preview=preview,material_preview_sha256=fingerprint,
+                compared_totals=len(TOTAL_KEYS),
+                compared_certificate_fields=len(CERTIFICATE_KEYS)*len(amounts['certificates']),
+                arithmetic_agrees=True,sql_execution_verified=False,
+                historical_seals_verified=False,source_completeness_verified=False,
+                document_content_verified=False,submission_authorized=False,
+                approval_authorized=False,posting_authorized=False,production_authorized=False)
+
 def read_preview(conn,request):
     """Fixed, parameterized query; only local least-privilege recipe sessions.
 
