@@ -19,9 +19,17 @@ for key,value in [('explicit_skip_count',0),('build','wrong'),('scope','isolated
 for bad in (None, 'SKIP missing', ['SKIP configured TLS launch: runtime prerequisites missing'], ['SKIP unrelated']):
  r=deepcopy(report);r['results'][0]['explicit_skips']=bad
  assert not check(r,PROFILES)['all_steps_covered']
-listed=set(JS+PY+UI+PRIVATE_PY+PRIVATE_UI+['smoke_shared_browser.py'])
+# The public recipe replaces the private historical-register test; both
+# scripts must remain in the inventory. Linux-only scripts also remain
+# known on other platforms even though their execution is platform-gated.
+public_alternatives={'test_public_recipe_rc072.py'}
+linux_only={'test_backup_job_rc303.py','test_cloud6_deployment.py','test_private_host_v4rc13.py'}
+listed=set(JS+PY+UI+PRIVATE_PY+PRIVATE_UI+['smoke_shared_browser.py'])|public_alternatives|linux_only
 actual={p.name for p in (Path(__file__).resolve().parents[1]/'tests').glob('test_*') if p.is_file()}
-assert actual-listed=={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py'}
+assert public_alternatives<=actual, 'Missing public recipe test'
+assert 'test_patrimoine_v5rc01.py' in PY, 'Missing full-release historical-register test'
+postgres_only={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py'}
+assert actual-listed==postgres_only, ('Unexpected test inventory',sorted(actual-listed-postgres_only),sorted(postgres_only-(actual-listed)))
 assert postgres_skip_check('annual:tests/test_annual_close_rc313.py','SKIP SQLite-only restoration in PostgreSQL profile','')==(1,True)
 assert postgres_skip_check('bridge:tests/test_normalized_bridge.py','SKIP PostgreSQL apply: no disposable server configured','')==(1,False)
 assert postgres_skip_check('annual:tests/test_annual_close_rc313.py','','  SKIP unknown')==(1,False)
