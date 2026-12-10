@@ -13,11 +13,15 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from backend import market_pg_adapter_rc073 as adapter
+from backend.market_certificate_rc073 import calculate
+from copy import deepcopy
+from test_market_certificate_rc073 import fixture as calculation_fixture
 
 
 def main():
     import psycopg
     from psycopg import sql
+    from psycopg.types.json import Jsonb
     env=os.environ
     if (env.get('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1'
         or env.get('PGHOST')!='127.0.0.1'
@@ -36,8 +40,79 @@ def main():
     if not pre.startswith('-- RC07.3') or '\nBEGIN;\n' not in pre or not pre.endswith('\nROLLBACK;'):
         raise RuntimeError('Unexpected proposal boundaries')
     fragments=[pre.split('\nBEGIN;\n',1)[1].rsplit('\nROLLBACK;',1)[0]]
-    for file in ('02_CONTROLES_VALIDATION_PROPOSITION.sql','03_SOURCE_POSTGRESQL_PROPOSITION.sql'):
+    for file in ('02_CONTROLES_VALIDATION_PROPOSITION.sql','03_SOURCE_POSTGRESQL_PROPOSITION.sql','04_PARITE_MONTANTS_PROPOSITION.sql'):
         fragments.append((docs/file).read_text(encoding='utf-8'))
+    def compare_amounts(conn,inputs):
+        # Python validates the full business input. SQL independently
+        # cross-checks arithmetic as a private function; never grant it
+        # to reader roles or treat agreement as financial authorization.
+        expected=calculate(**inputs)
+        actual=one(conn,'SELECT market_rc073.amounts_crosscheck(%s)',(Jsonb(dict(inputs,currency=inputs.get('currency','MAD'))),))
+        assert actual['schema']=='diavifin.market-certificate.sql-crosscheck.v1'
+        assert actual['currency']=='MAD' and actual['arithmetic_only'] is True
+        assert actual['approval_authorized'] is False and actual['production_authorized'] is False
+        lines=sum(len(c['lines']) for c in inputs['certificates'])
+        assert actual['line_count']==actual['matched_line_count']==lines
+        totals=('initial_contract_ht','initial_contract_tax','current_contract_ht','current_contract_tax',
+                'current_contract_ttc','contract_change_ht','remaining_quantity_estimate_ht',
+                'cumulative_base_ht','cumulative_certified_ht','cumulative_tax','cumulative_net_to_pay',
+                'retention_outstanding','advance_outstanding')
+        for key in totals:
+            assert actual[key]==expected[key],('SQL/Python total mismatch',key,actual[key],expected[key])
+        keys=('certificate_no','base_ht','price_adjustment_ht','price_adjustment_tax',
+              'certified_ht','tax','gross_ttc','net_to_pay','retention_withheld','retention_released',
+              'retention_outstanding','advance_recovery','penalties','other_deduction','other_addition',
+              'cumulative_base_ht','cumulative_certified_ht','cumulative_tax','cumulative_net_to_pay')
+        assert len(actual['certificates'])==len(expected['certificates'])
+        for a,b in zip(actual['certificates'],expected['certificates']):
+            assert set(a)==set(keys)
+            for key in keys:
+                assert a[key]==b[key],('SQL/Python certificate mismatch',b['certificate_no'],key,a[key],b[key])
+        return expected
+
+    def arithmetic_cases(conn):
+        base=calculation_fixture()
+        scenarios=[('base',base)]
+        changed=deepcopy(base)
+        changed['revisions'][1]['items'][0]['unit_price_ht']='1100'
+        scenarios.append(('changed contract price',changed))
+        rounding=deepcopy(base)
+        for rev in rounding['revisions']:
+            rev['items'].append(dict(item_code='B',contracted_quantity='50.125',unit_price_ht='12.3456',tax_fraction='0.1'))
+        rounding['certificates'][0]['lines'].append(dict(item_code='B',period_quantity='1.001'))
+        rounding['certificates'][1]['lines'].append(dict(item_code='B',period_quantity='2.005'))
+        scenarios.append(('mixed rates and fractional quantities',rounding))
+        adjusted=deepcopy(base)
+        def adjustment(n,kind,ht=None,tax=None,cash=None):
+            return dict(line_no=n,kind=kind,advance_no=None,amount_ht=ht,amount_tax=tax,
+                        settlement_ttc=cash,reason='Synthetic adjustment',document_id=100+n)
+        adjusted['certificates'][0]['adjustments']=[adjustment(1,'retention_withheld',cash='5000')]
+        adjusted['certificates'][1]['adjustments'] += [
+            adjustment(4,'price_increase',ht='125.45',tax='25.09'),
+            adjustment(5,'price_decrease',ht='25.45',tax='5.09'),
+            adjustment(6,'retention_released',cash='2000'),
+            adjustment(7,'other_addition',cash='3.21'),
+            adjustment(8,'other_deduction',cash='1.23')]
+        scenarios.append(('all adjustment families',adjusted))
+        empty=deepcopy(base)
+        empty['certificates']=[]
+        scenarios.append(('contract without certificates',empty))
+        zero=deepcopy(base)
+        for rev in zero['revisions']:
+            rev['items'][0]['unit_price_ht']='0'
+        zero['certificates']=[]
+        zero['advances']=[]
+        scenarios.append(('zero-price contract',zero))
+        for label,case in scenarios:
+            compare_amounts(conn,case)
+        a=compare_amounts(conn,base)
+        assert a['certificates'][1]['net_to_pay']=='205000.00'
+        b=compare_amounts(conn,changed)
+        assert b['certificates'][0]['base_ht']=='300000.00' and b['remaining_quantity_estimate_ht']=='660000.00'
+        d=compare_amounts(conn,adjusted)
+        assert d['retention_outstanding']=='13000.00'
+        print(f'PASS RC07.3 exact SQL/Python arithmetic parity: {len(scenarios)} synthetic scenarios')
+
     def seed(conn,password=None):
         for fragment in fragments:
             conn.execute(fragment,prepare=False)
@@ -90,6 +165,7 @@ def main():
         assert one(conn,"SELECT to_regnamespace('market_rc073') IS NULL AND to_regprocedure('cloud4.actor(bigint,text[])') IS NOT NULL AND to_regclass('public.pilot_records') IS NULL")
         assert one(conn,"SELECT rolsuper FROM pg_roles WHERE rolname=session_user")
         co,foreign,users,fy,per,doc,ct=seed(conn)
+        arithmetic_cases(conn)
         query='SELECT market_rc073.certificate_source(%s,%s,%s)'
         def scoped(name,q,params=()):
             conn.execute(sql.SQL('SET SESSION AUTHORIZATION {}').format(sql.Identifier(names[name])))
@@ -109,7 +185,10 @@ def main():
             raise AssertionError('Forbidden source access accepted')
         def build(name):
             request=dict(company_id=co,contract_id=ct,certificate_no=1,actor_id=users[name])
-            return adapter.build(request,scoped(name,query,(co,ct,1)))
+            source=scoped(name,query,(co,ct,1))
+            report=adapter.build(request,source)
+            assert compare_amounts(conn,source['calculation_inputs'])==report['report']
+            return report
         report=build('author')
         assert report['actual_state']=='draft' and report['document_count']==1
         assert report['report']['certificates'][0]['net_to_pay']=='230000.00'
@@ -119,6 +198,7 @@ def main():
         for name in ('reviewer','director','peer','outsider','unmapped'):denied(name)
         denied('author',params=(foreign,ct,1))
         denied('author',q='SELECT count(*) FROM market_rc073.certificate',params=())
+        denied('author',q="SELECT market_rc073.amounts_crosscheck('{}'::jsonb)",params=())
         denied('author',q='SELECT cloud4.actor(%s,ARRAY[\'analyst\'])',params=(co,))
         # Scope and provenance refusals while the candidate is still draft.
         with conn.transaction() as sp:
