@@ -118,6 +118,7 @@ def main():
             conn.execute(fragment,prepare=False)
         if submission:
             conn.execute((docs/'05_SOUMISSION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
+            conn.execute((docs/'06_DECISION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
         assert not one(conn,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='market_rc073.certificate_source(bigint,bigint,integer)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')")
         conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(group)))
         conn.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(group)))
@@ -434,6 +435,94 @@ def main():
         assert one(c,'SELECT count(*) FROM market_rc073.certificate_event WHERE company_id=%s AND contract_id=%s',(co,ct))==1
         assert not one(c,'SELECT EXISTS(SELECT 1 FROM accounting.journal_entry WHERE company_id=%s)',(co,))
     print('PASS RC07.3 independent PostgreSQL logins: exact restricted adapter path, repeated reads, actor binding, company isolation, no postings; disposable fixture only')
+
+    # Independent decision connections in the same disposable fixture.
+    # The role is only for this test; no direct table privileges or production
+    # grants. Give the author both business roles to exercise the explicit
+    # self-approval prohibition independently of the coarse role check.
+    decision_role='diavifin_rc073_decide_recipe'
+    decision_preview='SELECT market_rc073.first_decision_material(%s,%s)'
+    decide='SELECT market_rc073.decide_first_certificate(%s,%s,%s,%s,%s,%s,%s)'
+    with psycopg.connect(**admin) as c:
+        for signature in ('market_rc073.first_decision_material(bigint,bigint)',
+                          'market_rc073.decide_first_certificate(bigint,bigint,integer,text,jsonb,text,text)'):
+            assert not one(c,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=%s::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')",(signature,))
+        c.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(decision_role)))
+        c.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(decision_role)))
+        c.execute(sql.SQL('GRANT EXECUTE ON FUNCTION market_rc073.first_decision_material(bigint,bigint),market_rc073.decide_first_certificate(bigint,bigint,integer,text,jsonb,text,text) TO {}').format(sql.Identifier(decision_role)))
+        for name in names.values():
+            c.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(decision_role),sql.Identifier(name)))
+        org=one(c,'SELECT organization_id FROM core.company WHERE id=%s',(co,))
+        c.execute("INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES(%s,%s,'reviewer')",(org,users['author']))
+        c.execute("INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES(%s,%s,%s,'reviewer')",(org,co,users['author']))
+
+    baseline=snapshot()
+    decision_start=rejects
+    review=writer_call('reviewer',decision_preview,(co,ct))
+    assert review==writer_call('reviewer',decision_preview,(co,ct))
+    assert review['author_id']==users['author'] and review['reviewer_id']==users['reviewer']
+    assert review['material']==preview['material'] and review['source_sha256']==receipt['source_sha256']
+    assert adapter.compare_arithmetic(review['material']['source']['calculation_inputs'],review['material']['amounts'])==result['report']
+    director_review=writer_call('director',decision_preview,(co,ct))
+    assert director_review['material']==review['material'] and director_review['reviewer_id']==users['director']
+    decision_args=(co,ct,2,review['source_sha256'],Jsonb(projected),'approve','Synthetic independent decision')
+    for name in ('author','peer','outsider','unmapped'):
+        refuse(name,decision_preview,(co,ct),'42501')
+        refuse(name,decide,decision_args,'42501')
+    refuse('reviewer',decision_preview,(foreign,ct),'42501')
+    refuse('reviewer',decision_preview,(co,ct),'25000',isolation='READ COMMITTED')
+    refuse('reviewer',decide,(co,ct,1,*decision_args[3:]),'22023')
+    refuse('reviewer',decide,(*decision_args[:3],'0'*64,*decision_args[4:]),'55000')
+    refuse('reviewer',decide,(*decision_args[:4],Jsonb(incorrect),*decision_args[5:]),'55000')
+    refuse('reviewer',decide,(*decision_args[:5],'unknown',decision_args[6]),'22023')
+    refuse('reviewer',decide,(*decision_args[:6],''),'22023')
+    refuse('reviewer','SELECT count(*) FROM market_rc073.submission_snapshot',(),'42501')
+    refuse('reviewer','SELECT count(*) FROM market_rc073.certificate_event',(),'42501')
+
+    # The submitted quantity is frozen, but legacy referenced sources may
+    # still change. A decision must refuse any changed sealed material.
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.revision_item SET unit_price_ht=1001 WHERE (company_id,contract_id,revision_no)=(%s,%s,1)",(co,ct))
+    refuse('reviewer',decision_preview,(co,ct),'55000')
+    refuse('reviewer',decide,decision_args,'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.revision_item SET unit_price_ht=1000 WHERE (company_id,contract_id,revision_no)=(%s,%s,1)",(co,ct))
+        c.execute("UPDATE market_rc073.item SET label='Changed evidence label' WHERE (company_id,contract_id,item_code)=(%s,%s,'A')",(co,ct))
+    refuse('reviewer',decide,decision_args,'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE market_rc073.item SET label='Synthetic works' WHERE (company_id,contract_id,item_code)=(%s,%s,'A')",(co,ct))
+        c.execute("UPDATE documents.document SET sha256=repeat('d',64) WHERE (company_id,id)=(%s,%s)",(co,doc))
+    refuse('reviewer',decide,decision_args,'55000')
+    with psycopg.connect(**admin) as c:
+        c.execute("UPDATE documents.document SET sha256=repeat('a',64) WHERE (company_id,id)=(%s,%s)",(co,doc))
+    assert review==writer_call('reviewer',decision_preview,(co,ct))
+    assert snapshot()==baseline
+
+    # Exercise the rejected terminal state under rollback, then approve the
+    # same unchanged submission exactly once. Both routines must run all
+    # deferred lifecycle checks before returning to the restricted login.
+    rejected=writer_call('director',decide,(*decision_args[:5],'reject','Synthetic reasoned rejection'))
+    assert rejected['state']=='rejected' and rejected['row_version']==3
+    assert rejected['reviewer_id']==users['director'] and rejected['source_sha256']==review['source_sha256']
+    assert snapshot()==baseline
+    rolled_back=writer_call('reviewer',decide,decision_args)
+    assert rolled_back['state']=='validated' and rolled_back['row_version']==3 and snapshot()==baseline
+    approved=writer_call('reviewer',decide,decision_args,commit=True)
+    assert approved==rolled_back and not approved['posting_authorized'] and not approved['production_authorized']
+    terminal=snapshot()
+    assert terminal['header']['state']=='validated' and terminal['header']['row_version']==3
+    assert terminal['review']==baseline['review']
+    assert terminal['events']==2 and terminal['seals']==1 and terminal['postings']==0
+    refuse('reviewer',decide,decision_args,'42501')
+    refuse('director',decide,(*decision_args[:5],'reject','Duplicate terminal decision'),'42501')
+    with psycopg.connect(**admin) as c:
+        assert one(c,"SELECT material FROM market_rc073.submission_snapshot WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,ct))==preview['material']
+        assert c.execute("SELECT version,action,actor_id,source_sha256 FROM market_rc073.certificate_event WHERE (company_id,contract_id,certificate_no)=(%s,%s,1) ORDER BY version",(co,ct)).fetchall()==[(2,'submit',users['author'],review['source_sha256']),(3,'approve',users['reviewer'],review['source_sha256'])]
+        for name in names.values():
+            c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(decision_role),sql.Identifier(name)))
+    assert snapshot()==terminal
+    print(f'PASS RC07.3 initial decision: {rejects-decision_start} denied operations, distinct reviewer, rejection and approval rollback, committed approval, unchanged seal, no postings')
+
 
 
 if __name__=='__main__':
