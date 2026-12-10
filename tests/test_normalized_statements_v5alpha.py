@@ -163,6 +163,7 @@ def neon_synthetic_replay():
     assert i['FRNG']==i['TN']=='123.45' and i['BFR']=='0.00' and i['net_margin_pct']=='100.00'
     assert i['current_ratio'] is None and i['quick_ratio'] is None and i['financial_expenses_coverage'] is None
     assert chain.opening_bridge(r)==dict(OPEN_FIXED='0.00',OPEN_BFR='0.00',OPEN_CASH='123.45',OPEN_DEBT='0.00',OPEN_EQUITY='123.45')
+    neon_fpa_replay(r)
     for mutate in (
         lambda t:t['mappings'].pop(),
         lambda t:t['ledger']['ledger'][0].update(running_balance='123.44'),
@@ -177,6 +178,104 @@ def neon_synthetic_replay():
             continue
         raise AssertionError('Altered synthetic Neon source accepted')
     print('PASS RC07.2 synthetic Neon readback: statements, ratios, FP&A opening and four rejection checks')
+
+
+
+def neon_fpa_replay(statement):
+    """Replay the synthetic PostgreSQL fixture through the actual pure FP&A engine.
+    Database transport and authorization remain outside this offline regression.
+    """
+    from decimal import Decimal
+    from backend import normalized_finance_chain as chain, fpa_review as engine
+    fixture=json.loads(r'''{
+    "opening": {
+        "OPEN_BFR": "0.0000",
+        "OPEN_CASH": "123.4500",
+        "OPEN_DEBT": "0.0000",
+        "OPEN_EQUITY": "123.4500",
+        "OPEN_FIXED": "0.0000"
+    },
+    "periods": [
+        {
+            "id": "4",
+            "start": "2027-01-01",
+            "end": "2027-01-31",
+            "drivers": {
+                "CAPEX": "200.0000",
+                "CASH_COST": "700.0000",
+                "DEBT_DRAW": "0.0000",
+                "DEBT_REPAY": "0.0000",
+                "DEPR": "50.0000",
+                "DIVIDENDS": "0.0000",
+                "END_BFR": "100.0000",
+                "EQUITY_IN": "0.0000",
+                "INTEREST": "0.0000",
+                "SALES": "1000.0000",
+                "TAX_RATE": "0.2000"
+            },
+            "fixed": "300.0000"
+        },
+        {
+            "id": "5",
+            "start": "2027-02-01",
+            "end": "2027-02-28",
+            "drivers": {
+                "CAPEX": "0.0000",
+                "CASH_COST": "700.0000",
+                "DEBT_DRAW": "0.0000",
+                "DEBT_REPAY": "0.0000",
+                "DEPR": "50.0000",
+                "DIVIDENDS": "0.0000",
+                "END_BFR": "200.0000",
+                "EQUITY_IN": "0.0000",
+                "INTEREST": "0.0000",
+                "SALES": "1000.0000",
+                "TAX_RATE": "0.2000"
+            },
+            "fixed": "300.0000"
+        },
+        {
+            "id": "6",
+            "start": "2027-03-01",
+            "end": "2027-03-31",
+            "drivers": {
+                "CAPEX": "0.0000",
+                "CASH_COST": "700.0000",
+                "DEBT_DRAW": "0.0000",
+                "DEBT_REPAY": "0.0000",
+                "DEPR": "50.0000",
+                "DIVIDENDS": "0.0000",
+                "END_BFR": "300.0000",
+                "EQUITY_IN": "0.0000",
+                "INTEREST": "0.0000",
+                "SALES": "1000.0000",
+                "TAX_RATE": "0.2000"
+            },
+            "fixed": "300.0000"
+        }
+    ]
+}''')
+    opening={k:Decimal(v) for k,v in chain.opening_bridge(statement).items()}
+    assert opening=={k:Decimal(v) for k,v in fixture['opening'].items()}
+    periods=[(ledger.iso(p['start']),ledger.iso(p['end']),{'id':p['id']},
+              {k:Decimal(v) for k,v in p['drivers'].items()}) for p in fixture['periods']]
+    # Expected figures independently checked in PostgreSQL on the isolated branch.
+    cases=[
+        ('base','0','0','3000.0000','600.0000','373.4500','0.0000',
+         ['73.4500','223.4500','373.4500']),
+        ('favorable','10','-5','3300.0000','924.0000','697.4500','0.0000',
+         ['181.4500','439.4500','697.4500']),
+        ('adverse','-20','10','2400.0000','-60.0000','-286.5500','286.5500',
+         ['-146.5500','-216.5500','-286.5500']),
+    ]
+    for name,sales,cost,rev,net,cash,need,monthly_cash in cases:
+        report=engine.run(opening,periods,(name,Decimal(sales),Decimal(cost)))
+        s=report['summary']
+        assert (s['sales'],s['net'],s['cash_end'],s['peak_need'])==(rev,net,cash,need)
+        assert [p['cash'] for p in report['periods']]==monthly_cash
+        assert all(p['gap']=='0.0000' and p['debt']=='0.0000' for p in report['periods'])
+        assert all(x['cash']==y['cash_open'] for x,y in zip(report['periods'],report['periods'][1:]))
+    print('PASS RC07.2 Neon fixture: three forecast trajectories and nine balanced month-end positions')
 
 
 def offline():
