@@ -154,6 +154,12 @@ def postgres():
         eid=run('author','submit',p)
     except Exception as exc:
         print(diagnostic_line('cloud4_client', exc), file=sys.stderr, flush=True)
+        # Inspect the SQLAlchemy statement locally; publish only a fixed token.
+        statement = getattr(exc, 'statement', None)
+        normalized = ' '.join(statement.lower().split()).rstrip(';').strip() if isinstance(statement, str) else ''
+        stages = {'select pg_catalog.version()':'cloud4_sql_version', 'select current_schema()':'cloud4_sql_schema', 'show transaction isolation level':'cloud4_sql_isolation', 'show standard_conforming_strings':'cloud4_sql_strings', 'show max_identifier_length':'cloud4_sql_identifier'}
+        stage = stages.get(normalized, 'cloud4_sql_other' if normalized else 'cloud4_sql_missing')
+        print(diagnostic_line(stage, exc), file=sys.stderr, flush=True)
         # Distinguish driver authentication from SQLAlchemy initialization.
         # Direct probe is read-only, on the same disposable local role/database.
         try:
