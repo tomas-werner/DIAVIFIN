@@ -1,5 +1,6 @@
 """Real pilot fixture, disposable normalized SQL draft replay and rollback."""
 import copy
+import os
 import tempfile
 import sys
 from pathlib import Path
@@ -80,6 +81,21 @@ def main():
             who.post(base+'/entries/'+second+'/action',headers=H,json=dict(revision=current()['revision'],action=action)).raise_for_status()
         raw=current();s=raw['state'];rev=raw['revision'];before=copy.deepcopy(s)
         p=j.prepare(s,wid,rev);assert p['report']['candidate_entries']==2 and p['report']['candidate_lines']==5,p['report']
+        # Freeze the actual pilot at this revision, before the later reversal.
+        from backend import migration_preservation as mp
+        from backend.archive_key import init_key
+        from backend.encrypted_backup import provision
+        from backend.backup import backup
+        root=Path(td);scratch=root/'archive-scratch';archives=root/'archives';sources=root/'frozen'
+        for folder in (scratch,archives,sources):folder.mkdir(mode=0o700)
+        frozen=sources/'source.sqlite3';archive=archives/'source.dfb'
+        key_env=dict(DIAVIFIN_ARCHIVE_KEY_FILE=str(root/'handoff-archive.key'),
+            DIAVIFIN_BACKUP_KEY_FILE=str(root/'handoff-backup.key'),DIAVIFIN_CLOUD_MIRROR='0')
+        with patch.dict(os.environ,key_env):
+            init_key();provision();backup(root/'source.sqlite3',frozen)
+            assert mp.full_snapshot(frozen)['workspaces'][wid]['revision']==rev
+            assert mp.create(frozen,archive,scratch)['source_parity_verified']
+        frozen_hash=mp.fingerprint(frozen);archive_hash=mp.file_hash(archive)
         assert Decimal(p['report']['total_debit'])==Decimal('1220.01')==Decimal(p['report']['total_credit'])
         assert s==before and not p['report']['approvals_transferred']
         # Source-only revision comparison never assigns target identities.
@@ -160,6 +176,29 @@ def main():
                 assert handoff['source_candidates']==source['source_candidate_count']
                 assert handoff['mapped_draft_candidates']+handoff['mapped_blocked_lines']==handoff['source_lines']
                 assert handoff['source_mapping_verified'] and handoff['executable_requests']==0
+                # Real archive, real version/event stream and the same SQL
+                # draft replay. No manifest supplied by the test caller.
+                with patch.dict(os.environ,key_env):
+                    authenticated=j.rehearse_from_archive(conn,archive,scratch,frozen,wid,rev,matching_selection=selection)
+                    evidence=authenticated['archive_handoff']
+                    assert evidence['archive_authenticated'] and evidence['freshness_against_frozen_source_verified']
+                    assert evidence['history_revisions_verified']==rev+1
+                    assert evidence['archive_sha256']==archive_hash and evidence['source_sha256']==frozen_hash
+                    assert evidence['source_state_sha256']==j.b.state_digest(s)
+                    assert authenticated['mapped_current_entry_count']==2 and authenticated['mapped_current_line_count']==5
+                    assert authenticated['matching_handoff']==handoff
+                    assert authenticated['normalized_rows_persisted']==0 and evidence['temporary_restore_removed']
+                    assert not evidence['live_source_freshness_verified'] and not authenticated['production_authorized']
+                    reject(j.rehearse_from_archive,conn,archive,scratch,frozen,wid,rev+1)
+                    damaged=archives/'tampered.dfb';raw=bytearray(archive.read_bytes());raw[-1]^=1
+                    damaged.write_bytes(raw);damaged.chmod(0o600)
+                    # Verify authentication rejection before any SQL staging.
+                    with patch.object(j,'_stage',side_effect=AssertionError('Tampered archive reached SQL staging')):
+                        try:j.rehearse_from_archive(conn,damaged,scratch,frozen,wid,rev)
+                        except ValueError:pass
+                        else:raise AssertionError('Expected tampered archive refusal')
+                    j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+                    assert not list(scratch.iterdir()) and mp.fingerprint(frozen)==frozen_hash and mp.file_hash(archive)==archive_hash
                 assert not handoff['residuals_verified'] and not handoff['write_authorized']
                 original_handoff=j._verify_matching_handoff
                 def corrupt_handoff(conn,state,plan,company,ids,selection):

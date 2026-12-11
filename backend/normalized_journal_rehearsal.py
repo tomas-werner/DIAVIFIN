@@ -797,3 +797,27 @@ def rehearse(conn,state,workspace,revision,*,history_manifest=None,matching_sele
         _mapping_registry_absent(conn);_history_registry_absent(conn)
     _empty(conn);reader.read_verified(conn,state,workspace,revision)
     return {**plan['report'],**proof,'rolled_back':True,'normalized_rows_persisted':0,'postgresql_executed':conn.dialect.name=='postgresql','official_posting':False}
+
+
+
+def rehearse_from_archive(conn,archive,scratch,source,workspace,expected_revision,*,start_revision=0,matching_selection=None):
+    """Authenticate the archive before staging drafts on the isolated target.
+
+    The caller must provide an existing disposable projection of the same
+    workspace and head. No live source connection, SQL publication or commit.
+    """
+    from .migration_preservation import verified_journal_snapshot
+    _guard(conn)
+    with verified_journal_snapshot(archive,scratch,source,workspace,expected_revision,
+            start_revision=start_revision) as (snap,manifest,evidence):
+        item=snap['workspaces'][workspace]
+        result=rehearse(conn,item['state'],workspace,item['revision'],
+            history_manifest=manifest,matching_selection=matching_selection)
+        if (result['history_manifest_sha256']!=evidence['history_manifest_sha256'] or
+                result['history_revisions_verified']!=evidence['history_revisions_verified'] or
+                not result['history_mapping_head_bound'] or not result['rolled_back'] or
+                result['normalized_rows_persisted']!=0 or result['production_authorized'] is not False):
+            raise ValueError('Archive and SQL rehearsal evidence mismatch')
+    return {**result,'archive_handoff':{**evidence,'source_unchanged':True,
+        'archive_unchanged':True,'temporary_restore_removed':True,
+        'production_authorized':False}}

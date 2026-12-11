@@ -7,7 +7,7 @@ import collections
 import json
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 import tempfile
 from pathlib import Path
 
@@ -278,6 +278,54 @@ def _verify_journal_history(conn,workspace,head,start_revision):
         consecutive_interval_verified=True,event_actor_consistency_verified=True,
         historical_actor_signatures_verified=False,history_before_start_verified=False,
         durable_target_mapping_created=False,history_persisted=False,production_authorized=False)
+
+
+@contextmanager
+def verified_journal_snapshot(archive,scratch,source,workspace,expected_revision,*,start_revision=0):
+    """Private in-memory handoff; archive authenticated and equal to frozen copy.
+
+    Restore and check history within the same private temporary directory.
+    Never accept an externally supplied history manifest as archive evidence.
+    Freshness is relative only to the explicitly selected frozen copy, not a
+    live system. Keep private state inside trusted operator code; never export it.
+    """
+    if type(expected_revision) is not int or expected_revision<0:
+        raise ValueError('Explicit expected source revision required')
+    scratch,archive=prepare_paths(scratch,archive)
+    if not archive.is_file() or (os.name=='posix' and
+        (archive.stat().st_uid!=os.geteuid() or archive.stat().st_mode & 0o077)):
+        raise ValueError('Archive privee existante requise.')
+    source=frozen(source,scratch,archive)
+    archive_hash=file_hash(archive);source_hash=fingerprint(source)
+    try:
+        with tempfile.TemporaryDirectory(prefix='diavifin-journal-handoff-',dir=scratch) as td:
+            restored=Path(td)/'restored.sqlite3'
+            open_backup(archive,restored,scratch=td)
+            restored_hash=fingerprint(restored)
+            snap=full_snapshot(restored)
+            parity=compare_all(full_snapshot(source),snap)
+            item=snap['workspaces'].get(workspace)
+            if item is None or item['revision']!=expected_revision:
+                raise ValueError('Archive workspace or revision mismatch')
+            with closing(sqlite3.connect(restored.as_uri()+'?mode=ro',uri=True)) as conn:
+                conn.execute('PRAGMA query_only=ON');conn.execute('BEGIN')
+                history=_verify_journal_history(conn,workspace,item,start_revision)
+            evidence=dict(archive_sha256=archive_hash,source_sha256=source_hash,
+                source_revision=expected_revision,source_state_sha256=history['end_state_sha256'],
+                archive_authenticated=True,freshness_against_frozen_source_verified=True,
+                history_manifest_sha256=history['revision_manifest']['manifest_sha256'],
+                history_start_revision=start_revision,history_revisions_verified=history['versions_verified'],
+                historical_actor_signatures_verified=False,live_source_freshness_verified=False,
+                tables_compared=parity['tables_compared'],rows_compared=parity['rows_compared'],
+                production_authorized=False)
+            try:
+                yield snap,history['revision_manifest'],evidence
+            finally:
+                if fingerprint(restored)!=restored_hash:
+                    raise ValueError('Restored copy changed during handoff')
+    finally:
+        if fingerprint(source)!=source_hash or file_hash(archive)!=archive_hash:
+            raise ValueError('Frozen source or archive changed during handoff')
 
 
 def inspect_archive(archive, scratch, source=None, *, journal_workspace=None, journal_start_revision=None):
