@@ -672,6 +672,16 @@ def analytic_budget_page(workspace_id:str):
 from backend.budget_builder import router as budget_builder_router
 app.include_router(budget_builder_router)
 
+from backend.budget_dashboard import router as budget_dashboard_router
+app.include_router(budget_dashboard_router)
+
+@app.get('/workspace/{workspace_id}/budget-dashboard', include_in_schema=False)
+def budget_dashboard_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'budget_dashboard.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
 # Budget design workbench: native pilot services. No additional approval
 # route or production migration is introduced here.
 from backend.operational_budget import router as operational_budget_router
