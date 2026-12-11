@@ -121,6 +121,7 @@ def main():
             conn.execute((docs/'06_DECISION_INITIALE_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
             conn.execute((docs/'07_HISTORIQUE_DECOMPTES_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
             conn.execute((docs/'08_DECOMPTES_SUCCESSIFS_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
+            conn.execute((docs/'09_SAISIE_BROUILLONS_PROPOSITION.sql').read_text(encoding='utf-8'),prepare=False)
         assert not one(conn,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='market_rc073.certificate_source(bigint,bigint,integer)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')")
         conn.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(group)))
         conn.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(group)))
@@ -765,14 +766,112 @@ def main():
     assert terminal2['seals']==submitted2['seals'] and len(terminal2['events'])==4 and terminal2['postings']==0
     refuse_next('reviewer',next_transition,args_review2,'42501')
 
-    # A third draft in the same monthly accounting period is allowed by
-    # the existing chronology policy. It exercises both historical seals.
+    # Create the third draft using the actual restricted entry point rather
+    # than direct administrative certificate DML. Existing validated source
+    # references are fixture data, not implicitly created by this service.
+    draft_role='diavifin_rc073_draft_recipe'
+    save_draft='SELECT market_rc073.save_certificate_draft(%s,%s,%s,%s,%s)'
+    draft_signature='market_rc073.save_certificate_draft(bigint,bigint,integer,text,jsonb)'
     with psycopg.connect(**admin) as c:
+        assert not one(c,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=%s::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')",(draft_signature,))
+        c.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(draft_role)))
+        c.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(draft_role)))
+        c.execute(sql.SQL('GRANT EXECUTE ON FUNCTION market_rc073.save_certificate_draft(bigint,bigint,integer,text,jsonb) TO {}').format(sql.Identifier(draft_role)))
+        for name in names.values():
+            c.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(draft_role),sql.Identifier(name)))
         doc3=one(c,"INSERT INTO documents.document(company_id,document_type,title,file_name,storage_key,sha256) VALUES(%s,'contract','Synthetic third certificate','test3.txt','rc073-third-fixture',repeat('e',64)) RETURNING id",(co,))
-        c.execute("INSERT INTO market_rc073.certificate(company_id,contract_id,certificate_no,revision_no,period_id,measured_on,reference,document_id) VALUES(%s,%s,3,2,%s,'2024-02-29','D-3',%s)",(co,ct,feb,doc3))
-        c.execute("INSERT INTO market_rc073.certificate_review(company_id,contract_id,certificate_no,author_id) VALUES(%s,%s,3,%s)",(co,ct,users['author']))
-        c.execute("INSERT INTO market_rc073.certificate_line VALUES(%s,%s,3,2,'A',50)",(co,ct))
-        c.execute("INSERT INTO market_rc073.adjustment(company_id,contract_id,certificate_no,line_no,kind,advance_no,settlement_ttc,reason,document_id) VALUES(%s,%s,3,1,'advance_recovery',1,10000,'Synthetic third recovery',%s)",(co,ct,doc3))
+        foreign_doc=one(c,"INSERT INTO documents.document(company_id,document_type,title,file_name,storage_key,sha256) VALUES(%s,'contract','Other company evidence','foreign.txt','rc073-foreign-draft-fixture',repeat('f',64)) RETURNING id",(foreign,))
+    payload3=dict(period_id=feb,measured_on='2024-02-29',reference='D-3',document_id=doc3,
+                  physical_fraction='0.400000',
+                  lines=[dict(item_code='A',period_quantity='50')],
+                  adjustments=[dict(line_no=1,kind='advance_recovery',advance_no=1,amount_ht=None,
+                                    amount_tax=None,settlement_ttc='10000',
+                                    reason='Synthetic third recovery',document_id=doc3)])
+
+    def draft_snapshot():
+        with psycopg.connect(**admin) as c:
+            material=one(c,"SELECT jsonb_build_object('lines',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY certificate_no,item_code),'[]'::jsonb) FROM market_rc073.certificate_line l WHERE (company_id,contract_id)=(%s,%s)),'adjustments',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY certificate_no,line_no),'[]'::jsonb) FROM market_rc073.adjustment a WHERE (company_id,contract_id)=(%s,%s)))",(co,ct,co,ct))
+        return dict(lifecycle=successive_snapshot(),material=material)
+
+    draft_refusals=0
+    def reject_draft(name,no,expected,payload,code,company=None,isolation='SERIALIZABLE'):
+        nonlocal draft_refusals
+        before=draft_snapshot()
+        try:
+            writer_call(name,save_draft,(co if company is None else company,ct,no,expected,Jsonb(payload)),commit=True,isolation=isolation)
+        except psycopg.Error as exc:
+            assert exc.sqlstate==code,(exc.sqlstate,code)
+        else:
+            raise AssertionError('Invalid draft operation accepted')
+        assert draft_snapshot()==before
+        draft_refusals+=1
+
+    def change_payload(change,base=None):
+        value=deepcopy(payload3 if base is None else base)
+        change(value)
+        return value
+
+    initial3=draft_snapshot()
+    for name in ('reviewer','director','outsider','unmapped'):
+        reject_draft(name,3,None,payload3,'42501')
+    reject_draft('author',3,None,payload3,'42501',company=foreign)
+    reject_draft('author',3,None,payload3,'25000',isolation='READ COMMITTED')
+    reject_draft('author',4,None,payload3,'23514')
+    reject_draft('author',3,'0'*64,payload3,'55000')
+    for change,code in (
+        (lambda p:p.update(extra=True),'22023'),
+        (lambda p:p.pop('reference'),'22023'),
+        (lambda p:p.update(physical_fraction='1.1'),'22023'),
+        (lambda p:p.update(period_id=True),'22023'),
+        (lambda p:p.update(document_id=foreign_doc),'23514'),
+        (lambda p:p.update(measured_on='2024/02/29'),'22023'),
+        (lambda p:p['lines'][0].update(period_quantity=50.0),'22023'),
+        (lambda p:p['lines'][0].update(period_quantity='0'),'22023'),
+        (lambda p:p['lines'][0].update(period_quantity='50.0000001'),'22023'),
+        (lambda p:p['lines'][0].update(item_code='UNKNOWN'),'23503'),
+        (lambda p:p['lines'].append(deepcopy(p['lines'][0])),'23505'),
+        (lambda p:p['adjustments'][0].update(settlement_ttc='40000'),'23514'),
+        (lambda p:p['lines'][0].update(period_quantity='751'),'23514'),
+    ):
+        reject_draft('author',3,None,change_payload(change),code)
+    assert draft_snapshot()==initial3
+    rolled_save=writer_call('author',save_draft,(co,ct,3,None,Jsonb(payload3)))
+    assert rolled_save['created'] and rolled_save['state']=='draft'
+    assert draft_snapshot()==initial3
+    created=writer_call('author',save_draft,(co,ct,3,None,Jsonb(payload3)),commit=True)
+    assert created==rolled_save and created['author_id']==users['author']
+    assert created['preview']['material']['header']['revision_no']==2
+    assert created['preview']['verified_prior_count']==2
+    assert not created['submission_authorized'] and not created['production_authorized']
+    assert created['preview']['material']['amounts']['certificates'][-1]['net_to_pay']=='56000.00'
+    created_sha=created['source_sha256']
+    created_snapshot=draft_snapshot()
+    reject_draft('author',3,None,payload3,'55000')
+    reject_draft('peer',3,created_sha,payload3,'42501')
+    reject_draft('author',2,None,payload3,'42501')
+    reject_draft('author',3,'0'*64,payload3,'55000')
+
+    # Invalid replacement fails after child DELETE/INSERT has begun:
+    # full snapshot must still be identical, including the original lines.
+    reject_draft('author',3,created_sha,change_payload(lambda p:p['lines'][0].update(period_quantity='751')),'23514')
+    reject_draft('author',3,created_sha,change_payload(lambda p:p['adjustments'][0].update(settlement_ttc='40000')),'23514')
+    assert draft_snapshot()==created_snapshot
+    changed_payload=change_payload(lambda p:p['lines'][0].update(period_quantity='60'))
+    changed=writer_call('author',save_draft,(co,ct,3,created_sha,Jsonb(changed_payload)),commit=True)
+    assert changed['created'] is False and changed['source_sha256']!=created_sha
+    assert changed['preview']['material']['amounts']['certificates'][-1]['net_to_pay']=='69200.00'
+    reject_draft('author',3,created_sha,payload3,'55000')
+    changed_snapshot=draft_snapshot()
+    assert changed_snapshot['lifecycle']['seals']==initial3['lifecycle']['seals']
+    assert changed_snapshot['lifecycle']['events']==initial3['lifecycle']['events']
+    # Restore the intended synthetic third draft through the same API.
+    restored=writer_call('author',save_draft,(co,ct,3,changed['source_sha256'],Jsonb(payload3)),commit=True)
+    assert restored['created'] is False and restored['source_sha256']==created_sha
+    assert draft_snapshot()==created_snapshot
+    with psycopg.connect(**admin) as c:
+        for name in names.values():
+            c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(draft_role),sql.Identifier(name)))
+    print(f'PASS RC07.3 draft save: {draft_refusals} denied operations, atomic creation and replacement, stale proof, rollback and historical seals unchanged')
     before3=successive_snapshot()
     p3=writer_call('author',next_preview,(co,ct,3,'submit'))
     assert p3['verified_prior_count']==2
