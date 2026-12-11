@@ -17,8 +17,10 @@ with tempfile.TemporaryDirectory() as td:
                     except httpx.HTTPError:pass
                     time.sleep(.15)
                 else:raise RuntimeError('Startup timeout')
-                for path in ('/workspace/test/business-cycle','/workspace/test/statement-builder','/workspace/test/financial-automation','/bi','/workspace/test/real-estate','/workspace/test/sage-exchange','/workflow-builder'):
+                for path in ('/workspace/test/business-cycle','/workspace/test/statement-builder','/workspace/test/financial-automation','/bi','/workspace/test/sage-exchange','/workflow-builder'):
                     r=client.get(path);assert r.status_code==200,(path,r.status_code)
+                for path in ('real-estate','accounting-ledger','analytic-budget','fpa-review','party-account-links'):
+                    assert client.get('/workspace/test/'+path).status_code==401,path
                 r=client.get('/api/collab/workspaces/test/financial-automation/calendar',params={'as_of':'2026-03-20'});assert r.status_code==401,r.text
                 assert client.get('/api/collab/bi/workspaces').status_code==401
                 assert client.get('/api/collab/admin/workspaces/test/workflow-policy').status_code==401

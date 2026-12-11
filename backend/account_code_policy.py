@@ -112,6 +112,13 @@ def inspect(records,cid,g,t):
         elif l.val(a,'auxiliary_type') in ('customer','supplier') and not l.truth(
                 l.val(r,'is_customer' if l.val(a,'auxiliary_type')=='customer' else 'is_supplier')):
             issue(PARTY,r,'party_role_incompatible')
+    from .party_account_links import links
+    extra=links(records,cid)
+    for pid,items in extra.items():
+        for aid in items:
+            a=accounts.get(aid)
+            if not a or aid in groups or not exact(l.val(a,'code'),g):
+                issue(PARTY,parties[pid],'party_collective_account_invalid')
     postings=0
     for form,r in sorted(records.values(),key=lambda x:(x[0],x[1]['id'])):
         if form!=l.LINE or not l.active(r):continue
@@ -132,7 +139,7 @@ def inspect(records,cid,g,t):
         party=by_party.get(aux)
         if not party:
             issue(l.LINE,r,'journal_auxiliary_unknown')
-        elif l.val(party,'account_id')!=aid:
+        elif l.val(party,'account_id')!=aid and aid not in extra.get(party['id'],{}):
             issue(l.LINE,r,'journal_auxiliary_account_mismatch')
     return dict(general_count=len(accounts),group_count=len(groups),leaf_count=len(accounts)-len(groups),
         party_count=len(parties),journal_line_count=postings,issue_count=sum(counts.values()),

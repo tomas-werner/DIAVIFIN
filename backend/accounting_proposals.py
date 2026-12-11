@@ -44,6 +44,8 @@ def plan(rec,cid,req):
     if not x:l.fail('Pièce absente, incomplète, non approuvée ou hors MAD.')
     source=rec[req.source_id][1];v=source['values'];year=source['year'];party=l.row(b.PARTY,rec,x['party_id'],cid)
     if not l.text(party['values'].get('code'),120):l.fail('Code auxiliaire du tiers requis.')
+    from .party_account_links import allowed_ids
+    party_accounts=allowed_ids(rec,cid,party)
     account_codes={};evidence={'source':source,'party':party,'children':[]}
     def ac(aid,prefixes):
         a=l.row(l.ACCOUNT,rec,aid,cid);code=l.val(a,'code')
@@ -58,7 +60,7 @@ def plan(rec,cid,req):
         sale=x['direction']=='sale';credit_note=x['kind']=='credit_note';base=l.amount(x['net']);tax=l.amount(x['tax']);total=l.amount(x['gross'])
         if base<=0 or base+tax!=total:l.fail('Montants de facture non compatibles avec la saisie au centime.')
         pa=ac(req.party_account_id,('3421',) if sale else ('4411',))
-        if party['values'].get('account_id') and party['values']['account_id']!=pa:l.fail('Compte différent du compte auxiliaire paramétré sur le tiers.')
+        if party['values'].get('account_id') and pa not in party_accounts:l.fail('Compte différent du compte auxiliaire paramétré sur le tiers.')
         ba=ac(req.base_account_id,('7',) if sale else ('2','3','6'))
         if req.period_id!=v.get('period_id'):l.fail('La période doit correspondre à la facture.')
         if l.val(j,'journal_type')!=('sale' if sale else 'purchase'):l.fail('Journal incompatible avec la facture.')
@@ -73,7 +75,7 @@ def plan(rec,cid,req):
         if not b.truth(party['values'].get('is_customer' if incoming else 'is_supplier')):l.fail('Rôle du tiers incompatible avec le modèle de règlement.')
         prefix=('4421',) if incoming and advance else ('3421',) if incoming else ('3411',) if advance else ('4411',)
         pa=ac(req.party_account_id,prefix)
-        if not advance and party['values'].get('account_id') and party['values']['account_id']!=pa:l.fail('Compte différent du compte auxiliaire paramétré sur le tiers.')
+        if not advance and party['values'].get('account_id') and pa not in party_accounts:l.fail('Compte différent du compte auxiliaire paramétré sur le tiers.')
         cash=v.get('method')=='cash';bank=l.row('treasury.cash_account' if cash else 'treasury.bank_account',rec,v.get('cash_account_id' if cash else 'bank_account_id'),cid)
         if not bank['values'].get('account_id'):l.fail('Renseigner le compte CGNC du compte bancaire ou de caisse avant la proposition.')
         tr=ac(bank['values']['account_id'],('5161',) if cash else ('5141','5541'))

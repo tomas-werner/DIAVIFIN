@@ -633,7 +633,7 @@ def index_changes(c,wid,old_records,new_records,revision,actor,now=None,previous
     if checkpoint.rowcount!=1:raise HTTPException(503,'Point de migration incohérent : transaction annulée.')
 
 
-PERMANENT_FORMS={'core.company','local.group','local.sector','core.fiscal_year','core.establishment','core.cost_center','core.project','core.shareholder','core.director','core.participation','accounting.account','accounting.journal','accounting.mapping_rule','operations.party','operations.item','operations.warehouse','treasury.bank_account','treasury.cash_account','operations.fixed_asset','reference.economic_observation','reference.exchange_rate','reporting.kpi_definition','reporting.dashboard_template','technical.account_code_policy'}
+PERMANENT_FORMS={'core.company','local.group','local.sector','core.fiscal_year','core.establishment','core.cost_center','core.project','core.shareholder','core.director','core.participation','accounting.account','accounting.journal','accounting.mapping_rule','operations.party','operations.item','operations.warehouse','treasury.bank_account','treasury.cash_account','operations.fixed_asset','reference.economic_observation','reference.exchange_rate','reporting.kpi_definition','reporting.dashboard_template','technical.account_code_policy','technical.party_account_link'}
 
 
 def validate_record_scope(state, previous, records, company):
@@ -646,6 +646,8 @@ def validate_record_scope(state, previous, records, company):
     forms[RECONCILIATION_FORM]={'code':RECONCILIATION_FORM,'company':True}
     from .account_code_policy import FORM as CODE_POLICY_FORM
     forms[CODE_POLICY_FORM]={'code':CODE_POLICY_FORM,'company':True}
+    from .party_account_links import FORM as PARTY_LINK_FORM
+    forms[PARTY_LINK_FORM]={'code':PARTY_LINK_FORM,'company':True}
     for f in state['customForms']:
         if not isinstance(f,dict) or not isinstance(f.get('code'),str) or f['code'] in forms:raise HTTPException(422,'Définition de formulaire personnalisée invalide.')
         forms[f['code']]=f
@@ -660,7 +662,7 @@ def validate_record_scope(state, previous, records, company):
             raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
 
 
-def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None,server_budget_reconciliation_id=None,server_account_code_policy_id=None):
+def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None,server_budget_reconciliation_id=None,server_account_code_policy_id=None,server_party_account_link_id=None):
     wid=old['id']
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
     verified_revisions=ensure_record_index(c,old)
@@ -698,6 +700,8 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     from .budget_reconciliation_store import guard as budget_reconciliation_guard
     budget_reconciliation_guard(previous_records,records,server_budget_reconciliation_id)
     from .account_code_policy import guard as account_code_policy_guard
+    from .party_account_links import guard as party_link_guard
+    party_link_guard(previous_records,records,company,server_party_account_link_id)
     account_code_policy_guard(previous_records,records,company,server_account_code_policy_id)
     from .entry_controls import validate_entry_controls
     validate_entry_controls(previous_records,records)

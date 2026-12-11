@@ -124,14 +124,14 @@ def verify_receipts(rec):
                     from .account_code_policy import exact
                     pairs=sorted({(x['auxiliary_code'],x['account']) for x in m['lines'] if x['auxiliary_code']})
                     if (not isinstance(proof,dict) or set(proof)!={'strategy','general_length','party_length','pairs','confirmed','policy_digest'}
-                        or proof['strategy']!='identity_attested'
+                        or proof['strategy'] not in ('identity_attested','identity_attested_multi_account')
                         or type(proof['general_length']) is not int or not 4<=proof['general_length']<=16
                         or type(proof['party_length']) is not int or not 1<=proof['party_length']<=80
                         or proof['confirmed'] is not bool(pairs) or proof['pairs']!=[list(x) for x in pairs]
                         or not re.fullmatch(r'[a-f0-9]{64}',proof['policy_digest'])
                         or any(not exact(x,proof['general_length']) for x in maps['accounts'].values())
                         or any(not exact(x,proof['party_length']) for x,_ in pairs)
-                        or len({x for x,_ in pairs})!=len(pairs)):
+                        or proof['strategy']=='identity_attested' and len({x for x,_ in pairs})!=len(pairs)):
                         raise ValueError('Attestation auxiliaire du lot incoherente')
                 packages[r['id']]=(r,m)
             else:
@@ -231,7 +231,7 @@ def plan(rec,cid,p,actor):
         auxiliary=sorted({(x['auxiliary_code'],x['account']) for x in result if x['auxiliary_code']})
         if auxiliary and not p.confirm_same_auxiliary_codes:
             fail('Confirmer explicitement les memes codes tiers et rattachements dans le dossier Sage cible.')
-        m['auxiliary_mapping']={'strategy':'identity_attested','general_length':pv['general_length'],
+        m['auxiliary_mapping']={'strategy':'identity_attested_multi_account','general_length':pv['general_length'],
             'party_length':pv['party_length'],'pairs':[list(x) for x in auxiliary],
             'confirmed':bool(auxiliary) and p.confirm_same_auxiliary_codes,
             'policy_digest':pv['receipt_digest']}

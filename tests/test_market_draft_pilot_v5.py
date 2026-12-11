@@ -389,6 +389,28 @@ def main():
             row('expense-group',dict(code='62',name='Expense group',account_class='6',active=True),'co2'),
             row('expense-leaf',dict(code='6211000000',name='Expense leaf',account_class='6',nature='expense',active=True,parent_id='expense-group'),'co2')])
         try_state(st,200)
+        from backend import party_account_links as pl
+        raw=a.get(u2).json();st=copy.deepcopy(raw['state'])
+        st['rows']['accounting.account'].append(row('advance',dict(code='3411000000',name='Supplier advance',account_class='3',nature='asset',active=True),'co2'))
+        try_state(st,200)
+        linkurl=u2+'/party-account-links'
+        q=dict(revision=a.get(u2).json()['revision'],party_id='tier',account_id='advance',
+               purpose='supplier_advance',source_reference='Synthetic supplier advance plan')
+        assert o.get(linkurl).status_code==404
+        assert v.post(linkurl+'/preview',headers=H,json=q).status_code==403
+        assert a.post(linkurl+'/preview',headers=H,json=dict(q,purpose='customer_advance')).status_code==422
+        pr=a.post(linkurl+'/preview',headers=H,json=q);pr.raise_for_status()
+        assert a.post(linkurl+'/create',headers=H,json=dict(q,preview_digest='0'*64)).status_code==409
+        r=a.post(linkurl+'/create',headers=H,json=dict(q,preview_digest=pr.json()['digest']));r.raise_for_status()
+        assert r.json()['link']['party_code']=='0000000001'
+        q['revision']=r.json()['revision']
+        assert a.post(linkurl+'/preview',headers=H,json=q).status_code==409
+        raw=a.get(u2).json();rec=c.record_map(raw['state'])
+        assert pl.allowed_ids(rec,'co2',rec['tier'][1])=={'collective','advance'}
+        rec['test-line']=('accounting.journal_line',row('test-line',dict(account_id='advance',auxiliary_code='0000000001'),'co2','fy'))
+        assert ap.inspect(rec,'co2',10,10)['compatible']
+        st=copy.deepcopy(raw['state']);st['rows'][pl.FORM][0]['values']['account_code']='3411000001'
+        try_state(st,409,who=a)
         assert a.get(u2+'/account-code-policy').json()['policy']==saved
         assert a.get(url+'/account-code-policy').json()['policy'] is None
         print('PASS actual pilot API, exports, atomic budget approval, historical receipt, independent revision and scoped account code policy', 'PostgreSQL' if pg else 'SQLite')
