@@ -823,6 +823,9 @@ def management_reporting_page():
 from backend.group_review import router as group_review_router
 app.include_router(group_review_router)
 
+from backend.group_budget import router as group_budget_router
+app.include_router(group_budget_router)
+
 @app.get("/group-review",include_in_schema=False)
 def group_review_page():
     return FileResponse(ROOT/"frontend"/"group_review.html",media_type="text/html; charset=utf-8")

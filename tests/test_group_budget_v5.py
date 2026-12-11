@@ -1,0 +1,93 @@
+"""End-to-end synthetic group budget: authorized two-company monthly grain."""
+import copy
+import io
+import json
+import os
+import sys
+import tempfile
+import zipfile
+from decimal import Decimal as D
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from backend import collaboration as c
+from backend.server import app
+from tests.test_records import H,row
+
+BASE='/api/collab/group-budget'
+
+
+def main():
+    with tempfile.TemporaryDirectory() as td:
+        os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'group-budget.sqlite3')
+        pw='Synthetic-group-budget-1!'
+        clients={}
+        for login in ('admin','viewer','outsider'):
+            uid=c.create_account('gb-'+login,login,pw,login=='admin')
+            client=TestClient(app)
+            client.post('/api/collab/login',headers=H,json={'login':'gb-'+login,'password':pw}).raise_for_status()
+            clients[login]=(uid,client)
+        a,v,o=[clients[k][1] for k in ('admin','viewer','outsider')]
+        sels=[];urls=[]
+        for i in (1,2):
+            co='co'+str(i);pid='march'+str(i);wid=a.post('/api/collab/admin/workspaces',headers=H,json={'label':'Synthetic '+str(i)}).json()['id']
+            url='/api/collab/workspaces/'+wid;urls.append(url)
+            a.put('/api/collab/admin/workspaces/'+wid+'/members',headers=H,json={'user_id':clients['viewer'][0],'role':'viewer'}).raise_for_status()
+            state=c.empty_state()
+            def rr(rid,values):return row(rid,values,co,'fy')
+            def line(rid,sid,kind,account,amount):
+                return rr(rid,dict(scenario_id=sid,period_id=pid,account_id=account,plan_type=kind,amount=amount,currency_code='MAD',fx_rate_to_base='1'))
+            state['rows']={
+                'core.company':[row(co,dict(code='S'+str(i),legal_name='Synthetic '+str(i),currency_code='MAD',country_code='MA',accounting_standard='CGNC'))],
+                'core.fiscal_year':[row('fy',dict(label='2026',start_date='2026-01-01',end_date='2026-12-31'),co)],
+                'core.period':[rr(pid,dict(fiscal_year_id='fy',label='March',period_type='month',start_date='2026-03-01',end_date='2026-03-31'))],
+                'accounting.account':[row('expense',dict(code='6111000000',name='Expense',account_class='6',nature='expense',active=True),co),
+                    row('sales',dict(code='7111000000',name='Sales',account_class='7',nature='income',active=True),co)],
+                'planning.scenario':[rr('budget',dict(code='B',label='Budget',scenario_type='base',revision=1,start_date='2026-03-01',end_date='2026-03-31')),
+                    rr('forecast',dict(code='F',label='Forecast',scenario_type='base',revision=1,start_date='2026-03-01',end_date='2026-03-31'))],
+                'planning.budget_line':[line('b1','budget','budget','expense',str(100*i)),
+                    line('f1','forecast','forecast','expense',str(110*i)),
+                    line('b2','budget','budget','sales',str(-1000*i))]}
+            if i==1:state['rows']['planning.budget_line'].append(line('f2','forecast','forecast','sales','-1200'))
+            a.put(url,headers=H,json={'revision':0,'state':state}).raise_for_status()
+            sels.append(dict(workspace_id=wid,entity_key=co,revision=a.get(url).json()['revision'],
+                budget_scenario_id='budget',forecast_scenario_id='forecast',actual_through_period_id=pid,budget_scope='working'))
+        q=dict(group_label='Synthetic group',scope_reference='Synthetic only',confirm_scope=True,confirm_policies=True,members=sels)
+        def post(body=q,who=v,status=200,path='/report'):
+            r=who.post(BASE+path,headers=H,json=body)
+            assert r.status_code==status,(r.status_code,r.text[:1000])
+            return r
+        before=[a.get(u).json()['revision'] for u in urls]
+        data=post().json();tables=data['tables']
+        assert len(tables['Members'])==2 and len(tables['Periods'])==1
+        assert {r['source_period_id'] for r in tables['BudgetDetail']}=={'march1','march2'}
+        totals={r['category']:r for r in tables['GroupTotals'] if r['horizon']=='full_horizon'}
+        charges=totals['charges'];products=totals['products']
+        assert D(charges['budget_entered'])==D(300) and D(charges['forecast_delta'])==D(30)
+        assert D(charges['forecast_delta_pct'])==D(10)
+        assert charges['actual_entered'] is None and charges['rolling_forecast_entered'] is None
+        assert D(products['budget_entered'])==D(3000) and D(products['forecast_entered'])==D(1200)
+        assert products['forecast_members']==1 and products['member_count']==2
+        assert D(products['forecast_delta'])==D(-200) and D(products['forecast_delta_pct'])==D(-20)
+        assert data['production_authorized'] is False
+        assert post(dict(q,members=sels[::-1])).json()['digest']==data['digest']
+        assert [a.get(u).json()['revision'] for u in urls]==before
+        x=dict(q,expected_digest=data['digest'],format='xlsx')
+        w=load_workbook(io.BytesIO(post(x,path='/export').content),data_only=True)
+        assert 'GroupTotals' in w.sheetnames and 'BudgetDetail' in w.sheetnames
+        with zipfile.ZipFile(io.BytesIO(post(dict(x,format='csv'),path='/export').content)) as zz:
+            assert json.loads(zz.read('manifest.json'))['kind']=='group_budget'
+        post(dict(x,expected_digest='0'*64),status=409,path='/export')
+        post(q,who=o,status=404)
+        post(dict(q,members=[sels[0],sels[0]]),status=422)
+        post(dict(q,confirm_scope=False),status=422)
+        bad=copy.deepcopy(q);bad['members'][1]['revision']-=1;post(bad,status=409)
+        bad=copy.deepcopy(q);bad['members'][1]['budget_scope']='approved';post(bad,status=422)
+        a.put('/api/collab/admin/workspaces/'+sels[1]['workspace_id']+'/members/'+clients['viewer'][0]+'/read-policy',
+            headers=H,json={'mode':'filtered','approved_only':True,'forms':{'planning.budget_line':['amount']}}).raise_for_status()
+        post(q,status=403)
+        print('PASS group budget: aligned dates, partial coverage, comparable variances, exact exports, access and revision gates')
+
+
+if __name__=='__main__':main()

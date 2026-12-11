@@ -1,0 +1,11 @@
+# V5 — Pilotage budgétaire multisociété
+
+## Contrat API
+
+- GET /api/collab/group-budget/workspaces : seuls les dossiers accessibles en lecture complète.
+- POST /api/collab/group-budget/report : sélections explicites de 2 à 6 sociétés, révision, scénarios budget/forecast, arrêté, statut du budget, identifiant juridique déclaré, périmètre et conventions confirmés.
+- POST /api/collab/group-budget/export : même sélection, expected_digest, format xlsx ou csv (ZIP).
+
+Les dossiers sont verrouillés en ordre stable et les révisions vérifiées. Les mois sont alignés par dates, pas par identifiants locaux. Même exercice, calendrier, arrêté, statut du budget, MAD, CGNC ; aucun prorata ni conversion. Doublons juridiques déclarés ou identifiants fiscaux disponibles contrôlés. Les montants restent partiels. Chaque indicateur présente le nombre de sociétés contribuant et le nombre de lignes ; les écarts et pourcentages reprennent uniquement les paires au grain société/compte/projet/centre/mois. Aucun zéro implicite. Ne pas additionner détail et agrégats, ni cumuler les ratios.
+
+BudgetDetail garde les identifiants locaux et la traçabilité du réalisé ; Members identifie les scénarios, révisions et empreintes ; Periods aligne les dates ; MemberMonthly, GroupMonthly et GroupTotals sont des synthèses ; ActualExclusions documente le réalisé exclu. Les exports utilisent le moteur typé existant et le manifeste Power BI. Aucun retraitement des titres, élimination intragroupe, minoritaires ou consolidation réglementaire. Pas de nouvelle validation métier, ni migration. Interface graphique à raccorder. Test API synthétique ajouté ; CI et Power BI Desktop non validés.

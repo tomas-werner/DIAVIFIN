@@ -65,3 +65,8 @@ Le même modèle `Project_Forecast_Dataset.pq` accepte un ZIP de trésorerie (`k
 ### Historique et comparaison de trésorerie V5
 
 Exporter une version enregistrée depuis l'écran trésorerie (XLSX ou ZIP CSV) ou comparer deux versions d'un même scénario, arrêté et statut du plan. `Project_Forecast_Dataset.pq` accepte les types `cash_history` et `cash_compare`. `HistoryReceipt` identifie la version et la révision source historiques ; ne pas assimiler cette révision à celle du dossier courant. `CashVersionComparison` présente les montants en MAD, `CashDateComparison` les dates de tension et `CashMonthComparison` les soldes par mois. Les écarts sont cible moins base, non additifs entre dates. Conserver un ZIP par extraction, dans un dossier privé ; modèle M non exécuté dans Power BI Desktop/Service.
+
+
+### Budget multisociété V5
+
+Le ZIP de type `group_budget` est produit par l'API /api/collab/group-budget/export et accepté par `Project_Forecast_Dataset.pq`. Charger Members, Periods, BudgetDetail et les synthèses nécessaires. Relations 1:N sur workspace_id et month_key, à sens unique ; les identifiants comptables locaux ne constituent pas des clés globales. Ne jamais cumuler les synthèses entre elles, ni interpréter une valeur manquante comme zéro. Agrégation brute en MAD sans élimination intragroupe ; modèle Power BI non exécuté.
