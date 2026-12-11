@@ -106,8 +106,27 @@ V5_UI=[
  'smoke_migration_map_rc061.py',
  'smoke_workbench_rc045.py',
 ]
+# V5 budget additions must run from the extracted release, not only checkout.
+# unittest discovery provides the same import context as the targeted CI steps.
+V5_UNITTEST=[
+ 'test_budget_commitment_reconciliation_v5.py',
+ 'test_budget_commitments_v5.py',
+ 'test_market_commitment_evidence_v5.py',
+ 'test_market_detail_design_v5.py',
+ 'test_pilot_budget_exports_v5.py',
+ 'test_pilot_cash_forecast_v5.py',
+ 'test_pilot_cost_price_v5.py',
+ 'test_pilot_project_forecast_v5.py',
+ 'test_sage_reference_plans_v5.py',
+]
+V5_PY.extend(V5_UNITTEST+['test_market_draft_pilot_v5.py'])
+V5_BROWSER_TESTS=['test_market_editor_browser_v5.py','test_budget_approval_browser_v5.py']
 PY.extend(V5_PY)
-UI.extend(V5_UI)
+UI.extend(V5_UI+V5_BROWSER_TESTS)
+
+def python_command(f):
+ if f in V5_UNITTEST:return [sys.executable,'-m','unittest','discover','-s','tests','-p',f]
+ return [sys.executable,'tests/'+f]
 
 def run_one(item,timeout):
  cmd,f=item;start=time.monotonic()
@@ -137,7 +156,7 @@ def main():
  if a.private_mpi and not (ROOT/'private'/'mpi_workspace.json').is_file():p.error('Private MPI fixture unavailable')
  if a.report and a.report.exists():p.error('Report already exists; choose a new file')
  py=[('test_public_recipe_rc072.py' if f=='test_patrimoine_v5rc01.py' else f) for f in PY] if a.public_recipe else PY
- tests=[(['node','tests/'+f],f) for f in JS]+[([sys.executable,'tests/'+f],f) for f in py+(PRIVATE_PY if a.private_mpi else [])+(UI if a.browser else [])+(PRIVATE_UI if a.browser and a.private_mpi else [])+(['smoke_shared_browser.py'] if a.network_browser else [])];results=[]
+ tests=[(['node','tests/'+f],f) for f in JS]+[(python_command(f),f) for f in py+(PRIVATE_PY if a.private_mpi else [])+(UI if a.browser else [])+(PRIVATE_UI if a.browser and a.private_mpi else [])+(['smoke_shared_browser.py'] if a.network_browser else [])];results=[]
  if a.browser_only:tests=[item for item in tests if item[1] in UI+PRIVATE_UI+['smoke_shared_browser.py']]
  if a.only:
   if len(set(a.only))!=len(a.only) or not set(a.only)<={f for _,f in tests}:p.error('Unknown or repeated script selection')

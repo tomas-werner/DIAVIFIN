@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory() as td:
         page.expose_function('testTransport',request)
         html=client.get(path).text.replace("decodeURIComponent(location.pathname.split('/')[2])",json.dumps(wid)).replace('<script>',bridge+'<script>',1)
         page.set_content(html);page.wait_for_selector('#config:not([hidden])')
+        page.locator('#kind').select_option('parties') # Legacy mapped XLSX, not the strict ten-digit Sage profile.
         page.locator('#file').set_input_files({'name':'tiers.xlsx','mimeType':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','buffer':xlsx()})
         page.wait_for_selector('#sourcePanel:not([hidden])');page.locator('#headerRow').fill('2');page.locator('#inspectSource').click();page.wait_for_selector('#sourceMapping:not([hidden])')
         for k,v in dict(code=2,legal_name=1,is_customer=3,is_supplier=4,ice=5).items():page.locator('#map_'+k).select_option(str(v))

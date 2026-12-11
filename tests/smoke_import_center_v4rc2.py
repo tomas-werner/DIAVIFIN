@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory() as td:
                 html=html.replace("<script>'use strict';",bridge+"<script>'use strict';",1)
             pg.set_content(html);return pg
         page.close();page=open_page(root+'/import-center');page.wait_for_selector('#config:not([hidden])')
+        assert page.locator('#kind option[value=accounts]').count()==1 and page.locator('#kind option[value=sage_parties]').count()==1
+        page.locator('#kind').select_option('parties') # Explicit legacy fixture; ten-digit Sage has its own profile.
         page.locator('#source').fill('Tiers navigateur');page.locator('#csv').fill(PARTIES)
         page.locator('#preview').click();page.wait_for_selector('#result:not([hidden])');assert page.locator('#rows tr').count()==2
         assert page.locator('#commit').is_disabled();page.locator('#confirm').check();page.locator('#commit').click();page.wait_for_selector('#saved:not([hidden])');page.wait_for_selector('#message:has-text("Import enregistré avec succès")')

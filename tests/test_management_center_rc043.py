@@ -31,7 +31,11 @@ def main():
     counts={r['key']:r['count'] for r in d['registers']}
     check('real register counts',counts=={'projects':1,'centers':2,'contracts':0,'progress':0,'units':0,'budget_lines':7})
     check('no fictive normalized outputs',not any(d[x] for x in ('normalized_cost_price_connected','normalized_forecast_connected','normalized_inventory_margin_connected','physical_postgresql_verified','production_authorized')))
-    check('registered destinations',len(d['windows'])==6 and all('/workspace/{workspace_id}/'+w['path'] in {r.path for r in app.routes} for w in d['windows']))
+    expected_windows=["budget-dashboard","budget-approval","budget-commitments","cost-price","cash-forecast","budget-workbench","budget-builder","analytic-budget","accounting-ledger","real-estate","fpa-review","accounting-center","commercial-center"]
+    check('registered destinations',[w['path'] for w in d['windows']]==expected_windows and all('/workspace/{workspace_id}/'+w['path'] in {r.path for r in app.routes} for w in d['windows']))
+    for dest in expected_windows:
+        check('authorized destination '+dest,e.get('/workspace/'+wid+'/'+dest).status_code==200)
+        check('outsider destination '+dest,o.get('/workspace/'+wid+'/'+dest).status_code==404)
     check('no write route',e.post(api,headers=H,json={}).status_code==405)
     get({'scenario_id':'budget26'},status=422);check('paired filters',True)
     get({'scenario_id':'budget26','period_id':'period'},status=422);check('revision required',True)

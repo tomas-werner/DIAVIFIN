@@ -74,19 +74,21 @@ jobs:
           python tools/audit_cloud7.py --output /tmp/diavifin-reception/architecture.json
       - run: |
           cd /tmp/diavifin-ci/*
-          python run_recipe.py --public-recipe --jobs 2 --report /tmp/diavifin-reception/local.json
+          set -o pipefail
+          python run_recipe.py --public-recipe --jobs 2 --report /tmp/diavifin-reception/local.json 2>&1 | tee /tmp/diavifin-reception/local.log
       - if: ${{ !cancelled() && steps.public_package.outcome == 'success' }}
         run: |
           python -m playwright install --with-deps chromium
-          python tests/test_market_editor_browser_v5.py
-          python tests/test_budget_approval_browser_v5.py
           cd /tmp/diavifin-ci/*
-          python run_recipe.py --public-recipe --browser-only --report /tmp/diavifin-reception/browser.json
+          set -o pipefail
+          python run_recipe.py --public-recipe --browser-only --report /tmp/diavifin-reception/browser.json 2>&1 | tee /tmp/diavifin-reception/browser.log
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rc19-local-browser-evidence
-          path: /tmp/diavifin-reception/*.json
+          path: |
+            /tmp/diavifin-reception/*.json
+            /tmp/diavifin-reception/*.log
           if-no-files-found: error
   postgres-pilot-recipe:
     runs-on: ubuntu-latest

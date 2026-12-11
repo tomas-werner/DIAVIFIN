@@ -38,6 +38,7 @@ with tempfile.TemporaryDirectory() as td:
                 html=html.replace("<script>'use strict';",bridge+"<script>'use strict';",1)
             pg.set_content(html);return pg
         page.close();page=open_page(root+'/import-center');page.wait_for_selector('#config:not([hidden])')
+        page.locator('#kind').select_option('parties') # Explicit legacy party format for this fixture.
         page.locator('#source').fill('Tiers navigateur');page.locator('#csv').fill(PARTIES)
         page.locator('#preview').click();page.wait_for_selector('#result:not([hidden])');assert page.locator('#rows tr').count()==2
         assert page.locator('#commit').is_disabled();page.locator('#confirm').check();page.locator('#commit').click();page.wait_for_selector('#saved:not([hidden])');page.wait_for_selector('#message:has-text("Import enregistré avec succès")')
