@@ -170,6 +170,10 @@ jobs:
       - run: python tests/test_market_postgres_rc073.py
         env:
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
+      - name: Rehearse versioned market draft storage in isolated PostgreSQL
+        run: python tests/test_market_draft_store_postgres_v5.py
+        env:
+          DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
       - run: python tests/test_sage_security_rc25.py
         env:
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
