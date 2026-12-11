@@ -388,6 +388,31 @@ def main():
         assert Decimal(comp['months'][0]['delta'])==Decimal('30')
         assert not comp['same_source_digest'] and comp['same_month_horizon']
         cash_post('/compare',dict(hq,base_version=1,target_version=1),status=422)
+        he=dict(hq,version_no=1,receipt_digest=first['receipt']['receipt_digest'],format='xlsx')
+        def historic_export(path,body,who=v,status=200):
+            r=who.post(url+'/cash-forecast'+path,headers=H,json=body)
+            assert r.status_code==status,(path,r.status_code,r.text[:500] if r.status_code!=200 else '')
+            if status==200:assert r.headers['cache-control']=='no-store'
+            return r.content
+        w=load_workbook(io.BytesIO(historic_export('/history-export',he)),data_only=True)
+        assert 'HistoryReceipt' in w.sheetnames and 'CashDaily' in w.sheetnames
+        sh=w['HistoryReceipt'];cols={x.value:x.column for x in sh[1]}
+        assert sh.cell(2,cols['version_no']).value==1
+        assert sh.cell(2,cols['source_revision']).value==cashq['revision']
+        assert sh.cell(2,cols['receipt_digest']).value==first['receipt']['receipt_digest']
+        historic_export('/history-export',he,who=o,status=404)
+        historic_export('/history-export',dict(he,receipt_digest='0'*64),status=409)
+        ce=dict(hq,base_version=1,target_version=2,base_receipt_digest=comp['base']['receipt_digest'],
+                target_receipt_digest=comp['target']['receipt_digest'],format='csv')
+        with zipfile.ZipFile(io.BytesIO(historic_export('/compare-export',ce))) as archive:
+            import csv
+            manifest=json.loads(archive.read('manifest.json'))
+            assert manifest['kind']=='cash_compare'
+            data=list(csv.DictReader(io.StringIO(archive.read('CashVersionComparison.csv').decode('utf-8-sig')),delimiter=';'))
+            assert Decimal(next(x for x in data if x['metric']=='closing_cash')['delta'])==Decimal('30')
+            assert 'CashDateComparison.csv' in archive.namelist()
+        historic_export('/compare-export',ce,who=o,status=404)
+        historic_export('/compare-export',dict(ce,target_receipt_digest='0'*64),status=409)
         raw=a.get(url).json()
         bad=copy.deepcopy(raw['state']);bad['rows'][cfs.FORM][0]['values']['reference']='tampered'
         assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==409

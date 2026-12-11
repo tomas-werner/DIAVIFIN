@@ -60,3 +60,8 @@ Depuis l'écran Coûts de revient, exporter le calcul courant, la prévision cou
 ### Trésorerie quotidienne V5
 
 Le même modèle `Project_Forecast_Dataset.pq` accepte un ZIP de trésorerie (`kind=cash`). Charger les tables `CashDaily`, `CashMonthly`, `CashTotals`, `CashFlows`, `Periods` et les comparatifs d'échéances selon les besoins. Relier `Periods[period_id]` à `CashDaily[period_id]` en 1:N, filtrage unidirectionnel ; ne pas sommer les soldes de plusieurs dates ni les mêmes flux à plusieurs grains. Les dates quotidiennes sont des dates de prévision, les tensions des fins de jour et non des minima intrajournaliers. Le seuil et le solde initial restent déclaratifs. Power BI Desktop/Service non validés.
+
+
+### Historique et comparaison de trésorerie V5
+
+Exporter une version enregistrée depuis l'écran trésorerie (XLSX ou ZIP CSV) ou comparer deux versions d'un même scénario, arrêté et statut du plan. `Project_Forecast_Dataset.pq` accepte les types `cash_history` et `cash_compare`. `HistoryReceipt` identifie la version et la révision source historiques ; ne pas assimiler cette révision à celle du dossier courant. `CashVersionComparison` présente les montants en MAD, `CashDateComparison` les dates de tension et `CashMonthComparison` les soldes par mois. Les écarts sont cible moins base, non additifs entre dates. Conserver un ZIP par extraction, dans un dossier privé ; modèle M non exécuté dans Power BI Desktop/Service.

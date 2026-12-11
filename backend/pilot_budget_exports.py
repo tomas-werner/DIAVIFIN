@@ -9,6 +9,7 @@ from pydantic import Field
 from . import collaboration as c, budget_builder as b, statement_builder as sb
 from . import budget_dashboard as budget, pilot_cash_forecast as cash, auxiliary_ledger as auxiliary
 from .bi_portfolio import csv_cell
+from . import cash_forecast_store as cfs
 from . import pilot_project_forecast as pf, project_forecast_store as pfs, pilot_cost_price as cp
 
 router=APIRouter(prefix='/api/collab',tags=['pilot-planning-exports'])
@@ -512,4 +513,76 @@ def export_project_compare(wid:str,body:ProjectCompareExport,request:Request,use
         if report['base']['receipt_digest']!=body.base_receipt_digest or report['target']['receipt_digest']!=body.target_receipt_digest:
             b.fail('Recus historiques divergents.',409)
         d=forecast_compare_dataset(wid,body.revision,key,report)
+    return download(d,body.format)
+
+
+# Historical exports preserve the saved source revision and never recalculate.
+CASH_HISTORY_NOTE=CASH_NOTE+' Version historique immuable, non certifiee ; aucune verification de fraicheur des sources.'
+CASH_HISTORY_SCHEMA={**CASH,'HistoryReceipt':fields('id previous_id reference author_id created_at receipt_digest source_digest assumptions_digest report_digest status',
+    integer='version_no source_revision',boolean='historical source_freshness_verified daily_trajectory_complete')}
+CASH_COMPARE_SCHEMA={
+    'Source':fields('workspace_id company_id scenario_id cutoff_period_id scope currency base_receipt_digest target_receipt_digest base_source_digest target_source_digest base_reference target_reference note',
+        integer='workspace_revision base_version target_version base_source_revision target_source_revision',
+        boolean='same_source_digest same_month_horizon source_freshness_verified production_authorized'),
+    'CashVersionComparison':fields('metric unit',money='base target delta'),
+    'CashDateComparison':fields('metric',dates='base target'),
+    'CashMonthComparison':fields(money='base_closing target_closing delta',boolean='both_periods_present',dates='start_date end_date')}
+
+
+def cash_history_dataset(wid,saved):
+    src=saved['source'];calc=saved['calculation'];receipt=saved['receipt']
+    d=cash_dataset(wid,src,calc)
+    tables=d['tables']
+    tables['Source'][0].update(kind='cash_history',note=CASH_HISTORY_NOTE)
+    tables['HistoryReceipt']=[pick(dict(receipt,assumptions_digest=calc['assumptions_digest'],report_digest=calc['digest']),
+        CASH_HISTORY_SCHEMA['HistoryReceipt'])]
+    return finish('cash_history',CASH_HISTORY_SCHEMA,tables,CASH_REL,CASH_HISTORY_NOTE)
+
+
+def cash_compare_dataset(wid,revision,key,report):
+    a,z=report['base'],report['target']
+    row=pick(dict(key,workspace_id=wid,workspace_revision=revision,currency='MAD',
+        base_receipt_digest=a['receipt_digest'],target_receipt_digest=z['receipt_digest'],
+        base_source_digest=a['source_digest'],target_source_digest=z['source_digest'],
+        base_reference=a['reference'],target_reference=z['reference'],
+        base_source_revision=a['source_revision'],target_source_revision=z['source_revision'],
+        base_version=a['version_no'],target_version=z['version_no'],
+        same_source_digest=report['same_source_digest'],same_month_horizon=report['same_month_horizon'],
+        source_freshness_verified=False,production_authorized=False,note=report['note']),CASH_COMPARE_SCHEMA['Source'])
+    return finish('cash_compare',CASH_COMPARE_SCHEMA,dict(Source=[row],
+        CashVersionComparison=[dict(metric=k,unit='MAD',base=a['metrics'][k],target=z['metrics'][k],delta=report['deltas'][k]) for k in cfs.METRICS],
+        CashDateComparison=[dict(metric=k,base=a['dates'][k],target=z['dates'][k]) for k in cfs.DATES],
+        CashMonthComparison=[pick(m,CASH_COMPARE_SCHEMA['CashMonthComparison']) for m in report['months']]),
+        [],CASH_HISTORY_NOTE+' '+report['note'])
+
+
+class CashHistoryExport(cash.CashLoad):
+    receipt_digest:cash.Digest
+    format:Literal['xlsx','csv']='xlsx'
+
+
+class CashCompareExport(cash.CashCompare):
+    base_receipt_digest:cash.Digest
+    target_receipt_digest:cash.Digest
+    format:Literal['xlsx','csv']='xlsx'
+
+
+@router.post('/workspaces/{wid}/cash-forecast/history-export',dependencies=[Depends(c.write_guard)])
+def export_cash_history(wid:str,body:CashHistoryExport,request:Request,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=cash.historical_context(conn,wid,user,request,body)
+        saved=cfs.load(records,key,body.version_no)
+        if saved['receipt']['receipt_digest']!=body.receipt_digest:b.fail('Recu historique divergent.',409)
+        d=cash_history_dataset(wid,saved)
+    return download(d,body.format)
+
+
+@router.post('/workspaces/{wid}/cash-forecast/compare-export',dependencies=[Depends(c.write_guard)])
+def export_cash_comparison(wid:str,body:CashCompareExport,request:Request,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=cash.historical_context(conn,wid,user,request,body)
+        report=cfs.compare(records,key,body.base_version,body.target_version)
+        if report['base']['receipt_digest']!=body.base_receipt_digest or report['target']['receipt_digest']!=body.target_receipt_digest:
+            b.fail('Recus historiques divergents.',409)
+        d=cash_compare_dataset(wid,body.revision,key,report)
     return download(d,body.format)
