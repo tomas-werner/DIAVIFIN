@@ -355,6 +355,45 @@ def main():
         w=load_workbook(io.BytesIO(exported.content),data_only=True)
         assert 'BudgetDetail' in w.sheetnames and 'ActualLinks' in w.sheetnames
         assert a.get(url).json()['revision']==cashq['revision']
+        # Cash snapshots use the same canonical transaction and permissions.
+        from backend import cash_forecast_store as cfs
+        assert cash_post('/history',cashq,who=v)['head_version']==0
+        cash_post('/history',cashq,who=o,status=404)
+        sv=dict(calculation=cash_body,reference='Synthetic treasury V1',expected_version=0,preview_digest=outcome['digest'])
+        cash_post('/save',sv,who=v,status=403)
+        cash_post('/save',dict(sv,preview_digest='0'*64),status=409)
+        a.put(policy,headers=H,json=dict(restricted=True,families={'04':['create']},special=[])).raise_for_status()
+        cash_post('/save',sv,status=403)
+        a.put(policy,headers=H,json=dict(restricted=True,families={'17':['create']},special=['vault_deposit'])).raise_for_status()
+        first=cash_post('/save',sv)
+        assert first['receipt']['version_no']==1
+        cash_post('/save',sv,status=409)
+        hq=dict(cashq,revision=first['revision'])
+        saved=cash_post('/load',dict(hq,version_no=1),who=v)
+        assert saved['calculation']==outcome and saved['source']==cash and saved['snapshot_persisted']
+        assert saved['assumptions']['opening_cash']=='100'
+        assert saved['receipt']['reference']=='Synthetic treasury V1'
+        cash_post('/load',dict(hq,scope='approved',version_no=1),status=404)
+        fresh=cash_post('/source',hq)
+        body2=dict(cash_body,revision=hq['revision'],source_digest=fresh['digest'],opening_cash='130')
+        out2=cash_post('/calculate',body2)
+        sv2=dict(calculation=body2,reference='Synthetic treasury V2',expected_version=1,preview_digest=out2['digest'])
+        cash_post('/save',dict(sv2,expected_version=0),status=409)
+        second=cash_post('/save',sv2)
+        hq['revision']=second['revision']
+        hist=cash_post('/history',hq,who=v)
+        assert hist['head_version']==2 and hist['versions'][0]['previous_id']==first['receipt']['id']
+        comp=cash_post('/compare',dict(hq,base_version=1,target_version=2),who=v)
+        assert Decimal(comp['deltas']['closing_cash'])==Decimal('30')
+        assert Decimal(comp['months'][0]['delta'])==Decimal('30')
+        assert not comp['same_source_digest'] and comp['same_month_horizon']
+        cash_post('/compare',dict(hq,base_version=1,target_version=1),status=422)
+        raw=a.get(url).json()
+        bad=copy.deepcopy(raw['state']);bad['rows'][cfs.FORM][0]['values']['reference']='tampered'
+        assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==409
+        bad=copy.deepcopy(raw['state']);fake=copy.deepcopy(bad['rows'][cfs.FORM][0]);fake['id']='forged-cash';bad['rows'][cfs.FORM].append(fake)
+        assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==403
+        assert a.get(url).json()['revision']==hq['revision']
         # Dedicated budget scenario, two independent reviewers/approvers.
         uid_r=c.create_account('draft-budget-review','Budget reviewer',pw)
         uid_d=c.create_account('draft-budget-director','Budget approver',pw)

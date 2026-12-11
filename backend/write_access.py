@@ -56,9 +56,10 @@ def enforce_state(conn,wid,user,prev,state,records,ledger_operation=None):
         from .market_draft_store import FORM as MARKET_DRAFT_FORM, FAMILY as MARKET_DRAFT_FAMILY
         from .budget_reconciliation_store import FORM as RECONCILIATION_FORM, FAMILY as RECONCILIATION_FAMILY
         from .project_forecast_store import FORM as FORECAST_FORM,FAMILY as FORECAST_FAMILY
+        from .cash_forecast_store import FORM as CASH_FORECAST_FORM,FAMILY as CASH_FORECAST_FAMILY
         from .account_code_policy import FORM as CODE_POLICY_FORM,FAMILY as CODE_POLICY_FAMILY
         from .party_account_links import FORM as PARTY_LINK_FORM,FAMILY as PARTY_LINK_FAMILY
-        family={MARKET_DRAFT_FORM:MARKET_DRAFT_FAMILY,RECONCILIATION_FORM:RECONCILIATION_FAMILY,FORECAST_FORM:FORECAST_FAMILY,CODE_POLICY_FORM:CODE_POLICY_FAMILY,PARTY_LINK_FORM:PARTY_LINK_FAMILY}.get(code,families.get(code,'custom'))
+        family={MARKET_DRAFT_FORM:MARKET_DRAFT_FAMILY,RECONCILIATION_FORM:RECONCILIATION_FAMILY,FORECAST_FORM:FORECAST_FAMILY,CASH_FORECAST_FORM:CASH_FORECAST_FAMILY,CODE_POLICY_FORM:CODE_POLICY_FAMILY,PARTY_LINK_FORM:PARTY_LINK_FAMILY}.get(code,families.get(code,'custom'))
         if act not in p['families'].get(family,[]):raise HTTPException(403,f'Action {act} non autorisée pour la famille {family}.')
     for rid,(code,row) in records.items():
         old=previous.get(rid)

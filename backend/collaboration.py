@@ -646,6 +646,8 @@ def validate_record_scope(state, previous, records, company):
     forms[RECONCILIATION_FORM]={'code':RECONCILIATION_FORM,'company':True}
     from .project_forecast_store import FORM as FORECAST_FORM
     forms[FORECAST_FORM]={'code':FORECAST_FORM,'company':True}
+    from .cash_forecast_store import FORM as CASH_FORECAST_FORM
+    forms[CASH_FORECAST_FORM]={'code':CASH_FORECAST_FORM,'company':True}
     from .account_code_policy import FORM as CODE_POLICY_FORM
     forms[CODE_POLICY_FORM]={'code':CODE_POLICY_FORM,'company':True}
     from .party_account_links import FORM as PARTY_LINK_FORM
@@ -664,7 +666,7 @@ def validate_record_scope(state, previous, records, company):
             raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
 
 
-def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None,server_budget_reconciliation_id=None,server_account_code_policy_id=None,server_party_account_link_id=None,server_project_forecast_id=None):
+def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None,server_budget_reconciliation_id=None,server_account_code_policy_id=None,server_party_account_link_id=None,server_project_forecast_id=None,server_cash_forecast_id=None):
     wid=old['id']
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
     verified_revisions=ensure_record_index(c,old)
@@ -703,6 +705,8 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     budget_reconciliation_guard(previous_records,records,server_budget_reconciliation_id)
     from .project_forecast_store import guard as forecast_guard
     forecast_guard(previous_records,records,server_project_forecast_id)
+    from .cash_forecast_store import guard as cash_forecast_guard
+    cash_forecast_guard(previous_records,records,server_cash_forecast_id)
     from .account_code_policy import guard as account_code_policy_guard
     from .party_account_links import guard as party_link_guard
     party_link_guard(previous_records,records,company,server_party_account_link_id)

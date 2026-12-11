@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictInt, StrictStr, StrictBool
 from . import collaboration as c, budget_builder as b, accounting_ledger as l
 from . import analytic_budget as ab, business_cycle as bc, planning_controls as pc
-from . import statement_builder as sb, cash_opening_review as opening_review, cash_debt_review as debt_review
+from . import statement_builder as sb, cash_opening_review as opening_review, cash_debt_review as debt_review, cash_forecast_store as store
 
 router=APIRouter(prefix='/api/collab',tags=['pilot-cash-forecast'])
 ENGINE='diavifin.pilot-cash-forecast.v1'
@@ -328,7 +328,7 @@ def calculate(src,body):
     gaps=([max(ZERO,minimum-opening)]+[Decimal(m['funding_gap_to_minimum']) for m in months]
           if complete and opening is not None and minimum is not None and ending is not None else None)
     days,daily_metrics=daily_projection(src,months,opening,minimum)
-    result=dict(engine=ENGINE,source_digest=src['digest'],cutoff=src['cutoff'],currency='MAD',
+    result=dict(engine=ENGINE,source_digest=src['digest'],assumptions_digest=sb.digest(body.model_dump(exclude={'report_digest','format'})),cutoff=src['cutoff'],currency='MAD',
         opening_cash=b.fmt(opening),opening_reason=body.opening_reason,opening_basis=body.opening_basis,
         opening_review_digest=review['digest'],opening_book_total=review['controlled_book_total'],
         minimum_cash=b.fmt(minimum),
@@ -357,3 +357,62 @@ def compute(wid:str,body:Calculation,request:Request,response:Response,user=Depe
         c.ensure_record_index(conn,sp)
         response.headers['Cache-Control']='no-store'
         return calculate(source(state,sp['company_id'],body),body)
+
+
+class CashSave(b.StrictBody):
+    calculation:Calculation
+    reference:Annotated[StrictStr,Field(min_length=1,max_length=200)]
+    expected_version:StrictInt=Field(ge=0,le=store.MAX_VERSIONS)
+    preview_digest:Digest
+
+class CashLoad(Selection):
+    version_no:StrictInt=Field(ge=1,le=store.MAX_VERSIONS)
+
+class CashCompare(Selection):
+    base_version:StrictInt=Field(ge=1,le=store.MAX_VERSIONS)
+    target_version:StrictInt=Field(ge=1,le=store.MAX_VERSIONS)
+
+
+@router.post('/workspaces/{wid}/cash-forecast/save',dependencies=[Depends(c.write_guard)])
+def save(wid:str,body:CashSave,request:Request,response:Response,user=Depends(c.require_user)):
+    q=body.calculation
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,q.revision)
+        if role not in ('editor','reviewer'):b.fail('Lecture seule.',403)
+        c.ensure_record_index(conn,sp)
+        src=source(state,sp['company_id'],q);result=calculate(src,q)
+        row,receipt=store.create(state,src,q.model_dump(),result,body.reference,body.expected_version,
+            body.preview_digest,user['id'],c.record_map(state))
+        committed=c.commit_workspace(conn,sp,role,user,state,server_cash_forecast_id=row['id'])
+        response.headers['Cache-Control']='no-store'
+        return dict(receipt=receipt,revision=committed['revision'],production_authorized=False)
+
+
+def historical_context(conn,wid,user,request,body):
+    sp,_,state=b._space(conn,wid,user,request,body.revision)
+    c.ensure_record_index(conn,sp)
+    return c.record_map(state),store.scope(sp['company_id'],body.scenario_id,body.cutoff_period_id,body.scope)
+
+
+@router.post('/workspaces/{wid}/cash-forecast/history',dependencies=[Depends(c.write_guard)])
+def history(wid:str,body:Selection,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=historical_context(conn,wid,user,request,body)
+        response.headers['Cache-Control']='no-store'
+        return store.history(records,key)
+
+
+@router.post('/workspaces/{wid}/cash-forecast/load',dependencies=[Depends(c.write_guard)])
+def load(wid:str,body:CashLoad,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=historical_context(conn,wid,user,request,body)
+        response.headers['Cache-Control']='no-store'
+        return store.load(records,key,body.version_no)
+
+
+@router.post('/workspaces/{wid}/cash-forecast/compare',dependencies=[Depends(c.write_guard)])
+def compare(wid:str,body:CashCompare,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=historical_context(conn,wid,user,request,body)
+        response.headers['Cache-Control']='no-store'
+        return store.compare(records,key,body.base_version,body.target_version)
