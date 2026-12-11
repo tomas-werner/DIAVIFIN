@@ -706,10 +706,78 @@ def _stage(conn,plan,company,ids):
     return entries,lines,bank_expected
 
 
-def rehearse(conn,state,workspace,revision,*,history_manifest=None):
+def _verify_matching_handoff(conn,state,plan,company,ids,selection):
+    """Read-only bridge from auxiliary source inventory to sealed SQL drafts.
+
+    A mapped candidate is not an executable matching request: the normalized
+    references and journal remain drafts, without certified residuals or rights.
+    """
+    from . import auxiliary_ledger as auxiliary
+    _guard(conn)
+    if not conn.in_nested_transaction():raise ValueError('Matching handoff savepoint required')
+    spec=auxiliary.Selection.model_validate(selection)
+    if spec.revision!=plan['revision']:raise ValueError('Stale matching source selection')
+    companies=[r['id'] for r in state['rows'].get('core.company',[]) if not r.get('deleted')]
+    if len(companies)!=1:raise ValueError('Matching handoff company ambiguous')
+    records={r['id']:(form,r) for form,rows in state['rows'].items() for r in rows}
+    inventory=auxiliary.report(records,companies[0],spec)['matching_preflight']
+    rows=inventory['lines']
+    if inventory['source_line_count']!=len(rows) or len({r['line_id'] for r in rows})!=len(rows):
+        raise ValueError('Matching source inventory mismatch')
+    target=conn.execute(text('SELECT m.source_line_id,m.source_entry_id,m.source_revision,m.source_sha256,'
+        'l.account_id,l.auxiliary_code,l.debit,l.credit,l.validation_status AS line_status,'
+        'e.accounting_date,e.posting_state,e.validation_status AS entry_status,'
+        'a.code AS account_code,a.validation_status AS account_status,a.auxiliary_type,'
+        'p.fiscal_year_id FROM '+LINE_MAP+' m JOIN '+LINE+' l ON (l.company_id,l.id)=(m.company_id,m.target_line_id) '
+        'JOIN '+ENTRY+' e ON (e.company_id,e.id)=(m.company_id,m.target_entry_id) AND e.id=l.entry_id '
+        'JOIN accounting.account a ON (a.company_id,a.id)=(l.company_id,l.account_id) '
+        'JOIN core.period p ON (p.company_id,p.id)=(e.company_id,e.period_id) '
+        'WHERE m.workspace_id=:w AND m.company_id=:c'),
+        {'w':plan['workspace_id'],'c':company}).mappings().all()
+    mapped={r['source_line_id']:r for r in target}
+    staged={lid for _,_,lines in plan['candidates'] for lid,_ in lines}
+    if len(mapped)!=len(target) or set(mapped)!=staged:
+        raise ValueError('Matching handoff incomplete identity mapping')
+    counts=Counter()
+    for row in rows:
+        candidate=not row['blockers']
+        item=mapped.get(row['line_id'])
+        if item is None:
+            counts['preserved_candidate' if candidate else 'preserved_blocked']+=1
+            continue
+        if (item['source_entry_id']!=row['entry_id'] or item['source_revision']!=plan['revision']
+                or item['source_sha256']!=plan['source_sha256'] or item['account_id']!=ids.get(row['account_id'])
+                or item['account_code']!=row['account_code'] or item['fiscal_year_id']!=ids.get(spec.year_id)
+                or str(item['accounting_date'])!=row['date'] or (item['auxiliary_code'] or '')!=row['party_code']
+                or not rb.equal(item['debit'],Decimal(row['debit'])) or not rb.equal(item['credit'],Decimal(row['credit']))
+                or item['posting_state']!='draft' or item['entry_status']!='draft' or item['line_status']!='draft'):
+            raise ValueError('Matching handoff line mismatch')
+        if candidate:
+            party=conn.execute(text('SELECT account_id,code,is_customer,is_supplier,validation_status '
+                'FROM operations.party WHERE company_id=:c AND id=:p'),
+                {'c':company,'p':ids.get(row['party_id'])}).mappings().one_or_none()
+            role=item['auxiliary_type']
+            if (party is None or party['account_id']!=item['account_id'] or party['code']!=row['party_code']
+                    or role not in ('customer','supplier') or not party['is_'+role]
+                    or item['account_status']!='draft' or party['validation_status']!='draft'):
+                raise ValueError('Matching handoff party mismatch')
+        counts['mapped_candidate' if candidate else 'mapped_blocked']+=1
+    if sum(counts.values())!=len(rows) or counts['mapped_candidate']+counts['preserved_candidate']!=inventory['source_candidate_count']:
+        raise ValueError('Matching handoff cardinality mismatch')
+    return dict(matching_handoff=dict(source_lines=len(rows),source_candidates=inventory['source_candidate_count'],
+        source_blockers=inventory['blockers'],mapped_draft_candidates=counts['mapped_candidate'],
+        mapped_blocked_lines=counts['mapped_blocked'],preserved_candidates=counts['preserved_candidate'],
+        preserved_blocked_lines=counts['preserved_blocked'],source_mapping_verified=True,
+        executable_requests=0,residuals_verified=False,coverage_certified=False,
+        durable_target_mapping_created=False,write_authorized=False,production_authorized=False))
+
+
+def rehearse(conn,state,workspace,revision,*,history_manifest=None,matching_selection=None):
     """Rebuild from source, reconcile sealed SQL, insert drafts then always rollback.
     No public or HTTP entry point. PG identity sequences can advance in the disposable DB.
     """
+    if matching_selection is not None and history_manifest is None:
+        raise ValueError('Matching handoff requires a history manifest')
     _guard(conn);plan=prepare(state,workspace,revision)
     reader.read_verified(conn,state,workspace,revision);_empty(conn);_mapping_registry_absent(conn);_history_registry_absent(conn)
     company=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),{'w':workspace}).scalar_one()
@@ -723,6 +791,7 @@ def rehearse(conn,state,workspace,revision,*,history_manifest=None):
                **verify_source_mapping(conn,plan,company,ids),
                **_rehearse_mapping_registry(conn,plan,company,ids,bind_history=history_manifest is not None),**history_proof}
         if history_manifest is not None:proof.update(_verify_history_mapping_binding(conn,history_manifest,workspace,revision))
+        if matching_selection is not None:proof.update(_verify_matching_handoff(conn,state,plan,company,ids,matching_selection))
     finally:
         sp.rollback()
         _mapping_registry_absent(conn);_history_registry_absent(conn)

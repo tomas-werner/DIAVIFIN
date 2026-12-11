@@ -151,6 +151,31 @@ def main():
                 assert combined['mapped_current_entry_count']==2 and combined['mapped_current_line_count']==5
                 assert combined['rolled_back'] and combined['normalized_rows_persisted']==0
                 j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+                selection=dict(revision=rev,year_id='fy',start_date='2026-01-01',end_date='2026-12-31')
+                from backend import auxiliary_ledger as aux
+                source=aux.report(c.record_map(s),'co',aux.Selection(**selection))['matching_preflight']
+                assert source['source_line_count']>0
+                handoff=j.rehearse(conn,s,wid,rev,history_manifest=manifest,matching_selection=selection)['matching_handoff']
+                assert handoff['source_lines']==source['source_line_count']
+                assert handoff['source_candidates']==source['source_candidate_count']
+                assert handoff['mapped_draft_candidates']+handoff['mapped_blocked_lines']==handoff['source_lines']
+                assert handoff['source_mapping_verified'] and handoff['executable_requests']==0
+                assert not handoff['residuals_verified'] and not handoff['write_authorized']
+                original_handoff=j._verify_matching_handoff
+                def corrupt_handoff(conn,state,plan,company,ids,selection):
+                    conn.execute(text('UPDATE '+j.LINE+' SET debit=:bad WHERE id=(SELECT target_line_id FROM '+
+                        j.LINE_MAP+' WHERE source_line_id=:sid)'),{'bad':'999999','sid':source['lines'][0]['line_id']})
+                    return original_handoff(conn,state,plan,company,ids,selection)
+                for bad_selection,bad_manifest in ((dict(selection,revision=rev-1),manifest),(selection,None)):
+                    try:j.rehearse(conn,s,wid,rev,history_manifest=bad_manifest,matching_selection=bad_selection)
+                    except ValueError:pass
+                    else:raise AssertionError('Expected matching handoff rejection')
+                    j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+                with patch.object(j,'_verify_matching_handoff',side_effect=corrupt_handoff):
+                    try:j.rehearse(conn,s,wid,rev,history_manifest=manifest,matching_selection=selection)
+                    except ValueError:pass
+                    else:raise AssertionError('Expected corrupted matching handoff rejection')
+                j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
                 with patch.object(j,'_verify_history_mapping_binding',side_effect=ValueError('Synthetic binding rejection')):
                     try:j.rehearse(conn,s,wid,rev,history_manifest=manifest)
                     except ValueError:pass
