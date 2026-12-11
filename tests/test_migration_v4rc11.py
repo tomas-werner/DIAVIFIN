@@ -219,6 +219,13 @@ def run():
                         assert hist['history_revisions_verified']==2 and hist['history_schema_rehearsed']
                         assert hist['history_postgresql_fks_declared'] and hist['history_predecessor_fk_rejection_verified']
                         assert hist['rolled_back'] and not hist['history_persisted'] and not hist['archive_authenticated_by_target']
+                        assert hist['history_seal_verified'] and hist['history_mutations_blocked']==4
+                        linked=normalized_journal.rehearse(conn,pg_state,wid,rev,history_manifest=manifest)
+                        assert linked['history_seal_verified'] and linked['history_mapping_head_bound'] and linked['history_mapping_fk_verified']
+                        assert linked['history_mutations_blocked']==4 and linked['registry_mutations_blocked']==12
+                        assert linked['mapped_current_entry_count']==3 and linked['mapped_current_line_count']==6
+                        assert linked['rolled_back'] and not linked['history_persisted'] and not linked['durable_target_mapping_created']
+                        normalized_journal._mapping_registry_absent(conn);normalized_journal._history_registry_absent(conn)
                         for key,value in (('previous_state_sha256','b'*64),('source_state_sha256','b'*64),('journal_row_count',n+1)):
                             bad=copy.deepcopy(manifest)
                             bad['revisions'][-1][key]=value

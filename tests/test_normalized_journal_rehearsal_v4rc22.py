@@ -137,6 +137,25 @@ def main():
                 assert result['registry_seal_verified'] and result['registry_revision_verified']
                 assert result['registry_mutations_blocked']==9 and result['registry_single_snapshot']
                 assert not result['registry_history_migration_supported']
+                n=sum(len(s['rows'].get(form,[])) for form in (j.ENTRY,j.LINE))
+                rows=[dict(source_revision=rev-1,source_state_sha256='a'*64,previous_revision=None,
+                    previous_state_sha256=None,journal_row_count=n,journal_event_count=0),
+                    dict(source_revision=rev,source_state_sha256=j.b.state_digest(s),previous_revision=rev-1,
+                    previous_state_sha256='a'*64,journal_row_count=n,journal_event_count=0)]
+                manifest=dict(workspace_id=wid,revisions=rows)
+                manifest['manifest_sha256']=j.b.state_digest(manifest)
+                combined=j.rehearse(conn,s,wid,rev,history_manifest=manifest)
+                assert combined['history_revisions_verified']==2 and combined['history_seal_verified']
+                assert combined['history_mutations_blocked']==3 and combined['history_mapping_head_bound']
+                assert not combined['history_mapping_fk_verified'] and not combined['history_persisted']
+                assert combined['mapped_current_entry_count']==2 and combined['mapped_current_line_count']==5
+                assert combined['rolled_back'] and combined['normalized_rows_persisted']==0
+                j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+                with patch.object(j,'_verify_history_mapping_binding',side_effect=ValueError('Synthetic binding rejection')):
+                    try:j.rehearse(conn,s,wid,rev,history_manifest=manifest)
+                    except ValueError:pass
+                    else:raise AssertionError('Expected binding rejection')
+                j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
                 reject(j.rehearse,conn,s,wid,rev+1)
                 # Check every corruption through the real rehearsal savepoint.
                 original=j.verify

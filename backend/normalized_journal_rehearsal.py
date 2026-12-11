@@ -378,9 +378,12 @@ def _verify_registry_seal(conn,expected):
         raise ValueError('Journal identity seal manifest mismatch')
 
 
-def _seal_mapping_registry(conn,plan,company,entry_map,line_map):
+def _seal_mapping_registry(conn,plan,company,entry_map,line_map,*,bind_history=False):
     pg=conn.dialect.name=='postgresql'
     fk=',FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id)' if pg else ''
+    if pg and bind_history:
+        fk+=(',CONSTRAINT journal_identity_history_fk FOREIGN KEY(workspace_id,company_id,source_revision,source_sha256) REFERENCES '+
+            HISTORY_TABLE+'(workspace_id,company_id,source_revision,source_state_sha256)')
     conn.execute(text('CREATE TABLE '+MAP_SEAL+
         ' (singleton integer PRIMARY KEY CHECK(singleton=1),workspace_id text NOT NULL,company_id bigint NOT NULL,'
         'source_revision integer NOT NULL CHECK(source_revision>=0),source_sha256 text NOT NULL CHECK(length(source_sha256)=64),'
@@ -447,7 +450,7 @@ def _seal_mapping_registry(conn,plan,company,entry_map,line_map):
         registry_history_migration_supported=False)
 
 
-def _rehearse_mapping_registry(conn,plan,company,ids):
+def _rehearse_mapping_registry(conn,plan,company,ids,*,bind_history=False):
     """Create the proposed persistent structure only inside the disposable savepoint.
 
     Never alter the sealed generic source map. SQLite checks data and uniqueness;
@@ -478,12 +481,13 @@ def _rehearse_mapping_registry(conn,plan,company,ids):
             conn.execute(text('INSERT INTO '+table+' ('+','.join(cols)+') VALUES ('+
                 ','.join(':'+k for k in cols)+')'),rows)
     proof=_verify_mapping_registry(conn,entry_map,line_map)
-    seal=_seal_mapping_registry(conn,plan,company,entry_map,line_map)
+    seal=_seal_mapping_registry(conn,plan,company,entry_map,line_map,bind_history=bind_history)
     return {**proof,**seal,'registry_schema_rehearsed':True,'registry_postgresql_fks_declared':pg,
         'registry_persisted':False}
 
 
 HISTORY_TABLE='pilot_bridge.journal_history_revision'
+HISTORY_GUARD='pilot_bridge.reject_journal_history_mutation'
 HISTORY_FIELDS=('source_revision','source_state_sha256','previous_revision','previous_state_sha256',
     'journal_row_count','journal_event_count')
 HISTORY_COLS=('workspace_id','company_id','manifest_sha256',*HISTORY_FIELDS)
@@ -537,16 +541,52 @@ def _history_registry_absent(conn):
     else:
         exists=conn.execute(text("SELECT count(*) FROM pilot_bridge.sqlite_master WHERE type='table' AND name=:name"),{'name':HISTORY_TABLE.split('.')[1]}).scalar_one()
     if exists:raise ValueError('Journal history registry must not preexist')
+    if conn.dialect.name=='postgresql' and conn.execute(text('SELECT to_regprocedure(:name) IS NOT NULL'),{'name':HISTORY_GUARD+'()'}).scalar_one():
+        raise ValueError('Journal history guard must not preexist')
 
 
-def rehearse_history_manifest(conn,state,workspace,revision,manifest):
-    """Exercise a proposed multi-revision SQL schema in a disposable savepoint.
+def _verify_history_rows(conn,expected):
+    actual=[dict(r) for r in conn.execute(text('SELECT '+','.join(HISTORY_COLS)+' FROM '+HISTORY_TABLE+
+        ' ORDER BY source_revision')).mappings()]
+    if actual!=expected:raise ValueError('History registry readback mismatch')
 
-    Store only hashes and cardinalities. No historical target IDs, no approvals,
-    no financial mutations and no ability to commit the proposed registry.
-    """
-    _guard(conn);_empty(conn);_history_registry_absent(conn)
-    reader.read_verified(conn,state,workspace,revision)
+
+def _seal_history_registry(conn,expected):
+    """Seal the entire staged interval after its physical FK test."""
+    pg=conn.dialect.name=='postgresql'
+    message='Journal history registry sealed'
+    if pg:
+        conn.execute(text("CREATE FUNCTION "+HISTORY_GUARD+"() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS "
+            "'BEGIN RAISE EXCEPTION ''Journal history registry sealed'' USING ERRCODE=''55000''; END;'"))
+        conn.execute(text('REVOKE ALL ON FUNCTION '+HISTORY_GUARD+'() FROM PUBLIC'))
+        conn.execute(text('CREATE TRIGGER journal_history_immutable BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON '+
+            HISTORY_TABLE+' FOR EACH STATEMENT EXECUTE FUNCTION '+HISTORY_GUARD+'()'))
+    else:
+        name=HISTORY_TABLE.split('.')[1]
+        for verb in ('INSERT','UPDATE','DELETE'):
+            conn.execute(text('CREATE TRIGGER pilot_bridge.'+name+'_sealed_'+verb.lower()+
+                ' BEFORE '+verb+' ON '+name+" BEGIN SELECT RAISE(ABORT, 'Journal history registry sealed'); END"))
+    commands=['UPDATE '+HISTORY_TABLE+' SET source_revision=source_revision',
+        'DELETE FROM '+HISTORY_TABLE,'INSERT INTO '+HISTORY_TABLE+' SELECT * FROM '+HISTORY_TABLE]
+    if pg:commands.append('TRUNCATE TABLE '+HISTORY_TABLE)
+    blocked=0
+    for sql in commands:
+        sp=conn.begin_nested()
+        try:conn.execute(text(sql))
+        except DBAPIError as exc:
+            code=getattr(exc.orig,'sqlstate',None) or getattr(exc.orig,'pgcode',None)
+            if message not in str(exc.orig) or (pg and code!='55000'):
+                raise ValueError('Unexpected history mutation error') from exc
+            blocked+=1
+        else:raise ValueError('Sealed history registry accepted mutation')
+        finally:sp.rollback()
+    _verify_history_rows(conn,expected)
+    return blocked
+
+
+def _stage_history_manifest(conn,state,workspace,revision,manifest):
+    _guard(conn);_history_registry_absent(conn)
+    if not conn.in_nested_transaction():raise ValueError('History registry savepoint required')
     rows=validate_history_manifest(manifest,state,workspace,revision)
     company,source_rev,source_sha=conn.execute(text(
         'SELECT company_id,source_revision,source_state_sha256 FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),
@@ -558,55 +598,86 @@ def rehearse_history_manifest(conn,state,workspace,revision,manifest):
     fk=(',FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),'
         'FOREIGN KEY(workspace_id,company_id,previous_revision,previous_state_sha256) REFERENCES '+HISTORY_TABLE+
         '(workspace_id,company_id,source_revision,source_state_sha256)') if pg else ''
+    conn.execute(text('CREATE TABLE '+HISTORY_TABLE+' (workspace_id text NOT NULL,company_id bigint NOT NULL,'
+        'manifest_sha256 text NOT NULL CHECK(length(manifest_sha256)=64),'
+        'source_revision integer NOT NULL CHECK(source_revision>=0),'
+        'source_state_sha256 text NOT NULL CHECK(length(source_state_sha256)=64),'
+        'previous_revision integer,previous_state_sha256 text,'
+        'journal_row_count integer NOT NULL CHECK(journal_row_count>=0),'
+        'journal_event_count integer NOT NULL CHECK(journal_event_count>=0 AND journal_event_count<=journal_row_count),'
+        'CHECK((previous_revision IS NULL AND previous_state_sha256 IS NULL AND journal_event_count=0) OR '
+        '(previous_revision IS NOT NULL AND previous_revision>=0 AND previous_revision=source_revision-1 AND '
+        'previous_state_sha256 IS NOT NULL AND length(previous_state_sha256)=64)),'
+        'PRIMARY KEY(workspace_id,source_revision),'
+        'UNIQUE(workspace_id,company_id,source_revision,source_state_sha256)'+fk+')'))
+    if pg:conn.execute(text('REVOKE ALL ON '+HISTORY_TABLE+' FROM PUBLIC'))
+    # Insert ordered rows one by one so the parent FK is satisfied even
+    # on drivers that do not batch executemany as a single statement.
+    ins=text('INSERT INTO '+HISTORY_TABLE+' ('+','.join(HISTORY_COLS)+') VALUES ('+
+        ','.join(':'+k for k in HISTORY_COLS)+')')
+    for row in expected:conn.execute(ins,row)
+    actual=[dict(r) for r in conn.execute(text('SELECT '+','.join(HISTORY_COLS)+' FROM '+HISTORY_TABLE+
+        ' ORDER BY source_revision')).mappings()]
+    if actual!=expected:raise ValueError('History registry readback mismatch')
+    fk_rejected=False
+    if pg and len(expected)>1:
+        inner=conn.begin_nested()
+        try:
+            # A wrong but well-formed predecessor digest must be rejected
+            # by the physical self-reference, not just by application code.
+            wrong='0'*64 if expected[-1]['previous_state_sha256']!='0'*64 else '1'*64
+            conn.execute(text('UPDATE '+HISTORY_TABLE+' SET previous_state_sha256=:bad WHERE source_revision=:r'),
+                dict(bad=wrong,r=revision))
+        except DBAPIError as exc:
+            if (getattr(exc.orig,'sqlstate',None) or getattr(exc.orig,'pgcode',None))!='23503':
+                raise ValueError('Unexpected history FK test error') from exc
+            fk_rejected=True
+        else:raise ValueError('Broken history predecessor accepted')
+        finally:inner.rollback()
+    actual=[dict(r) for r in conn.execute(text('SELECT '+','.join(HISTORY_COLS)+' FROM '+HISTORY_TABLE+
+        ' ORDER BY source_revision')).mappings()]
+    if actual!=expected:raise ValueError('History registry changed during recipe')
+
+    blocked=_seal_history_registry(conn,expected)
+    return dict(history_schema_rehearsed=True,history_revisions_verified=len(rows),
+        history_manifest_sha256=manifest['manifest_sha256'],history_postgresql_fks_declared=pg,
+        history_predecessor_fk_rejection_verified=fk_rejected,history_seal_verified=True,
+        history_mutations_blocked=blocked,archive_authenticated_by_target=False,
+        historical_target_ids_verified=False,history_persisted=False,production_authorized=False)
+
+
+def _verify_history_mapping_binding(conn,manifest,workspace,revision):
+    """Re-read the protected history head and current mapping seal together."""
+    row=conn.execute(text('SELECT h.workspace_id,h.company_id,h.source_revision,h.source_state_sha256,'
+        'h.manifest_sha256,m.entry_count,m.line_count FROM '+HISTORY_TABLE+' h JOIN '+MAP_SEAL+' m ON '
+        'm.workspace_id=h.workspace_id AND m.company_id=h.company_id AND m.source_revision=h.source_revision '
+        'AND m.source_sha256=h.source_state_sha256 WHERE h.workspace_id=:w AND h.source_revision=:r'),
+        {'w':workspace,'r':revision}).mappings().one()
+    head=manifest['revisions'][-1]
+    if row['source_state_sha256']!=head['source_state_sha256'] or row['manifest_sha256']!=manifest['manifest_sha256']:
+        raise ValueError('History and journal identity seal disagree')
+    if row['entry_count']+row['line_count']>head['journal_row_count']:
+        raise ValueError('History and journal identity cardinality mismatch')
+    pg=conn.dialect.name=='postgresql'
+    if pg and conn.execute(text("SELECT count(*) FROM pg_catalog.pg_constraint "
+        "WHERE conrelid=to_regclass(:seal) AND confrelid=to_regclass(:history) "
+        "AND conname='journal_identity_history_fk' AND contype='f' AND convalidated"),
+        {'seal':MAP_SEAL,'history':HISTORY_TABLE}).scalar_one()!=1:
+        raise ValueError('History identity binding FK absent')
+    return dict(history_mapping_head_bound=True,history_mapping_fk_verified=pg,
+        mapped_current_entry_count=row['entry_count'],mapped_current_line_count=row['line_count'])
+
+
+def rehearse_history_manifest(conn,state,workspace,revision,manifest):
+    """Exercise a proposed multi-revision SQL schema in a disposable savepoint."""
+    _guard(conn);_empty(conn);_history_registry_absent(conn)
+    reader.read_verified(conn,state,workspace,revision)
     sp=conn.begin_nested()
-    try:
-        conn.execute(text('CREATE TABLE '+HISTORY_TABLE+' (workspace_id text NOT NULL,company_id bigint NOT NULL,'
-            'manifest_sha256 text NOT NULL CHECK(length(manifest_sha256)=64),'
-            'source_revision integer NOT NULL CHECK(source_revision>=0),'
-            'source_state_sha256 text NOT NULL CHECK(length(source_state_sha256)=64),'
-            'previous_revision integer,previous_state_sha256 text,'
-            'journal_row_count integer NOT NULL CHECK(journal_row_count>=0),'
-            'journal_event_count integer NOT NULL CHECK(journal_event_count>=0 AND journal_event_count<=journal_row_count),'
-            'CHECK((previous_revision IS NULL AND previous_state_sha256 IS NULL AND journal_event_count=0) OR '
-            '(previous_revision IS NOT NULL AND previous_revision>=0 AND previous_revision=source_revision-1 AND '
-            'previous_state_sha256 IS NOT NULL AND length(previous_state_sha256)=64)),'
-            'PRIMARY KEY(workspace_id,source_revision),'
-            'UNIQUE(workspace_id,company_id,source_revision,source_state_sha256)'+fk+')'))
-        if pg:conn.execute(text('REVOKE ALL ON '+HISTORY_TABLE+' FROM PUBLIC'))
-        # Insert ordered rows one by one so the parent FK is satisfied even
-        # on drivers that do not batch executemany as a single statement.
-        ins=text('INSERT INTO '+HISTORY_TABLE+' ('+','.join(HISTORY_COLS)+') VALUES ('+
-            ','.join(':'+k for k in HISTORY_COLS)+')')
-        for row in expected:conn.execute(ins,row)
-        actual=[dict(r) for r in conn.execute(text('SELECT '+','.join(HISTORY_COLS)+' FROM '+HISTORY_TABLE+
-            ' ORDER BY source_revision')).mappings()]
-        if actual!=expected:raise ValueError('History registry readback mismatch')
-        fk_rejected=False
-        if pg and len(expected)>1:
-            inner=conn.begin_nested()
-            try:
-                # A wrong but well-formed predecessor digest must be rejected
-                # by the physical self-reference, not just by application code.
-                wrong='0'*64 if expected[-1]['previous_state_sha256']!='0'*64 else '1'*64
-                conn.execute(text('UPDATE '+HISTORY_TABLE+' SET previous_state_sha256=:bad WHERE source_revision=:r'),
-                    dict(bad=wrong,r=revision))
-            except DBAPIError as exc:
-                if (getattr(exc.orig,'sqlstate',None) or getattr(exc.orig,'pgcode',None))!='23503':
-                    raise ValueError('Unexpected history FK test error') from exc
-                fk_rejected=True
-            else:raise ValueError('Broken history predecessor accepted')
-            finally:inner.rollback()
-        actual=[dict(r) for r in conn.execute(text('SELECT '+','.join(HISTORY_COLS)+' FROM '+HISTORY_TABLE+
-            ' ORDER BY source_revision')).mappings()]
-        if actual!=expected:raise ValueError('History registry changed during recipe')
+    try:proof=_stage_history_manifest(conn,state,workspace,revision,manifest)
     finally:
         sp.rollback();_history_registry_absent(conn)
     _empty(conn);reader.read_verified(conn,state,workspace,revision)
-    return dict(history_schema_rehearsed=True,history_revisions_verified=len(rows),
-        history_manifest_sha256=manifest['manifest_sha256'],history_postgresql_fks_declared=pg,
-        history_predecessor_fk_rejection_verified=fk_rejected,rolled_back=True,
-        archive_authenticated_by_target=False,historical_target_ids_verified=False,
-        history_persisted=False,production_authorized=False)
+    return {**proof,'rolled_back':True}
 
 
 def verify_bank(conn,expected):
@@ -635,23 +706,25 @@ def _stage(conn,plan,company,ids):
     return entries,lines,bank_expected
 
 
-def rehearse(conn,state,workspace,revision):
+def rehearse(conn,state,workspace,revision,*,history_manifest=None):
     """Rebuild from source, reconcile sealed SQL, insert drafts then always rollback.
     No public or HTTP entry point. PG identity sequences can advance in the disposable DB.
     """
     _guard(conn);plan=prepare(state,workspace,revision)
-    reader.read_verified(conn,state,workspace,revision);_empty(conn);_mapping_registry_absent(conn)
+    reader.read_verified(conn,state,workspace,revision);_empty(conn);_mapping_registry_absent(conn);_history_registry_absent(conn)
     company=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),{'w':workspace}).scalar_one()
     ids={r['source_id']:r['target_id'] for r in conn.execute(text('SELECT source_id,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r'),{'w':workspace,'r':revision}).mappings()}
     sp=conn.begin_nested()
     try:
+        history_proof={} if history_manifest is None else _stage_history_manifest(conn,state,workspace,revision,history_manifest)
         entries,lines,bank_expected=_stage(conn,plan,company,ids)
         if conn.dialect.name=='postgresql':conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
         proof={**verify(conn,entries,lines),**verify_bank(conn,bank_expected),
                **verify_source_mapping(conn,plan,company,ids),
-               **_rehearse_mapping_registry(conn,plan,company,ids)}
+               **_rehearse_mapping_registry(conn,plan,company,ids,bind_history=history_manifest is not None),**history_proof}
+        if history_manifest is not None:proof.update(_verify_history_mapping_binding(conn,history_manifest,workspace,revision))
     finally:
         sp.rollback()
-        _mapping_registry_absent(conn)
+        _mapping_registry_absent(conn);_history_registry_absent(conn)
     _empty(conn);reader.read_verified(conn,state,workspace,revision)
     return {**plan['report'],**proof,'rolled_back':True,'normalized_rows_persisted':0,'postgresql_executed':conn.dialect.name=='postgresql','official_posting':False}
