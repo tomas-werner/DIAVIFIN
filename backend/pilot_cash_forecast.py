@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictInt, StrictStr, StrictBool
 from . import collaboration as c, budget_builder as b, accounting_ledger as l
 from . import analytic_budget as ab, business_cycle as bc, planning_controls as pc
-from . import statement_builder as sb
+from . import statement_builder as sb, cash_opening_review as opening_review
 
 router=APIRouter(prefix='/api/collab',tags=['pilot-cash-forecast'])
 ENGINE='diavifin.pilot-cash-forecast.v1'
@@ -41,6 +41,8 @@ class Calculation(Selection):
     source_digest:Digest
     opening_cash:Signed|None
     opening_reason:Reason
+    opening_basis:Literal['manual','controlled_book']='manual'
+    opening_review_digest:Digest|None=None
     minimum_cash:Money|None
     coverage:list[Coverage]=Field(min_length=1,max_length=12)
 
@@ -217,6 +219,7 @@ def source(state,cid,body):
         year_id=year['id'],scope=body.scope,cutoff_period_id=body.cutoff_period_id,cutoff=cutoff.isoformat(),
         currency='MAD',months=[ab.brief(p) for _,_,p in future],flows=rows,open_items=items,
         commercial_aging=commercial_aging(items,cutoff),
+        opening_review=opening_review.review(records,cid,year['id'],cutoff.isoformat()),
         skipped=dict(skipped),commercial_exclusions=exclusions,
         debt_documentary_reference_count=sum(bool(x['debt_schedule_id']) and x['eligible'] for x in rows),
         cash_balance_certified=False,production_authorized=False,
@@ -291,6 +294,12 @@ def calculate(src,body):
     if any(x.confirmed and not x.reason.strip() for x in body.coverage):
         b.fail('Justification de couverture obligatoire.')
     opening=None if body.opening_cash is None else amount(body.opening_cash,'signed')
+    review=src['opening_review']
+    if body.opening_basis=='controlled_book':
+        if body.opening_review_digest!=review['digest']:b.fail('Diagnostic de solde modifie : recharger.',409)
+        if not review['book_assumption_available'] or opening is None or opening!=Decimal(review['controlled_book_total']):
+            b.fail('Solde comptable non reutilisable ou montant divergent.')
+    elif body.opening_review_digest is not None:b.fail('Empreinte de reprise incompatible avec une hypothese manuelle.')
     minimum=None if body.minimum_cash is None else amount(body.minimum_cash)
     balance=opening;months=[]
     for p in src['months']:
@@ -326,7 +335,9 @@ def calculate(src,body):
           if complete and opening is not None and minimum is not None and ending is not None else None)
     days,daily_metrics=daily_projection(src,months,opening,minimum)
     result=dict(engine=ENGINE,source_digest=src['digest'],cutoff=src['cutoff'],currency='MAD',
-        opening_cash=b.fmt(opening),opening_reason=body.opening_reason,minimum_cash=b.fmt(minimum),
+        opening_cash=b.fmt(opening),opening_reason=body.opening_reason,opening_basis=body.opening_basis,
+        opening_review_digest=review['digest'],opening_book_total=review['controlled_book_total'],
+        minimum_cash=b.fmt(minimum),
         months=months,days=days,metrics=dict(total_incoming=b.fmt(sum((Decimal(m['incoming']) for m in months),ZERO)) if complete else None,
             total_outgoing=b.fmt(sum((Decimal(m['outgoing']) for m in months),ZERO)) if complete else None,
             closing_cash=b.fmt(ending),peak_funding_gap=b.fmt(max(gaps)) if gaps is not None else None,

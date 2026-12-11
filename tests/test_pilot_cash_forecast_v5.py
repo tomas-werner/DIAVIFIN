@@ -42,6 +42,57 @@ def calc(src,**kw):
     return m.calculate(src,m.Calculation(**d))
 
 class CashTests(unittest.TestCase):
+    def test_opening_review_and_explicit_reuse(self):
+        state,q=fixture();rows=state['rows']
+        rows['accounting.account']=[
+            row('bankgl',dict(code='5141000000',name='Bank',account_class='5'),year=''),
+            row('cashgl',dict(code='5161000000',name='Cash',account_class='5'),year=''),
+            row('capital',dict(code='1111000000',name='Capital',account_class='1'),year='')]
+        rows['accounting.journal']=[row('an',dict(code='AN',journal_type='opening'),year=''),
+                                    row('bq',dict(code='BQ',journal_type='bank'),year='')]
+        rows['core.period'].append(row('yr',dict(fiscal_year_id='fy',period_type='year',start_date='2026-01-01',end_date='2026-12-31')))
+        rows['treasury.bank_account']=[row('bank',dict(code='B1',currency_code='MAD',account_id='bankgl'),year='')]
+        rows['treasury.cash_account']=[row('cash',dict(code='C1',currency_code='MAD',account_id='cashgl'),year='')]
+        rows['accounting.journal_entry']=[];rows['accounting.journal_line']=[]
+        def entry(eid,journal,dt,pid,parts):
+            e=row(eid,dict(journal_id=journal,accounting_date=dt,period_id=pid,posting_state='posted',
+                           label=eid,entry_number=eid,piece_reference=eid))
+            e['ledger_version']=1;rows['accounting.journal_entry'].append(e)
+            for i,(aid,code,de,cr) in enumerate(parts,1):
+                line=row(eid+str(i),dict(entry_id=eid,account_id=aid,line_number=i,label=eid,debit=de,credit=cr))
+                line.update(ledger_version=1,ledger_account_code=code)
+                rows['accounting.journal_line'].append(line)
+        entry('opening','an','2026-01-01','yr',[('bankgl','5141000000','100','0'),
+              ('cashgl','5161000000','50','0'),('capital','1111000000','0','150')])
+        entry('receipt','bq','2026-03-10','mar',[('bankgl','5141000000','25','0'),('capital','1111000000','0','25')])
+        entry('future','bq','2026-04-10','apr',[('bankgl','5141000000','1000','0'),('capital','1111000000','0','1000')])
+        rows['treasury.bank_statement']=[row('stmt',dict(bank_account_id='bank',start_date='2026-03-01',end_date='2026-03-31',opening_balance='100',closing_balance='125'))]
+        rows['treasury.bank_transaction']=[row('tx',dict(statement_id='stmt',operation_date='2026-03-10',line_number=1,debit='0',credit='25',reported_balance='125'))]
+        rows['treasury.reconciliation']=[row('match',dict(bank_transaction_id='tx',journal_line_id='receipt1',matched_on='2026-03-31',matched_amount_base='25'))]
+        src=m.source(state,'co',q);r=src['opening_review']
+        self.assertEqual(D(r['controlled_book_total']),D('175'))
+        self.assertEqual(r['controlled_line_count'],3)
+        bank=next(x for x in r['rows'] if x['kind']=='bank')
+        self.assertEqual(D(bank['book_minus_statement']),D(0))
+        self.assertEqual(D(bank['approved_matched_amount']),D(25))
+        self.assertEqual(D(bank['bank_unmatched_absolute']),D(0))
+        self.assertTrue(r['book_assumption_available'])
+        self.assertFalse(r['bank_reconciliation_certified'] or r['physical_cash_verified'])
+        out=calc(src,opening_cash='175',opening_basis='controlled_book',opening_review_digest=r['digest'])
+        self.assertEqual(out['opening_basis'],'controlled_book')
+        self.assertFalse(out['cash_balance_certified'])
+        with self.assertRaises(HTTPException):calc(src,opening_cash='176',opening_basis='controlled_book',opening_review_digest=r['digest'])
+        with self.assertRaises(HTTPException):calc(src,opening_cash='175',opening_basis='controlled_book',opening_review_digest='a'*64)
+        rows['treasury.reconciliation'][0]['values']['matched_on']='2026-04-01'
+        src=m.source(state,'co',q);r=src['opening_review']
+        self.assertFalse(r['book_assumption_available'])
+        bank=next(x for x in r['rows'] if x['kind']=='bank')
+        self.assertEqual(D(bank['bank_unmatched_absolute']),D(25))
+        with self.assertRaises(HTTPException):calc(src,opening_cash='175',opening_basis='controlled_book',opening_review_digest=r['digest'])
+        rows['treasury.cash_account']=[]
+        r=m.source(state,'co',q)['opening_review']
+        self.assertIn('unmapped_liquidity_account',next(x for x in r['rows'] if x['kind']=='cash')['issues'])
+        self.assertEqual(D(r['controlled_book_total']),D(175))
     def test_native_link_no_double_count(self):
         state,q=fixture();src=m.source(state,'co',q)
         self.assertEqual(len(src['months']),2)
