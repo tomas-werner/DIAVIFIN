@@ -175,7 +175,7 @@ def verify(conn,expected_entries,expected_lines):
     return {'entries_verified':len(expected_entries),'lines_verified':len(expected_lines),'fields_verified':len(expected_entries)*len(ENTRY_COLS)+len(expected_lines)*len(LINE_COLS)}
 
 
-def verify_source_mapping(conn,plan,company,ids):
+def _resolve_source_mapping(conn,plan,company,ids):
     """Independently resolve each source identity to its staged SQL draft.
 
     Re-read the sealed reference map and resolve entry natural keys and line
@@ -189,8 +189,9 @@ def verify_source_mapping(conn,plan,company,ids):
     sealed=dict(rows)
     if len(rows)!=len(sealed) or sealed!=ids:
         raise ValueError('Source reference map mismatch')
-    bound=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),params).scalar_one()
-    if bound!=company:raise ValueError('Source mapping company mismatch')
+    bound=conn.execute(text('SELECT company_id,source_revision,source_state_sha256 FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),params).one()
+    if tuple(bound)!=(company,plan['revision'],plan['source_sha256']):
+        raise ValueError('Source mapping manifest mismatch')
     def index(table,cols,key):
         actual=conn.execute(text('SELECT id,'+','.join(cols)+' FROM '+table)).mappings().all()
         result={key(r):r for r in actual}
@@ -203,7 +204,9 @@ def verify_source_mapping(conn,plan,company,ids):
         return (r['company_id'],r['entry_id'],r['line_number'])
     entries=index(ENTRY,ENTRY_COLS,entry_key)
     lines=index(LINE,LINE_COLS,line_key)
-    source_ids=set();mapped_entries=set();mapped_lines=set()
+    source_ids=set();mapped_entries=set();mapped_lines=set();entry_map=[];line_map=[]
+    context=dict(workspace_id=plan['workspace_id'],company_id=company,
+        source_revision=plan['revision'],source_sha256=plan['source_sha256'])
     def check(source,expected,target,cols,seen):
         if not isinstance(source,str) or not source or source in source_ids:
             raise ValueError('Duplicate or invalid source mapping identity')
@@ -215,18 +218,91 @@ def verify_source_mapping(conn,plan,company,ids):
             'period_id':sealed[entry['period_id']]}
         actual=entries.get(entry_key(ev))
         check(source_entry,ev,actual,ENTRY_COLS,mapped_entries)
+        entry_map.append(dict(**context,source_entry_id=source_entry,target_entry_id=actual['id']))
         for source_line,line in source_lines:
             lv={**line,'company_id':company,'entry_id':actual['id'],
                 'account_id':sealed[line['account_id']],
                 **{k:sealed[line[k]] if line[k] is not None else None for k in ledger.AXES}}
-            check(source_line,lv,lines.get(line_key(lv)),LINE_COLS,mapped_lines)
+            target_line=lines.get(line_key(lv))
+            check(source_line,lv,target_line,LINE_COLS,mapped_lines)
+            line_map.append(dict(**context,source_entry_id=source_entry,target_entry_id=actual['id'],
+                source_line_id=source_line,target_line_id=target_line['id'],line_number=lv['line_number']))
     if len(mapped_entries)!=len(entries) or len(mapped_lines)!=len(lines):
         raise ValueError('Source mapping does not cover all staged rows')
     if len(mapped_entries)!=plan['report']['candidate_entries'] or len(mapped_lines)!=plan['report']['candidate_lines']:
         raise ValueError('Source mapping inventory mismatch')
-    return dict(source_entry_mappings_verified=len(mapped_entries),
-        source_line_mappings_verified=len(mapped_lines),source_mapping_bijective=True,
+    return entry_map,line_map
+
+
+def verify_source_mapping(conn,plan,company,ids):
+    entry_map,line_map=_resolve_source_mapping(conn,plan,company,ids)
+    return dict(source_entry_mappings_verified=len(entry_map),
+        source_line_mappings_verified=len(line_map),source_mapping_bijective=True,
         mapping_scope='rollback_only_drafts',durable_target_mapping_created=False)
+
+
+ENTRY_MAP='pilot_bridge.journal_entry_identity'
+LINE_MAP='pilot_bridge.journal_line_identity'
+MAP_CONTEXT=('workspace_id','company_id','source_revision','source_sha256')
+ENTRY_MAP_COLS=(*MAP_CONTEXT,'source_entry_id','target_entry_id')
+LINE_MAP_COLS=(*ENTRY_MAP_COLS,'source_line_id','target_line_id','line_number')
+
+
+def _mapping_registry_absent(conn):
+    for name in (ENTRY_MAP,LINE_MAP):
+        if conn.dialect.name=='postgresql':
+            exists=conn.execute(text('SELECT to_regclass(:name) IS NOT NULL'),{'name':name}).scalar_one()
+        else:
+            exists=conn.execute(text("SELECT count(*) FROM pilot_bridge.sqlite_master WHERE type='table' AND name=:name"),{'name':name.split('.')[1]}).scalar_one()
+        if exists:raise ValueError('Journal identity registry must not preexist')
+
+
+def _verify_mapping_registry(conn,entry_map,line_map):
+    for table,cols,expected in ((ENTRY_MAP,ENTRY_MAP_COLS,entry_map),(LINE_MAP,LINE_MAP_COLS,line_map)):
+        actual=conn.execute(text('SELECT '+','.join(cols)+' FROM '+table)).mappings().all()
+        keys=lambda rows:{tuple(r[k] for k in cols) for r in rows}
+        if len(actual)!=len(expected) or keys(actual)!=keys(expected):
+            raise ValueError('Journal identity registry readback mismatch')
+    wrong=conn.execute(text('SELECT count(*) FROM '+LINE_MAP+' m LEFT JOIN accounting.journal_line l '
+        'ON l.company_id=m.company_id AND l.id=m.target_line_id '
+        'WHERE l.id IS NULL OR l.entry_id<>m.target_entry_id OR l.line_number<>m.line_number')).scalar_one()
+    if wrong:raise ValueError('Journal identity registry line relation mismatch')
+    return dict(registry_entry_rows_verified=len(entry_map),registry_line_rows_verified=len(line_map))
+
+
+def _rehearse_mapping_registry(conn,plan,company,ids):
+    """Create the proposed persistent structure only inside the disposable savepoint.
+
+    Never alter the sealed generic source map. SQLite checks data and uniqueness;
+    physical foreign keys are PostgreSQL-only. The outer rehearsal always rolls back.
+    """
+    _guard(conn)
+    if not conn.in_nested_transaction():raise ValueError('Registry savepoint required')
+    _mapping_registry_absent(conn)
+    entry_map,line_map=_resolve_source_mapping(conn,plan,company,ids)
+    pg=conn.dialect.name=='postgresql'
+    context="workspace_id text NOT NULL,company_id bigint NOT NULL,source_revision integer NOT NULL CHECK(source_revision>=0),source_sha256 text NOT NULL CHECK(length(source_sha256)=64)"
+    entry="source_entry_id text NOT NULL CHECK(length(source_entry_id)>0),target_entry_id bigint NOT NULL"
+    scope="workspace_id,company_id,source_revision,source_sha256,source_entry_id,target_entry_id"
+    efk=(",FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),"
+         "FOREIGN KEY(company_id,target_entry_id) REFERENCES accounting.journal_entry(company_id,id)") if pg else ''
+    lfk=(",FOREIGN KEY("+scope+") REFERENCES "+ENTRY_MAP+"("+scope+"),"
+         "FOREIGN KEY(company_id,target_line_id) REFERENCES accounting.journal_line(company_id,id)") if pg else ''
+    conn.execute(text('CREATE TABLE '+ENTRY_MAP+' ('+context+','+entry+
+        ',PRIMARY KEY(workspace_id,source_entry_id),UNIQUE(company_id,target_entry_id),UNIQUE('+scope+')'+efk+')'))
+    conn.execute(text('CREATE TABLE '+LINE_MAP+' ('+context+','+entry+
+        ',source_line_id text NOT NULL CHECK(length(source_line_id)>0),target_line_id bigint NOT NULL,'
+        'line_number integer NOT NULL CHECK(line_number>0),PRIMARY KEY(workspace_id,source_line_id),'
+        'UNIQUE(company_id,target_line_id),UNIQUE(company_id,target_entry_id,line_number)'+lfk+')'))
+    if pg:
+        conn.execute(text('REVOKE ALL ON '+ENTRY_MAP+','+LINE_MAP+' FROM PUBLIC'))
+    for table,cols,rows in ((ENTRY_MAP,ENTRY_MAP_COLS,entry_map),(LINE_MAP,LINE_MAP_COLS,line_map)):
+        if rows:
+            conn.execute(text('INSERT INTO '+table+' ('+','.join(cols)+') VALUES ('+
+                ','.join(':'+k for k in cols)+')'),rows)
+    proof=_verify_mapping_registry(conn,entry_map,line_map)
+    return {**proof,'registry_schema_rehearsed':True,'registry_postgresql_fks_declared':pg,
+        'registry_persisted':False}
 
 
 def verify_bank(conn,expected):
@@ -260,7 +336,7 @@ def rehearse(conn,state,workspace,revision):
     No public or HTTP entry point. PG identity sequences can advance in the disposable DB.
     """
     _guard(conn);plan=prepare(state,workspace,revision)
-    reader.read_verified(conn,state,workspace,revision);_empty(conn)
+    reader.read_verified(conn,state,workspace,revision);_empty(conn);_mapping_registry_absent(conn)
     company=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),{'w':workspace}).scalar_one()
     ids={r['source_id']:r['target_id'] for r in conn.execute(text('SELECT source_id,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r'),{'w':workspace,'r':revision}).mappings()}
     sp=conn.begin_nested()
@@ -268,7 +344,10 @@ def rehearse(conn,state,workspace,revision):
         entries,lines,bank_expected=_stage(conn,plan,company,ids)
         if conn.dialect.name=='postgresql':conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
         proof={**verify(conn,entries,lines),**verify_bank(conn,bank_expected),
-               **verify_source_mapping(conn,plan,company,ids)}
-    finally:sp.rollback()
+               **verify_source_mapping(conn,plan,company,ids),
+               **_rehearse_mapping_registry(conn,plan,company,ids)}
+    finally:
+        sp.rollback()
+        _mapping_registry_absent(conn)
     _empty(conn);reader.read_verified(conn,state,workspace,revision)
     return {**plan['report'],**proof,'rolled_back':True,'normalized_rows_persisted':0,'postgresql_executed':conn.dialect.name=='postgresql','official_posting':False}

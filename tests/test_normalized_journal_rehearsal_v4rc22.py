@@ -101,6 +101,9 @@ def main():
                 assert result['entries_verified']==2 and result['lines_verified']==5 and result['normalized_rows_persisted']==0 and result['rolled_back'] and not result['official_posting'] and not result['postgresql_executed'],result
                 assert result['source_entry_mappings_verified']==2 and result['source_line_mappings_verified']==5
                 assert result['source_mapping_bijective'] and not result['durable_target_mapping_created']
+                assert result['registry_entry_rows_verified']==2 and result['registry_line_rows_verified']==5
+                assert result['registry_schema_rehearsed'] and not result['registry_persisted']
+                assert not result['registry_postgresql_fks_declared'];j._mapping_registry_absent(conn)
                 reject(j.rehearse,conn,s,wid,rev+1)
                 # Check every corruption through the real rehearsal savepoint.
                 original=j.verify
@@ -129,6 +132,15 @@ def main():
                     with patch.object(j,'verify_source_mapping',side_effect=corrupt):
                         reject(j.rehearse,conn,s,wid,rev)
                     j._empty(conn)
+                assert j.rehearse(conn,s,wid,rev)==result
+                # Corruption must fail and the proposed tables must disappear.
+                original_registry=j._verify_mapping_registry
+                def corrupt_registry(conn,entries,lines):
+                    conn.execute(text("UPDATE "+j.LINE_MAP+" SET source_line_id='wrong source' WHERE target_line_id=(SELECT min(target_line_id) FROM "+j.LINE_MAP+")"))
+                    return original_registry(conn,entries,lines)
+                with patch.object(j,'_verify_mapping_registry',side_effect=corrupt_registry):
+                    reject(j.rehearse,conn,s,wid,rev)
+                j._empty(conn);j._mapping_registry_absent(conn)
                 assert j.rehearse(conn,s,wid,rev)==result
                 # A preexisting official row or altered bridge blocks the recipe.
                 for sql in ("INSERT INTO accounting.journal_entry(company_id) SELECT id FROM core.company", "UPDATE ledger_projection.line SET account_id=999"):

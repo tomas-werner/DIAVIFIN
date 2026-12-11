@@ -194,6 +194,10 @@ def run():
                     try:
                         conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
                         replay=normalized_journal.rehearse(conn,pg_state,wid,rev)
+                        assert replay['registry_schema_rehearsed'] and replay['registry_postgresql_fks_declared']
+                        assert replay['registry_entry_rows_verified']==replay['entries_verified']
+                        assert replay['registry_line_rows_verified']==replay['lines_verified']
+                        assert not replay['registry_persisted'];normalized_journal._mapping_registry_absent(conn)
                         assert replay['postgresql_executed'] and replay['rolled_back'] and not replay['official_posting']
                         assert replay['entries_verified']==3 and replay['lines_verified']==6 and replay['bank_rows_verified']==1,replay
                         assert replay['normalized_rows_persisted']==0
