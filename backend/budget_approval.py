@@ -173,3 +173,85 @@ def action(wid:str,body:Action,request:Request,response:Response,user=Depends(c.
         response.headers['Cache-Control']='no-store'
         return dict(revision=result['revision'],scenario_id=body.scenario_id,status=after,
                     line_count=d['line_count'],production_authorized=False)
+
+
+def approval_receipt(conn,wid,state,cid,sid):
+    """Historical proof of the recorded approval, not current budget valuation.
+
+    Resolve policy at each event from its immutable base revision. A legacy
+    approval lacking the configured route is never upgraded to a V5 receipt.
+    The canonical workspace/index verification is performed by the caller.
+    """
+    records=c.record_map(state)
+    current=l.row(SCENARIO,records,sid,cid)
+    if current['status']!='approved':
+        b.fail('Un budget approuve est requis pour le justificatif.',409)
+    wf.current(conn,wid)  # reconcile policy history against its admin events
+    ev=c.record_events.c
+    events=[dict(x) for x in conn.execute(select(ev.action,ev.actor_id,ev.revision,ev.created)
+        .where(ev.workspace_id==wid,ev.record_id==sid,ev.action.in_(['submitted','reviewed','approved']))
+        .order_by(ev.revision.desc()).limit(3)).mappings()]
+    events.reverse()
+    if [x['action'] for x in events]!=['submitted','reviewed','approved'] or len({x['actor_id'] for x in events})!=3:
+        b.fail('Circuit independant historique non prouve.',409)
+    if not events[0]['revision']<events[1]['revision']<events[2]['revision']:
+        b.fail('Ordre des evenements budgetaires incoherent.',503)
+    policies=[dict(x) for x in conn.execute(select(c.workflow_policies).where(
+        c.workflow_policies.c.workspace_id==wid).order_by(c.workflow_policies.c.version)).mappings()]
+    snapshots=[];timeline=[]
+    for event in events:
+        rev=event['revision'];stage=event['action']
+        raw=conn.execute(select(c.versions.c.state).where(c.versions.c.workspace_id==wid,
+            c.versions.c.revision==rev)).scalar_one_or_none()
+        if raw is None:b.fail('Version historique budgetaire absente.',503)
+        d=snapshot(json.loads(raw),cid,sid,require_open=False)
+        if d['scenario']['status']!=stage:
+            b.fail('Statut historique divergent.',503)
+        versions=[p for p in policies if p['base_revision']<rev]
+        p=versions[-1] if versions else None
+        rule=json.loads(p['rules']).get(SCENARIO) if p else None
+        if not rule or not rule['distinct']:
+            b.fail('Approbation historique hors circuit configure.',409)
+        # Each line must have been transitioned in the exact same transaction
+        # and by the same actor as the header. No inferred approvals.
+        expected={r['id'] for r in d['lines']}
+        found=set()
+        ids=sorted(expected)
+        for start in range(0,len(ids),400):
+            found.update(conn.execute(select(ev.record_id).where(ev.workspace_id==wid,
+                ev.record_id.in_(ids[start:start+400]),ev.revision==rev,ev.action==stage,
+                ev.actor_id==event['actor_id'],ev.form_code==LINE)).scalars())
+        if found!=expected:
+            b.fail('Preuve de transition atomique incomplete.',409)
+        snapshots.append(d)
+        timeline.append(dict(**event,policy_version=p['version'],
+            policy_digest=wf.policy_digest(p),line_count=len(expected)))
+    if len({x['fingerprint'] for x in snapshots})!=1:
+        b.fail('Le contenu soumis et approuve diverge.',503)
+    approved=snapshots[-1]
+    # The current master data may change after approval. Reproduce the exact
+    # historical budget; never recompute it using today's account labels.
+    live=children(records,sid)
+    if (material(current)!=material(approved['scenario']) or
+        set(live)!={r['id'] for r in approved['lines']} or
+        any(live[r['id']][0]!=LINE or live[r['id']][1]['status']!='approved'
+            or material(live[r['id']][1])!=material(r) for r in approved['lines'])):
+        b.fail('Budget courant divergent de la version approuvee.',503)
+    result=dict(engine='diavifin.budget-approval-receipt.v1',workspace_id=wid,
+        company_id=cid,scenario_id=sid,scenario_revision=int(l.val(approved['scenario'],'revision')),
+        approved_workspace_revision=events[-1]['revision'],fingerprint=approved['fingerprint'],
+        scenario=approved['scenario'],lines=approved['lines'],timeline=timeline,
+        line_counts=approved['line_counts'],totals=approved['totals'],missing_months=approved['missing_months'],
+        historical_approval_recorded=True,coverage_certified=False,production_authorized=False,
+        note='Justificatif du circuit enregistre sur les lignes historiques. Pas de signature electronique, de certification de couverture, de validation des simulations ni de reconstitution des habilitations externes.')
+    result['digest']=sb.digest(result)
+    return result
+
+@router.post('/workspaces/{wid}/budget-approval/receipt',dependencies=[Depends(c.write_guard)])
+def receipt(wid:str,body:Selection,request:Request,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        d=approval_receipt(conn,wid,state,sp['company_id'],body.scenario_id)
+    return Response(json.dumps(d,ensure_ascii=False,indent=2),media_type='application/json',
+        headers={'Cache-Control':'no-store','Content-Disposition':'attachment; filename="DIAVIFIN_budget_approuve_'+d['digest'][:12]+'.json"'})

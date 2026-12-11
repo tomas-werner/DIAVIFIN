@@ -289,6 +289,8 @@ def main():
         candidate['rows']['planning.scenario'][0]['status']='submitted'
         assert e.put(url,headers=H,json=dict(revision=raw['revision'],state=candidate)).status_code==409
         transition(v,'submit',403)
+        q,p=preview(v)
+        assert v.post(url+'/budget-approval/receipt',headers=H,json=q).status_code==409
         transition(e,'submit')
         transition(d,'review',403)
         assert a.put(wp,headers=H,json=dict(expected_version=1,rules={},reason='Synthetic withdrawal')).status_code==409
@@ -309,5 +311,32 @@ def main():
         candidate=copy.deepcopy(raw['state'])
         candidate['rows']['planning.budget_line'][0]['values']['amount']='999'
         assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=candidate)).status_code in (409,422)
-        print('PASS actual pilot API, Excel/BI exports and atomic three-actor budget approval, immutable versions and documentary links', 'PostgreSQL' if pg else 'SQLite')
+        q,p=preview(v)
+        proof=v.post(url+'/budget-approval/receipt',headers=H,json=q)
+        proof.raise_for_status()
+        receipt=proof.json()
+        assert receipt['historical_approval_recorded'] and not receipt['coverage_certified']
+        assert [x['action'] for x in receipt['timeline']]==['submitted','reviewed','approved']
+        assert [x['actor_id'] for x in receipt['timeline']]==[clients['editor'][0],uid_r,uid_d]
+        assert receipt['line_counts']=={'budget':1}
+        assert receipt['lines'][0]['values']['amount']=='140000'
+        assert receipt['fingerprint']==p['fingerprint']
+        assert o.post(url+'/budget-approval/receipt',headers=H,json=q).status_code==404
+        assert v.post(url+'/budget-approval/receipt',headers=H,json=dict(q,revision=q['revision']-1)).status_code==409
+        # A new draft revision must not alter or inherit the approved content.
+        revq=dict(q,plan_type='budget',target_type='budget',label='Synthetic revision 2',reason='Update forecast assumptions')
+        proposal=e.post(url+'/budget-revision/preview',headers=H,json=revq)
+        proposal.raise_for_status()
+        created=e.post(url+'/budget-revision/create',headers=H,json=dict(revq,digest=proposal.json()['digest']))
+        created.raise_for_status()
+        revision=created.json()
+        assert revision['scenario_version']==2 and revision['status']=='draft'
+        q,p=preview(v)
+        assert v.post(url+'/budget-approval/receipt',headers=H,json=q).json()==receipt
+        assert v.post(url+'/budget-approval/receipt',headers=H,json=dict(q,scenario_id=revision['scenario_id'])).status_code==409
+        now=a.get(url).json()['state']
+        assert next(x for x in now['rows']['planning.scenario'] if x['id']=='scenario')['status']=='approved'
+        assert next(x for x in now['rows']['planning.scenario'] if x['id']==revision['scenario_id'])['status']=='draft'
+        assert all(x['status']=='draft' for x in now['rows']['planning.budget_line'] if x['values']['scenario_id']==revision['scenario_id'])
+        print('PASS actual pilot API, exports, atomic budget approval, historical receipt and independent revision', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()
