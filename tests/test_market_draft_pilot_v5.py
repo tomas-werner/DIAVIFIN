@@ -246,7 +246,6 @@ def main():
         cash_body=dict(cashq,source_digest=cash['digest'],opening_cash='100',opening_reason='Synthetic opening',minimum_cash='20',
                        coverage=[dict(period_id='april',confirmed=True,reason='Synthetic coverage')])
         outcome=cash_post('/calculate',cash_body)
-        from decimal import Decimal
         assert Decimal(outcome['metrics']['closing_cash'])==Decimal('-50')
         assert Decimal(outcome['metrics']['peak_funding_gap'])==Decimal('70')
         cash_post('/calculate',dict(cash_body,source_digest='0'*64),status=409)
