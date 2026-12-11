@@ -826,6 +826,10 @@ app.include_router(group_review_router)
 from backend.group_budget import router as group_budget_router
 app.include_router(group_budget_router)
 
+@app.get('/group-budget',include_in_schema=False)
+def group_budget_page(user=Depends(require_user)):
+    return FileResponse(ROOT/'frontend'/'group_budget.html',media_type='text/html; charset=utf-8',headers={'Cache-Control':'no-store'})
+
 @app.get("/group-review",include_in_schema=False)
 def group_review_page():
     return FileResponse(ROOT/"frontend"/"group_review.html",media_type="text/html; charset=utf-8")
