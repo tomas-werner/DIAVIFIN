@@ -71,6 +71,35 @@ def main():
             assert doc not in archive.read_bytes() and mp.fingerprint(source)==before and not list(scratch.iterdir())
             again=mp.inspect_archive(archive,scratch,source);assert again['source_parity']==result['source_parity'] and again['coverage']==cv
             only=mp.inspect_archive(archive,scratch);assert only['archive_authenticated'] and not only['source_parity_verified'] and not only['freshness_against_frozen_source_verified']
+            history=mp.inspect_archive(archive,scratch,source,journal_workspace=wid)['journal_history']
+            assert history['archive_authenticated'] and history['freshness_against_frozen_source_verified']
+            assert history['consecutive_interval_verified'] and history['event_actor_consistency_verified']
+            assert history['versions_verified']==history['end_revision']+1
+            assert history['current_journal_rows']==9 and history['journal_events_verified']>=9,history
+            assert not history['historical_actor_signatures_verified'] and not history['history_persisted']
+            # Reopen at head: all journal rows must match existing baseline events.
+            later=mp.inspect_archive(archive,scratch,journal_workspace=wid,journal_start_revision=history['end_revision'])['journal_history']
+            assert later['versions_verified']==1 and later['baseline_journal_rows_verified']==9
+            assert later['journal_events_verified']==0 and not later['freshness_against_frozen_source_verified']
+            rejects(mp.inspect_archive,archive,scratch,journal_workspace='missing')
+            rejects(mp.inspect_archive,archive,scratch,journal_workspace=wid,journal_start_revision=history['end_revision']+1)
+            # Even a validly encrypted but internally altered historical stream
+            # must fail the requested history check. Operate on isolated copies.
+            with sqlite3.connect(source) as src:
+                first=src.execute("SELECT record_id,revision FROM pilot_record_events WHERE workspace_id=? AND form_code='accounting.journal_line' ORDER BY revision,record_id LIMIT 1",(wid,)).fetchone()
+            for label,sql,params in (
+                ('gap',"DELETE FROM pilot_versions WHERE workspace_id=? AND revision=0",(wid,)),
+                ('event_action',"UPDATE pilot_record_events SET action='update' WHERE workspace_id=? AND record_id=? AND revision=?",(wid,*first)),
+                ('event_payload',"UPDATE pilot_record_events SET payload='{}' WHERE workspace_id=? AND record_id=? AND revision=?",(wid,*first))):
+                altered=sources/(label+'.sqlite3');backup(source,altered)
+                with sqlite3.connect(altered) as conn:conn.execute(sql,params)
+                # Isolate the verifier from other restore checks: its input is
+                # an explicit frozen head, with no business rows exported.
+                with sqlite3.connect(altered.as_uri()+'?mode=ro',uri=True) as conn:
+                    conn.execute('PRAGMA query_only=ON');conn.execute('BEGIN')
+                    head=conn.execute('SELECT revision,state FROM pilot_workspaces WHERE id=?',(wid,)).fetchone()
+                    rejects(mp._verify_journal_history,conn,wid,dict(revision=head[0],state=json.loads(head[1])),0)
+            assert not list(scratch.iterdir()) and mp.fingerprint(source)==before
             rejects(mp.create,source,archive,scratch)
             # Tamper authenticated bytes and test wrong backup key; no partial candidate remains.
             bad=archives/'damaged.dfb';raw=bytearray(archive.read_bytes());raw[-1]^=1;bad.write_bytes(raw);bad.chmod(0o600)

@@ -4,6 +4,7 @@ A private encrypted scratch volume and independently stored existing keys are re
 """
 import argparse
 import collections
+import json
 import os
 import sqlite3
 from contextlib import closing
@@ -163,13 +164,123 @@ def create(source, archive, scratch):
             'archive_authenticated':True,'sessions_excluded_before_encryption':True}
 
 
-def inspect_archive(archive, scratch, source=None):
+JOURNAL_FORMS=frozenset(('accounting.journal_entry','accounting.journal_line'))
+MAX_JOURNAL_HISTORY_REVISIONS=256
+
+
+def _verify_journal_history(conn,workspace,head,start_revision):
+    """Check a bounded consecutive journal history on the restored read-only copy.
+
+    The caller already authenticated the archive and verified its whole head.
+    Compare version snapshots to the independent event stream, never infer an
+    absent historical approval or disclose individual records/actors in reports.
+    """
+    if not conn.in_transaction or conn.execute('PRAGMA query_only').fetchone()[0]!=1:
+        raise ValueError('Read-only history transaction required')
+    if not isinstance(workspace,str) or not 1<=len(workspace)<=128 or chr(0) in workspace:
+        raise ValueError('Invalid history workspace')
+    end=head['revision']
+    if type(start_revision) is not int or type(end) is not int or not 0<=start_revision<=end or end-start_revision+1>MAX_JOURNAL_HISTORY_REVISIONS:
+        raise ValueError('Invalid or too large history interval')
+    state_hash=cut.bridge.state_digest
+    def company(state):
+        active=[r['id'] for r in state['rows'].get('core.company',[]) if not r.get('deleted')]
+        if len(active)>1:raise ValueError('Ambiguous historical company')
+        return active[0] if active else None
+    source_company=company(head['state'])
+    if source_company is None:raise ValueError('Uninitialized history workspace')
+    conn.row_factory=sqlite3.Row
+    seen={};company_seen=False
+    def journal(state):
+        nonlocal company_seen
+        co=company(state)
+        if co not in (None,source_company) or (company_seen and co is None):
+            raise ValueError('Historical company changed')
+        company_seen=company_seen or co is not None
+        rows={};ids=set()
+        for form,items in state['rows'].items():
+            for row in items:
+                rid=row['id']
+                if not isinstance(rid,str) or not rid or rid in ids or seen.get(rid,form)!=form:
+                    raise ValueError('Invalid or reused historical identity')
+                ids.add(rid);seen[rid]=form
+                if form in JOURNAL_FORMS:
+                    if co is None or row.get('company')!=co:
+                        raise ValueError('Historical journal company mismatch')
+                    rows[rid]=(form,row)
+        return rows
+    def same(a,b):
+        return a is not None and b is not None and a[0]==b[0] and state_hash(a[1])==state_hash(b[1])
+    def relevant(events,known):
+        out={}
+        for ev in events:
+            rid=ev['record_id']
+            if ev['form_code'] in JOURNAL_FORMS or rid in known:
+                if rid in out:raise ValueError('Duplicate journal history event')
+                out[rid]=ev
+        return out
+    def check(ev,wanted,actor=None,action=None):
+        if ev['form_code']!=wanted[0] or state_hash(json.loads(ev['payload']))!=state_hash(wanted[1]):
+            raise ValueError('Historical journal event content mismatch')
+        if ev['version_actor'] is None or ev['actor_id']!=ev['version_actor'] or (actor is not None and ev['actor_id']!=actor):
+            raise ValueError('Historical journal event actor mismatch')
+        if action is not None and ev['action']!=action:
+            raise ValueError('Historical journal event action mismatch')
+    prev=None;start_hash=None;last_hash=None;checked=0;baseline_count=0;version_count=0
+    q=conn.execute('SELECT revision,actor_id,state FROM pilot_versions WHERE workspace_id=? AND revision BETWEEN ? AND ? ORDER BY revision',(workspace,start_revision,end))
+    for v in q:
+        rev=v['revision']
+        if rev!=start_revision+version_count:raise ValueError('Missing historical revision')
+        state=json.loads(v['state']);last_hash=state_hash(state);rows=journal(state)
+        if prev is None:
+            start_hash=last_hash
+            # Verify the latest event for every initial journal row, including a
+            # legacy baseline if it already existed at the chosen start.
+            events=relevant(conn.execute('SELECT e.*,v.actor_id AS version_actor FROM pilot_record_events e '
+                'JOIN (SELECT record_id,max(revision) AS r FROM pilot_record_events WHERE workspace_id=? AND revision<=? GROUP BY record_id) x '
+                'ON e.record_id=x.record_id AND e.revision=x.r '
+                'LEFT JOIN pilot_versions v ON v.workspace_id=e.workspace_id AND v.revision=e.revision '
+                'WHERE e.workspace_id=?',(workspace,rev,workspace)),rows)
+            if set(events)!=set(rows):raise ValueError('Incomplete journal history baseline')
+            for rid,ev in events.items():check(ev,rows[rid])
+            baseline_count=len(events)
+        else:
+            if set(prev)-set(rows):raise ValueError('Historical journal row disappeared')
+            expected={rid:x for rid,x in rows.items() if not same(prev.get(rid),x)}
+            events=relevant(conn.execute('SELECT e.*,v.actor_id AS version_actor FROM pilot_record_events e '
+                'LEFT JOIN pilot_versions v ON v.workspace_id=e.workspace_id AND v.revision=e.revision '
+                'WHERE e.workspace_id=? AND e.revision=?',(workspace,rev)),set(prev)|set(rows))
+            if set(events)!=set(expected):raise ValueError('Historical journal event coverage mismatch')
+            for rid,ev in events.items():
+                row=rows[rid][1];old=prev.get(rid)
+                if old is None:action='create'
+                else:
+                    old=old[1]
+                    action=('archive' if row.get('deleted') and not old.get('deleted') else
+                        'restore' if old.get('deleted') and not row.get('deleted') else
+                        row['status'] if row['status']!=old['status'] else 'update')
+                check(ev,rows[rid],v['actor_id'],action)
+                checked+=1
+        prev=rows;version_count+=1
+    if version_count!=end-start_revision+1 or last_hash!=state_hash(head['state']):
+        raise ValueError('Incomplete journal history or divergent head')
+    return dict(start_revision=start_revision,end_revision=end,versions_verified=version_count,
+        baseline_journal_rows_verified=baseline_count,journal_events_verified=checked,
+        current_journal_rows=len(prev),start_state_sha256=start_hash,end_state_sha256=last_hash,
+        consecutive_interval_verified=True,event_actor_consistency_verified=True,
+        historical_actor_signatures_verified=False,history_before_start_verified=False,
+        durable_target_mapping_created=False,history_persisted=False,production_authorized=False)
+
+
+def inspect_archive(archive, scratch, source=None, *, journal_workspace=None, journal_start_revision=None):
     """Reopen an existing authenticated .dfb (including cloud_backup output).
     Optional frozen SQLite comparison proves freshness only for that copy.
     """
     scratch, archive = prepare_paths(scratch, archive)
     if not archive.is_file() or (os.name=='posix' and (archive.stat().st_uid != os.geteuid() or archive.stat().st_mode & 0o077)):
         raise ValueError('Archive privee existante requise.')
+    if journal_workspace is None and journal_start_revision is not None:
+        raise ValueError('Journal workspace required for history interval')
     before = file_hash(archive)
     with tempfile.TemporaryDirectory(prefix='diavifin-rc15-inspect-',dir=scratch) as td:
         restored=Path(td)/'restored.sqlite3'
@@ -181,6 +292,13 @@ def inspect_archive(archive, scratch, source=None):
             proof=compare_all(full_snapshot(source),snap)
             if fingerprint(source)!=src_hash: raise ValueError('Source modifiee pendant la recette.')
         result=report(snap,before,proof)
+        if journal_workspace is not None:
+            if journal_workspace not in snap['workspaces']:raise ValueError('Journal history workspace absent')
+            with closing(sqlite3.connect(restored.as_uri()+'?mode=ro',uri=True)) as conn:
+                conn.execute('PRAGMA query_only=ON');conn.execute('BEGIN')
+                result['journal_history']={**_verify_journal_history(conn,journal_workspace,
+                    snap['workspaces'][journal_workspace],0 if journal_start_revision is None else journal_start_revision),
+                    'archive_authenticated':True,'freshness_against_frozen_source_verified':proof is not None}
         if file_hash(archive)!=before: raise ValueError('Archive modifiee pendant la lecture.')
     return {**result,'archive_authenticated':True,'freshness_against_frozen_source_verified':proof is not None,
             'source_sha256':src_hash if proof is not None else None,
@@ -192,6 +310,8 @@ def main():
     p.add_argument('action',choices=['create','inspect']);p.add_argument('--archive',type=Path,required=True)
     p.add_argument('--scratch',type=Path,required=True);p.add_argument('--source',type=Path)
     p.add_argument('--report',type=Path,required=True)
+    p.add_argument('--journal-workspace',help='Optional journal history check on authenticated restored archive (inspect only)')
+    p.add_argument('--journal-start-revision',type=int,help='First revision of bounded interval ending at restored head')
     p.add_argument('--offline-recipe',action='store_true',required=True,help='Frozen synthetic source and private encrypted scratch volume')
     a=p.parse_args()
     try:
@@ -201,9 +321,11 @@ def main():
                 or parent==a.scratch.resolve() or a.scratch.resolve() in parent.parents):
             raise ValueError('Rapport prive nouveau, hors travail, requis.')
         if a.action=='create':
+            if a.journal_workspace is not None or a.journal_start_revision is not None:
+                raise ValueError('Journal history options require inspect')
             if a.source is None: raise ValueError('Source figee requise.')
             result=create(a.source,a.archive,a.scratch)
-        else: result=inspect_archive(a.archive,a.scratch,a.source)
+        else: result=inspect_archive(a.archive,a.scratch,a.source,journal_workspace=a.journal_workspace,journal_start_revision=a.journal_start_revision)
         cut.write_private_report(a.report,result)
         print('Archive et inventaire verifies ; production_authorized=false')
         return 2 if result['coverage']['projection_plans_blocked'] else 0

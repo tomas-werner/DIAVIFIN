@@ -100,7 +100,7 @@ def _source_revision_inventory(state,workspace,revision):
     Source identifiers are not SQL identifiers. Only the exact source record is
     hashed; identical row digests do not certify its referenced master data.
     """
-    if not isinstance(workspace,str) or not 1<=len(workspace)<=128 or '\\x00' in workspace:
+    if not isinstance(workspace,str) or not 1<=len(workspace)<=128 or chr(0) in workspace:
         raise ValueError('Invalid history workspace')
     if type(revision) is not int or not 0<=revision<=2147483647:
         raise ValueError('Invalid history revision')
