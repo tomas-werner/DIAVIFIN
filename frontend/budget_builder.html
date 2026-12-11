@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DIAVIFIN V5 | Construction budgétaire</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f7fa;--panel:#fff;--ink:#16364c;--muted:#526b7e;--line:#dce5eb;--accent:#08786c;--soft:#e6f4f0;--warn:#946118;--bad:#a12828}
+@media(prefers-color-scheme:dark){:root{--bg:#101b25;--panel:#192a37;--ink:#e0edf5;--muted:#afc2d0;--line:#344959;--accent:#77dbbf;--soft:#193d38;--warn:#f0c284;--bad:#ffaaa6}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Montserrat,system-ui,sans-serif}
+header{background:#112d43;color:white;padding:22px max(16px,4vw);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header h1{font-size:clamp(20px,3vw,27px);margin:4px 0}header a{color:white}nav,.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}main{max-width:1450px;margin:auto;padding:16px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0;min-width:0}h2{font-size:17px;margin:0 0 12px}h3{font-size:15px;margin:12px 0 8px}p{margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}.grid>div,.metric{min-width:0}
+label{display:block;font-weight:600;margin-bottom:5px}input,select,button,textarea{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:9px;min-width:0;max-width:100%}input:not([type=checkbox]),select,textarea{width:100%}textarea{resize:vertical;min-height:42px}
+button{background:#15584f;color:white;border:1px solid #15584f;cursor:pointer;font-weight:600}.secondary{background:var(--panel);color:var(--ink);border:1px solid var(--line)}button:disabled,select:disabled,input:disabled,textarea:disabled{opacity:.55;cursor:default}
+.muted{color:var(--muted);font-size:12px;overflow-wrap:anywhere}.notice{border-left:4px solid var(--accent);padding:10px 12px;background:var(--soft);border-radius:5px;overflow-wrap:anywhere}.error{border-color:var(--bad);color:var(--bad)}
+.metric{padding:14px;border:1px solid var(--line);border-radius:8px}.metric b{display:block;font-size:clamp(16px,2vw,22px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;margin:5px 0}.scroll{overflow:auto;max-width:100%;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{background:var(--soft)}td.num,th.num{text-align:right}td.empty{color:var(--warn)}.entry{border:1px solid var(--line);border-radius:9px;padding:14px;margin:10px 0}.entry-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:6px;margin-top:8px}.weights label{font-size:11px}.actions{margin-top:12px}a{color:var(--accent)}[hidden]{display:none!important}.subtle{font-weight:500;font-size:12px}
+@media(max-width:600px){main{padding:10px}section{padding:12px}header{padding:16px}}
+</style></head>
+<body><header><div><small>DIAVIFIN V5 · FINANCIAL PLANNING</small><h1>Construction budgétaire</h1><span>Enveloppes · mensualisation · consolidation</span></div><nav><a href="/collaboration">Portail</a><a id="forms">Registres</a><a id="analytic">Budget / réalisé</a><a id="fpa">FP&amp;A</a><a id="management">Contrôle de gestion</a></nav></header>
+<main><p id="context" class="muted"></p><div id="message" class="notice" role="status" aria-live="polite">Chargement…</div>
+<section id="scope" hidden><h2>1. Périmètre du budget</h2><div class="grid"><div><label for="scenario">Scénario / version</label><select id="scenario"></select></div><div><label for="plan">Type de plan</label><select id="plan"><option value="budget">Budget initial ou révisé</option><option value="forecast">Forecast</option></select></div><div><label>Horizon retenu</label><p id="horizon"></p></div></div><div class="actions"><button id="refresh" class="secondary">Actualiser les sources</button><button id="consolidate">Consulter le budget saisi</button></div><p class="muted">Les scénarios et les périodes sont créés dans les registres existants. Un exercice et des mois calendaires complets en MAD sont requis. Une version approuvée reste consultable mais non modifiable.</p></section>
+<section id="input" hidden><h2>2. Préparer les enveloppes</h2><p class="muted">Saisir les charges avec un signe positif, les produits avec un signe négatif (débit − crédit). Le montant de chaque enveloppe est réparti exactement en centimes. Une pondération nulle affecte zéro au mois correspondant.</p><div id="envelopes"></div><div class="actions"><button class="secondary" id="add">+ Ajouter une enveloppe</button><button id="preview">Calculer la répartition</button></div></section>
+<section id="proposal" hidden><h2>3. Prévisualisation mensuelle</h2><div class="grid" id="proposalMetrics"></div><p id="conflicts" class="notice"></p><div class="scroll"><table><thead id="proposalHead"></thead><tbody id="proposalRows"></tbody></table></div><p class="muted">La création enregistre uniquement de nouvelles lignes en brouillon. Une ligne existante n'est jamais écrasée ; les conflits doivent être traités dans le registre budgétaire.</p><div class="actions"><button id="create" disabled>Créer les lignes budgétaires</button></div></section>
+<section id="result" hidden><h2>4. Budget consolidé</h2><div class="grid" id="metrics"></div><p id="note" class="notice"></p><p id="coverage" class="muted"></p><h3>Budget mensuel par compte et axes</h3><div class="scroll"><table><thead id="matrixHead"></thead><tbody id="matrixRows"></tbody></table></div><h3>Synthèse par mois</h3><div class="scroll"><table><thead><tr><th>Période</th><th class="num">Produits saisis</th><th class="num">Charges saisies</th><th class="num">Résultat saisi</th></tr></thead><tbody id="monthly"></tbody></table></div><div class="grid"><div><h3>Par projet</h3><div class="scroll"><table><thead><tr><th>Projet</th><th class="num">Produits</th><th class="num">Charges</th><th class="num">Résultat</th><th>Postes incomplets</th></tr></thead><tbody id="projects"></tbody></table></div></div><div><h3>Par centre de coûts</h3><div class="scroll"><table><thead><tr><th>Centre</th><th class="num">Produits</th><th class="num">Charges</th><th class="num">Résultat</th><th>Postes incomplets</th></tr></thead><tbody id="centers"></tbody></table></div></div></div><h3>Lignes non mensuelles isolées</h3><p id="nonMonthly" class="muted"></p><div class="actions"><a id="register">Ouvrir les lignes du budget dans le registre</a></div></section>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id);
+const wid=location.pathname.match(/^\/workspace\/([a-f0-9-]{36})\/budget-builder\/?$/i)?.[1];
+const root=wid?'/workspace/'+encodeURIComponent(wid):'';
+const base=wid?'/api/collab/workspaces/'+encodeURIComponent(wid)+'/budget-builder':'';
+let options=null,periods=[],busy=false,proposal=null,requestBody=null;
+const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n};
+const opt=(value,label)=>{const n=el('option',label);n.value=value;return n};
+const fmt=v=>v===null||v===undefined?'—':String(v).replace('.',',');
+const title=x=>[x?.code,x?.label||x?.name].filter(Boolean).join(' · ')||x?.id||'Non affecté';
+const selected=()=>options?.scenarios.find(s=>s.id===$('scenario').value);
+const lookup=(list,id)=>title(list.find(x=>x.id===id));
+function msg(value,err=false){$('message').textContent=value;$('message').className='notice'+(err?' error':'')}
+function invalidate(){proposal=null;requestBody=null;$('proposal').hidden=true;$('create').disabled=true}
+function clearReport(){$('result').hidden=true}
+function isEditable(){return selected()?.status==='draft'&&periods.length>0&&['editor','reviewer'].includes(options?.role)}
+function buttons(){
+ for(const id of ['scenario','plan','refresh'])$(id).disabled=busy;
+ $('consolidate').disabled=busy||!selected();
+ for(const n of $('envelopes').querySelectorAll('input,textarea,select,button'))n.disabled=busy||!isEditable();
+ $('add').disabled=busy||!isEditable()||$('envelopes').children.length>=100;
+ $('preview').disabled=busy||!isEditable()||!$('envelopes').children.length;
+ $('create').disabled=busy||!isEditable()||!proposal?.can_create;
+}
+function setBusy(value){busy=value;buttons()}
+async function api(suffix,body){
+ if(!wid)throw Error('Ouvrir depuis un dossier collaboratif.');
+ const r=await fetch(base+suffix,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},body:JSON.stringify(body),cache:'no-store'});
+ const data=await r.json().catch(()=>({}));
+ if(!r.ok){const e=Error(typeof data.detail==='string'?data.detail:'Requête refusée.');e.status=r.status;throw e}
+ return data;
+}
+function failed(e){
+ invalidate();clearReport();msg(e.message,true);
+ if([401,403,404,409].includes(e.status)){options=null;$('scope').hidden=true;$('input').hidden=true}
+}
+function selectField(label,key,items,optional){
+ const wrap=el('div'),lab=el('label',label),n=el('select');n.dataset.field=key;
+ n.append(opt('',optional?'Non affecté':'Choisir…'),...items.map(x=>opt(x.id,title(x))));
+ lab.append(n);wrap.append(lab);return wrap;
+}
+function textField(label,key,type='text',value=''){
+ const wrap=el('div'),lab=el('label',label),n=el(type==='textarea'?'textarea':'input');n.dataset.field=key;n.value=value;
+ if(type!=='textarea'){n.type='text';if(type==='decimal')n.inputMode='decimal'}
+ lab.append(n);wrap.append(lab);return wrap;
+}
+function weightsFor(entry){
+ const panel=entry.querySelector('.weights');panel.replaceChildren();
+ const custom=entry.querySelector('[data-field=method]').value==='weighted';
+ panel.hidden=!custom;
+ for(const p of periods){const label=el('label',p.start_date.slice(0,7)),input=el('input');input.type='number';input.min='0';input.max='1000000';input.step='1';input.value='1';input.dataset.weight=p.id;label.append(input);panel.append(label)}
+}
+function addEnvelope(){
+ if(!options||$('envelopes').children.length>=100)return;
+ const e=el('div',undefined,'entry'),head=el('div',undefined,'entry-head'),name=el('b','Enveloppe budgétaire'),remove=el('button','Retirer','secondary');
+ remove.type='button';remove.onclick=()=>{e.remove();invalidate();buttons()};head.append(name,remove);
+ const g=el('div',undefined,'grid');
+ g.append(selectField('Compte CGNC','account_id',options.accounts,false),
+  selectField('Projet','project_id',options.projects,true),
+  selectField('Centre de coûts','cost_center_id',options.cost_centers,true),
+  textField('Montant de l’horizon (MAD)','amount','decimal'),
+  textField('Justification','justification','textarea'));
+ const method=el('label','Répartition'),s=el('select');s.dataset.field='method';
+ s.append(opt('equal','Linéaire'),opt('weighted','Pondérations personnalisées'));method.append(s);g.append(method);
+ const weights=el('div',undefined,'weights');e.append(head,g,weights);
+ $('envelopes').append(e);weightsFor(e);
+ s.onchange=()=>{weights.hidden=s.value!=='weighted';invalidate()};
+ e.addEventListener('input',invalidate);e.addEventListener('change',invalidate);invalidate();buttons();
+}
+function updateHorizon(resetEntries=true){
+ invalidate();clearReport();const s=selected();
+ periods=s?options.periods.filter(p=>p.period_type==='month'&&p.year_id===s.year_id&&p.start_date>=s.start_date&&p.end_date<=s.end_date).sort((a,b)=>a.start_date.localeCompare(b.start_date)||a.id.localeCompare(b.id)):[];
+ $('horizon').textContent=s?s.start_date+' → '+s.end_date+' · '+periods.length+' mois disponibles':'Choisir un scénario.';
+ if(resetEntries)$('envelopes').replaceChildren();
+ $('input').hidden=!isEditable();
+ if(isEditable()&&!$('envelopes').children.length)addEnvelope();
+ buttons();
+}
+async function refresh(keepScenario=false){
+ if(busy)return;const previous=keepScenario?$('scenario').value:'';invalidate();clearReport();setBusy(true);options=null;$('input').hidden=true;
+ try{
+  options=await api('');
+  $('context').textContent=options.label+' · Révision '+options.revision+' · '+options.role;
+  $('scenario').replaceChildren(opt('','Choisir un scénario'),...options.scenarios.map(s=>opt(s.id,title(s)+' · v'+s.revision+' · '+s.status)));
+  const initial=previous||new URLSearchParams(location.search).get('scenario_id');
+  if(options.scenarios.some(s=>s.id===initial))$('scenario').value=initial;
+  $('scope').hidden=false;updateHorizon();
+  msg(options.scenarios.length?'Sélectionner un scénario ou consulter son budget.':'Créer un scénario et les périodes mensuelles dans les registres.');
+ }catch(e){failed(e);$('scope').hidden=true;$('context').textContent=''}finally{setBusy(false)}
+}
+function selection(){if(!options||!selected())throw Error('Choisir un scénario.');return {revision:options.revision,scenario_id:$('scenario').value,plan_type:$('plan').value}}
+function payload(){
+ const envelopes=[...$('envelopes').children].map(e=>{
+  const get=k=>e.querySelector('[data-field='+k+']').value;
+  const amount=get('amount').trim().replace(',','.');
+  if(!get('account_id')||!(/^-?[0-9]{1,12}(\.[0-9]{1,2})?$/.test(amount))||!get('justification').trim())throw Error('Compte, montant exact et justification obligatoires.');
+  let weights=null;
+  if(get('method')==='weighted'){
+   const raw=[...e.querySelectorAll('[data-weight]')].map(n=>n.value);
+   if(raw.some(w=>!/^[0-9]{1,7}$/.test(w)||Number(w)>1000000))throw Error('Pondérations entières entre 0 et 1 000 000.');
+   weights=raw.map(Number);if(!weights.some(w=>w>0))throw Error('Au moins un mois doit avoir une pondération positive.');
+  }
+  return {account_id:get('account_id'),project_id:get('project_id')||null,cost_center_id:get('cost_center_id')||null,amount,weights,justification:get('justification').trim()};
+ });
+ return {...selection(),envelopes};
+}
+function tr(target,values,numericFrom=Infinity){
+ const r=el('tr');values.forEach((v,i)=>{const n=el('td',v===null||v===undefined?'—':v,i>=numericFrom?'num':undefined);if(v===null||v===undefined)n.classList.add('empty');r.append(n)});target.append(r);
+}
+function heads(target,values,numericFrom=Infinity){target.replaceChildren();const r=el('tr');values.forEach((v,i)=>{const n=el('th',v,i>=numericFrom?'num':undefined);n.scope='col';r.append(n)});target.append(r)}
+function metric(label,value,unit='DH'){const n=el('div',undefined,'metric');n.append(el('small',label),el('b',fmt(value)+(value===null||value===undefined?'':unit?' '+unit:'')));return n}
+function showProposal(d){
+ $('proposalMetrics').replaceChildren(metric('Enveloppes',d.envelopes.length,''),metric('Lignes à créer',d.line_count,''),metric('Conflits',d.conflicts.length,''));
+ $('conflicts').textContent=d.can_create?'Aucun conflit de grain détecté. Les lignes proposées resteront en brouillon.':d.conflicts.length+' conflit(s) : des lignes mensuelles ou non mensuelles existent déjà. Aucune création possible avant leur traitement.';
+ heads($('proposalHead'),['Compte','Projet','Centre',...d.periods.map(p=>p.start_date.slice(0,7)),'Total'],3);$('proposalRows').replaceChildren();
+ for(const e of d.envelopes){
+  const lines=d.lines.filter(x=>x.account_id===e.account_id&&x.project_id===e.project_id&&x.cost_center_id===e.cost_center_id);
+  const byPeriod=new Map(lines.map(x=>[x.period_id,x.amount]));
+  tr($('proposalRows'),[lookup(options.accounts,e.account_id),lookup(options.projects,e.project_id),lookup(options.cost_centers,e.cost_center_id),...d.periods.map(p=>fmt(byPeriod.get(p.id))),fmt(e.amount)],3);
+ }
+ $('proposal').hidden=false;
+}
+async function preview(){
+ if(busy||!isEditable())return;invalidate();setBusy(true);
+ try{requestBody=payload();proposal=await api('/allocate',requestBody);showProposal(proposal);msg('Répartition calculée. Aucune ligne enregistrée.')}
+ catch(e){failed(e)}finally{setBusy(false)}
+}
+function showReport(d){
+ const s=d.summary;
+ $('metrics').replaceChildren(metric('Produits saisis',s.products_entered),metric('Charges saisies',s.charges_entered),metric('Résultat saisi',s.result_entered),metric('Postes avec mois manquants',s.incomplete_grains,''));
+ $('note').textContent=d.note;
+ $('coverage').textContent='Périmètre : '+title(d.scenario)+' · '+d.scenario.status+' · Révision '+d.revision+' · '+d.plan_type+' · '+s.grain_count+' poste(s). Montant absent (—) distinct de zéro ; aucune certification de complétude.';
+ heads($('matrixHead'),['Compte','Projet','Centre',...d.periods.map(p=>p.start_date.slice(0,7)),'Total saisi','Total horizon'],3);
+ $('matrixRows').replaceChildren();
+ for(const r of d.matrix)tr($('matrixRows'),[r.account_code+' · '+(r.account_name||''),r.project_code||'Non affecté',r.cost_center_code||'Non affecté',...r.months.map(m=>m.amount===null?null:fmt(m.amount)),r.entered_total===null?null:fmt(r.entered_total),r.horizon_total===null?null:fmt(r.horizon_total)],3);
+ $('monthly').replaceChildren();for(const m of s.months)tr($('monthly'),[d.periods.find(p=>p.id===m.period_id)?.label||m.period_id,fmt(m.products_entered),fmt(m.charges_entered),fmt(m.result_entered)],1);
+ for(const [id,rows,list] of [['projects',d.by_project,options.projects],['centers',d.by_cost_center,options.cost_centers]]){
+  $(id).replaceChildren();for(const r of rows)tr($(id),[lookup(list,r.id),fmt(r.products_entered),fmt(r.charges_entered),fmt(r.result_entered),r.incomplete_grains],1);
+ }
+ $('nonMonthly').textContent=d.non_monthly_sources.length+' ligne(s) annuelle(s) ou non mensuelle(s), exclues des cumuls pour éviter les doubles comptes. '+d.balance_account_rows.length+' poste(s) de bilan isolés du résultat.';
+ $('register').href=root+'/remote-grid?'+new URLSearchParams({form:'planning.budget_line',year:d.year_id});
+ $('result').hidden=false;
+}
+async function consolidate(){
+ if(busy)return;clearReport();setBusy(true);
+ try{showReport(await api('/consolidate',selection()));msg('Consolidation des montants saisis, sans approbation.')}catch(e){failed(e)}finally{setBusy(false)}
+}
+async function create(){
+ if(busy||!proposal?.can_create||!isEditable())return;
+ // Explicit action only, never automatic after calculating a preview.
+ const body={...requestBody,digest:proposal.digest};setBusy(true);
+ let result;
+ try{result=await api('/create-drafts',body);invalidate();clearReport();msg(result.created_count+' lignes créées en brouillon.')}
+ catch(e){failed(e)}finally{setBusy(false)}
+ if(result){await refresh(true);if(options)await consolidate();if(options)msg(result.created_count+' lignes créées en brouillon ; budget actualisé.')}
+}
+$('refresh').onclick=()=>refresh(true);$('scenario').onchange=()=>updateHorizon();$('plan').onchange=()=>{invalidate();clearReport();buttons()};
+$('add').onclick=addEnvelope;$('preview').onclick=preview;$('consolidate').onclick=consolidate;$('create').onclick=create;
+if(wid){$('forms').href=root+'/form-center';$('analytic').href=root+'/analytic-budget';$('fpa').href=root+'/fpa-review';$('management').href=root+'/management-center'}
+refresh();
+</script></body></html>
