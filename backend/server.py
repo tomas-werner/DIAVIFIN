@@ -675,6 +675,16 @@ app.include_router(budget_builder_router)
 from backend.budget_dashboard import router as budget_dashboard_router
 app.include_router(budget_dashboard_router)
 
+from backend.budget_revision import router as budget_revision_router
+app.include_router(budget_revision_router)
+
+@app.get('/workspace/{workspace_id}/budget-revision', include_in_schema=False)
+def budget_revision_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'budget_revision.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
 @app.get('/workspace/{workspace_id}/budget-dashboard', include_in_schema=False)
 def budget_dashboard_page(workspace_id: str, user=Depends(require_user)):
     from backend import collaboration as c
