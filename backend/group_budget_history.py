@@ -191,6 +191,7 @@ def verify_audit(conn,table,scope):
     key=key_of(scope)
     markers=conn.execute(select(c.actions.c.target,c.actions.c.actor_id).where(
         c.actions.c.action==AUDIT_ACTION,c.actions.c.target.like(key+':%'))).mappings()
+    markers=list(markers)
     rows=conn.execute(select(table).where(table.c.scope_key==key).order_by(table.c.version_no)).mappings()
     return verify_inventory(rows,markers)
 

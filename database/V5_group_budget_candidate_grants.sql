@@ -25,5 +25,5 @@ END $$;
 GRANT USAGE ON SCHEMA public TO diavifin_pilot_runtime;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO diavifin_pilot_runtime;
-REVOKE UPDATE, DELETE ON pilot_workflow_policies, pilot_group_budget_snapshots FROM diavifin_pilot_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON pilot_workflow_policies, pilot_group_budget_snapshots, pilot_admin_events FROM diavifin_pilot_runtime;
 COMMIT;
