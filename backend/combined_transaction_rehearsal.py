@@ -75,7 +75,8 @@ def _stage(conn,target):
 def _verify(conn,target,staged):
     expected,entries,lines,bank=staged
     proof={key:module.verify(conn,target['company'],expected[key]) for key,(module,_) in COMPONENTS.items()}
-    proof['journal']={**journal.verify(conn,entries,lines),**journal.verify_bank(conn,bank)}
+    proof['journal']={**journal.verify(conn,entries,lines),**journal.verify_bank(conn,bank),
+                      **journal.verify_source_mapping(conn,target['jplan'],target['company'],target['ids'])}
     if _acl(conn)!=target['acl']:raise ValueError('Unexpected identity or ACL mutation')
     for key,(_,table) in COMPONENTS.items():
         if conn.execute(text('SELECT count(*) FROM '+table)).scalar_one()!=len(expected[key]):raise ValueError('Unexpected out-of-scope row: '+table)

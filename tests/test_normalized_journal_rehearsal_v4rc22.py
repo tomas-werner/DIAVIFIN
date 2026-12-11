@@ -99,6 +99,8 @@ def main():
             with engine.begin() as conn:
                 result=j.rehearse(conn,s,wid,rev)
                 assert result['entries_verified']==2 and result['lines_verified']==5 and result['normalized_rows_persisted']==0 and result['rolled_back'] and not result['official_posting'] and not result['postgresql_executed'],result
+                assert result['source_entry_mappings_verified']==2 and result['source_line_mappings_verified']==5
+                assert result['source_mapping_bijective'] and not result['durable_target_mapping_created']
                 reject(j.rehearse,conn,s,wid,rev+1)
                 # Check every corruption through the real rehearsal savepoint.
                 original=j.verify
@@ -107,6 +109,25 @@ def main():
                     def corrupt(conn,entries,lines):
                         conn.execute(text(sql));return original(conn,entries,lines)
                     with patch.object(j,'verify',side_effect=corrupt):reject(j.rehearse,conn,s,wid,rev)
+                    j._empty(conn)
+                assert j.rehearse(conn,s,wid,rev)==result
+                # Independent mapping refuses divergent input references, duplicate
+                # source identities and mismatches even after earlier readback passed.
+                original_map=j.verify_source_mapping
+                def wrong_map(conn,plan,company,ids):
+                    bad=dict(ids);bad[next(iter(bad))]=999999
+                    return original_map(conn,plan,company,bad)
+                def duplicate_source(conn,plan,company,ids):
+                    bad=copy.deepcopy(plan)
+                    sid,entry,ls=bad['candidates'][0]
+                    ls[0]=(sid,ls[0][1])
+                    return original_map(conn,bad,company,ids)
+                def wrong_target(conn,plan,company,ids):
+                    conn.execute(text("UPDATE accounting.journal_line SET label='wrong mapping'"))
+                    return original_map(conn,plan,company,ids)
+                for corrupt in (wrong_map,duplicate_source,wrong_target):
+                    with patch.object(j,'verify_source_mapping',side_effect=corrupt):
+                        reject(j.rehearse,conn,s,wid,rev)
                     j._empty(conn)
                 assert j.rehearse(conn,s,wid,rev)==result
                 # A preexisting official row or altered bridge blocks the recipe.

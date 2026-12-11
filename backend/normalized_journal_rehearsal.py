@@ -175,6 +175,60 @@ def verify(conn,expected_entries,expected_lines):
     return {'entries_verified':len(expected_entries),'lines_verified':len(expected_lines),'fields_verified':len(expected_entries)*len(ENTRY_COLS)+len(expected_lines)*len(LINE_COLS)}
 
 
+def verify_source_mapping(conn,plan,company,ids):
+    """Independently resolve each source identity to its staged SQL draft.
+
+    Re-read the sealed reference map and resolve entry natural keys and line
+    numbers, then check all fields against the source plan, not INSERT results.
+    Temporary SQL identities never leave this rollback-only verification.
+    """
+    _guard(conn)
+    if not conn.in_nested_transaction():raise ValueError('Source mapping requires rollback-only savepoint')
+    params={'w':plan['workspace_id'],'r':plan['revision']}
+    rows=conn.execute(text('SELECT source_id,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r'),params).all()
+    sealed=dict(rows)
+    if len(rows)!=len(sealed) or sealed!=ids:
+        raise ValueError('Source reference map mismatch')
+    bound=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),params).scalar_one()
+    if bound!=company:raise ValueError('Source mapping company mismatch')
+    def index(table,cols,key):
+        actual=conn.execute(text('SELECT id,'+','.join(cols)+' FROM '+table)).mappings().all()
+        result={key(r):r for r in actual}
+        if len(result)!=len(actual) or any(r['company_id']!=company for r in actual):
+            raise ValueError('Ambiguous or out-of-scope target mapping')
+        return result
+    def entry_key(r):
+        return (r['company_id'],r['journal_id'],r['period_id'],r['entry_number'])
+    def line_key(r):
+        return (r['company_id'],r['entry_id'],r['line_number'])
+    entries=index(ENTRY,ENTRY_COLS,entry_key)
+    lines=index(LINE,LINE_COLS,line_key)
+    source_ids=set();mapped_entries=set();mapped_lines=set()
+    def check(source,expected,target,cols,seen):
+        if not isinstance(source,str) or not source or source in source_ids:
+            raise ValueError('Duplicate or invalid source mapping identity')
+        if target is None or target['id'] in seen or any(not rb.equal(target[k],expected[k]) for k in cols):
+            raise ValueError('Source-to-target mapping mismatch')
+        source_ids.add(source);seen.add(target['id'])
+    for source_entry,entry,source_lines in plan['candidates']:
+        ev={**entry,'company_id':company,'journal_id':sealed[entry['journal_id']],
+            'period_id':sealed[entry['period_id']]}
+        actual=entries.get(entry_key(ev))
+        check(source_entry,ev,actual,ENTRY_COLS,mapped_entries)
+        for source_line,line in source_lines:
+            lv={**line,'company_id':company,'entry_id':actual['id'],
+                'account_id':sealed[line['account_id']],
+                **{k:sealed[line[k]] if line[k] is not None else None for k in ledger.AXES}}
+            check(source_line,lv,lines.get(line_key(lv)),LINE_COLS,mapped_lines)
+    if len(mapped_entries)!=len(entries) or len(mapped_lines)!=len(lines):
+        raise ValueError('Source mapping does not cover all staged rows')
+    if len(mapped_entries)!=plan['report']['candidate_entries'] or len(mapped_lines)!=plan['report']['candidate_lines']:
+        raise ValueError('Source mapping inventory mismatch')
+    return dict(source_entry_mappings_verified=len(mapped_entries),
+        source_line_mappings_verified=len(mapped_lines),source_mapping_bijective=True,
+        mapping_scope='rollback_only_drafts',durable_target_mapping_created=False)
+
+
 def verify_bank(conn,expected):
     rows=conn.execute(text(f'SELECT id,{",".join(RECON_COLS)} FROM {RECON}')).mappings().all()
     if len(rows)!=len(expected) or {r['id'] for r in rows}!=set(expected):raise ValueError('Bank rehearsal cardinality mismatch')
@@ -213,7 +267,8 @@ def rehearse(conn,state,workspace,revision):
     try:
         entries,lines,bank_expected=_stage(conn,plan,company,ids)
         if conn.dialect.name=='postgresql':conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
-        proof={**verify(conn,entries,lines),**verify_bank(conn,bank_expected)}
+        proof={**verify(conn,entries,lines),**verify_bank(conn,bank_expected),
+               **verify_source_mapping(conn,plan,company,ids)}
     finally:sp.rollback()
     _empty(conn);reader.read_verified(conn,state,workspace,revision)
     return {**plan['report'],**proof,'rolled_back':True,'normalized_rows_persisted':0,'postgresql_executed':conn.dialect.name=='postgresql','official_posting':False}
