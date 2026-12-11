@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictBool, StrictInt, StrictStr
 from . import budget_builder as b, analytic_budget as a, collaboration as c
 from . import accounting_ledger as l, planning_controls as pc, statement_builder as sb
-from . import market_commitment_evidence as me, market_detail_design as md, market_draft_store as ds
+from . import market_commitment_evidence as me, market_detail_design as md, market_draft_store as ds, market_documents as docs
 
 router=APIRouter(prefix='/api/collab', tags=['budget-commitments'])
 ENGINE='diavifin.budget-commitments.v5.design.v1'
@@ -253,3 +253,13 @@ def draft_save(wid:str,body:DraftSave,request:Request,response:Response,user=Dep
         response.headers['Cache-Control']='no-store'
         return dict(receipt=receipt,revision=result['revision'],source_digest=current['digest'],
                     simulation_only=True,production_authorized=False)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/market-documents',dependencies=[Depends(c.write_guard)])
+def market_documents(wid:str,body:DraftSelection,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        src=draft_source(state,sp['company_id'],body)
+        response.headers['Cache-Control']='no-store'
+        return docs.inventory(conn,wid,user,role,c.record_map(state),src,body.contract_id)

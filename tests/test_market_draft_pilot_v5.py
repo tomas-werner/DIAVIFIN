@@ -1,5 +1,8 @@
 """Synthetic real API / transactional register; SQLite or fresh isolated PG."""
 import copy
+import json
+from urllib.parse import quote
+from unittest.mock import patch
 import os
 import sys
 import tempfile
@@ -9,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 from backend import collaboration as c, market_draft_store as ds
 from backend.server import app
+from backend.archive_key import init_key
 from tests.test_records import H,row
 
 def main():
@@ -103,5 +107,39 @@ def main():
         assert post('/market-drafts/load',dict(q,version_no=1))['snapshot']==payload
         rid=hist['versions'][-1]['id']
         assert a.get(url+'/records/'+rid+'/history').json()[0]['action']=='create'
-        print('PASS actual pilot API, revisioned simulation persistence, history, scope, ACL, immutable records and source changes', 'PostgreSQL' if pg else 'SQLite')
+        # Reuse actual vault deposit/download, but never contact Cloudinary in CI.
+        os.environ['DIAVIFIN_ARCHIVE_KEY_FILE']=str(Path(td)/'draft-vault.key')
+        init_key()
+        initial=post('/market-documents',q)
+        assert not initial['can_deposit'] and not initial['documents']
+        assert {x['record_id'] for x in initial['targets']}=={'market',*[x['id'] for x in hist['versions']]}
+        assert post('/market-documents',q,who=v)['can_deposit'] is False
+        post('/market-documents',q,who=o,status=404)
+        def deposit(who,target,body,scope='team'):
+            meta=dict(name='Synthetic.pdf',category='contract',scope=scope,reference='TEST',
+                      year_id='fy',record_id=target)
+            return who.post(url+'/vault',content=body,headers={**H,'Content-Type':'application/octet-stream',
+                'X-DIAVIFIN-Metadata':quote(json.dumps(meta),safe='')})
+        pdf=b'%PDF-1.7\nSynthetic market fixture\n%%EOF'
+        with patch('backend.cloudinary_storage.mirror_document',return_value='disabled'):
+            assert deposit(e,'market',pdf).status_code==403
+            a.put(policy,headers=H,json=dict(restricted=True,families={'17':['create']},special=['vault_deposit'])).raise_for_status()
+            stored=deposit(e,'market',pdf)
+            assert stored.status_code==201,stored.text
+            document=stored.json()['id']
+            assert deposit(e,rid,pdf+b'draft').status_code==201
+            assert deposit(e,'budget',pdf+b'unrelated').status_code==201
+            private=deposit(a,'market',pdf+b'restricted','reviewers')
+            assert private.status_code==201,private.text
+        editor_docs=post('/market-documents',q)
+        assert editor_docs['can_deposit'] and len(editor_docs['documents'])==2
+        assert {x['record_id'] for x in editor_docs['documents']}=={'market',rid}
+        assert len(post('/market-documents',q,who=v)['documents'])==2
+        assert len(post('/market-documents',q,who=a)['documents'])==3
+        assert e.get(url+'/vault/'+document+'/download').content==pdf
+        assert e.get(url+'/vault/'+private.json()['id']+'/download').status_code==404
+        a.post(url+'/vault/'+document+'/withdraw',headers=H,data={'reason':'Synthetic withdrawal'}).raise_for_status()
+        assert len(post('/market-documents',q)['documents'])==1
+        assert a.get(url).json()['revision']==q['revision']
+        print('PASS actual pilot API, immutable simulation versions, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()
