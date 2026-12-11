@@ -18,6 +18,7 @@ REGISTERS = (
     ('budget_lines','Lignes budgétaires','planning.budget_line'),
 )
 WINDOWS = (
+    ('budget-workbench','Poste de travail budgétaire complet'),
     ('budget-builder','Construction et consolidation budgétaire'),
     ('analytic-budget','Budget analytique détaillé'),
     ('accounting-ledger','Journal et analytique'),
