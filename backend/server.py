@@ -669,6 +669,16 @@ def analytic_budget_page(workspace_id:str):
     return FileResponse(ROOT/"frontend"/"analytic_budget.html",media_type="text/html; charset=utf-8")
 
 
+from backend.budget_builder import router as budget_builder_router
+app.include_router(budget_builder_router)
+
+@app.get('/workspace/{workspace_id}/budget-builder', include_in_schema=False)
+def budget_builder_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'budget_builder.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
 from backend.direction_cockpit import router as direction_cockpit_router
 app.include_router(direction_cockpit_router)
 
