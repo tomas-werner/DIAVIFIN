@@ -33,6 +33,7 @@ class Request(l.StrictModel):
     accounts:list[Mapping]=Field(min_length=1,max_length=1000)
     journals:list[Mapping]=Field(min_length=1,max_length=100)
     confirm_checked_no_duplicate:bool=False
+    confirm_same_auxiliary_codes:bool=False
 class Create(Request):
     preview_sha256:str=Field(pattern=r'^[0-9a-f]{64}$')
 class ReturnedLine(l.StrictModel):
@@ -118,6 +119,20 @@ def verify_receipts(rec):
                     if sid in all_line_ids or eid not in entry_ids or rec[sid][0]!=l.LINE or l.val(line,'entry_id')!=eid or x!=exchange_line(e,line,maps['accounts'],maps['journals']):raise ValueError('Ligne de lot incoherente')
                     all_line_ids.add(sid);found.add(eid)
                 if found!=entry_ids or all_line_ids!={x['id'] for eid in entry_ids for x in ls[eid]}:raise ValueError('Lot incomplet')
+                if 'auxiliary_mapping' in m:
+                    proof=m['auxiliary_mapping']
+                    from .account_code_policy import exact
+                    pairs=sorted({(x['auxiliary_code'],x['account']) for x in m['lines'] if x['auxiliary_code']})
+                    if (not isinstance(proof,dict) or set(proof)!={'strategy','general_length','party_length','pairs','confirmed','policy_digest'}
+                        or proof['strategy']!='identity_attested'
+                        or type(proof['general_length']) is not int or not 4<=proof['general_length']<=16
+                        or type(proof['party_length']) is not int or not 1<=proof['party_length']<=80
+                        or proof['confirmed'] is not bool(pairs) or proof['pairs']!=[list(x) for x in pairs]
+                        or not re.fullmatch(r'[a-f0-9]{64}',proof['policy_digest'])
+                        or any(not exact(x,proof['general_length']) for x in maps['accounts'].values())
+                        or any(not exact(x,proof['party_length']) for x,_ in pairs)
+                        or len({x for x,_ in pairs})!=len(pairs)):
+                        raise ValueError('Attestation auxiliaire du lot incoherente')
                 packages[r['id']]=(r,m)
             else:
                 if m['package_id'] in acks:raise ValueError('Retour duplique')
@@ -185,6 +200,13 @@ def plan(rec,cid,p,actor):
         for rid in values:l.row(kind,rec,rid,cid)
         return values
     accounts=mapping(p.accounts,l.ACCOUNT);journals=mapping(p.journals,l.JOURNAL)
+    from .account_code_policy import current as code_policy,exact,assert_compatible
+    policy=code_policy(rec,cid)
+    if policy:
+        pv=policy['values']
+        assert_compatible(rec,cid,pv['general_length'],pv['party_length'])
+        if any(not exact(x,pv['general_length']) for x in accounts.values()):
+            fail('Codes comptes generaux de destination incompatibles avec la longueur configuree.')
     for key,selected in (('accounts',accounts),('journals',journals)):
         previous={k:v for r,m in packages.values() if r['company']==cid for k,v in m[key]};merged={**previous,**selected}
         if any(k in previous and previous[k]!=v for k,v in selected.items()) or len(set(merged.values()))!=len(merged):fail('Correspondance externe historique modifiee ou ambigue : migration a documenter.',409)
@@ -205,6 +227,14 @@ def plan(rec,cid,p,actor):
             if len(result)>MAX_LINES:fail('Lot limite a 1000 lignes.',413)
     if set(accounts)!=expected_accounts or set(journals)!=expected_journals:fail('Mapping limite aux references utilisees par le lot.')
     m={'schema':SCHEMA,'kind':PKG,'company_id':cid,'year_id':p.year_id,'source_revision':p.revision,'actor_id':actor,'target_dossier':p.target_dossier,'mapping_reference':p.mapping_reference,'currency':'MAD','accounts':sorted(accounts.items()),'journals':sorted(journals.items()),'entry_hashes':hashes,'lines':result}
+    if policy:
+        auxiliary=sorted({(x['auxiliary_code'],x['account']) for x in result if x['auxiliary_code']})
+        if auxiliary and not p.confirm_same_auxiliary_codes:
+            fail('Confirmer explicitement les memes codes tiers et rattachements dans le dossier Sage cible.')
+        m['auxiliary_mapping']={'strategy':'identity_attested','general_length':pv['general_length'],
+            'party_length':pv['party_length'],'pairs':[list(x) for x in auxiliary],
+            'confirmed':bool(auxiliary) and p.confirm_same_auxiliary_codes,
+            'policy_digest':pv['receipt_digest']}
     # JSON serialization changes tuple to list; keep canonical form identical in memory and storage.
     return seal(json.loads(c.dumps(m)))
 
@@ -244,13 +274,39 @@ def create(wid:str,p:Create,user=Depends(c.require_user)):
         if p.preview_sha256!=m['sha256']:fail('Apercu obsolete ou modifie.',409)
         return create_receipt(conn,sp,role,user,state,m)
 
+def package_workbook(pid,m):
+    """Neutral exact-text workbook; not a native Sage import file."""
+    from openpyxl import Workbook
+    from openpyxl.utils import get_column_letter
+    book=Workbook();ws=book.active;ws.title='Ecritures'
+    cols=list(m['lines'][0])
+    def text_row(sheet,items):
+        sheet.append([str(v) if v is not None else '' for v in items])
+        for cell in sheet[sheet.max_row]:
+            cell.data_type='s';cell.number_format='@'
+    text_row(ws,cols)
+    for row in m['lines']:text_row(ws,[row[k] for k in cols])
+    ws.freeze_panes='A2';ws.auto_filter.ref=ws.dimensions
+    for i,key in enumerate(cols,1):
+        ws.column_dimensions[get_column_letter(i)].width=36 if key in ('source_entry_id','source_line_id','label') else 21
+    info=book.create_sheet('Lot');text_row(info,['Champ','Valeur'])
+    for key,value in [('package_id',pid),('sha256',m['sha256']),('target_dossier',m['target_dossier']),
+                      ('source_revision',m['source_revision']),('currency',m['currency']),
+                      ('format','Neutre DIAVIFIN — non certifie Sage natif'),
+                      ('auxiliary_mapping',c.dumps(m.get('auxiliary_mapping')))]:
+        text_row(info,[key,value])
+    info.column_dimensions['A'].width=24;info.column_dimensions['B'].width=90;info.freeze_panes='A2'
+    out=io.BytesIO();book.save(out);return out.getvalue()
+
+
 @router.get('/workspaces/{wid}/sage-exchange/packages/{pid}')
-def download(wid:str,pid:str,format:Literal['json','csv']='json',user=Depends(c.require_user)):
+def download(wid:str,pid:str,format:Literal['json','csv','xlsx']='json',user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         sp,role=c.indexed_read(conn,wid,user);permission(conn,wid,user,role);rec=c.record_map(json.loads(sp['state']));packages,*_=verify_receipts(rec)
         if pid not in packages or packages[pid][0]['company']!=sp['company_id']:fail('Lot introuvable.',404)
         m=packages[pid][1];headers={'Cache-Control':'no-store','Content-Disposition':f'attachment; filename="diavifin-neutral-{pid}.{format}"'}
         if format=='json':return Response(c.dumps({'package_id':pid,**m}),media_type='application/json',headers=headers)
+        if format=='xlsx':return Response(package_workbook(pid,m),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers=headers)
         out=io.StringIO();cols=list(m['lines'][0]);w=csv.DictWriter(out,fieldnames=cols,delimiter=';');w.writeheader()
         def safe(v):
             x=str(v or '');return "'"+x if x.lstrip().startswith(('=','+','-','@')) or x[:1] in ('\t','\r','\n') else x

@@ -22,6 +22,14 @@ def main():
     draft2=add('VENTE-DRAFT2','2026-04-05','40');send(e,{**req,'preview_sha256':p['sha256']},'/packages',409)
     req=body();p=send(e,req);saved=send(e,{**req,'preview_sha256':p['sha256']},'/packages');pid=saved['id'];assert not saved['official_posting'];send(e,body(),status=409);assert e.get(base).json()['candidate_count']==0
     path=base+'/packages/'+pid;doc=e.get(path).json();assert doc['package_id']==pid and doc['sha256']==p['sha256'];assert o.get(path).status_code==404 and v.get(path).status_code==403;assert 'source_line_id' in e.get(path,params={'format':'csv'}).text
+    from io import BytesIO
+    from openpyxl import load_workbook
+    wb=load_workbook(BytesIO(e.get(path,params={'format':'xlsx'}).content))
+    ws=wb['Ecritures'];columns={cell.value:cell.column for cell in ws[1]}
+    assert ws.cell(2,columns['account']).data_type=='s'
+    assert ws.cell(2,columns['account']).value==p['lines'][0]['account']
+    assert ws.cell(2,columns['debit']).value==p['lines'][0]['debit']
+    assert o.get(path,params={'format':'xlsx'}).status_code==404
     def returns(pkg,ext='EXT-1'):
         fields=('source_line_id','date','journal','account','piece','debit','credit','auxiliary_code','cheque_number','matching_code','piece_date')
         return [{**{k:x[k] for k in fields},'external_entry_id':ext,'external_line_id':str(i+1)} for i,x in enumerate(pkg['lines'])]

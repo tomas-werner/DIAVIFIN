@@ -88,6 +88,10 @@ def plan(rec,cid,req):
     # Validate exactly the same way as the existing controlled journal, with no writes.
     fake={'rows':{}};e=l.build_entry(fake,rec,cid,body);new={**rec,**c.record_map(fake)}
     l.validate_entry(new,e,fake['rows'][l.LINE],True)
+    from .account_code_policy import current as code_policy,assert_compatible
+    policy=code_policy(rec,cid)
+    if policy:
+        v=policy['values'];assert_compatible(new,cid,v['general_length'],v['party_length'])
     config=req.model_dump(exclude={'revision','preview_sha256'})
     proof={'schema':VERSION,'source_kind':req.source_kind,'source_id':req.source_id,'source_sha256':digest(evidence),'configuration':config,'account_codes':account_codes,'total':l.fmt(total),'net':l.fmt(base),'tax':l.fmt(tax)}
     proof['sha256']=digest(proof)

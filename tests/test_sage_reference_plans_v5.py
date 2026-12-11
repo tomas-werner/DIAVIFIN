@@ -117,5 +117,19 @@ class ExplicitGroupingTests(unittest.TestCase):
         self.assertTrue(p.inspect(records,'co',8,10)['compatible'])
         self.assertFalse(p.inspect(records,'co',10,10)['compatible'])
 
+class AuxiliaryTests(unittest.TestCase):
+    def test_auxiliary_reference_and_collective(self):
+        from backend import account_code_policy as p
+        def rec(form,rid,**values):
+            return (form,dict(id=rid,company='co',year='',values=values))
+        records={'a':rec(p.ACCOUNT,'a',code='4411000000',active=True,auxiliary_type='supplier'),
+                 'b':rec(p.ACCOUNT,'b',code='6111000000',active=True),
+                 't':rec(p.PARTY,'t',code='0000000001',account_id='a',is_supplier=True),
+                 'j':rec(l.LINE,'j',account_id='a',auxiliary_code='0000000001')}
+        self.assertTrue(p.inspect(records,'co',10,10)['compatible'])
+        for aux,aid,reason in [('', 'a','journal_auxiliary_required'),('1','a','journal_auxiliary_format'),('0000000002','a','journal_auxiliary_unknown'),('0000000001','b','journal_auxiliary_account_mismatch')]:
+            records['j']=rec(l.LINE,'j',account_id=aid,auxiliary_code=aux)
+            self.assertIn(reason,p.inspect(records,'co',10,10)['issues_by_reason'])
+
 if __name__ == '__main__':
     unittest.main()

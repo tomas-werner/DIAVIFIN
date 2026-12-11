@@ -100,6 +100,8 @@ def inspect(records,cid,g,t):
             if rid not in valid or not parent or len(parent)>=len(valid[rid]) or not valid[rid].startswith(parent):
                 issue(ACCOUNT,r,'invalid_parent_prefix')
     duplicates=Counter(l.val(r,'code') for r in parties.values() if digits(l.val(r,'code')))
+    by_party={l.val(r,'code'):r for r in parties.values()
+              if exact(l.val(r,'code'),t) and duplicates[l.val(r,'code')]==1}
     for rid,r in parties.items():
         v=l.val(r,'code');lengths[('party',len(v) if isinstance(v,str) else None)]+=1
         if not exact(v,t):issue(PARTY,r,'party_code_format')
@@ -107,6 +109,9 @@ def inspect(records,cid,g,t):
         aid=l.val(r,'account_id');a=accounts.get(aid) if isinstance(aid,str) else None
         if not a or aid in groups or not exact(l.val(a,'code'),g) or not l.truth(l.val(a,'active')):
             issue(PARTY,r,'party_collective_account_invalid')
+        elif l.val(a,'auxiliary_type') in ('customer','supplier') and not l.truth(
+                l.val(r,'is_customer' if l.val(a,'auxiliary_type')=='customer' else 'is_supplier')):
+            issue(PARTY,r,'party_role_incompatible')
     postings=0
     for form,r in sorted(records.values(),key=lambda x:(x[0],x[1]['id'])):
         if form!=l.LINE or not l.active(r):continue
@@ -114,6 +119,21 @@ def inspect(records,cid,g,t):
         aid=l.val(r,'account_id');a=accounts.get(aid) if isinstance(aid,str) else None
         if r.get('company')!=cid or not a or aid in groups or not exact(l.val(a,'code'),g):
             issue(l.LINE,r,'journal_account_not_leaf')
+            continue
+        # No deduction from a general account, label or document number.
+        aux=l.val(r,'auxiliary_code')
+        if aux in (None,''):
+            if l.val(a,'auxiliary_type') in ('customer','supplier'):
+                issue(l.LINE,r,'journal_auxiliary_required')
+            continue
+        if not exact(aux,t):
+            issue(l.LINE,r,'journal_auxiliary_format')
+            continue
+        party=by_party.get(aux)
+        if not party:
+            issue(l.LINE,r,'journal_auxiliary_unknown')
+        elif l.val(party,'account_id')!=aid:
+            issue(l.LINE,r,'journal_auxiliary_account_mismatch')
     return dict(general_count=len(accounts),group_count=len(groups),leaf_count=len(accounts)-len(groups),
         party_count=len(parties),journal_line_count=postings,issue_count=sum(counts.values()),
         issues_by_reason=dict(sorted(counts.items())),issues=issues,
