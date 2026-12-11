@@ -119,6 +119,21 @@ def check_schema(connection, metadata, allow_missing_tables=False):
             'tables_expected': len(metadata.tables), 'compatible': True}
 
 
+def reject_legacy_group_history(conn, metadata, present):
+    """Refuse the legacy contract when group history or its audit evidence exists."""
+    if 'pilot_group_budget_snapshots' in metadata.tables:
+        return
+    if 'pilot_group_budget_snapshots' in present:
+        raise RuntimeError('Group budget history requires an explicit verified candidate; no legacy bootstrap.')
+    if 'pilot_admin_events' in present:
+        # Qualify the authoritative schema; never consult a shadow audit table.
+        schema = 'public' if conn.dialect.name == 'postgresql' else 'main'
+        if conn.execute(text(
+                "SELECT count(*) FROM " + schema + ".pilot_admin_events "
+                "WHERE action='group_budget_snapshot_created'")).scalar_one():
+            raise RuntimeError('Group budget history requires an explicit verified candidate; no legacy bootstrap.')
+
+
 def bootstrap(engine,metadata):
     # Do not publish an engine with incomplete initialization. Check existing
     # tables before any additive creation, then verify the complete schema.
@@ -137,6 +152,7 @@ def bootstrap(engine,metadata):
             if any(not x.startswith('pg_') for x in set(i.get_schema_names())-{'public','information_schema'}):
                 raise RuntimeError('Pilot database must be separate from the normalized financial target.')
             present=set(i.get_table_names(schema='public'))
+            reject_legacy_group_history(conn,metadata,present)
             if not present:
                 if conn.execute(text("SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")).scalar_one():
                     raise RuntimeError('Public schema is not empty.')
@@ -153,10 +169,7 @@ def bootstrap(engine,metadata):
         # Do not let the 19-table runtime open a migrated group history,
         # or a database from which that history has disappeared. The candidate
         # must be verified and opened explicitly; legacy bootstrap cannot repair it.
-        if 'pilot_group_budget_snapshots' not in metadata.tables:
-            if 'pilot_group_budget_snapshots' in present or ('pilot_admin_events' in present and conn.execute(text(
-                    "SELECT count(*) FROM pilot_admin_events WHERE action='group_budget_snapshot_created'")).scalar_one()):
-                raise RuntimeError('Group budget history requires an explicit verified candidate; no legacy bootstrap.')
+        reject_legacy_group_history(conn,metadata,present)
         # SQLite retains backward-compatible additive bootstrap for earlier pilots.
         check_schema(conn,metadata,allow_missing_tables=True)
         metadata.create_all(conn)

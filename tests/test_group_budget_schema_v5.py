@@ -183,6 +183,25 @@ def main(postgres=False):
                 finally:
                     with engine.begin() as conn:conn.execute(insert(table).values(**saved))
                 assert reopen(engine)['group_budget_versions_verified']==2
+                # A missing entire candidate table leaves exactly the 19 legacy
+                # tables. The persistent markers must still block startup on
+                # PostgreSQL as well as SQLite. Use only this disposable fixture.
+                with engine.begin() as conn:
+                    saved_rows=[dict(r) for r in conn.execute(select(table)).mappings()]
+                    assert len(saved_rows)==2
+                    table.drop(conn)
+                    assert conn.execute(text(
+                        "SELECT count(*) FROM pilot_admin_events WHERE action='group_budget_snapshot_created'")).scalar_one()==2
+                try:
+                    refuse(lambda:bootstrap(engine,c.meta),RuntimeError)
+                    refuse(lambda:reopen(engine))
+                finally:
+                    with engine.begin() as conn:
+                        table.create(conn,checkfirst=False)
+                        conn.execute(insert(table),saved_rows)
+                assert reopen(engine)['group_budget_versions_verified']==2
+                with engine.connect() as conn:
+                    assert fingerprint(conn,table)==original
                 print('PASS candidate 19-to-20 migration, read-only restart preflight, legacy startup refusal, encrypted roundtrip and missing/altered receipt rejection; dialect='+engine.dialect.name)
             finally:
                 if target is not None:target.dispose()
