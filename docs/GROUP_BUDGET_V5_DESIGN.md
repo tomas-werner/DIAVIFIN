@@ -69,3 +69,8 @@ Le profil isole `group-budget-api` complete `group-budget-history` (55 profils C
 ### Garde de démarrage en présence de marqueurs orphelins
 
 Le bootstrap historique refuse désormais sur PostgreSQL comme sur SQLite un registre de 19 tables qui conserve des marqueurs `group_budget_snapshot_created` sans la table candidate correspondante. Le journal est lu dans le schéma physique attendu (`public` ou `main`), sans réparation ni suppression automatique. La recette isolée supprime volontairement la table candidate fictive, exige le refus du démarrage historique et de la réouverture, puis restaure les deux versions exactes et contrôle leur empreinte. Ce garde ne permet pas de détecter une suppression simultanée de la table et de toutes ses preuves. Aucun changement de modèle, d'activation runtime, de Neon ou des données MPI ; résultats CI à confirmer.
+
+
+### Réouverture de la recette API et diagnostic de connexion
+
+Le diagnostic PostgreSQL en lecture seule utilise un instantané REPEATABLE READ et refuse explicitement le contrat historique si la table candidate ou ses marqueurs persistent. `verify_candidate_engine` factorise le contrôle en transaction de lecture, sans bootstrap, migration ni publication du moteur ; SQLite restaure son réglage query_only initial. La recette API prépare un nouveau moteur sur la même base jetable, vérifie les deux versions, puis monte le routeur historique sur une nouvelle instance FastAPI isolée. Les lectures, le comparatif, les refus d'écriture du lecteur et d'accès anonyme sont contrôlés après reconnexion. Il s'agit d'une recette de réouverture API en processus de test, non d'un démarrage de l'application complète ou d'une activation de production. Aucun changement Neon, Cloudinary ou MPI ; CI à confirmer.

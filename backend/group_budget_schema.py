@@ -106,3 +106,34 @@ def verify_existing_candidate(conn):
         count=h.verify_inventory(rows,markers)
     return dict(tables_verified=20,group_budget_versions_verified=count,
                 production_authorized=False,operational_activation=False)
+
+
+def verify_candidate_engine(engine):
+    """Check a previously migrated candidate via an independent read transaction.
+
+    Does not bootstrap or publish an engine, mount routes, or authorize a
+    write. Call before opening an explicitly isolated recipe application.
+    """
+    from sqlalchemy import text
+    with engine.connect() as conn:
+        if conn.dialect.name=='postgresql':
+            with conn.begin():
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                return verify_existing_candidate(conn)
+        if conn.dialect.name!='sqlite':
+            raise ValueError('Unsupported dialect')
+        previous=conn.exec_driver_sql('PRAGMA query_only').scalar_one()
+        conn.rollback()
+        try:
+            conn.exec_driver_sql('PRAGMA query_only=ON')
+            conn.exec_driver_sql('BEGIN')
+            return verify_existing_candidate(conn)
+        finally:
+            conn.rollback()
+            # Preserve the prior connection policy even after a failed check.
+            try:
+                conn.exec_driver_sql('PRAGMA query_only='+('ON' if previous else 'OFF'))
+                conn.rollback()
+            except Exception:
+                conn.invalidate()
+                raise

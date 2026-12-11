@@ -175,6 +175,38 @@ def main(postgres=False):
         net=next(x for x in comp['rows'] if x['table']=='NetGroupTotals' and x['category']=='charges' and x['horizon']=='full_horizon' and x['metric']=='budget_entered')
         assert D(net['delta'])==D(25)
         post(dict(hs,base_version=1,target_version=1),status=422,path='/intercompany/compare')
+        # Open the already-migrated fixture through a new engine and a fresh,
+        # isolated API instance. No automatic migration or operational route
+        # activation. The production FastAPI application is not restarted.
+        from fastapi import FastAPI
+        from sqlalchemy import create_engine, event
+        from unittest.mock import patch
+        prior=c.engine()
+        prior.dispose()
+        reopened=create_engine(prior.url,hide_parameters=True)
+        if not postgres:
+            @event.listens_for(reopened,'connect')
+            def candidate_sqlite(dbapi_connection,_):
+                cursor=dbapi_connection.cursor()
+                try:cursor.execute('PRAGMA foreign_keys=ON')
+                finally:cursor.close()
+        try:
+            proof=gs.verify_candidate_engine(reopened)
+            assert proof==dict(tables_verified=20,group_budget_versions_verified=2,
+                              production_authorized=False,operational_activation=False)
+            fresh_app=FastAPI()
+            fresh_app.include_router(make_router(gs.candidate_metadata().tables[gh.TABLE]))
+            with patch.object(c,'_engine',reopened):
+                with TestClient(fresh_app,base_url=str(v.base_url),cookies=dict(v.cookies)) as reader:
+                    history=post(hs,who=reader,path='/intercompany/history').json()
+                    assert history['head_version']==2 and history['can_save'] is False
+                    assert history['versions'][0]['receipt_digest']==second['receipt']['receipt_digest']
+                    assert post(dict(hs,version_no=1),who=reader,path='/intercompany/load').json()['report']==adj
+                    assert post(dict(hs,base_version=1,target_version=2),who=reader,path='/intercompany/compare').json()==comp
+                    post(sv,who=reader,status=403,path='/intercompany/save')
+                with TestClient(fresh_app,base_url=str(v.base_url)) as anonymous:
+                    post(hs,who=anonymous,status=401,path='/intercompany/history')
+        finally:reopened.dispose()
         # One-company access is insufficient, including when a version is known.
         a.put('/api/collab/admin/workspaces/'+sels[0]['workspace_id']+'/members',headers=H,json={'user_id':clients['outsider'][0],'role':'viewer'}).raise_for_status()
         post(hs,who=o,status=404,path='/intercompany/history')

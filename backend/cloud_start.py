@@ -21,10 +21,17 @@ def inspect_pilot_target(conn):
     inspector=inspect(conn)
     if any(not x.startswith('pg_') for x in set(inspector.get_schema_names())-{'public','information_schema'}):
         return 'incompatible','separate_non_pilot_schemas'
-    if not inspector.get_table_names(schema='public'):
+    present=set(inspector.get_table_names(schema='public'))
+    if not present:
         objects=conn.execute(text("SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")).scalar_one()
         return ('incompatible','nonempty_public_schema') if objects else ('empty','empty_pilot_candidate')
     from .pilot_transfer import exact_schema
+    from .collaboration import meta
+    from .schema_guard import reject_legacy_group_history
+    try:
+        reject_legacy_group_history(conn,meta,present)
+    except RuntimeError:
+        return 'incompatible','group_budget_candidate_requires_explicit_verification'
     try:exact_schema(conn)
     except (ValueError,RuntimeError):return 'incompatible','pilot_schema_mismatch'
     return 'compatible','pilot_schema_verified'
@@ -58,7 +65,7 @@ def main():
             try:
                 with eng.connect() as conn:
                     if a.check:
-                        conn.execute(text('SET TRANSACTION READ ONLY'))
+                        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
                         conn.execute(text("SET LOCAL statement_timeout = '15s'"))
                         conn.execute(text("SET LOCAL lock_timeout = '3s'"))
                         result['postgresql_read_only_check']=conn.execute(text("SELECT current_setting('transaction_read_only')")).scalar_one()=='on'

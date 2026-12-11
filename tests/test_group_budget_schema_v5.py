@@ -75,22 +75,9 @@ def permission_check(engine,table):
         finally:tx.rollback()
 
 def reopen(engine):
-    # Drop pooled connections before re-reading the on-disk candidate. This
-    # is a restart/reconnect preflight, not activation of backend.server.
+    # Drop pooled connections before the independent snapshot check.
     engine.dispose()
-    with engine.connect() as conn:
-        if conn.dialect.name=='postgresql':
-            with conn.begin():
-                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
-                return s.verify_existing_candidate(conn)
-        conn.exec_driver_sql('PRAGMA query_only=ON')
-        try:
-            conn.exec_driver_sql('BEGIN')
-            return s.verify_existing_candidate(conn)
-        finally:
-            conn.rollback()
-            conn.exec_driver_sql('PRAGMA query_only=OFF')
-            conn.rollback()
+    return s.verify_candidate_engine(engine)
 
 
 def main(postgres=False):
@@ -195,6 +182,12 @@ def main(postgres=False):
                 try:
                     refuse(lambda:bootstrap(engine,c.meta),RuntimeError)
                     refuse(lambda:reopen(engine))
+                    if postgres:
+                        from backend.cloud_start import inspect_pilot_target
+                        with engine.connect() as conn:
+                            with conn.begin():
+                                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                                assert inspect_pilot_target(conn)==('incompatible','group_budget_candidate_requires_explicit_verification')
                 finally:
                     with engine.begin() as conn:
                         table.create(conn,checkfirst=False)
