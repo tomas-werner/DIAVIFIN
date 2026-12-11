@@ -338,5 +338,51 @@ def main():
         assert next(x for x in now['rows']['planning.scenario'] if x['id']=='scenario')['status']=='approved'
         assert next(x for x in now['rows']['planning.scenario'] if x['id']==revision['scenario_id'])['status']=='draft'
         assert all(x['status']=='draft' for x in now['rows']['planning.budget_line'] if x['values']['scenario_id']==revision['scenario_id'])
-        print('PASS actual pilot API, exports, atomic budget approval, historical receipt and independent revision', 'PostgreSQL' if pg else 'SQLite')
+        # New dedicated synthetic company: activation is non-destructive and
+        # independent of the historical budget workspace.
+        from backend import account_code_policy as ap
+        wid2=a.post('/api/collab/admin/workspaces',headers=H,json={'label':'Synthetic code policy'}).json()['id']
+        u2='/api/collab/workspaces/'+wid2;adm2='/api/collab/admin/workspaces/'+wid2
+        for role in ('editor','viewer'):
+            a.put(adm2+'/members',headers=H,json={'user_id':clients[role][0],'role':role}).raise_for_status()
+        st=c.empty_state()
+        st['rows']={'core.company':[row('co2',dict(code='SYN2',legal_name='Synthetic',currency_code='MAD',country_code='MA',accounting_standard='CGNC'))],
+            'accounting.account':[row('group',dict(code='4',name='Group',active=True),'co2'),
+                 row('collective',dict(code='4411000000',name='Supplier account',account_class='4',nature='liability',active=True,parent_id='group'),'co2'),
+                 row('legacy',dict(code='6111',name='Expense',account_class='6',nature='expense',active=True),'co2')],
+            'operations.party':[row('tier',dict(code='0000000001',legal_name='Synthetic supplier',is_supplier=True,account_id='collective'),'co2')]}
+        a.put(u2,headers=H,json={'revision':0,'state':st}).raise_for_status()
+        opt=a.get(u2+'/account-code-policy').json()
+        assert opt['general_length']==opt['party_length']==10 and opt['policy'] is None
+        def diagnostic(who=a):
+            q=dict(revision=a.get(u2).json()['revision'],general_length=10,party_length=10,source_reference='Synthetic documented policy')
+            r=who.post(u2+'/account-code-policy/preview',headers=H,json=q)
+            r.raise_for_status()
+            return q,r.json()
+        q,d=diagnostic()
+        assert d['diagnostic']['issues_by_reason']=={'general_leaf_length':1} and not d['can_activate']
+        assert a.post(u2+'/account-code-policy/activate',headers=H,json=dict(q,preview_digest=d['digest'],confirm=True)).status_code==409
+        raw=a.get(u2).json();st=raw['state']
+        st['rows']['accounting.account'][-1]['values']['code']='6111000000'
+        a.put(u2,headers=H,json=dict(revision=raw['revision'],state=st)).raise_for_status()
+        q,d=diagnostic();assert d['can_activate'] and d['diagnostic']['group_count']==1
+        qv,dv=diagnostic(v);assert not dv['can_activate']
+        assert v.post(u2+'/account-code-policy/activate',headers=H,json=dict(qv,preview_digest=dv['digest'],confirm=True)).status_code==403
+        assert o.get(u2+'/account-code-policy').status_code==404
+        assert a.post(u2+'/account-code-policy/activate',headers=H,json=dict(q,preview_digest='0'*64,confirm=True)).status_code==409
+        r=a.post(u2+'/account-code-policy/activate',headers=H,json=dict(q,preview_digest=d['digest'],confirm=True));r.raise_for_status()
+        saved=r.json()['policy'];raw=a.get(u2).json()
+        assert raw['state']['rows']['operations.party'][0]['values']['code']=='0000000001'
+        def try_state(st,code,who=e):
+            resp=who.put(u2,headers=H,json=dict(revision=raw['revision'],state=st))
+            assert resp.status_code==code,(resp.status_code,resp.text[:600])
+        for bad in ('61110000','61110000001',6111000001,'６１１１０００００１'):
+            st=copy.deepcopy(raw['state']);st['rows']['accounting.account'].append(row('new',dict(code=bad,name='Bad',active=True),'co2'));try_state(st,422)
+        st=copy.deepcopy(raw['state']);st['rows']['operations.party'][0]['values']['code']='0000000002';try_state(st,409)
+        st=copy.deepcopy(raw['state']);st['rows']['operations.party'].append(row('newtier',dict(code='0000000002',legal_name='Missing account',is_supplier=True),'co2'));try_state(st,422)
+        st=copy.deepcopy(raw['state']);st['rows'][ap.FORM][0]['values']['party_length']=8;try_state(st,409,who=a)
+        st=copy.deepcopy(raw['state']);st['rows']['accounting.account'].append(row('new',dict(code='6111000001',name='Valid',account_class='6',nature='expense',active=True),'co2'));try_state(st,200)
+        assert a.get(u2+'/account-code-policy').json()['policy']==saved
+        assert a.get(url+'/account-code-policy').json()['policy'] is None
+        print('PASS actual pilot API, exports, atomic budget approval, historical receipt, independent revision and scoped account code policy', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()

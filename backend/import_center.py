@@ -323,6 +323,8 @@ def plan(records, cid, request, source=None):
         rows, statement = asset_import.plan_assets(records, cid, request, fy, start, end)
     else:
         rows, statement = plan_commercial(records, cid, request, company, fy, start, end)
+    from .account_code_policy import check_import_preview
+    check_import_preview(records,cid,rows)
     counts = dict(Counter(r['action'] for r in rows))
     result = dict(kind=request.kind, company_id=cid, year_id=fy['id'], revision=request.revision,
                   source_sha256=source_hash, source_reference=request.source_reference,

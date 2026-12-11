@@ -695,6 +695,15 @@ from backend.pilot_budget_exports import router as pilot_budget_exports_router
 app.include_router(pilot_budget_exports_router)
 from backend.budget_approval import router as budget_approval_router
 app.include_router(budget_approval_router)
+from backend.account_code_policy import router as account_code_policy_router
+app.include_router(account_code_policy_router)
+
+@app.get('/workspace/{workspace_id}/account-code-policy', include_in_schema=False)
+def account_code_policy_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'account_code_policy.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
 @app.get('/workspace/{workspace_id}/budget-approval', include_in_schema=False)
 def budget_approval_page(workspace_id: str, user=Depends(require_user)):

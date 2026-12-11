@@ -60,3 +60,9 @@ ORDER BY 1, 2, 3;
 - [ ] Vérifier qu'un export réimporté conserve les identifiants métier et les soldes. Recetter la compatibilité des fixtures anciennes à 4 chiffres avant toute activation.
 
 Priorité actuelle : continuer la conception et la validation métier de la budgétisation. La validation métier générale, incluant la comptabilité et les échanges Sage réels, intervient à la fin de la conception. Pas de changement de données, de migration Neon ni d'activation de contrainte dans cette décision documentaire. NO-GO production.
+
+## Politique de numérotation par société — pilote
+
+Écran accessible depuis le référentiel comptable. Dix chiffres proposés indépendamment pour les deux référentiels ; exceptions numériques documentées (général 4–16, tiers 1–80, limites internes). Diagnostic non destructif : codes texte ASCII, doublons, classes CGNC 1–8, parents préfixes, comptes imputables, rattachements permanents et actifs, lignes de journal. Les groupes courts sont reconnus par des subdivisions réelles et ne sont pas imputables. Les balances agrégées et les imports historiques ne sont pas certifiés par ce contrôle.
+
+Activation explicite uniquement par administrateur membre contrôleur habilité après diagnostic compatible. Fiche technique permanente `technical.account_code_policy`, immuable, empreinte et auteur. Le garde commun des transactions protège créations manuelles, imports et rattachements ; renumérotation après activation refusée. Centre d'import : vérification des créations avant engagement ; collecte Sage : plan préalable obligatoire si politique active. Aucun changement de codes ni activation réelle. Les profils dédiés d'import restent à dix chiffres. Pas de mapping de la politique vers le SQL normalisé, ni certification Sage native. Tests synthétiques API ajoutés ; résultats à confirmer.

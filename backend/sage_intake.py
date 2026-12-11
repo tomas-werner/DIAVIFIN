@@ -197,10 +197,15 @@ def plan(state,revision,raw,encoding,period_id,opening_code,detail=None):
     bycode=defaultdict(list)
     for r in active(state,'accounting.account'):
         if r.get('company')==co['id'] and isinstance(r['values'].get('code'),str):bycode[r['values']['code']].append(r)
+    from .account_code_policy import current as code_policy, exact as exact_code
+    policy=code_policy(c.record_map(state),co['id'])
     missing=[];invalid=[]
     for x in rows:
         ac=x['account_code'];found=bycode.get(ac,[])
-        if not found:missing.append(ac)
+        if policy and (not exact_code(ac,policy['values']['general_length']) or not found):
+            if not found:missing.append(ac)
+            invalid.append(ac)
+        elif not found:missing.append(ac)
         elif len(found)!=1 or found[0].get('year') not in ('',None) or found[0]['values'].get('active') in (False,'false','0',0):invalid.append(ac)
         else:x['account_id']=found[0]['id']
     existing=[(r,receipt(r)) for r in state['rows'].get('imports.batch',[])]
