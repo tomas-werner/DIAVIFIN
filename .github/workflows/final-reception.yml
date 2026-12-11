@@ -53,7 +53,18 @@ jobs:
           name: final-source-package
           path: /tmp/source
       - run: unzip -q /tmp/source/diavifin-reception.zip -d /tmp/source
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng nginx openssl
+      - name: Install system dependencies from signed Ubuntu repositories
+        run: |
+          set -euo pipefail
+          # Only Ubuntu packages are needed; do not disable signature verification.
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source" && ! grep -Eq 'archive.ubuntu.com|security.ubuntu.com|ports.ubuntu.com' "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
+          sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Acquire::Retries=3 install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng nginx openssl
       - run: |
           cd /tmp/source/DIAVIFIN_V4_RC22
           python -m pip install -r backend/requirements.txt httpx playwright
@@ -91,7 +102,15 @@ jobs:
       - run: unzip -q /tmp/source/diavifin-reception.zip -d /tmp/source
       - name: Install native PostgreSQL 16 (isolated recipe)
         run: |
-          sudo apt-get -o Acquire::Retries=3 update
+          set -euo pipefail
+          # Only Ubuntu packages are needed; do not disable signature verification.
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source" && ! grep -Eq 'archive.ubuntu.com|security.ubuntu.com|ports.ubuntu.com' "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
+          sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
           sudo apt-get -o Acquire::Retries=3 install -y postgresql-16 postgresql-client-16
           /usr/lib/postgresql/16/bin/pg_ctl --version
       - run: |
