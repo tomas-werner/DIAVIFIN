@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictBool, StrictInt, StrictStr
 from . import budget_builder as b, analytic_budget as a, collaboration as c
 from . import accounting_ledger as l, planning_controls as pc, statement_builder as sb
+from . import market_commitment_evidence as me
 
 router=APIRouter(prefix='/api/collab', tags=['budget-commitments'])
 ENGINE='diavifin.budget-commitments.v5.design.v1'
@@ -112,6 +113,9 @@ def source(state,cid,body):
                               record_digest=sb.digest(r)))
     if len(contracts)>LIMIT:b.fail('Trop de marchés pour cette simulation.',413)
     contracts.sort(key=lambda r:r['id'])
+    evidence=me.evidence(rec,cid,project['id'],contracts,periods[cutoff][1])
+    for ct in contracts:
+        ct['documentary_evidence']=evidence[ct['id']]
     result=dict(engine=ENGINE,company_id=cid,year_id=y['id'],project=a.brief(project),
                 scenario=a.brief(s),revision=body.revision,budget_scope=body.budget_scope,
                 cutoff=periods[cutoff][1].isoformat(),horizon_start=periods[0][0].isoformat(),
@@ -123,7 +127,7 @@ def source(state,cid,body):
                 actual_scope='approved_controlled_class_6_project_only',
                 contract_scope='current_approved_purchase_contracts_all_dates',
                 production_authorized=False,
-                note='Charges de classe 6 du projet sur l’horizon sélectionné. Réalisé contrôlé jusqu’à l’arrêté, sans zéro implicite. Marchés approuvés actuels, toutes dates ; leurs montants ne sont pas assimilés à du HT. Les compteurs de pièces liées couvrent les fiches actives de tous statuts, sans cumul de montants.')
+                note='Charges de classe 6 du projet sur l’horizon sélectionné. Réalisé contrôlé jusqu’à l’arrêté, sans zéro implicite. Marchés approuvés actuels, toutes dates ; leurs montants ne sont pas assimilés à du HT. Les compteurs de pièces liées couvrent les fiches actives de tous statuts. Le détail documentaire à l’arrêté sépare factures, avoirs et règlements affectés ; il n’est pas ajouté au réalisé comptable.')
     result['digest']=sb.digest(result)
     return result
 

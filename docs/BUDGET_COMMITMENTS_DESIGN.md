@@ -11,3 +11,7 @@ Périmètre : un projet, un scénario de budget mensuel, un arrêté sur l’hor
 - Le calcul reste une simulation non persistée, liée au digest des sources et à la révision. Aucun workflow d’approbation nouveau, aucun droit de dépense.
 
 Restant : contrats HT/TTC explicites, avenants, calendrier d'engagement, décomptes périodiques/cumulatifs, rattachement des factures et écritures, traçabilité des hypothèses et recettes ; classes de bilan/stocks/CAPEX dans leurs moteurs distincts. Aucune migration Neon ni production.
+
+## Raccordement documentaire
+
+La vue des engagements présente les pièces explicitement liées au marché, séparées par base HT/TTC. Les montants des factures et avoirs éligibles sont recalculés par le moteur du cycle commercial ; seuls les règlements affectés et approuvés à l'arrêté sont retenus. Les décomptes historiques demeurent affichés individuellement (base périodique/cumulative non établie). Les montants documentaires sont non additifs avec le réalisé comptable, et les totaux partiels ne certifient pas l'exhaustivité. Le moteur détaillé RC07.3 et ses propositions SQL restent réservés à la recette, sans activation sur Neon.
