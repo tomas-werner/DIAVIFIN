@@ -57,6 +57,22 @@ def offline():
     assert exposure['dated_maturities']==[dict(direction='incoming',due_date='2028-02-15',category='overdue',residual_amount='4000.00',line_count=1)]
     assert next(x for x in exposure['summary'] if x['party_type']=='customer' and x['category']=='opposite_side')['residual_credit']=='1000.00'
     assert not exposure['production_authorized'] and not exposure['payment_dates_predicted']
+    from backend import normalized_cash_plan as cash
+    scenario=dict(aging=AGING,aging_digest=cash.digest(r),through='2028-06-30',
+        allocations=[dict(line_id=10,forecast_on='2028-04-15',amount='2500.00',reason='Synthetic assumption'),
+                     dict(line_id=10,forecast_on='2028-05-15',amount='1000.00',reason='Synthetic assumption')])
+    preview=cash.preview(scenario,r)
+    assert preview['amounts_conserved'] and not preview['plan_persisted']
+    assert preview['summary'][0]['unallocated']=='500.00'
+    assert [x['incoming'] for x in preview['monthly']]==['0.00','2500.00','1000.00','0.00']
+    assert not preview['closing_cash_computed'] and not preview['commercial_flows_added']
+    for change in (dict(aging_digest='0'*64),dict(through='2029-04-01'),
+                   dict(allocations=[dict(scenario['allocations'][0],amount='4000.01')]),
+                   dict(allocations=[dict(scenario['allocations'][0],line_id=20)]),
+                   dict(allocations=[scenario['allocations'][0]]*2),
+                   dict(allocations=[dict(scenario['allocations'][0],forecast_on=AGING['as_of'])])):
+        reject(lambda:cash.preview(dict(scenario,**change),r))
+    reject(lambda:cash.preview(dict(scenario,allocations=[scenario['allocations'][0],dict(scenario['allocations'][1],amount='1500.01')]),r))
     for due,category in [('2028-03-31','due_today'),('2028-04-01','future_due')]:
         q=deepcopy(r);q['lines'][0].update(due_date=due,bucket='not_due');q['summary'][0]['bucket']='not_due'
         assert m.cash_exposure(AGING,q)['dated_maturities'][0]['category']==category
@@ -228,6 +244,14 @@ def postgres():
     exposure=m.execute(json.dumps(dict(action='aging',company_id=co,fiscal_year_id=fy,as_of='2028-03-31')),env('reviewer'),include_cash_exposure=True)
     assert exposure['cash_exposure']['source_residuals_conserved'] and not exposure['cash_exposure']['cash_flows_generated']
     assert any(x['direction']=='outgoing' and x['residual_amount']=='3000.00' for x in exposure['cash_exposure']['dated_maturities'])
+    from backend import normalized_cash_plan as cash
+    scenario=dict(aging=dict(action='aging',company_id=co,fiscal_year_id=fy,as_of='2028-03-31'),
+        aging_digest=cash.digest(exposure['aging']),through='2028-05-31',
+        allocations=[dict(line_id=supcr,forecast_on='2028-04-15',amount='2000.00',reason='Synthetic supplier forecast')])
+    projected=cash.execute(json.dumps(scenario),env('reviewer'))
+    assert projected['monthly'][1]['outgoing']=='2000.00' and projected['monthly'][1]['net_variation']=='-2000.00'
+    assert not projected['write_authorized'] and projected['amounts_conserved']
+    assert next(x for x in projected['remaining'] if x['line_id']==supcr)['unallocated']=='1000.00'
     r=aging('2028-03-31');assert not r['coverage_complete'];a={l['line_id']:l for l in r['lines']};assert a[missing]['eligibility']=='missing_or_unvalidated_party' and a[legacy]['eligibility']=='legacy_matching'
     with login('author') as c:
         denied(lambda:one(c,'SELECT count(*) FROM cloud4.match_request'));c.rollback()
