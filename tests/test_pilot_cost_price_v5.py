@@ -52,6 +52,26 @@ class CostTests(unittest.TestCase):
             elif case=='missing_surface':src['property_units'][0]['surface']=None
             else:body.allocation_reason=' '
             with self.assertRaises(HTTPException):m.calculate(src,body)
+    def test_detailed_units(self):
+        src,body=fixture()
+        src['property_units'][0].update(program_id='pg',building='A')
+        src['property_units'][1].update(program_id='pg',building='B')
+        base=m.calculate(src,body)
+        detail=m.DetailedCalculation(**body.model_dump(),cost_digest=base['digest'],
+            unit_assignments=[dict(line_id='x',unit_id='u1',justification='Synthetic direct')],
+            category_bases=[dict(category='construction',basis='m2',justification='Synthetic surface')])
+        r=m.detailed_units(src,detail)
+        self.assertEqual(D(r['units'][0]['direct_cost']),D('100'))
+        self.assertEqual(sum(D(x['allocated_cost']) for x in r['units']),D('105'))
+        self.assertEqual(sum(D(x['allocated_cost']) for x in r['buildings']),D('105'))
+        self.assertTrue(r['category_costs_conserved'])
+        self.assertFalse(r['production_authorized'])
+        detail.unit_assignments[0].line_id='y'
+        with self.assertRaises(HTTPException):m.detailed_units(src,detail)
+        detail.unit_assignments[0].line_id='x'
+        detail.cost_digest='f'*64
+        with self.assertRaises(HTTPException):m.detailed_units(src,detail)
+
     def test_negative_cent_conservation(self):
         r=m.split(D('-0.01'),{'a':'1','b':'1','c':'1'})
         self.assertEqual(sum(r.values()),D('-0.01'))

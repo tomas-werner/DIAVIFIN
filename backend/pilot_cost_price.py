@@ -45,6 +45,22 @@ class Calculation(Selection):
     unit_basis:Literal['none','unit','m2']='none'
 
 
+class UnitAssignment(b.StrictBody):
+    line_id:b.ID
+    unit_id:b.ID
+    justification:Annotated[StrictStr,Field(min_length=1,max_length=500)]
+
+class CategoryBasis(b.StrictBody):
+    category:Literal['terrain','etudes','administratif','construction','vrd','indirect','financement','autre']
+    basis:Literal['unit','m2']
+    justification:Annotated[StrictStr,Field(min_length=1,max_length=500)]
+
+class DetailedCalculation(Calculation):
+    cost_digest:HASH
+    unit_assignments:list[UnitAssignment]=Field(max_length=MAX_LINES)
+    category_bases:list[CategoryBasis]=Field(max_length=8)
+
+
 def total(values):
     seq=list(values)
     return sum(seq,ZERO) if seq else None
@@ -148,7 +164,8 @@ def source(state,cid,body):
             if u['status']!='approved' or l.val(u,'state') not in ('available','reserved','sold','blocked'):
                 issues.append(dict(kind='unit_excluded',id=u['id']));continue
             units.append(dict(id=u['id'],program_id=pg['id'],code=l.val(u,'unit_code'),
-                              label=l.val(u,'label'),surface=l.val(u,'surface_m2')))
+                              label=l.val(u,'label'),surface=l.val(u,'surface_m2'),
+                              building=l.val(u,'building') or None,unit_type=l.val(u,'unit_type') or None))
             count+=1
         planned=l.val(pg,'planned_units')
         programs.append(dict(id=pg['id'],planned_units=planned,eligible_units=count))
@@ -257,3 +274,100 @@ def compute(wid:str,body:Calculation,request:Request,response:Response,user=Depe
         c.ensure_record_index(conn,sp)
         response.headers['Cache-Control']='no-store'
         return calculate(source(state,sp['company_id'],body),body)
+
+
+def detailed_units(src,body):
+    """Allocate the existing selected project cost, never add a new cost pool.
+
+    Direct assignments are explicit hypotheses and restricted to whole lines
+    already attached to this project. Other project allocations use one
+    justified category-specific key across every eligible unit. No inference
+    from label, building, title deed or supplier. Missing buildings are kept
+    separate within each program. This is not an inventory valuation.
+    """
+    base=Calculation.model_validate(body.model_dump(include=set(Calculation.model_fields)))
+    cost=calculate(src,base)
+    if body.cost_digest!=cost['digest']:b.fail('Calcul de cout modifie : actualiser.',409)
+    units={u['id']:u for u in src['property_units']}
+    codes=[str(u['code']).strip().casefold() for u in units.values() if l.text(u['code'],200)]
+    if not units or len(units)!=len(src['property_units']) or len(codes)!=len(units) or len(set(codes))!=len(units):
+        b.fail('Biens absents ou identites ambigues.')
+    if any(not l.text(u.get('program_id'),128) for u in units.values()):
+        b.fail('Programme du bien non identifie.')
+    allocations=[r for r in cost['allocations'] if r['project_id']==src['project_id']]
+    by_line={r['line_id']:r for r in allocations}
+    if len(by_line)!=len(allocations):b.fail('Affectations projet dupliquees.',503)
+    direct={r.line_id:r for r in body.unit_assignments}
+    if len(direct)!=len(body.unit_assignments):b.fail('Ligne directe dupliquee.')
+    for rid,r in direct.items():
+        if rid not in by_line or by_line[rid]['basis']!='direct_project' or r.unit_id not in units or not r.justification.strip():
+            b.fail('Affectation directe hors perimetre ou non justifiee.')
+    needed={r['category'] for r in allocations if r['line_id'] not in direct}
+    rules={r.category:r for r in body.category_bases}
+    if len(rules)!=len(body.category_bases) or set(rules)!=needed or any(not r.justification.strip() for r in rules.values()):
+        b.fail('Une cle justifiee par categorie de charges restant a repartir est requise.')
+    keys={k:{uid:Decimal(1) if r.basis=='unit' else weight(u['surface'])
+            for uid,u in units.items()} for k,r in rules.items()}
+    details=[];by_unit=defaultdict(lambda:defaultdict(lambda:[ZERO,ZERO]))
+    for line in allocations:
+        rid=line['line_id'];category=line['category'];amount=Decimal(line['amount'])
+        if amount!=amount.quantize(CENT):b.fail('Cout non exact au centime : regulariser la source.')
+        if rid in direct:
+            parts={direct[rid].unit_id:amount};basis='explicit_direct_unit'
+            why=direct[rid].justification.strip();side=0
+        else:
+            parts=split(amount,keys[category]);basis=rules[category].basis
+            why=rules[category].justification.strip();side=1
+        for uid,value in parts.items():
+            by_unit[uid][category][side]+=value
+            details.append(dict(line_id=rid,unit_id=uid,category=category,basis=basis,
+                amount=b.fmt(value),justification=why))
+            if len(details)>100000:b.fail('Ventilation trop volumineuse : reduire le perimetre.',413)
+    known=cost['project_cost'] is not None
+    rows=[];groups=defaultdict(lambda:[ZERO,ZERO,0])
+    for uid,u in sorted(units.items()):
+        cats=by_unit[uid]
+        d=sum((v[0] for v in cats.values()),ZERO);a=sum((v[1] for v in cats.values()),ZERO)
+        building=u.get('building')
+        if building is not None and not l.text(building,200):b.fail('Immeuble du bien invalide.')
+        group=groups[(u['program_id'],building)];group[0]+=d;group[1]+=a;group[2]+=1
+        rows.append(dict(unit_id=uid,code=u['code'],label=u['label'],program_id=u['program_id'],
+            building=building,unit_type=u.get('unit_type'),surface=u['surface'],
+            direct_cost=b.fmt(d) if known else None,distributed_cost=b.fmt(a) if known else None,
+            allocated_cost=b.fmt(d+a) if known else None,
+            categories=[dict(category=k,direct_cost=b.fmt(v[0]),distributed_cost=b.fmt(v[1]),amount=b.fmt(sum(v)))
+                for k,v in sorted(cats.items())]))
+    actual=sum((Decimal(r['amount']) for r in details),ZERO)
+    if actual!=(Decimal(cost['project_cost']) if known else ZERO) or sum((g[0]+g[1] for g in groups.values()),ZERO)!=actual:
+        b.fail('Conservation du cout projet non respectee.',503)
+    for category in {r['category'] for r in allocations}:
+        if sum((Decimal(r['amount']) for r in details if r['category']==category),ZERO)!=sum(
+                (Decimal(r['amount']) for r in allocations if r['category']==category),ZERO):
+            b.fail('Conservation de categorie non respectee.',503)
+    buildings=[dict(program_id=k[0],building=k[1],unit_count=v[2],
+        direct_cost=b.fmt(v[0]) if known else None,distributed_cost=b.fmt(v[1]) if known else None,
+        allocated_cost=b.fmt(v[0]+v[1]) if known else None)
+        for k,v in sorted(groups.items(),key=lambda x:(x[0][0],x[0][1] or ''))]
+    result=dict(engine='diavifin.cost-unit-detail.design.v1',source_digest=src['digest'],
+        cost_digest=cost['digest'],project_id=src['project_id'],currency='MAD',
+        start=src['start'],cutoff=src['cutoff'],project_cost=cost['project_cost'],
+        units=rows,buildings=buildings,allocations=details,
+        property_issues=src['property_issues'],unit_count=len(units),
+        missing_building_count=sum(u.get('building') is None for u in units.values()),
+        project_cost_conserved=True,category_costs_conserved=True,
+        cost_scope_complete=False,certified_inventory_valuation=False,
+        production_authorized=False,simulation_only=True,
+        note='Charges analytiques partielles uniquement. Affectations directes et cles documentees par categorie, '
+        'sans preuve de lien physique. Les immeubles non renseignes restent distincts par programme. '
+        'Aucun stock, cout patrimonial ou marge certifiee. Aucune ecriture.')
+    result['digest']=sb.digest(result)
+    return result
+
+
+@router.post('/workspaces/{wid}/cost-price/unit-detail',dependencies=[Depends(c.write_guard)])
+def compute_unit_detail(wid:str,body:DetailedCalculation,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        response.headers['Cache-Control']='no-store'
+        return detailed_units(source(state,sp['company_id'],body),body)
