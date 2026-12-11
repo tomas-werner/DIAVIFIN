@@ -186,7 +186,14 @@ def verify(conn):
             events=[x for x in markers if x['target'].startswith(wid+':')]
             verify_history(wid,rows,events,w['revision']);workflow_count+=len(rows);seen.update(x['target'] for x in events)
         if seen!={x['target'] for x in markers}:raise ValueError('Journal workflow orphelin')
-    return {'workflow_versions_verified':workflow_count,'team_tasks_verified':team_count,'read_policies_verified':read_count,'mfa_credentials_verified':mfa_count,'write_policies_verified':policies,'financial_proofs_verified':financial_proofs,'documents_verified':documents,'workspaces':spaces,'records':count,'users':conn.execute('SELECT count(*) FROM pilot_users').fetchone()[0]}
+    from . import group_budget_history as gh
+    group_markers=conn.execute('SELECT target,actor_id FROM pilot_admin_events WHERE action=?',(gh.AUDIT_ACTION,)).fetchall()
+    group_count=0
+    if gh.TABLE not in tables:
+        if group_markers:raise ValueError('Historique intragroupe absent')
+    else:
+        group_count=gh.verify_inventory(conn.execute('SELECT * FROM pilot_group_budget_snapshots ORDER BY scope_key,version_no'),group_markers)
+    return {'group_budget_versions_verified':group_count,'workflow_versions_verified':workflow_count,'team_tasks_verified':team_count,'read_policies_verified':read_count,'mfa_credentials_verified':mfa_count,'write_policies_verified':policies,'financial_proofs_verified':financial_proofs,'documents_verified':documents,'workspaces':spaces,'records':count,'users':conn.execute('SELECT count(*) FROM pilot_users').fetchone()[0]}
 
 def restore_copy(source:Path,destination:Path):
     backup(source,destination) # exclusive destination; never overwrites

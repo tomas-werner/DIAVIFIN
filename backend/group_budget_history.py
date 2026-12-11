@@ -153,3 +153,52 @@ def compare(conn,table,scope,base,target,user,request):
                     delta=None if left is None or right is None else b.fmt(Decimal(right)-Decimal(left))))
     return dict(base=metadata(r1,v1),target=metadata(r2,v2),rows=out,
         source_freshness_verified=False,production_authorized=False)
+
+
+# Cross-company receipt journal. Only the opaque scope and receipt hashes
+# are written to the administrative log; no financial payload is exposed.
+AUDIT_ACTION='group_budget_snapshot_created'
+
+
+def audit_target(row):
+    return row['scope_key']+':'+str(row['version_no'])+':'+row['receipt_digest']
+
+
+def verify_inventory(rows,markers):
+    """Streaming integrity verification including missing head/tail versions."""
+    from fastapi import HTTPException
+    expected={}
+    for m in markers:
+        if m['target'] in expected:raise ValueError('Duplicate group history audit marker')
+        expected[m['target']]=m['actor_id']
+    count=0;scope_key=None;scope=None;previous=None;number=0
+    for r in rows:
+        try:v=verify(r)
+        except HTTPException as exc:raise ValueError('Invalid group history receipt') from exc
+        if r['scope_key']!=scope_key:
+            scope_key=r['scope_key'];scope=v['scope'];previous=None;number=0
+        number+=1
+        if v['scope']!=scope or r['version_no']!=number or r['previous_digest']!=previous:
+            raise ValueError('Invalid group history chain')
+        target=audit_target(r)
+        if expected.pop(target,None)!=r['actor_id']:raise ValueError('Missing or inconsistent group history audit marker')
+        previous=r['receipt_digest'];count+=1
+    if expected:raise ValueError('Missing group history versions')
+    return count
+
+
+def verify_audit(conn,table,scope):
+    key=key_of(scope)
+    markers=conn.execute(select(c.actions.c.target,c.actions.c.actor_id).where(
+        c.actions.c.action==AUDIT_ACTION,c.actions.c.target.like(key+':%'))).mappings()
+    rows=conn.execute(select(table).where(table.c.scope_key==key).order_by(table.c.version_no)).mappings()
+    return verify_inventory(rows,markers)
+
+
+def append_audited(conn,table,assumptions,report,reference,expected_version,preview_digest,actor):
+    # Caller must hold the source and account locks and recheck live session.
+    scope=report_scope(assumptions,report);verify_audit(conn,table,scope)
+    receipt=append_locked(conn,table,assumptions,report,reference,expected_version,preview_digest,actor)
+    c.admin_event(conn,actor,AUDIT_ACTION,audit_target(receipt))
+    verify_audit(conn,table,scope)
+    return receipt

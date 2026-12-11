@@ -66,20 +66,21 @@ def sqlite_engine(path):
     return engine
 
 
-def snapshot_to_sqlite(source, path):
+def snapshot_to_sqlite(source, path, *, metadata=None):
     """Source connection must already be in a consistent read-only transaction.
     Copy all pilot rows except live sessions; compare per-table typed fingerprints.
     The caller manages private temporary storage. No source mutation.
     """
-    exact_schema(source)
+    metadata=meta if metadata is None else metadata
+    exact_schema(source,metadata=metadata)
     target = sqlite_engine(path)
     counts = {}
     try:
         with target.begin() as dst:
             dst.exec_driver_sql('BEGIN IMMEDIATE')
-            meta.create_all(dst)
-            exact_schema(dst)
-            for table in meta.sorted_tables:
+            metadata.create_all(dst)
+            exact_schema(dst,metadata=metadata)
+            for table in metadata.sorted_tables:
                 if table.name == 'pilot_sessions':
                     counts[table.name] = 0
                     if fingerprint(dst, table)[0] != 0:
@@ -98,23 +99,24 @@ def snapshot_to_sqlite(source, path):
     return {'tables': counts, 'integrity': integrity, 'sessions_excluded': True}
 
 
-def parity(left, right):
-    """Verify all 19 table fingerprints between two isolated SQLite files."""
+def parity(left, right, *, metadata=None):
+    """Verify all selected schema table fingerprints between isolated files."""
+    metadata=meta if metadata is None else metadata
     a = create_engine(URL.create('sqlite', database=str(left)), hide_parameters=True)
     b = create_engine(URL.create('sqlite', database=str(right)), hide_parameters=True)
     try:
         with a.connect() as src, b.connect() as dst:
-            exact_schema(src); exact_schema(dst)
-            if any(fingerprint(src,t) != fingerprint(dst,t) for t in meta.sorted_tables):
+            exact_schema(src,metadata=metadata); exact_schema(dst,metadata=metadata)
+            if any(fingerprint(src,t) != fingerprint(dst,t) for t in metadata.sorted_tables):
                 raise BackupError('Divergence apres dechiffrement et restauration locale.')
     finally:
         a.dispose(); b.dispose()
 
 
-def publish_verified(snapshot, encrypted, candidate, archive, report, work):
+def publish_verified(snapshot, encrypted, candidate, archive, report, work, *, metadata=None):
     sealed = seal(snapshot, encrypted, scratch=work)
     restored = open_backup(encrypted, candidate, scratch=work)
-    parity(snapshot, candidate)
+    parity(snapshot, candidate,metadata=metadata)
     if any(sealed.get(k) != v or restored.get(k) != v for k,v in report['integrity'].items()) or restored['revoked_sessions'] != 0:
         raise BackupError('Rapports de sauvegarde incoherents.')
     # Atomic no-overwrite publication, on the same filesystem. No plaintext here.
@@ -125,7 +127,7 @@ def publish_verified(snapshot, encrypted, candidate, archive, report, work):
         finally: os.close(fd)
 
 
-def backup_engine(engine, source_database, archive, scratch):
+def backup_engine(engine, source_database, archive, scratch, *, metadata=None):
     """Internal core; PostgreSQL only, no implicit source or bootstrap."""
     if engine.dialect.name != 'postgresql':
         raise BackupError('Source PostgreSQL obligatoire.')
@@ -145,8 +147,8 @@ def backup_engine(engine, source_database, archive, scratch):
                 if any(not name.startswith('pg_') for name in set(inspect(conn).get_schema_names())-{'public','information_schema','pg_catalog'}):
                     raise BackupError('La source doit etre une base pilote separee.')
                 conn.execute(text('SET LOCAL search_path TO public, pg_catalog'))
-                report = snapshot_to_sqlite(conn, snapshot)
-        publish_verified(snapshot, encrypted, candidate, archive, report, work)
+                report = snapshot_to_sqlite(conn, snapshot,metadata=metadata)
+        publish_verified(snapshot, encrypted, candidate, archive, report, work,metadata=metadata)
     return {'status':'encrypted_pilot_snapshot', 'bytes':archive.stat().st_size, **report,
             'local_decrypt_readback_verified':True, 'postgresql_restore_verified':False,
             'production_authorized':False}
@@ -162,7 +164,7 @@ def restore_target(source_url, target_url):
     return dst
 
 
-def restore_engine(archive, scratch, target, expected_database):
+def restore_engine(archive, scratch, target, expected_database, *, metadata=None):
     if target.dialect.name != 'postgresql' or not expected_database.startswith('diavifin_test_restore_'):
         raise BackupError('Cible PostgreSQL de restauration isolee obligatoire.')
     scratch, archive = prepare_paths(scratch, archive)
@@ -173,10 +175,10 @@ def restore_engine(archive, scratch, target, expected_database):
     with tempfile.TemporaryDirectory(prefix='diavifin-pg-restore-', dir=scratch) as td:
         candidate = Path(td)/'candidate.sqlite3'
         report = open_backup(archive, candidate, scratch=td)
-        with verified_source(candidate, scratch=td) as (src, _):
+        with verified_source(candidate, scratch=td,metadata=metadata) as (src, _):
             # Existing transfer: refuses nonempty target, transactional DDL and
             # exact typed fingerprints before commit; sessions always absent.
-            result = copy_into(src, target, expected_database)
+            result = copy_into(src, target, expected_database,metadata=metadata)
     return {**result, 'status':'isolated_postgresql_restore_verified', 'postgresql_restore_verified':True,
             'integrity':{k:v for k,v in report.items() if k not in {'candidate','status'}}, 'production_authorized':False}
 

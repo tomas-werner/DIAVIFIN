@@ -25,15 +25,17 @@ BATCH_ROWS = 64
 BATCH_BYTES = 8 * 1024 * 1024
 
 
-def exact_schema(conn):
-    if len(meta.tables) != EXPECTED:
+def exact_schema(conn, *, metadata=None):
+    metadata=meta if metadata is None else metadata
+    from .group_budget_schema import expected_count
+    if len(metadata.tables) != expected_count(metadata):
         raise ValueError('Version du modele pilote inattendue.')
     inspector = inspect(conn)
     schema = 'public' if conn.dialect.name == 'postgresql' else None
-    if set(inspector.get_table_names(schema=schema)) != set(meta.tables):
+    if set(inspector.get_table_names(schema=schema)) != set(metadata.tables):
         raise ValueError('Tables pilotes manquantes ou supplementaires.')
-    check_schema(conn, meta)
-    for t in meta.sorted_tables:
+    check_schema(conn, metadata)
+    for t in metadata.sorted_tables:
         if {c['name'] for c in inspector.get_columns(t.name, schema=schema)} != set(t.c.keys()):
             raise ValueError('Colonnes non couvertes dans ' + t.name)
 
@@ -95,10 +97,11 @@ def fingerprint(conn, table, insert_into=None):
 
 
 @contextmanager
-def verified_source(path, *, scratch=None):
+def verified_source(path, *, scratch=None, metadata=None):
     """Online SQLite backup into private temp location, verified and session-free.
     Source is never modified. Keep original archive/MFA key available separately.
     """
+    metadata=meta if metadata is None else metadata
     path = Path(path)
     with tempfile.TemporaryDirectory(prefix='diavifin-transfer-', dir=scratch) as td:
         candidate = Path(td) / 'candidate.sqlite3'
@@ -106,7 +109,7 @@ def verified_source(path, *, scratch=None):
         # SQLite accepts values that strict PostgreSQL columns reject. In
         # particular Boolean coercion in SQLAlchemy must not hide bad 0/1 values.
         with closing(sqlite3.connect(candidate.resolve().as_uri()+'?mode=ro', uri=True)) as raw:
-            for t in meta.sorted_tables:
+            for t in metadata.sorted_tables:
                 for col in t.columns:
                     if isinstance(col.type, Boolean):
                         if raw.execute(f'SELECT 1 FROM "{t.name}" WHERE "{col.name}" NOT IN (0,1) OR typeof("{col.name}") NOT IN (\'integer\',\'null\') LIMIT 1').fetchone():
@@ -114,7 +117,7 @@ def verified_source(path, *, scratch=None):
         source = create_engine('sqlite:///'+str(candidate))
         try:
             with source.connect() as conn:
-                exact_schema(conn)
+                exact_schema(conn,metadata=metadata)
                 report.pop('candidate', None)
                 yield conn, report
         finally:
@@ -129,10 +132,12 @@ def plan(path):
                 'production_authorized':False}
 
 
-def copy_into(src, target, expected_database=None):
+def copy_into(src, target, expected_database=None, *, metadata=None):
     """Internal testable core. Target must be a new, exclusively reserved DB.
     SQLite target is only a local algorithm test; CLI refuses SQLite targets.
     """
+    metadata=meta if metadata is None else metadata
+    exact_schema(src,metadata=metadata)
     with target.begin() as dst:
         if dst.dialect.name == 'postgresql':
             if not expected_database or not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}',expected_database):
@@ -160,10 +165,10 @@ def copy_into(src, target, expected_database=None):
         inspector=inspect(dst)
         if inspector.get_table_names() or inspector.get_view_names():
             raise ValueError('La cible doit etre vide ; aucune fusion ou ecrasement.')
-        meta.create_all(dst)
-        exact_schema(dst)
+        metadata.create_all(dst)
+        exact_schema(dst,metadata=metadata)
         copied={}
-        for table in meta.sorted_tables:
+        for table in metadata.sorted_tables:
             expected=fingerprint(src,table,insert_into=dst)
             actual=fingerprint(dst,table)
             if expected != actual:
