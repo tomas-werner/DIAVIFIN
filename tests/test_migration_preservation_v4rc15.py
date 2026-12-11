@@ -77,6 +77,16 @@ def main():
             assert history['versions_verified']==history['end_revision']+1
             assert history['current_journal_rows']==9 and history['journal_events_verified']>=9,history
             assert not history['historical_actor_signatures_verified'] and not history['history_persisted']
+            chain=history['revision_manifest'];rows=chain['revisions']
+            assert chain['workspace_id']==wid and len(rows)==history['versions_verified']
+            assert chain['manifest_sha256']==mp.cut.bridge.state_digest(dict(workspace_id=wid,revisions=rows))
+            assert rows[0]['previous_revision'] is None and rows[0]['previous_state_sha256'] is None
+            assert all(y['previous_revision']==x['source_revision'] and y['previous_state_sha256']==x['source_state_sha256'] for x,y in zip(rows,rows[1:]))
+            assert rows[-1]['source_state_sha256']==history['end_state_sha256']
+            assert sum(x['journal_event_count'] for x in rows)==history['journal_events_verified']
+            from backend import normalized_journal_rehearsal as j
+            head=mp.full_snapshot(source)['workspaces'][wid]
+            assert j.validate_history_manifest(chain,head['state'],wid,head['revision'])==rows
             # Reopen at head: all journal rows must match existing baseline events.
             later=mp.inspect_archive(archive,scratch,journal_workspace=wid,journal_start_revision=history['end_revision'])['journal_history']
             assert later['versions_verified']==1 and later['baseline_journal_rows_verified']==9

@@ -483,6 +483,132 @@ def _rehearse_mapping_registry(conn,plan,company,ids):
         'registry_persisted':False}
 
 
+HISTORY_TABLE='pilot_bridge.journal_history_revision'
+HISTORY_FIELDS=('source_revision','source_state_sha256','previous_revision','previous_state_sha256',
+    'journal_row_count','journal_event_count')
+HISTORY_COLS=('workspace_id','company_id','manifest_sha256',*HISTORY_FIELDS)
+
+
+def validate_history_manifest(manifest,state,workspace,revision):
+    """Check a bounded evidence chain against the exact selected source head.
+
+    Hash consistency is not archive authentication or proof of historical
+    signatures. This input cannot authorize a production migration.
+    """
+    def digest(v):
+        return isinstance(v,str) and len(v)==64 and all(c in '0123456789abcdef' for c in v)
+    def integer(v):
+        return type(v) is int and 0<=v<=2147483647
+    if not isinstance(manifest,dict) or set(manifest)!={'workspace_id','revisions','manifest_sha256'}:
+        raise ValueError('Invalid revision manifest fields')
+    if not isinstance(workspace,str) or not 1<=len(workspace)<=128 or chr(0) in workspace or manifest['workspace_id']!=workspace or not integer(revision):
+        raise ValueError('Invalid revision manifest scope')
+    items=manifest['revisions']
+    if not isinstance(items,list) or not 1<=len(items)<=256 or not digest(manifest['manifest_sha256']):
+        raise ValueError('Invalid revision manifest interval')
+    previous=None
+    for row in items:
+        if not isinstance(row,dict) or set(row)!=set(HISTORY_FIELDS):
+            raise ValueError('Invalid revision manifest row')
+        if not all(integer(row[k]) for k in ('source_revision','journal_row_count','journal_event_count')) or not digest(row['source_state_sha256']):
+            raise ValueError('Invalid revision manifest values')
+        if row['journal_event_count']>row['journal_row_count']:
+            raise ValueError('Excess historical events')
+        if previous is None:
+            if row['previous_revision'] is not None or row['previous_state_sha256'] is not None or row['journal_event_count']!=0:
+                raise ValueError('Invalid revision baseline')
+        elif (type(row['previous_revision']) is not int or row['source_revision']!=previous['source_revision']+1
+                or row['previous_revision']!=previous['source_revision']
+                or row['previous_state_sha256']!=previous['source_state_sha256']
+                or row['journal_row_count']<previous['journal_row_count']):
+            raise ValueError('Broken revision chain')
+        previous=row
+    count=sum(len(state['rows'].get(form,[])) for form in (ENTRY,LINE))
+    if (previous['source_revision'],previous['source_state_sha256'],previous['journal_row_count'])!=(revision,b.state_digest(state),count):
+        raise ValueError('Revision manifest does not match selected source')
+    if b.state_digest(dict(workspace_id=workspace,revisions=items))!=manifest['manifest_sha256']:
+        raise ValueError('Revision manifest digest mismatch')
+    return [dict(row) for row in items]
+
+
+def _history_registry_absent(conn):
+    if conn.dialect.name=='postgresql':
+        exists=conn.execute(text('SELECT to_regclass(:name) IS NOT NULL'),{'name':HISTORY_TABLE}).scalar_one()
+    else:
+        exists=conn.execute(text("SELECT count(*) FROM pilot_bridge.sqlite_master WHERE type='table' AND name=:name"),{'name':HISTORY_TABLE.split('.')[1]}).scalar_one()
+    if exists:raise ValueError('Journal history registry must not preexist')
+
+
+def rehearse_history_manifest(conn,state,workspace,revision,manifest):
+    """Exercise a proposed multi-revision SQL schema in a disposable savepoint.
+
+    Store only hashes and cardinalities. No historical target IDs, no approvals,
+    no financial mutations and no ability to commit the proposed registry.
+    """
+    _guard(conn);_empty(conn);_history_registry_absent(conn)
+    reader.read_verified(conn,state,workspace,revision)
+    rows=validate_history_manifest(manifest,state,workspace,revision)
+    company,source_rev,source_sha=conn.execute(text(
+        'SELECT company_id,source_revision,source_state_sha256 FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),
+        {'w':workspace}).one()
+    if (source_rev,source_sha)!=(revision,b.state_digest(state)):
+        raise ValueError('History target manifest mismatch')
+    pg=conn.dialect.name=='postgresql'
+    expected=[dict(workspace_id=workspace,company_id=company,manifest_sha256=manifest['manifest_sha256'],**r) for r in rows]
+    fk=(',FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),'
+        'FOREIGN KEY(workspace_id,company_id,previous_revision,previous_state_sha256) REFERENCES '+HISTORY_TABLE+
+        '(workspace_id,company_id,source_revision,source_state_sha256)') if pg else ''
+    sp=conn.begin_nested()
+    try:
+        conn.execute(text('CREATE TABLE '+HISTORY_TABLE+' (workspace_id text NOT NULL,company_id bigint NOT NULL,'
+            'manifest_sha256 text NOT NULL CHECK(length(manifest_sha256)=64),'
+            'source_revision integer NOT NULL CHECK(source_revision>=0),'
+            'source_state_sha256 text NOT NULL CHECK(length(source_state_sha256)=64),'
+            'previous_revision integer,previous_state_sha256 text,'
+            'journal_row_count integer NOT NULL CHECK(journal_row_count>=0),'
+            'journal_event_count integer NOT NULL CHECK(journal_event_count>=0 AND journal_event_count<=journal_row_count),'
+            'CHECK((previous_revision IS NULL AND previous_state_sha256 IS NULL AND journal_event_count=0) OR '
+            '(previous_revision IS NOT NULL AND previous_revision>=0 AND previous_revision=source_revision-1 AND '
+            'previous_state_sha256 IS NOT NULL AND length(previous_state_sha256)=64)),'
+            'PRIMARY KEY(workspace_id,source_revision),'
+            'UNIQUE(workspace_id,company_id,source_revision,source_state_sha256)'+fk+')'))
+        if pg:conn.execute(text('REVOKE ALL ON '+HISTORY_TABLE+' FROM PUBLIC'))
+        # Insert ordered rows one by one so the parent FK is satisfied even
+        # on drivers that do not batch executemany as a single statement.
+        ins=text('INSERT INTO '+HISTORY_TABLE+' ('+','.join(HISTORY_COLS)+') VALUES ('+
+            ','.join(':'+k for k in HISTORY_COLS)+')')
+        for row in expected:conn.execute(ins,row)
+        actual=[dict(r) for r in conn.execute(text('SELECT '+','.join(HISTORY_COLS)+' FROM '+HISTORY_TABLE+
+            ' ORDER BY source_revision')).mappings()]
+        if actual!=expected:raise ValueError('History registry readback mismatch')
+        fk_rejected=False
+        if pg and len(expected)>1:
+            inner=conn.begin_nested()
+            try:
+                # A wrong but well-formed predecessor digest must be rejected
+                # by the physical self-reference, not just by application code.
+                wrong='0'*64 if expected[-1]['previous_state_sha256']!='0'*64 else '1'*64
+                conn.execute(text('UPDATE '+HISTORY_TABLE+' SET previous_state_sha256=:bad WHERE source_revision=:r'),
+                    dict(bad=wrong,r=revision))
+            except DBAPIError as exc:
+                if (getattr(exc.orig,'sqlstate',None) or getattr(exc.orig,'pgcode',None))!='23503':
+                    raise ValueError('Unexpected history FK test error') from exc
+                fk_rejected=True
+            else:raise ValueError('Broken history predecessor accepted')
+            finally:inner.rollback()
+        actual=[dict(r) for r in conn.execute(text('SELECT '+','.join(HISTORY_COLS)+' FROM '+HISTORY_TABLE+
+            ' ORDER BY source_revision')).mappings()]
+        if actual!=expected:raise ValueError('History registry changed during recipe')
+    finally:
+        sp.rollback();_history_registry_absent(conn)
+    _empty(conn);reader.read_verified(conn,state,workspace,revision)
+    return dict(history_schema_rehearsed=True,history_revisions_verified=len(rows),
+        history_manifest_sha256=manifest['manifest_sha256'],history_postgresql_fks_declared=pg,
+        history_predecessor_fk_rejection_verified=fk_rejected,rolled_back=True,
+        archive_authenticated_by_target=False,historical_target_ids_verified=False,
+        history_persisted=False,production_authorized=False)
+
+
 def verify_bank(conn,expected):
     rows=conn.execute(text(f'SELECT id,{",".join(RECON_COLS)} FROM {RECON}')).mappings().all()
     if len(rows)!=len(expected) or {r['id'] for r in rows}!=set(expected):raise ValueError('Bank rehearsal cardinality mismatch')

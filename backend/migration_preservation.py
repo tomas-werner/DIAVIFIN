@@ -226,12 +226,13 @@ def _verify_journal_history(conn,workspace,head,start_revision):
             raise ValueError('Historical journal event actor mismatch')
         if action is not None and ev['action']!=action:
             raise ValueError('Historical journal event action mismatch')
-    prev=None;start_hash=None;last_hash=None;checked=0;baseline_count=0;version_count=0
+    prev=None;start_hash=None;last_hash=None;checked=0;baseline_count=0;version_count=0;chain=[]
     q=conn.execute('SELECT revision,actor_id,state FROM pilot_versions WHERE workspace_id=? AND revision BETWEEN ? AND ? ORDER BY revision',(workspace,start_revision,end))
     for v in q:
         rev=v['revision']
         if rev!=start_revision+version_count:raise ValueError('Missing historical revision')
         state=json.loads(v['state']);last_hash=state_hash(state);rows=journal(state)
+        revision_events=0
         if prev is None:
             start_hash=last_hash
             # Verify the latest event for every initial journal row, including a
@@ -261,10 +262,17 @@ def _verify_journal_history(conn,workspace,head,start_revision):
                         row['status'] if row['status']!=old['status'] else 'update')
                 check(ev,rows[rid],v['actor_id'],action)
                 checked+=1
+            revision_events=len(events)
+        chain.append(dict(source_revision=rev,source_state_sha256=last_hash,
+            previous_revision=chain[-1]['source_revision'] if chain else None,
+            previous_state_sha256=chain[-1]['source_state_sha256'] if chain else None,
+            journal_row_count=len(rows),journal_event_count=revision_events))
         prev=rows;version_count+=1
     if version_count!=end-start_revision+1 or last_hash!=state_hash(head['state']):
         raise ValueError('Incomplete journal history or divergent head')
-    return dict(start_revision=start_revision,end_revision=end,versions_verified=version_count,
+    manifest=dict(workspace_id=workspace,revisions=chain)
+    manifest['manifest_sha256']=state_hash(manifest)
+    return dict(revision_manifest=manifest,start_revision=start_revision,end_revision=end,versions_verified=version_count,
         baseline_journal_rows_verified=baseline_count,journal_events_verified=checked,
         current_journal_rows=len(prev),start_state_sha256=start_hash,end_state_sha256=last_hash,
         consecutive_interval_verified=True,event_actor_consistency_verified=True,

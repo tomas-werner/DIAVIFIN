@@ -204,6 +204,29 @@ def run():
                         assert replay['postgresql_executed'] and replay['rolled_back'] and not replay['official_posting']
                         assert replay['entries_verified']==3 and replay['lines_verified']==6 and replay['bank_rows_verified']==1,replay
                         assert replay['normalized_rows_persisted']==0
+                        # Synthetic two-version schema fixture, not evidence
+                        # authenticating the prior state or historical approvals.
+                        from backend.normalized_bridge import state_digest
+                        n=sum(len(pg_state['rows'].get(form,[])) for form in
+                            (normalized_journal.ENTRY,normalized_journal.LINE))
+                        revisions=[dict(source_revision=rev-1,source_state_sha256='a'*64,
+                            previous_revision=None,previous_state_sha256=None,journal_row_count=n,journal_event_count=0),
+                            dict(source_revision=rev,source_state_sha256=state_digest(pg_state),
+                            previous_revision=rev-1,previous_state_sha256='a'*64,journal_row_count=n,journal_event_count=0)]
+                        manifest=dict(workspace_id=wid,revisions=revisions)
+                        manifest['manifest_sha256']=state_digest(manifest)
+                        hist=normalized_journal.rehearse_history_manifest(conn,pg_state,wid,rev,manifest)
+                        assert hist['history_revisions_verified']==2 and hist['history_schema_rehearsed']
+                        assert hist['history_postgresql_fks_declared'] and hist['history_predecessor_fk_rejection_verified']
+                        assert hist['rolled_back'] and not hist['history_persisted'] and not hist['archive_authenticated_by_target']
+                        for key,value in (('previous_state_sha256','b'*64),('source_state_sha256','b'*64),('journal_row_count',n+1)):
+                            bad=copy.deepcopy(manifest)
+                            bad['revisions'][-1][key]=value
+                            bad['manifest_sha256']=state_digest(dict(workspace_id=wid,revisions=bad['revisions']))
+                            try:normalized_journal.rehearse_history_manifest(conn,pg_state,wid,rev,bad)
+                            except ValueError:pass
+                            else:raise AssertionError('Invalid history manifest accepted')
+                            normalized_journal._history_registry_absent(conn)
                         assert not any(accounting_preflight.verify_recipe(conn,pg_state,wid,rev)['target_rows'].values())
                     finally:tx.rollback()
                 # Provision ONLY a synthetic identity and ACL in a rollback
