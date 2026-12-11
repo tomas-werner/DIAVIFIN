@@ -208,22 +208,97 @@ def execute(raw,env=None):
         return execute_one(conn,a)
 
 
-def execute_batch(raw,env=None):
+def verify_decision_transition(before,after,decisions):
+    """Independent cent-by-cent proof for one company/year/cutoff.
+
+    Inputs must already satisfy the aging and receipt contracts. Only approved
+    matching events change allocations. An approved unmatch reverses the entire
+    original event, not the accounting entry and not an arbitrary partial amount.
+    """
+    context=('company_id','fiscal_year_id','as_of','fiscal_year_start','currency')
+    if any(before[k]!=after[k] for k in context):
+        raise ValueError('Aging transition scope mismatch')
+    args=dict(action='aging',company_id=before['company_id'],
+        fiscal_year_id=before['fiscal_year_id'],as_of=before['as_of'])
+    check_aging(args,before);check_aging(args,after)
+    old={r['line_id']:r for r in before['lines']}
+    new={r['line_id']:r for r in after['lines']}
+    if set(old)!=set(new) or before['book_balance']!=after['book_balance']:
+        raise ValueError('Accounting perimeter or book balance changed')
+    delta=defaultdict(int);seen=set();approved=0
+    for r in decisions:
+        if (r['request_id'] in seen or r['company_id']!=args['company_id']
+                or r['fiscal_year_id']!=args['fiscal_year_id'] or r['effective_on']!=args['as_of']
+                or r['kind'] not in ('match','unmatch') or r['state'] not in ('approved','rejected')):
+            raise ValueError('Decision transition context mismatch')
+        seen.add(r['request_id'])
+        if r['state']=='rejected':continue
+        approved+=1;amount_cents=amount(r['amount'])
+        for lid,side in ((r['debit_line_id'],'debit'),(r['credit_line_id'],'credit')):
+            row=old.get(lid)
+            if (row is None or row['eligibility']!='eligible' or cents(row[side])<=0
+                    or row['account_id']!=r['account_id'] or row['party_id']!=r['party_id']):
+                raise ValueError('Approved decision line mismatch')
+            delta[lid]+=amount_cents if r['kind']=='match' else -amount_cents
+    stable=ROW-{'allocated','residual','bucket'}
+    for lid,row in old.items():
+        target=new[lid];change=delta[lid]
+        if (any(row[k]!=target[k] for k in stable)
+                or cents(target['allocated'])!=cents(row['allocated'])+change
+                or cents(target['residual'])!=cents(row['residual'])-change):
+            raise ValueError('Unexpected allocation or journal change')
+    return dict(as_of=args['as_of'],fiscal_year_id=args['fiscal_year_id'],
+        decisions_checked=len(decisions),approved_decisions=approved,
+        lines_checked=len(old),lines_changed=sum(v!=0 for v in delta.values()),
+        residual_transition_verified=True,book_balance_unchanged=True,
+        coverage_complete_before=before['coverage_complete'],
+        coverage_complete_after=after['coverage_complete'],production_authorized=False)
+
+
+def _checked_decisions(conn,actions):
+    if any(a['action']!='decide' for a in actions):
+        raise ValueError('Aging verification requires a decision batch')
+    def read(a):
+        return execute_one(conn,dict(action='inspect',company_id=a['company_id'],request_id=a['request_id']))
+    pending=[read(a) for a in actions]
+    scopes={(r['fiscal_year_id'],r['effective_on']) for r in pending}
+    if len(scopes)!=1 or any(r['state']!='submitted' for r in pending):
+        raise ValueError('Pending decisions in a single fiscal year and effective date required')
+    year,day=next(iter(scopes))
+    scope=dict(action='aging',company_id=actions[0]['company_id'],fiscal_year_id=year,as_of=day)
+    # aging_report acquires the existing company transaction lock. Re-read
+    # the pending requests after obtaining it, before changing any decision.
+    before=execute_one(conn,scope)
+    if [read(a) for a in actions]!=pending:raise ValueError('Pending requests changed before decision')
+    receipts=[execute_one(conn,a) for a in actions]
+    stable=RECEIPT-{'state','reviewer_id','decision_reason','decided_at'}
+    if any(any(a[k]!=b[k] for k in stable) for a,b in zip(pending,receipts)):
+        raise ValueError('Decision modified original request')
+    after=execute_one(conn,scope)
+    return receipts,verify_decision_transition(before,after,receipts)
+
+
+def execute_batch(raw,env=None,*,verify_aging=False):
     actions=parse_batch(raw)
     # All requests/decisions share the same physical transaction and company
     # lock. Any SQL or readback error rolls back every new operation in the lot.
     # Existing idempotent requests remain unchanged; decisions are not retried.
     with restricted_connection(env) as conn:
-        receipts=[execute_one(conn,a) for a in actions]
-    return dict(recipe_only=True,production_authorized=False,company_id=actions[0]['company_id'],
+        if verify_aging:receipts,proof=_checked_decisions(conn,actions)
+        else:receipts=[execute_one(conn,a) for a in actions];proof=None
+    result=dict(recipe_only=True,production_authorized=False,company_id=actions[0]['company_id'],
         action=actions[0]['action'],operation_count=len(actions),receipts=receipts)
+    if proof is not None:result['aging_transition']=proof
+    return result
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);p.add_argument('--batch',action='store_true',help='Atomic homogeneous synthetic matching operations');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);p.add_argument('--batch',action='store_true',help='Atomic homogeneous synthetic matching operations');p.add_argument('--verify-aging',action='store_true',help='Check allocation transitions on a homogeneous decision batch with one effective date');a=p.parse_args()
+    if a.verify_aging and not a.batch:p.error('--verify-aging requires --batch')
     try:
         if not a.input.is_file() or a.input.stat().st_size>(MAX_BATCH_BYTES if a.batch else 4096):raise ValueError('Invalid recipe input')
-        load_project_env(ROOT/'.env');r=(execute_batch if a.batch else execute)(a.input.read_text(encoding='utf-8'))
+        load_project_env(ROOT/'.env');raw=a.input.read_text(encoding='utf-8')
+        r=execute_batch(raw,verify_aging=a.verify_aging) if a.batch else execute(raw)
         print(json.dumps({'recipe_only':True,'production_authorized':False,'result':r},ensure_ascii=False));return 0
     except Exception:
         print(json.dumps({'status':'blocked_or_failed','production_authorized':False,'instruction':'Inspect matching request before retry; no automatic retry'}));return 2

@@ -93,6 +93,21 @@ def offline():
     assert m.parse_batch(batch(da,db))==[da,db]
     reject(lambda:m.parse_batch(batch(da,{**db,'decision':'reject'})))
     reject(lambda:m.execute_batch(batch(SAMPLE,second),{}))
+    # Independent before/after proof: no unrelated line or ledger change.
+    before=report();after=deepcopy(before)
+    for row in after['lines']:
+        row['allocated']='6500.00'
+        row['residual']='3500.00' if row['debit']!='0.00' else '500.00'
+    after['summary'][0]['residual_debit']='3500.00'
+    after['summary'][1]['residual_credit']='500.00'
+    decision=dict(request_id='v5match_transition',company_id=before['company_id'],
+        fiscal_year_id=before['fiscal_year_id'],effective_on=before['as_of'],kind='match',
+        state='approved',amount='500.00',account_id=3,party_id=7,debit_line_id=10,credit_line_id=20)
+    assert m.verify_decision_transition(before,after,[decision])['lines_changed']==2
+    assert m.verify_decision_transition(after,before,[dict(decision,kind='unmatch')])['residual_transition_verified']
+    reject(lambda:m.verify_decision_transition(before,after,[dict(decision,amount='499.99')]))
+    reject(lambda:m.verify_decision_transition(before,after,[dict(decision,state='rejected')]))
+    assert m.verify_decision_transition(before,before,[dict(decision,state='rejected')])['lines_changed']==0
     # Independent integer-cent residual scenario; cancellation is dated, not deletion.
     allocs=[('2028-02-20',600000,None),('2028-02-25',300000,'2028-03-01')]
     def active(cut):return sum(v for start,v,end in allocs if start<=cut and (end is None or end>cut))
@@ -207,8 +222,8 @@ def postgres():
         assert one(c,'SELECT debit FROM accounting.journal_line WHERE id=%s',(d1,))==Decimal('10000.0000')
         assert one(c,'SELECT matching_code FROM accounting.journal_line WHERE id=%s',(d1,)) is None
     # Atomic multi-invoice batch: invalid second submission rolls back first.
-    def batch_run(ops,user='author'):
-        return m.execute_batch(json.dumps({'operations':ops}),env(user))
+    def batch_run(ops,user='author',**kw):
+        return m.execute_batch(json.dumps({'operations':ops}),env(user),**kw)
     def decision_obj(req,decision='approve'):
         return dict(action='decide',company_id=co,request_id='v5match_'+req,decision=decision,reason='Synthetic batch review')
     def inspect(req):
@@ -224,13 +239,17 @@ def postgres():
     denied(lambda:batch_run([decision_obj('batch1'),decision_obj('nonexistent')],'reviewer'))
     assert inspect('batch1')['state']=='submitted'
     assert by('2028-02-25')[bd1]['residual']=='6000.00'
-    assert all(x['state']=='approved' for x in batch_run([decision_obj('batch1'),decision_obj('batch2')],'reviewer')['receipts'])
+    checked=batch_run([decision_obj('batch1'),decision_obj('batch2')],'reviewer',verify_aging=True)
+    assert all(x['state']=='approved' for x in checked['receipts'])
+    assert checked['aging_transition']['lines_changed']==3 and checked['aging_transition']['book_balance_unchanged']
     assert all(by('2028-02-25')[i]['residual']=='0.00' for i in (bd1,bd2,bc))
     def undo_obj(req,original):
         return dict(action='unmatch',company_id=co,request_id='v5match_'+req,
             original_request_id='v5match_'+original,effective_on='2028-03-01',reason='Synthetic batch undo')
     assert all(x['state']=='submitted' for x in batch_run([undo_obj('batchundo1','batch1'),undo_obj('batchundo2','batch2')])['receipts'])
-    assert all(x['state']=='approved' for x in batch_run([decision_obj('batchundo1'),decision_obj('batchundo2')],'reviewer')['receipts'])
+    checked=batch_run([decision_obj('batchundo1'),decision_obj('batchundo2')],'reviewer',verify_aging=True)
+    assert all(x['state']=='approved' for x in checked['receipts'])
+    assert checked['aging_transition']['lines_changed']==3 and checked['aging_transition']['residual_transition_verified']
     assert by('2028-02-29')[bc]['residual']=='0.00' and by('2028-03-01')[bc]['residual']=='10000.00'
     # Two individually eligible pending requests exceed the same line together.
     over1=obj('over1',d=bd1,c=bc,amt='4000.00',on='2028-03-01')
