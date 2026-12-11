@@ -30,7 +30,7 @@ def fake(index):
 def main():
     groups = shard.shards()
     assert len(groups) == 7 and all(groups)
-    assert len([p for g in groups for p in g]) == len(PROFILES) == 54
+    assert len([p for g in groups for p in g]) == len(PROFILES) == 55
     assert set(p for g in groups for p in g) == set(PROFILES)
     valid = [fake(i) for i in range(7)]
     assert shard.aggregate(valid, COMMIT)['all_profiles_passed']
@@ -76,7 +76,7 @@ def main():
     assert reception.local_complete(report,scripts,'a'*64)
     assert not reception.local_complete(report,scripts,'b'*64)
     assert not reception.local_complete({**report,'build':'old'},scripts,'a'*64)
-    print('PASS RC11: 54 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.')
+    print('PASS RC11: 55 profile partition, 7 report checks, missing/duplicate/stale evidence refused, secret isolation, current build and manifest gate; fake reports only.')
 
 
 if __name__=='__main__':main()

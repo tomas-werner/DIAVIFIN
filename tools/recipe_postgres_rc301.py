@@ -172,6 +172,7 @@ PROFILES = {
     'db-runtime': (True, (('python', 'tests/test_db_runtime_v4rc10.py'),)),
     'security-admin': (True, (('python', 'tests/test_security_admin_v4rc19.py'),)),
     'group-budget-history': (True, (('python','tests/test_group_budget_schema_v5.py','--postgres'),)),
+    'group-budget-api': (True, (('python','tests/test_group_budget_v5.py','--postgres'),)),
 }
 
 
@@ -403,7 +404,7 @@ def execute_profiles(report,profiles,timeout,base,port,password,td):
                 sql = 'SELECT count(*) FROM pilot_bridge.source_map'
             elif profile == 'db-runtime':
                 sql = 'SELECT count(*) FROM public.pilot_records'
-            elif profile == 'group-budget-history':
+            elif profile in ('group-budget-history','group-budget-api'):
                 sql = "SELECT count(*) FROM public.pilot_group_budget_snapshots s JOIN public.pilot_admin_events a ON a.action='group_budget_snapshot_created' AND a.target=s.scope_key||':'||s.version_no::text||':'||s.receipt_digest AND a.actor_id=s.actor_id WHERE (SELECT count(*) FROM public.pilot_group_budget_snapshots)=2 AND (SELECT count(*) FROM public.pilot_admin_events WHERE action='group_budget_snapshot_created')=2 AND (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE')=20"
             elif profile == 'security-admin':
                 sql = 'SELECT count(*) FROM public.pilot_admin_events'

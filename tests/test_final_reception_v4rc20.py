@@ -37,7 +37,7 @@ def check(reports):
 
 arch = wrap('architecture',dict(build=f.RELEASE,static_checks_passed=True,errors=[],postgresql_executed=False,production_authorized=False))
 reports = [suite('local'),suite('browser'),arch]+[shard(i) for i in range(f.pg.SHARD_COUNT)]
-assert len(p.PROFILES)==54
+assert len(p.PROFILES)==55
 assert p.env_for({},'security-admin',55431,'a'*48,'/tmp')['PGDATABASE']=='diavifin_test_rc19_security'
 assert p.env_for({},'db-runtime',55431,'a'*48,'/tmp')['PGDATABASE']=='diavifin_test_rc10_runtime'
 result = check(reports)
@@ -55,7 +55,7 @@ for i,key,value in [(0,'linux_backup_recipe_included',False),(1,'network_browser
 bad=deepcopy(reports);bad[0]['result']['results'][0]['explicit_skips']=['SKIP unknown'];bad[0]['result']['explicit_skip_count']+=1
 assert not check(bad)['checks']['local']
 assert not check(reports+[None])['checks']['report_set']
-print('PASS: 54 profile coverage, single manifest and commit, complete local/browser/PG evidence, missing/duplicate/stale/failed evidence blocked. Simulated reports only; external gates remain open.')
+print('PASS: 55 profile coverage, single manifest and commit, complete local/browser/PG evidence, missing/duplicate/stale/failed evidence blocked. Simulated reports only; external gates remain open.')
 
 # Public package proof must not be substituted for the full historical release.
 public_reports = deepcopy(reports)

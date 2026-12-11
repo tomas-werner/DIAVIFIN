@@ -18,9 +18,27 @@ from tests.test_records import H,row
 BASE='/api/collab/group-budget'
 
 
-def main():
+def main(postgres=False):
     with tempfile.TemporaryDirectory() as td:
-        os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'group-budget.sqlite3')
+        if postgres:
+            from backend.pg_recipe_url import recipe_url
+            from sqlalchemy import create_engine, inspect, text
+            if os.environ.get('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1':
+                raise ValueError('Explicit isolated PostgreSQL recipe required')
+            pg=os.environ['DIAVIFIN_TEST_DATABASE_URL']
+            u=recipe_url(pg)
+            if u.host not in ('127.0.0.1','localhost','::1') or u.database!='diavifin_test_rc301_group_budget_api':
+                raise ValueError('Dedicated local group budget API recipe database required')
+            probe=create_engine(u,hide_parameters=True)
+            try:
+                with probe.connect() as conn:
+                    name,version,encoding=conn.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding')")).one()
+                    if (name!=u.database or not 160000<=version<170000 or encoding!='UTF8' or inspect(conn).get_table_names(schema='public')):
+                        raise ValueError('Fresh PostgreSQL 16 recipe required')
+            finally:probe.dispose()
+            os.environ['DIAVIFIN_DATABASE_URL']=pg
+        else:
+            os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'group-budget.sqlite3')
         pw='Synthetic-group-budget-1!'
         clients={}
         for login in ('admin','viewer','outsider'):
@@ -117,13 +135,13 @@ def main():
         # additive migration. The operational application does not mount them.
         from backend import group_budget_schema as gs, group_budget_history as gh
         from backend.group_budget_history_api import make_router
-        from sqlalchemy import delete, select
+        from sqlalchemy import delete, insert, select
         scope=sorted([dict(workspace_id=s['workspace_id'],company_id=next(x['company_id'] for x in data['tables']['Members'] if x['workspace_id']==s['workspace_id']),
             budget_scenario_id=s['budget_scenario_id'],forecast_scenario_id=s['forecast_scenario_id'],
             actual_through_period_id=s['actual_through_period_id'],budget_scope=s['budget_scope']) for s in sels],key=lambda x:x['workspace_id'])
         post(dict(members=scope),status=404,path='/intercompany/history')
         with c.engine().begin() as conn:
-            conn.exec_driver_sql('BEGIN IMMEDIATE')
+            if not postgres:conn.exec_driver_sql('BEGIN IMMEDIATE')
             candidate=gs.migrate_candidate(conn)
         table=candidate.tables[gh.TABLE]
         app.include_router(make_router(table))
@@ -161,17 +179,23 @@ def main():
         a.put('/api/collab/admin/workspaces/'+sels[0]['workspace_id']+'/members',headers=H,json={'user_id':clients['outsider'][0],'role':'viewer'}).raise_for_status()
         post(hs,who=o,status=404,path='/intercompany/history')
         post(dict(hs,version_no=1),who=o,status=404,path='/intercompany/load')
-        # A missing head is detected by the independent audit journal.
+        # A missing head is detected by the independent audit journal. Save
+        # the synthetic receipt so physical readback can verify the repaired fixture.
         with c.engine().begin() as conn:
+            removed=dict(conn.execute(select(table).where(table.c.version_no==2)).mappings().one())
             conn.execute(delete(table).where(table.c.version_no==2))
         post(hs,status=503,path='/intercompany/history')
         post(dict(hs,version_no=1),status=503,path='/intercompany/load')
+        with c.engine().begin() as conn:
+            conn.execute(insert(table).values(**removed))
+            assert gh.verify_audit(conn,table,scope)==2
+        assert post(hs,path='/intercompany/history').json()['head_version']==2
         assert [a.get(u).json()['revision'] for u in urls]==before
         a.put('/api/collab/admin/workspaces/'+sels[1]['workspace_id']+'/members/'+clients['viewer'][0]+'/read-policy',
             headers=H,json={'mode':'filtered','approved_only':True,'forms':{'planning.budget_line':['amount']}}).raise_for_status()
         post(q,status=403)
         post(hs,status=403,path='/intercompany/history')
-        print('PASS group budget: aligned dates, partial coverage, comparable variances, exact exports, access and revision gates')
+        print('PASS group budget: aligned dates, partial coverage, exact exports, history access and revision gates; dialect='+c.engine().dialect.name)
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':main('--postgres' in sys.argv)
