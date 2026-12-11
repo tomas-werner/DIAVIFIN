@@ -6,6 +6,7 @@ Debt links are documentary references, not verified remaining principal.
 Opening cash and monthly coverage are explicit operator hypotheses.
 """
 from collections import Counter, defaultdict
+from datetime import timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
@@ -223,6 +224,64 @@ def source(state,cid,body):
     result['digest']=sb.digest(result)
     return result
 
+
+def daily_projection(src,months,opening,minimum):
+    """End-of-day plan from exactly the same eligible flows as monthly totals.
+
+    A confirmed month permits zero on days without planned flows. An unusable
+    month exposes entered amounts only and breaks the balance chain. Same-day
+    receipts and payments are netted together; no intraday ordering is assumed.
+    """
+    by_day=defaultdict(list)
+    for flow in src['flows']:
+        by_day[(flow['period_id'],flow['date'])].append(flow)
+    days=[];balance=opening
+    cutoff=pc.when(src['cutoff'])
+    previous=cutoff
+    for month in months:
+        p=month['period'];start=pc.when(p['start_date']);end=pc.when(p['end_date'])
+        if start!=previous+timedelta(days=1) or end<start:
+            b.fail('Calendrier quotidien non continu.',503)
+        if (end-cutoff).days>366:b.fail('Horizon quotidien superieur a 366 jours.',413)
+        usable=month['coverage_usable']
+        incoming=ZERO;outgoing=ZERO;count=0;blocked=0
+        day=start
+        while day<=end:
+            raw=by_day.pop((p['id'],day.isoformat()),[])
+            valid=[x for x in raw if x['eligible']]
+            inc=entered(Decimal(x['amount']) for x in valid if x['direction']=='incoming')
+            out=entered(Decimal(x['amount']) for x in valid if x['direction']=='outgoing')
+            ci=(inc or ZERO) if usable else None
+            co=(out or ZERO) if usable else None
+            net=ci-co if usable else None
+            begin=balance
+            balance=begin+net if begin is not None and net is not None else None
+            gap=max(ZERO,minimum-balance) if minimum is not None and balance is not None else None
+            n=len(valid);errors=sum(bool(x['issue']) for x in raw)
+            incoming+=inc or ZERO;outgoing+=out or ZERO;count+=n;blocked+=errors
+            days.append(dict(period_id=p['id'],date=day.isoformat(),coverage_usable=usable,
+                planned_incoming_entered=b.fmt(inc),planned_outgoing_entered=b.fmt(out),
+                incoming=b.fmt(ci),outgoing=b.fmt(co),net_cash_flow=b.fmt(net),
+                opening_cash=b.fmt(begin),closing_cash=b.fmt(balance),
+                funding_gap_to_minimum=b.fmt(gap),eligible_flow_count=n,blocked_flow_count=errors))
+            day+=timedelta(days=1)
+        if (b.fmt(balance)!=month['closing_cash'] or count!=month['eligible_flow_count']
+                or blocked!=month['blocked_flow_count']):
+            b.fail('Conservation des flux quotidiens non respectee.',503)
+        if usable and (incoming!=Decimal(month['incoming']) or outgoing!=Decimal(month['outgoing'])):
+            b.fail('Totaux quotidiens et mensuels divergents.',503)
+        previous=end
+    if by_day:b.fail('Flux hors calendrier quotidien.',503)
+    complete=opening is not None and all(m['coverage_usable'] for m in months)
+    points=([(cutoff.isoformat(),opening)]+[(r['date'],Decimal(r['closing_cash'])) for r in days]) if complete else []
+    low_date,low=min(points,key=lambda x:x[1]) if points else (None,None)
+    gap=None if minimum is None or low is None else max(ZERO,minimum-low)
+    first_shortfall=next((dt for dt,value in points if value<minimum),None) if minimum is not None else None
+    return days,dict(daily_trajectory_complete=complete,daily_day_count=len(days),
+        lowest_daily_cash=b.fmt(low),lowest_daily_cash_date=low_date,
+        peak_daily_funding_gap=b.fmt(gap),peak_daily_funding_gap_date=low_date if gap is not None and gap>ZERO else None,
+        first_daily_shortfall_date=first_shortfall)
+
 def calculate(src,body):
     if src['digest']!=body.source_digest:b.fail('Sources modifiees : actualiser le plan.',409)
     if not body.opening_reason.strip():b.fail('Justifier le solde de depart, meme inconnu.')
@@ -265,15 +324,16 @@ def calculate(src,body):
     # Funding measured at cutoff and month ends, not intra-month.
     gaps=([max(ZERO,minimum-opening)]+[Decimal(m['funding_gap_to_minimum']) for m in months]
           if complete and opening is not None and minimum is not None and ending is not None else None)
+    days,daily_metrics=daily_projection(src,months,opening,minimum)
     result=dict(engine=ENGINE,source_digest=src['digest'],cutoff=src['cutoff'],currency='MAD',
         opening_cash=b.fmt(opening),opening_reason=body.opening_reason,minimum_cash=b.fmt(minimum),
-        months=months,metrics=dict(total_incoming=b.fmt(sum((Decimal(m['incoming']) for m in months),ZERO)) if complete else None,
+        months=months,days=days,metrics=dict(total_incoming=b.fmt(sum((Decimal(m['incoming']) for m in months),ZERO)) if complete else None,
             total_outgoing=b.fmt(sum((Decimal(m['outgoing']) for m in months),ZERO)) if complete else None,
             closing_cash=b.fmt(ending),peak_funding_gap=b.fmt(max(gaps)) if gaps is not None else None,
             months_with_usable_coverage=sum(m['coverage_usable'] for m in months),
-            future_month_count=len(months)),coverage_confirmed_by_operator=complete,
+            future_month_count=len(months),**daily_metrics),coverage_confirmed_by_operator=complete,
         cash_balance_certified=False,assumptions_persisted=False,production_authorized=False,
-        note='Simulation de tresorerie : solde initial justifie + encaissements - decaissements. Un mois incomplet interrompt la chaine de soldes. Besoin de financement mesure au cutoff et aux fins de mois, hors tensions intra-mensuelles. Pas de financement automatique, ni conversion du rolling forecast de resultat en flux de tresorerie.')
+        note='Simulation de tresorerie : solde initial justifie + encaissements - decaissements. Un mois incomplet interrompt la chaine de soldes. Besoins de financement distingues : cutoff et fins de mois, puis cutoff et fins de jour selon les dates prevues. Les flux du meme jour sont compenses sans ordre intrajournalier. Le besoin quotidien reste inconnu si la trajectoire est incomplete. Pas de financement automatique, ni conversion du rolling forecast de resultat en flux de tresorerie.')
     result['digest']=sb.digest(result)
     return result
 

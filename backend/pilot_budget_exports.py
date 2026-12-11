@@ -46,11 +46,12 @@ CASH={
     'Source':BASE,
     'Periods':fields('period_id period_label',dates='start_date end_date'),
     'CashMonthly':fields('period_id coverage_reason',money='planned_incoming_entered planned_outgoing_entered incoming outgoing net_cash_flow net_operating net_investing net_financing opening_cash closing_cash funding_gap_to_minimum',integer='blocked_flow_count eligible_flow_count',boolean='coverage_confirmed_by_operator coverage_usable'),
+    'CashDaily':fields('period_id',money='planned_incoming_entered planned_outgoing_entered incoming outgoing net_cash_flow opening_cash closing_cash funding_gap_to_minimum',integer='eligible_flow_count blocked_flow_count',boolean='coverage_usable',dates='date'),
     'CashFlows':fields('flow_id period_id label direction flow_class status party_id invoice_due_id debt_schedule_id issue financing_id',money='amount debt_gross_due',integer='schedule_version',boolean='eligible internal_transfer debt_balance_verified',dates='date debt_due_date'),
     'OpenItems':fields('invoice_id number party_id party direction due_id aging_bucket',money='open explicit_linked_plan remaining_not_explicitly_linked',integer='days_overdue',dates='due_date'),
     'AgingBuckets':fields('direction bucket',money='open explicit_linked_plan remaining_not_explicitly_linked',integer='item_count'),
     'AgingTotals':fields('direction',money='open explicit_linked_plan remaining_not_explicitly_linked overdue unknown_due'),
-    'CashTotals':fields('opening_reason',money='opening_cash minimum_cash total_incoming total_outgoing closing_cash peak_funding_gap',integer='months_with_usable_coverage future_month_count'),
+    'CashTotals':fields('opening_reason',money='opening_cash minimum_cash total_incoming total_outgoing closing_cash peak_funding_gap lowest_daily_cash peak_daily_funding_gap',integer='months_with_usable_coverage future_month_count daily_day_count',boolean='daily_trajectory_complete',dates='lowest_daily_cash_date peak_daily_funding_gap_date first_daily_shortfall_date'),
     'Exclusions':fields('group reason',integer='count')}
 AUX_AMOUNTS='opening_debit_gross opening_credit_gross opening_net movement_debit movement_credit closing_net closing_debit closing_credit'
 AUX={
@@ -72,7 +73,7 @@ AUX_NOTE=('Grand livre de la periode et balance auxiliaire a la date de coupure,
     'separes. Ne pas additionner detail, balance, comparatif et controles. Aucune certification de couverture, '
     'aucun lettrage execute et aucune validation metier supplementaire.')
 BUDGET_REL=['Periods.period_id 1:N BudgetDetail.period_id','BudgetDetail.detail_id 1:N ActualLinks.detail_id','Periods.period_id 1:N MonthlySummary.period_id','Periods.period_id 1:N Exclusions.period_id']
-CASH_REL=['Periods.period_id 1:N CashMonthly.period_id','Periods.period_id 1:N CashFlows.period_id']
+CASH_REL=['Periods.period_id 1:N CashMonthly.period_id','Periods.period_id 1:N CashDaily.period_id','Periods.period_id 1:N CashFlows.period_id']
 BUDGET_NOTE=('Detail signe debit moins credit ; produits en signe economique dans la synthese. '
     'Ecarts sur paires comparables uniquement, positif defavorable. Ne pas additionner detail, '
     'synthese et totaux, ni Horizon et YTD. ActualLinks contient la provenance sans montants. '
@@ -80,7 +81,7 @@ BUDGET_NOTE=('Detail signe debit moins credit ; produits en signe economique dan
 CASH_NOTE=('Flux futurs en MAD. Encours TTC : comparatif, jamais des flux a ajouter. '
     'Ne retenir que les flux eligibles ; virements internes exclus. Restant dette non certifie. '
     'Solde initial et couverture mensuelle declaratifs. Soldes non additifs entre mois. '
-    'Besoin mesure aux bornes mensuelles, pas en cours de mois. Les tables AgingBuckets et AgingTotals sont des syntheses des OpenItems, non additives entre elles et jamais des flux a ajouter.')
+    'Besoin mensuel aux bornes mensuelles et besoin quotidien aux fins de jour, sans ordre intrajournalier. Ne jamais additionner CashDaily, CashMonthly, CashFlows et CashTotals : ils decrivent les memes flux a des grains distincts. Les tables AgingBuckets et AgingTotals sont des syntheses des OpenItems, non additives entre elles et jamais des flux a ajouter.')
 IMPORT_NOTE=('CSV UTF-8 BOM, separateur point-virgule, decimales avec point. Importer via Power Query, '
     'sans detection automatique des types. Codes, identifiants et empreintes en texte ; types du manifeste, '
     'culture en-US pour decimales. Vide = inconnu ou non applicable, pas zero. XLSX : cellules numeriques '
@@ -164,6 +165,7 @@ def cash_dataset(wid,src,report):
         row=pick(m,CASH['CashMonthly'])
         row.update(period_id=p['id'],**{'net_'+k:v for k,v in m['net_by_class'].items()})
         tables['CashMonthly'].append(row)
+    tables['CashDaily']=[pick(r,CASH['CashDaily']) for r in report['days']]
     for flow in src['flows']:
         row=pick(flow,CASH['CashFlows']);row['flow_id']=flow['id'];tables['CashFlows'].append(row)
     tables['OpenItems']=[pick(r,CASH['OpenItems']) for r in src['open_items']]

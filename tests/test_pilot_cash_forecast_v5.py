@@ -60,6 +60,50 @@ class CashTests(unittest.TestCase):
         self.assertEqual(D(r['metrics']['total_incoming']),D('1500.0001'))
         self.assertEqual(D(r['metrics']['peak_funding_gap']),D('249.9999'))
         self.assertFalse(r['cash_balance_certified'])
+    def test_daily_peak_detects_tension_hidden_by_monthly_end(self):
+        state,q=fixture()
+        plan=state['rows']['planning.cash_flow_plan']
+        pay=next(x for x in plan if x['id']=='pay')['values']
+        pay.update(expected_date='2026-04-05',amount='900')
+        src=m.source(state,'co',q);r=calc(src)
+        self.assertEqual(len(r['days']),61)
+        self.assertEqual(D(r['months'][0]['closing_cash']),D('200.0001'))
+        self.assertEqual(D(r['metrics']['peak_funding_gap']),D(0))
+        self.assertEqual(D(r['metrics']['lowest_daily_cash']),D('-800'))
+        self.assertEqual(r['metrics']['lowest_daily_cash_date'],'2026-04-05')
+        self.assertEqual(D(r['metrics']['peak_daily_funding_gap']),D('850'))
+        self.assertEqual(r['metrics']['first_daily_shortfall_date'],'2026-04-05')
+        self.assertEqual(r['metrics']['peak_daily_funding_gap_date'],'2026-04-05')
+        self.assertTrue(r['metrics']['daily_trajectory_complete'])
+        no_flow=r['days'][0]
+        self.assertIsNone(no_flow['planned_incoming_entered'])
+        self.assertEqual(D(no_flow['incoming']),D(0))
+        self.assertEqual(D(r['days'][29]['closing_cash']),D(r['months'][0]['closing_cash']))
+        self.assertEqual(D(r['days'][-1]['closing_cash']),D(r['metrics']['closing_cash']))
+        # Same day: no fictitious payment-before-receipt ordering.
+        pay['expected_date']='2026-04-15'
+        r=calc(m.source(state,'co',q))
+        self.assertEqual(D(r['metrics']['lowest_daily_cash']),D('100'))
+        self.assertEqual(r['metrics']['lowest_daily_cash_date'],'2026-03-31')
+        self.assertEqual(D(r['metrics']['peak_daily_funding_gap']),D(0))
+        self.assertIsNone(r['metrics']['first_daily_shortfall_date'])
+        # Include cutoff as an explicit liquidity observation.
+        src=m.source(state,'co',q);r=calc(src,opening_cash='0')
+        self.assertEqual(r['metrics']['first_daily_shortfall_date'],'2026-03-31')
+        self.assertEqual(D(r['metrics']['peak_daily_funding_gap']),D(50))
+        r=calc(src,minimum_cash=None)
+        self.assertIsNotNone(r['metrics']['lowest_daily_cash'])
+        self.assertIsNone(r['metrics']['peak_daily_funding_gap'])
+    def test_daily_incomplete_month_never_infers_zero(self):
+        state,q=fixture();src=m.source(state,'co',q)
+        r=calc(src,coverage=[dict(period_id='apr',confirmed=False,reason=''),dict(period_id='may',confirmed=True,reason='Reviewed')])
+        self.assertFalse(r['metrics']['daily_trajectory_complete'])
+        self.assertIsNone(r['metrics']['lowest_daily_cash'])
+        self.assertIsNone(r['metrics']['peak_daily_funding_gap'])
+        self.assertIsNone(r['days'][0]['incoming'])
+        self.assertIsNone(r['days'][0]['closing_cash'])
+        self.assertIsNone(r['days'][-1]['closing_cash'])
+        self.assertEqual(D(r['days'][-1]['incoming']),D(0))
     def test_aging_boundaries_and_separate_directions(self):
         day=date(2026,6,30);items=[]
         from datetime import timedelta

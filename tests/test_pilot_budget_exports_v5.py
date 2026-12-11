@@ -58,6 +58,15 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(sum(Decimal(x['open']) for x in d['tables']['AgingBuckets']),Decimal('1200'))
             self.assertEqual(sum(Decimal(x['open']) for x in d['tables']['AgingTotals']),Decimal('1200'))
             self.assertEqual(m['schema']['OpenItems']['days_overdue'],'integer')
+            daily=list(csv.DictReader(io.StringIO(z.read('CashDaily.csv').decode('utf-8-sig')),delimiter=';'))
+            self.assertEqual(len(daily),61)
+            self.assertEqual(Decimal(daily[-1]['closing_cash']),Decimal(r['metrics']['closing_cash']))
+            self.assertEqual(sum(Decimal(x['incoming']) for x in daily),Decimal(r['metrics']['total_incoming']))
+            self.assertEqual(m['schema']['CashDaily']['date'],'date')
+            self.assertEqual(m['schema']['CashTotals']['first_daily_shortfall_date'],'date')
+            self.assertIn('Periods.period_id 1:N CashDaily.period_id',m['relationships'])
+        w=load_workbook(io.BytesIO(ex.xlsx(d)),data_only=True)
+        self.assertIn('CashDaily',w.sheetnames)
         self.assertFalse(d['powerbi_execution_verified'])
     def test_csv_escaping_and_negative_decimal(self):
         rows=[dict(code='0000000001',label='  =1+1',amount='-10.0001',missing=None)]
