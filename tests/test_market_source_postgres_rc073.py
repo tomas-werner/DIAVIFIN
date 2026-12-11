@@ -899,6 +899,163 @@ def main():
     assert successive_snapshot()==before3
     print(f'PASS RC07.3 successive lifecycle: {denied_count} denied operations, exactly one concurrent submission, second approval and rejection rollback, two historical seals verified for third draft, no postings')
 
+    # End-to-end trusted Python orchestration through restricted independent
+    # SQLAlchemy connections. Only the disposable Cloud8 fixture gets these
+    # grants. Neither a browser nor a production login is provisioned.
+    from backend import market_pg_service_rc073 as service
+    from unittest.mock import patch
+    with psycopg.connect(**admin) as c:
+        c.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(service.ROLE)))
+        c.execute(sql.SQL('GRANT USAGE ON SCHEMA market_rc073 TO {}').format(sql.Identifier(service.ROLE)))
+        for signature in service.FUNCTIONS:
+            assert not one(c,"SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=%s::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')",(signature,))
+            if signature!=adapter.FUNCTION:
+                c.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {} TO {}').format(sql.SQL(signature),sql.Identifier(service.ROLE)))
+        for name in names.values():
+            c.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier(service.ROLE),sql.Identifier(name)))
+
+    def backend_call(name,fn,*args,commit=False,isolation='SERIALIZABLE',
+                     no=3,contract=None,scope=None,fail_after=None):
+        request=dict(company_id=co,contract_id=ct if contract is None else contract,
+                     certificate_no=no,actor_id=users.get(name,users['author']))
+        request.update(scope or {})
+        url=URL.create('postgresql+psycopg',username=names[name],password=password,
+                       host='127.0.0.1',port=port,database=env['PGDATABASE'])
+        engine=create_engine(url,poolclass=NullPool,hide_parameters=True,
+                             isolation_level=isolation,connect_args={'connect_timeout':5})
+        try:
+            with engine.connect() as connection:
+                with connection.begin() as tx:
+                    if fail_after is not None:
+                        # Inject a corrupted readback ONLY after executing
+                        # the real SQL mutation; commit the outer transaction
+                        # to prove the service's own savepoint undoes the DML.
+                        original=service._query
+                        injected=[]
+                        def corrupt(conn,statement,params):
+                            value=original(conn,statement,params)
+                            if statement==fail_after:
+                                injected.append(True)
+                                value=deepcopy(value)
+                                value['source_sha256']='0'*64
+                            return value
+                        with patch.object(service,'_query',side_effect=corrupt):
+                            try:
+                                fn(connection,request,*args)
+                            except ValueError:
+                                assert injected==[True]
+                            else:
+                                raise AssertionError('Corrupted post-write receipt accepted')
+                        return 'rolled_back_savepoint'
+                    result=fn(connection,request,*args)
+                    if not commit:
+                        tx.rollback()
+                    return result
+        finally:
+            engine.dispose()
+
+    backend_denials=0
+    def backend_denied(name,fn,*args,code=None,**kwargs):
+        nonlocal backend_denials
+        before=draft_snapshot()
+        try:
+            backend_call(name,fn,*args,commit=True,**kwargs)
+        except DBAPIError as exc:
+            assert code is not None and exc.orig.sqlstate==code,(exc.orig.sqlstate,code)
+        except ValueError:
+            assert code is None
+        else:
+            raise AssertionError('Forbidden backend request accepted')
+        assert draft_snapshot()==before
+        backend_denials+=1
+
+    backend_before=draft_snapshot()
+    bp=backend_call('author',service.preview,'submit')
+    assert bp['source_sha256']==p3['source_sha256']
+    assert bp['workpaper']['report']==report3 and bp['arithmetic_agrees'] is True
+    assert bp['production_authorized'] is False
+    for name in ('reviewer','director','peer','outsider','unmapped'):
+        backend_denied(name,service.preview,'submit',code='42501')
+    backend_denied('author',service.preview,'submit',scope={'actor_id':users['reviewer']})
+    backend_denied('author',service.preview,'submit',scope={'company_id':foreign},code='42501')
+    backend_denied('author',service.preview,'submit',scope={'certificate_no':True})
+    backend_denied('author',service.preview,'submit',isolation='READ COMMITTED')
+    backend_denied('author',service.transition,'0'*64,'submit','Synthetic stale proof')
+    backend_denied('author',service.save_draft,bp['source_sha256'],
+                   change_payload(lambda p:p['lines'][0].update(period_quantity='751')),code='23514')
+    assert draft_snapshot()==backend_before
+
+    edited_payload=change_payload(lambda p:p['lines'][0].update(period_quantity='60'))
+    assert backend_call('author',service.save_draft,bp['source_sha256'],edited_payload,
+                        fail_after=service.SAVE)=='rolled_back_savepoint'
+    assert draft_snapshot()==backend_before
+    edited=backend_call('author',service.save_draft,bp['source_sha256'],edited_payload,commit=True)
+    assert edited['workpaper']['report']['certificates'][-1]['net_to_pay']=='69200.00'
+    backend_denied('author',service.save_draft,bp['source_sha256'],payload3,code='55000')
+    restored=backend_call('author',service.save_draft,edited['receipt']['source_sha256'],payload3,commit=True)
+    assert restored['receipt']['source_sha256']==bp['source_sha256']
+    assert restored['workpaper']['report']==report3 and draft_snapshot()==backend_before
+
+    assert backend_call('author',service.transition,bp['source_sha256'],'submit','Synthetic Python submission',
+                        fail_after=service.TRANSITIONS[False,'submit'])=='rolled_back_savepoint'
+    assert draft_snapshot()==backend_before
+    submitted3=backend_call('author',service.transition,bp['source_sha256'],'submit','Synthetic Python submission',commit=True)
+    assert submitted3['receipt']['state']=='submitted'
+    assert submitted3['workpaper']['report']==report3
+    submitted_snapshot=draft_snapshot()
+    assert len(submitted_snapshot['lifecycle']['seals'])==3
+    assert submitted_snapshot['lifecycle']['seals'][:2]==backend_before['lifecycle']['seals']
+    assert len(submitted_snapshot['lifecycle']['events'])==5
+    backend_denied('author',service.transition,bp['source_sha256'],'submit','Duplicate submission',code='42501')
+    backend_denied('author',service.transition,bp['source_sha256'],'approve','Dual-role self approval',code='42501')
+    rp3=backend_call('reviewer',service.preview,'decide')
+    assert rp3['source_sha256']==bp['source_sha256'] and rp3['workpaper']['report']==report3
+    rejection=backend_call('director',service.transition,rp3['source_sha256'],'reject','Synthetic reasoned rejection')
+    assert rejection['receipt']['state']=='rejected' and draft_snapshot()==submitted_snapshot
+    approval=backend_call('reviewer',service.transition,rp3['source_sha256'],'approve','Synthetic Python approval',commit=True)
+    assert approval['receipt']['state']=='validated' and approval['receipt']['row_version']==3
+    assert approval['production_authorized'] is False
+    terminal3=draft_snapshot()
+    assert [h['state'] for h in terminal3['lifecycle']['headers']]==['validated']*3
+    assert terminal3['lifecycle']['seals']==submitted_snapshot['lifecycle']['seals']
+    assert len(terminal3['lifecycle']['events'])==6 and terminal3['lifecycle']['postings']==0
+    backend_denied('reviewer',service.transition,rp3['source_sha256'],'approve','Duplicate decision',code='42501')
+
+    # A separate synthetic market covers the initial-certificate backend
+    # branches and a committed rejection. Market/BOQ references are created
+    # by the test administrator because their writer is not implemented.
+    with psycopg.connect(**admin) as c:
+        market=one(c,"SELECT jsonb_build_object('project_id',project_id,'party_id',party_id) FROM operations.contract WHERE (company_id,id)=(%s,%s)",(co,ct))
+        initial_contract=one(c,"INSERT INTO operations.contract(company_id,party_id,reference,contract_type,start_date,currency_code,project_id,source_document_id,validation_status) VALUES(%s,%s,'RC073-BACKEND-INITIAL','purchase','2024-01-01','MAD',%s,%s,'validated') RETURNING id",(co,market['party_id'],market['project_id'],doc))
+        c.execute("INSERT INTO market_rc073.item VALUES(%s,%s,'A','Synthetic initial works','m2')",(co,initial_contract))
+        c.execute("INSERT INTO market_rc073.revision(company_id,contract_id,revision_no,effective_on,reference,document_id,state) VALUES(%s,%s,1,'2024-01-01','RC073-BACKEND-R1',%s,'validated')",(co,initial_contract,doc))
+        c.execute("INSERT INTO market_rc073.revision_item VALUES(%s,%s,1,'A',1000,1000,0.2)",(co,initial_contract))
+    initial_payload=dict(period_id=per,measured_on='2024-01-31',reference='RC073-BACKEND-D1',document_id=doc,
+                         physical_fraction=None,lines=[dict(item_code='A',period_quantity='200')],
+                         adjustments=[dict(line_no=1,kind='retention_withheld',advance_no=None,
+                                           amount_ht=None,amount_tax=None,settlement_ttc='10000',
+                                           reason='Synthetic initial retention',document_id=doc)])
+    first=backend_call('author',service.save_draft,None,initial_payload,no=1,contract=initial_contract,commit=True)
+    first_hash=first['receipt']['source_sha256']
+    assert first['receipt']['created'] and first['workpaper']['report']['certificates'][0]['net_to_pay']=='230000.00'
+    first_submit=backend_call('author',service.transition,first_hash,'submit','Synthetic initial Python submission',
+                              no=1,contract=initial_contract,commit=True)
+    assert first_submit['receipt']['state']=='submitted'
+    first_review=backend_call('reviewer',service.preview,'decide',no=1,contract=initial_contract)
+    assert first_review['source_sha256']==first_hash
+    first_reject=backend_call('reviewer',service.transition,first_hash,'reject','Synthetic committed initial rejection',
+                              no=1,contract=initial_contract,commit=True)
+    assert first_reject['receipt']['state']=='rejected' and first_reject['receipt']['row_version']==3
+    with psycopg.connect(**admin) as c:
+        assert c.execute("SELECT state,row_version FROM market_rc073.certificate WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,initial_contract)).fetchone()==('rejected',3)
+        assert c.execute("SELECT action,source_sha256 FROM market_rc073.certificate_event WHERE (company_id,contract_id,certificate_no)=(%s,%s,1) ORDER BY version",(co,initial_contract)).fetchall()==[('submit',first_hash),('reject',first_hash)]
+        assert one(c,'SELECT count(*) FROM accounting.journal_entry WHERE company_id=%s',(co,))==0
+        for name in names.values():
+            c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(service.ROLE),sql.Identifier(name)))
+    assert draft_snapshot()==terminal3
+    print(f'PASS RC07.3 trusted Python service: {backend_denials} denied requests, savepoint rollback after actual writes, third approval, initial committed rejection, no postings')
+
+
 
 
 
