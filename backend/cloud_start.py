@@ -8,6 +8,28 @@ from .project_config import configuration_report, validate_runtime
 from .release import RELEASE
 
 
+def inspect_pilot_target(conn):
+    """Metadata-only diagnostic, aligned with the PostgreSQL bootstrap guard.
+
+    An empty public schema alone is not an empty database. A normalized or
+    authentication database must never appear eligible for pilot bootstrap.
+    """
+    from sqlalchemy import inspect, text
+    if conn.dialect.name!='postgresql':raise ValueError('PostgreSQL target required')
+    if conn.execute(text('SELECT current_schema()')).scalar_one()!='public':
+        return 'incompatible','unexpected_search_path'
+    inspector=inspect(conn)
+    if any(not x.startswith('pg_') for x in set(inspector.get_schema_names())-{'public','information_schema'}):
+        return 'incompatible','separate_non_pilot_schemas'
+    if not inspector.get_table_names(schema='public'):
+        objects=conn.execute(text("SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")).scalar_one()
+        return ('incompatible','nonempty_public_schema') if objects else ('empty','empty_pilot_candidate')
+    from .pilot_transfer import exact_schema
+    try:exact_schema(conn)
+    except (ValueError,RuntimeError):return 'incompatible','pilot_schema_mismatch'
+    return 'compatible','pilot_schema_verified'
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     group=p.add_mutually_exclusive_group()
@@ -18,7 +40,7 @@ def main():
     try:
         loaded=load_project_env()
         from .cloudinary_storage import MirrorError, CloudinaryMirror
-        from sqlalchemy import create_engine, text, inspect
+        from sqlalchemy import create_engine, text
         from sqlalchemy.engine import make_url
         import importlib.util
         port,url,cfg=validate_runtime()
@@ -30,27 +52,23 @@ def main():
             raise ConfigError('Driver psycopg absent : installer backend/requirements-cloud.txt.')
         if cfg and importlib.util.find_spec('cloudinary') is None:
             raise ConfigError('SDK Cloudinary absent : installer backend/requirements-cloud.txt.')
-        result={'release':RELEASE,'database':'postgresql' if pg else 'sqlite','postgresql_connected':False,'cloudinary_configured':bool(cfg),'cloudinary_connected':None,'postgresql_pilot_schema':'not_checked','cloudinary_upload_verified':False,'production_authorized':False}
+        result={'release':RELEASE,'database':'postgresql' if pg else 'sqlite','postgresql_connected':False,'cloudinary_configured':bool(cfg),'cloudinary_connected':None,'postgresql_pilot_schema':'not_checked','postgresql_target_layout':'not_checked','postgresql_read_only_check':False,'cloudinary_upload_verified':False,'production_authorized':False}
         if pg:
             eng=create_engine(url,hide_parameters=True,connect_args={'connect_timeout':5})
             try:
                 with eng.connect() as conn:
+                    if a.check:
+                        conn.execute(text('SET TRANSACTION READ ONLY'))
+                        conn.execute(text("SET LOCAL statement_timeout = '15s'"))
+                        conn.execute(text("SET LOCAL lock_timeout = '3s'"))
+                        result['postgresql_read_only_check']=conn.execute(text("SELECT current_setting('transaction_read_only')")).scalar_one()=='on'
+                        if not result['postgresql_read_only_check']:raise RuntimeError('Read-only diagnostic required.')
                     db, schema, ver, encoding=conn.execute(text("SELECT current_database(),current_schema(),current_setting('server_version_num')::int,current_setting('server_encoding')")).one()
                     if db!=make_url(url).database or schema!='public' or ver<140000 or encoding!='UTF8':
                         raise RuntimeError('Recette PostgreSQL incompatible.')
                     result['postgresql_connected']=True
                     if a.check:
-                        from .pilot_transfer import exact_schema
-                        present=set(inspect(conn).get_table_names(schema='public'))
-                        if not present:
-                            objects=conn.execute(text("SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")).scalar_one()
-                            result['postgresql_pilot_schema']='incompatible' if objects else 'empty'
-                        else:
-                            try:
-                                exact_schema(conn)
-                                result['postgresql_pilot_schema']='compatible'
-                            except (ValueError,RuntimeError):
-                                result['postgresql_pilot_schema']='incompatible'
+                        result['postgresql_pilot_schema'],result['postgresql_target_layout']=inspect_pilot_target(conn)
 
             finally:eng.dispose()
         if a.check:
