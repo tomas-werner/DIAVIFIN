@@ -685,6 +685,16 @@ def budget_commitments_page(workspace_id: str, user=Depends(require_user)):
         c.indexed_read(conn, workspace_id, user)
     return FileResponse(ROOT/'frontend'/'budget_commitments.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
+from backend.pilot_cost_price import router as pilot_cost_price_router
+app.include_router(pilot_cost_price_router)
+
+@app.get('/workspace/{workspace_id}/cost-price', include_in_schema=False)
+def pilot_cost_price_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'cost_price.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
 from backend.budget_revision import router as budget_revision_router
 app.include_router(budget_revision_router)
 
