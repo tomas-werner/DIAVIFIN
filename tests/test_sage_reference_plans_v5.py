@@ -92,5 +92,30 @@ class ReferencePlanTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             ic.reference_plan_workbook(records,'company-b','accounts')
 
+class ExplicitGroupingTests(unittest.TestCase):
+    def test_prefix_requires_real_parent_link(self):
+        from backend import account_code_policy as p
+        def account(rid,code,**kw):
+            return (p.ACCOUNT,dict(id=rid,company='co',year='',values=dict(code=code,active=True,**kw)))
+        records={'short':account('short','61110000'),'leaf':account('leaf','6111000000')}
+        report=p.inspect(records,'co',10,10)
+        self.assertFalse(report['compatible'])
+        self.assertEqual(report['issues_by_reason'],{'group_without_explicit_child':1})
+        records['leaf']=account('leaf','6111000000',parent_id='short')
+        self.assertTrue(p.inspect(records,'co',10,10)['compatible'])
+        records['line']=(l.LINE,dict(id='line',company='co',year='fy',values=dict(account_id='short')))
+        self.assertFalse(p.inspect(records,'co',10,10)['compatible'])
+    def test_independent_lengths_and_leading_zero(self):
+        from backend import account_code_policy as p
+        self.assertTrue(p.exact('0000000001',10))
+        self.assertFalse(p.exact('00000001',10))
+        self.assertFalse(p.exact(1234567890,10))
+        self.assertFalse(p.exact('１２３４５６７８９０',10))
+        records={
+            'a':(p.ACCOUNT,dict(id='a',company='co',year='',values=dict(code='44110000',active=True))),
+            't':(p.PARTY,dict(id='t',company='co',year='',values=dict(code='0000000001',account_id='a')))}
+        self.assertTrue(p.inspect(records,'co',8,10)['compatible'])
+        self.assertFalse(p.inspect(records,'co',10,10)['compatible'])
+
 if __name__ == '__main__':
     unittest.main()

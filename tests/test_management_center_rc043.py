@@ -36,6 +36,7 @@ def main():
     for dest in expected_windows:
         check('authorized destination '+dest,e.get('/workspace/'+wid+'/'+dest).status_code==200)
         check('outsider destination '+dest,o.get('/workspace/'+wid+'/'+dest).status_code==404)
+        check('anonymous destination '+dest,anon.get('/workspace/'+wid+'/'+dest).status_code==401)
     check('no write route',e.post(api,headers=H,json={}).status_code==405)
     get({'scenario_id':'budget26'},status=422);check('paired filters',True)
     get({'scenario_id':'budget26','period_id':'period'},status=422);check('revision required',True)

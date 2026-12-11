@@ -71,6 +71,16 @@ def inspect(records,cid,g,t):
     codes=sorted(set(valid.values()))
     prefixes={a for a,z in zip(codes,codes[1:]) if z.startswith(a)}
     groups={rid for rid,code in valid.items() if code in prefixes}
+    # A numeric prefix is non-postable under the ledger rules, but this
+    # alone must never turn a mistyped short posting account into a valid
+    # grouping. Require an explicit valid child-to-parent relation.
+    explicit_groups=set()
+    for rid,child in accounts.items():
+        pid=l.val(child,'parent_id')
+        if isinstance(pid,str) and pid in valid and rid in valid:
+            parent,leaf=valid[pid],valid[rid]
+            if len(parent)<len(leaf) and leaf.startswith(parent):
+                explicit_groups.add(pid)
     duplicates=Counter(valid.values())
     for rid,r in accounts.items():
         v=l.val(r,'code');group=rid in groups
@@ -79,6 +89,7 @@ def inspect(records,cid,g,t):
             issue(ACCOUNT,r,'general_non_ascii_or_non_text')
         else:
             if duplicates[v]>1:issue(ACCOUNT,r,'general_duplicate')
+            if group and rid not in explicit_groups:issue(ACCOUNT,r,'group_without_explicit_child')
             if group and len(v)>=g or not group and len(v)!=g:
                 issue(ACCOUNT,r,'general_group_length' if group else 'general_leaf_length')
             if v[0] not in '12345678' or l.val(r,'account_class') not in (None,'',v[0]):

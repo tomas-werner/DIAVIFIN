@@ -382,6 +382,13 @@ def main():
         st=copy.deepcopy(raw['state']);st['rows']['operations.party'].append(row('newtier',dict(code='0000000002',legal_name='Missing account',is_supplier=True),'co2'));try_state(st,422)
         st=copy.deepcopy(raw['state']);st['rows'][ap.FORM][0]['values']['party_length']=8;try_state(st,409,who=a)
         st=copy.deepcopy(raw['state']);st['rows']['accounting.account'].append(row('new',dict(code='6111000001',name='Valid',account_class='6',nature='expense',active=True),'co2'));try_state(st,200)
+        # A real explicitly linked grouping may be created atomically with a
+        # compliant leaf. A coincidental shorter prefix alone is rejected.
+        raw=a.get(u2).json();st=copy.deepcopy(raw['state'])
+        st['rows']['accounting.account'].extend([
+            row('expense-group',dict(code='62',name='Expense group',account_class='6',active=True),'co2'),
+            row('expense-leaf',dict(code='6211000000',name='Expense leaf',account_class='6',nature='expense',active=True,parent_id='expense-group'),'co2')])
+        try_state(st,200)
         assert a.get(u2+'/account-code-policy').json()['policy']==saved
         assert a.get(url+'/account-code-policy').json()['policy'] is None
         print('PASS actual pilot API, exports, atomic budget approval, historical receipt, independent revision and scoped account code policy', 'PostgreSQL' if pg else 'SQLite')

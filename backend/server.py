@@ -526,8 +526,11 @@ from backend.real_estate import router as estate_router
 app.include_router(estate_router)
 
 @app.get('/workspace/{workspace_id}/real-estate')
-def real_estate_page(workspace_id: str):
-    return FileResponse(ROOT/'frontend'/'real_estate.html', media_type='text/html; charset=utf-8')
+def real_estate_page(workspace_id:str,user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn,workspace_id,user)
+    return FileResponse(ROOT/'frontend'/'real_estate.html',media_type='text/html; charset=utf-8',headers={'Cache-Control':'no-store'})
 
 from backend.finance_center import router as finance_center_router
 app.include_router(finance_center_router)
@@ -573,8 +576,11 @@ from backend.accounting_ledger import router as ledger_router
 app.include_router(ledger_router)
 
 @app.get('/workspace/{workspace_id}/accounting-ledger')
-def ledger_page(workspace_id:str):
-    return FileResponse(ROOT/'frontend'/'accounting_ledger.html', media_type='text/html; charset=utf-8')
+def ledger_page(workspace_id:str,user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn,workspace_id,user)
+    return FileResponse(ROOT/'frontend'/'accounting_ledger.html',media_type='text/html; charset=utf-8',headers={'Cache-Control':'no-store'})
 
 from backend.ledger_bridge import router as ledger_projection_router
 app.include_router(ledger_projection_router)
@@ -657,16 +663,22 @@ from backend.fpa_review import router as fpa_review_router
 app.include_router(fpa_review_router)
 
 @app.get("/workspace/{workspace_id}/fpa-review",include_in_schema=False)
-def fpa_review_page(workspace_id:str):
-    return FileResponse(ROOT/"frontend"/"fpa_review.html",media_type="text/html; charset=utf-8")
+def fpa_review_page(workspace_id:str,user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn,workspace_id,user)
+    return FileResponse(ROOT/'frontend'/'fpa_review.html',media_type='text/html; charset=utf-8',headers={'Cache-Control':'no-store'})
 
 
 from backend.analytic_budget import router as analytic_budget_router
 app.include_router(analytic_budget_router)
 
 @app.get("/workspace/{workspace_id}/analytic-budget",include_in_schema=False)
-def analytic_budget_page(workspace_id:str):
-    return FileResponse(ROOT/"frontend"/"analytic_budget.html",media_type="text/html; charset=utf-8")
+def analytic_budget_page(workspace_id:str,user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.access(conn,workspace_id,user)
+    return FileResponse(ROOT/'frontend'/'analytic_budget.html',media_type='text/html; charset=utf-8',headers={'Cache-Control':'no-store'})
 
 
 from backend.budget_builder import router as budget_builder_router

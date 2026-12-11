@@ -31,7 +31,7 @@ def main():
             pg.locator(selector).click();dest=pg.evaluate('window.chosen');assert dest;load(dest);return dest
         load('/collaboration');check('portal navigation',follow('a[href="'+path+'"]')==path);pg.wait_for_selector('#content',state='visible')
         expected_windows=["budget-dashboard","budget-approval","budget-commitments","cost-price","cash-forecast","budget-workbench","budget-builder","analytic-budget","accounting-ledger","real-estate","fpa-review","accounting-center","commercial-center"]
-        check('six registers and complete window inventory',pg.locator('#registers a').count()==6 and pg.locator('#windows a').evaluate_all("(nodes)=>nodes.map(n=>n.getAttribute('href'))")==[root+'/'+dest for dest in expected_windows])
+        check('six registers and complete window inventory',pg.locator('#registers a').count()==6 and pg.locator('#windows a').evaluate_all("(nodes)=>nodes.map(n=>n.getAttribute('href'))")==[root+'/'+dest+('?view=analytic' if dest=='accounting-ledger' else '') for dest in expected_windows])
         check('no automatic calculation',pg.locator('#result').is_hidden() and pg.locator('#calculate').is_disabled())
         check('project drilldown','form=core.project' in pg.locator('#registers a').first.get_attribute('href'))
         check('market and progress independent',pg.locator('#registers a[href*="operations.contract"]').count()==1 and pg.locator('#registers a[href*="sector.project_progress"]').count()==1)
