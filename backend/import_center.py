@@ -25,7 +25,7 @@ from .commercial_import import INV, LINE, DUE, PAY, plan_commercial, validate_cr
 from . import asset_import
 from . import source_formats as sources, scan_transcription as scans
 
-PERMANENT_IMPORT_FORMS = {'operations.party', asset_import.ASSET}
+PERMANENT_IMPORT_FORMS = {'accounting.account', 'operations.party', asset_import.ASSET}
 PERIOD_IMPORT_KINDS = {'bank', 'invoices', 'payments', 'asset_movements'}
 ASSET_IMPORT_KINDS = {'assets', 'asset_movements'}
 
@@ -37,6 +37,7 @@ PARTY = 'operations.party'
 BANK = 'treasury.bank_account'
 STATEMENT = 'treasury.bank_statement'
 TRANSACTION = 'treasury.bank_transaction'
+ACCOUNT_HEADER = ('code', 'name', 'account_class', 'nature', 'expected_side', 'auxiliary_type', 'active')
 PARTY_HEADER = ('code', 'legal_name', 'is_customer', 'is_supplier', 'ice', 'account_code')
 BANK_HEADER = ('operation_date', 'value_date', 'original_label', 'bank_reference', 'cheque_number', 'debit', 'credit', 'reported_balance', 'party_code')
 MAX_ROWS = 2000
@@ -45,7 +46,7 @@ MAX_BYTES = 750000
 
 class Preview(ledger.StrictModel):
     revision: StrictInt = Field(ge=0, le=2147483646)
-    kind: Literal['parties', 'bank', 'invoices', 'payments', 'assets', 'asset_movements']
+    kind: Literal['accounts', 'sage_parties', 'parties', 'bank', 'invoices', 'payments', 'assets', 'asset_movements']
     year_id: StrictStr = Field(min_length=1, max_length=128)
     source_reference: StrictStr = Field(min_length=1, max_length=250)
     csv_text: StrictStr = Field(min_length=1, max_length=MAX_BYTES)
@@ -140,6 +141,49 @@ def context(records, cid, request):
     return company, fy, start, end
 
 
+def ten_digit_code(value, line, field='Compte'):
+    if not isinstance(value, str) or re.fullmatch(r'[0-9]{10}', value) is None:
+        fail(f'{field} : exactement 10 chiffres requis, ligne {line}.')
+    return value
+
+
+def account_plan(records, cid, request):
+    """Explicit, additive general-account import; no silent renumbering."""
+    if any((request.period_id, request.bank_account_id, request.start_date,
+            request.end_date, request.opening_balance, request.closing_balance)):
+        fail('Les paramètres bancaires ne concernent pas le plan comptable.')
+    planned, seen = [], set()
+    for line, v in parse_csv(request.csv_text, ACCOUNT_HEADER):
+        code = ten_digit_code(v['code'], line, 'Compte général')
+        cls, nature = v['account_class'], v['nature']
+        side, auxiliary = v['expected_side'] or None, v['auxiliary_type'] or None
+        if code in seen:
+            fail(f'Compte général dupliqué, ligne {line}.')
+        seen.add(code)
+        if cls != code[0] or cls not in '12345678' or nature not in ('asset','liability','equity','expense','income','other'):
+            fail(f'Classe ou nature du compte incompatible, ligne {line}.')
+        if side not in (None,'debit','credit','mixed') or auxiliary not in (None,'customer','supplier','other'):
+            fail(f'Sens ou type auxiliaire invalide, ligne {line}.')
+        values = dict(code=code, name=text(v['name'], 160), account_class=cls,
+                      nature=nature, active=boolean(v['active']), source_type='import')
+        if side:
+            values['expected_side'] = side
+        if auxiliary:
+            values['auxiliary_type'] = auxiliary
+        old = by_code(records, ledger.ACCOUNT, cid, code, allow_missing=True)
+        if old:
+            prior = old['values']
+            current = {k: prior.get(k) for k in ('code','name','account_class','nature','expected_side','auxiliary_type')}
+            current.update(active=ledger.truth(prior.get('active')))
+            current['expected_side'] = current['expected_side'] or None
+            current['auxiliary_type'] = current['auxiliary_type'] or None
+            if current != {k: values.get(k) for k in current} or old.get('year') not in ('', None):
+                fail(f'Compte général existant divergent, ligne {line}. Aucun écrasement automatique.', 409)
+        planned.append(dict(source_line=line, form=ledger.ACCOUNT, values=values,
+                            action='match' if old else 'create', existing_id=old['id'] if old else None))
+    return planned, None
+
+
 def party_plan(records, cid, request):
     if any((request.period_id, request.bank_account_id, request.start_date, request.end_date,
             request.opening_balance, request.closing_balance)):
@@ -148,6 +192,11 @@ def party_plan(records, cid, request):
     seen = set()
     for line, v in parse_csv(request.csv_text, PARTY_HEADER):
         code = text(v['code'], 80)
+        if request.kind == 'sage_parties':
+            ten_digit_code(code, line, 'Compte tiers')
+            ten_digit_code(v['account_code'], line, 'Compte général de rattachement')
+            if v['ice'] and re.fullmatch(r'[0-9]{15}', v['ice']) is None:
+                fail(f'ICE sur 15 chiffres requis, ligne {line}.')
         if code.casefold() in seen:
             fail(f'Code tiers duplique, ligne {line}.')
         seen.add(code.casefold())
@@ -161,6 +210,8 @@ def party_plan(records, cid, request):
             account = by_code(records, ledger.ACCOUNT, cid, text(v['account_code'], 16))
             if str(ledger.val(account, 'active')).lower() in ('false', '0'):
                 fail(f'Compte inactif, ligne {line}.')
+            if request.kind == 'sage_parties' and (not ledger.truth(ledger.val(account, 'active')) or account.get('year') not in (None, '')):
+                fail(f'Compte général actif et permanent requis, ligne {line}.')
         values = dict(code=code, legal_name=name, is_customer=customer, is_supplier=supplier,
                       ice=ice, source_type='import')
         if account:
@@ -261,7 +312,9 @@ def plan(records, cid, request, source=None):
             if (m['source_sha256'] == source_hash or m['source_reference'] == request.source_reference
                     or day(historic['start_date']) <= day(request.end_date) and day(historic['end_date']) >= day(request.start_date)):
                 fail('Un recu historique couvre deja cette source ou cet intervalle bancaire.', 409)
-    if request.kind == 'parties':
+    if request.kind == 'accounts':
+        rows, statement = account_plan(records, cid, request)
+    elif request.kind in ('parties', 'sage_parties'):
         rows, statement = party_plan(records, cid, request)
     elif request.kind == 'bank':
         rows, statement = bank_plan(records, cid, request, company, fy, start, end)
@@ -299,7 +352,7 @@ def verify_receipts(records):
             if form != BATCH or not marker(row):
                 continue
             m = json.loads(ledger.val(row, 'mapping'))
-            allowed = {'parties': {PARTY}, 'bank': {STATEMENT, TRANSACTION},
+            allowed = {'accounts': {ledger.ACCOUNT}, 'sage_parties': {PARTY}, 'parties': {PARTY}, 'bank': {STATEMENT, TRANSACTION},
                        'invoices': {INV, LINE, DUE}, 'payments': {PAY},
                        'assets': {asset_import.ASSET}, 'asset_movements': {asset_import.MOVEMENT}}[m['kind']]
             if (m['engine'] != ENGINE or ledger.val(row, 'target_code') != TARGET
@@ -358,7 +411,7 @@ def verify_receipts(records):
             if (type(m['matched']) is not int or m['matched'] < 0 or n < 1 or ledger.val(row, 'row_count') != n + m['matched']
                 or (m['kind'] == 'bank' and (m['matched'] or sum(x['form'] == STATEMENT for x in m['created'].values()) != 1))):
                 raise ValueError('invalid count')
-            if m['kind'] != 'parties' and m['matched']:
+            if m['kind'] not in ('accounts', 'sage_parties', 'parties') and m['matched']:
                 raise ValueError('invalid commercial count')
             if m['kind'] == 'invoices':
                 counts = Counter(x['form'] for x in m['created'].values())
@@ -409,11 +462,11 @@ def options(wid: str, user=Depends(c.require_user)):
 
 
 class SourceInspect(sources.SourceSelection):
-    kind: Literal['parties', 'bank', 'invoices', 'payments', 'assets', 'asset_movements']
+    kind: Literal['accounts', 'sage_parties', 'parties', 'bank', 'invoices', 'payments', 'assets', 'asset_movements']
 
 
 class SourceConvert(sources.SourceFile):
-    kind: Literal['parties', 'bank', 'invoices', 'payments', 'assets', 'asset_movements']
+    kind: Literal['accounts', 'sage_parties', 'parties', 'bank', 'invoices', 'payments', 'assets', 'asset_movements']
 
 
 @router.post('/workspaces/{wid}/import-center/source/inspect', dependencies=[Depends(c.write_guard)])

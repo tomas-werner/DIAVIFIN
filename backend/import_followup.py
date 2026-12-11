@@ -13,7 +13,7 @@ from .release import RELEASE
 router = APIRouter(prefix='/api/collab', tags=['import-followup'])
 
 # These are capabilities, not claims that a given dossier's data are eligible.
-CENTER_FORMS = frozenset({ic.PARTY, ic.STATEMENT, ic.TRANSACTION, ic.INV, ic.LINE, ic.DUE,
+CENTER_FORMS = frozenset({ledger.ACCOUNT, ic.PARTY, ic.STATEMENT, ic.TRANSACTION, ic.INV, ic.LINE, ic.DUE,
                           ic.PAY, ic.asset_import.ASSET, ic.asset_import.MOVEMENT})
 SAGE_FORMS = frozenset({ledger.ACCOUNT, ledger.JOURNAL, ledger.ENTRY, ledger.LINE,
                         'accounting.balance_snapshot', 'accounting.balance_line'})

@@ -27,6 +27,8 @@ IDENTIFIERS = {'cheque_number', 'ice', 'bank_reference', 'payment_reference', 'i
 DATES = {'operation_date', 'value_date', 'invoice_date', 'due_date', 'payment_date',
          'acquisition_date', 'commissioning_date', 'movement_date'}
 OPTIONAL = {
+    'accounts': {'expected_side', 'auxiliary_type'},
+    'sage_parties': {'ice'},
     'parties': {'ice', 'account_code'},
     'bank': {'value_date', 'bank_reference', 'cheque_number', 'reported_balance', 'party_code'},
     'invoices': {'account_code'}, 'payments': {'cheque_number'},
@@ -56,10 +58,10 @@ class SourceFile(SourceSelection):
 
 
 def header_for(kind):
-    from .import_center import PARTY_HEADER, BANK_HEADER
+    from .import_center import ACCOUNT_HEADER, PARTY_HEADER, BANK_HEADER
     from .commercial_import import INVOICE_HEADER, PAYMENT_HEADER
     from .asset_import import ASSET_HEADER, MOVEMENT_HEADER
-    headers = dict(parties=PARTY_HEADER, bank=BANK_HEADER, invoices=INVOICE_HEADER,
+    headers = dict(accounts=ACCOUNT_HEADER, sage_parties=PARTY_HEADER, parties=PARTY_HEADER, bank=BANK_HEADER, invoices=INVOICE_HEADER,
                    payments=PAYMENT_HEADER, assets=ASSET_HEADER, asset_movements=MOVEMENT_HEADER)
     if kind not in headers:
         fail('Type de lot inconnu.')
@@ -93,6 +95,10 @@ def suggest_mapping(columns, header, kind):
         aliases = {column_key(field)}
         if kind == 'bank':
             aliases.update(BANK_ALIASES.get(field, ()))
+        elif kind == 'accounts':
+            aliases.update({'code': ('cg num', 'numero compte general'), 'name': ('cg intitule', 'intitule')}.get(field, ()))
+        elif kind == 'sage_parties':
+            aliases.update({'code': ('ct num', 'numero compte tiers'), 'legal_name': ('ct intitule', 'intitule'), 'account_code': ('cg num', 'compte general')}.get(field, ()))
         matches = [i for i, key in enumerate(keys, 1) if key in aliases]
         if len(matches) == 1:
             candidates[field] = matches[0]
@@ -161,7 +167,7 @@ def cell_text(cell, field):
     if cell.data_type in ('f','e'):
         fail('Formule ou erreur Excel dans une cellule utilisee : '+cell.coordinate)
     if isinstance(value, bool):
-        if field not in ('is_customer','is_supplier'):
+        if field not in ('is_customer','is_supplier','active'):
             fail('Booleen Excel inattendu : '+cell.coordinate)
         return '1' if value else '0'
     if isinstance(value, datetime):
@@ -335,6 +341,8 @@ def prepare(selection,kind,convert=False):
             index=mapping[field]-1
             cell=row[index] if index<len(row) else None
             v=(cell_text(cell,field) if cell is not None else '') if fmt=='xlsx' else str(cell or '').strip()
+            if kind in ('accounts','sage_parties') and field in ('code','account_code') and re.fullmatch(r'[0-9]{10}', v) is None:
+                fail(f'Compte sur 10 chiffres requis : ligne {pos}. Vérifier les zéros initiaux dans Excel.')
             if field in DATES and re.fullmatch(r'\d{2}/\d{2}/\d{4}',v):
                 try:
                     v=datetime.strptime(v,'%d/%m/%Y').date().isoformat()

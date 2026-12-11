@@ -16,6 +16,17 @@ La longueur générale et la longueur tiers sont deux paramètres indépendants 
 
 Pour les nouveaux comptes imputables créés manuellement : contrôler le format numérique ASCII et la longueur paramétrée côté serveur ; reproduire le contrôle dans l'interface sans remplacer le contrôle serveur. Les imports conservent les codes source et signalent les écarts en prévisualisation : ne pas valider un écart non résolu, ne pas supprimer de données. Les codes historiques incompatibles nécessitent une décision de mapping explicite, sans écrasement.
 
+## Parcours de reprise des plans — profil MPI
+
+Deux types de lots dédiés sont ajoutés au centre d'importation. Importer d'abord le plan général, puis le plan tiers, avec aperçu et reçu immuable du parcours existant.
+
+- Plan général : `code;name;account_class;nature;expected_side;auxiliary_type;active`.
+- Plan tiers : `code;legal_name;is_customer;is_supplier;ice;account_code`.
+- Les codes et références sont des chaînes de dix chiffres pour ces parcours. Le compte général de rattachement doit exister, être permanent et actif dans la société. Les imports historiques génériques restent disponibles sans conversion silencieuse.
+- Les données réelles ne sont pas incluses dans le dépôt. L'extraction du plan tiers réel reste nécessaire : ne jamais déduire le numéro de tiers d'un intitulé ou d'une écriture.
+- Limite : `operations.party` exige une qualité client et/ou fournisseur et ne possède qu'un seul rattachement comptable. Les autres catégories et les rattachements multiples nécessitent une extension du modèle.
+- Ces lots reprennent le registre pilote existant, non une nouvelle source maître PostgreSQL. Pas d'activation de contrainte globale ni de migration de données. Le format CSV normalisé est propre à DIAVIFIN ; la compatibilité des exports natifs Sage doit encore être recettée.
+
 ## Diagnostic préalable non destructif
 
 Exécuter en lecture seule sur le dossier de recette, jamais comme migration. Les résultats sont agrégés et n'exposent pas de numéros réels.
