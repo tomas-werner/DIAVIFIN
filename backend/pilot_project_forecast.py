@@ -6,11 +6,12 @@ No stock valuation, certified margin, approval, posting or production change.
 """
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated, Literal
-from pydantic import Field, StrictStr, StrictBool
+from pydantic import Field, StrictStr, StrictBool, StrictInt
 from fastapi import APIRouter, Depends, Request, Response
 from . import pilot_cost_price as cost, budget_builder as b, statement_builder as sb
 from . import budget_commitments as bc, budget_commitment_reconciliation as cr
 from . import budget_reconciliation_store as rs, collaboration as c, planning_controls as pc
+from . import project_forecast_store as store
 
 Money=Annotated[StrictStr,Field(pattern=r'^[0-9]{1,12}(\.[0-9]{1,2})?$',max_length=15)]
 Reason=Annotated[StrictStr,Field(min_length=1,max_length=500)]
@@ -132,7 +133,8 @@ def source(state,cid,body):
     if any(comm['excluded_contracts'].values()):issues.append('excluded_contracts_review')
     if any(src['excluded_sources'].values()):issues.append('excluded_sources_review')
     result=dict(engine='diavifin.project-forecast.pilot.v1',revision=q.revision,
-        company_id=cid,project_id=q.project_id,scenario_id=q.scenario_id,start=src['start'],
+        company_id=cid,project_id=q.project_id,scenario_id=q.scenario_id,year_id=src['year_id'],
+        cutoff_period_id=q.cutoff_period_id,start=src['start'],
         cutoff=src['cutoff'],horizon_end=comm['horizon_end'],currency='MAD',
         actual_selected_cost=actual['project_cost'],cost_report_digest=actual['digest'],
         cost_source_digest=src['digest'],commitment_source_digest=comm['digest'],
@@ -272,3 +274,61 @@ def forecast_compute(wid:str,body:Forecast,request:Request,response:Response,use
         c.ensure_record_index(conn,sp)
         response.headers['Cache-Control']='no-store'
         return calculate(source(state,sp['company_id'],body),body)
+
+
+class ForecastSave(b.StrictBody):
+    forecast:Forecast
+    expected_version:StrictInt=Field(ge=0,le=store.MAX_VERSIONS)
+    preview_digest:cost.HASH
+
+class ForecastLoad(cost.Selection):
+    version_no:StrictInt=Field(ge=1,le=store.MAX_VERSIONS)
+
+class ForecastCompare(cost.Selection):
+    base_version:StrictInt=Field(ge=1,le=store.MAX_VERSIONS)
+    target_version:StrictInt=Field(ge=1,le=store.MAX_VERSIONS)
+
+
+@router.post('/workspaces/{wid}/cost-price/forecast/save',dependencies=[Depends(c.write_guard)])
+def forecast_save(wid:str,body:ForecastSave,request:Request,response:Response,user=Depends(c.require_user)):
+    q=body.forecast
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,q.cost_request.revision)
+        if role not in ('editor','reviewer'):b.fail('Lecture seule.',403)
+        c.ensure_record_index(conn,sp)
+        src=source(state,sp['company_id'],q)
+        result=calculate(src,q)
+        row,receipt=store.create(state,src,q.model_dump(),result,body.expected_version,body.preview_digest,user['id'],c.record_map(state))
+        committed=c.commit_workspace(conn,sp,role,user,state,server_project_forecast_id=row['id'])
+        response.headers['Cache-Control']='no-store'
+        return dict(receipt=receipt,revision=committed['revision'],production_authorized=False)
+
+
+def historical_context(conn,wid,user,request,body):
+    sp,_,state=b._space(conn,wid,user,request,body.revision)
+    c.ensure_record_index(conn,sp)
+    return c.record_map(state),store.scope(sp['company_id'],body.scenario_id,body.project_id,body.cutoff_period_id)
+
+
+@router.post('/workspaces/{wid}/cost-price/forecast/history',dependencies=[Depends(c.write_guard)])
+def forecast_history(wid:str,body:cost.Selection,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=historical_context(conn,wid,user,request,body)
+        response.headers['Cache-Control']='no-store'
+        return store.history(records,key)
+
+
+@router.post('/workspaces/{wid}/cost-price/forecast/load',dependencies=[Depends(c.write_guard)])
+def forecast_load(wid:str,body:ForecastLoad,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=historical_context(conn,wid,user,request,body)
+        response.headers['Cache-Control']='no-store'
+        return store.load(records,key,body.version_no)
+
+
+@router.post('/workspaces/{wid}/cost-price/forecast/compare',dependencies=[Depends(c.write_guard)])
+def forecast_compare(wid:str,body:ForecastCompare,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=historical_context(conn,wid,user,request,body)
+        response.headers['Cache-Control']='no-store'
+        return store.compare(records,key,body.base_version,body.target_version)

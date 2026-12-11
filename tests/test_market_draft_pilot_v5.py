@@ -227,6 +227,50 @@ def main():
         assert forecast_result['metrics']['remaining_cost']=='100000.00'
         cost_post('/forecast/source',fq,who=o,status=404)
         cost_post('/forecast/calculate',dict(forecast,source_digest='0'*64),status=409)
+        # Immutable forecast snapshots; exercise the canonical SQLite/PG API.
+        from backend import project_forecast_store as pfs
+        hq=dict(cq)
+        assert cost_post('/forecast/history',hq,who=v)['head_version']==0
+        cost_post('/forecast/history',hq,who=o,status=404)
+        sv=dict(forecast=forecast,expected_version=0,preview_digest=forecast_result['digest'])
+        cost_post('/forecast/save',sv,who=v,status=403)
+        cost_post('/forecast/save',dict(sv,preview_digest='0'*64),status=409)
+        a.put(policy,headers=H,json=dict(restricted=True,families={'04':['create']},special=[])).raise_for_status()
+        cost_post('/forecast/save',sv,status=403)
+        a.put(policy,headers=H,json=dict(restricted=True,families={'17':['create']},special=['vault_deposit'])).raise_for_status()
+        first_forecast=cost_post('/forecast/save',sv)
+        assert first_forecast['receipt']['version_no']==1
+        cost_post('/forecast/save',sv,status=409)
+        hq['revision']=first_forecast['revision']
+        loaded=cost_post('/forecast/load',dict(hq,version_no=1),who=v)
+        assert loaded['calculation']==forecast_result and loaded['snapshot_persisted']
+        assert loaded['assumptions']['reference']==forecast['reference']
+        assert loaded['source']==fs
+        costs2=cost_post('/source',hq)
+        cp2=dict(cp,revision=hq['revision'],source_digest=costs2['digest'])
+        actual2=cost_post('/calculate',cp2)
+        fq2=dict(cost_request=cp2,cost_digest=actual2['digest'])
+        fs2=cost_post('/forecast/source',fq2)
+        forecast2=dict(forecast,**fq2)
+        forecast2.update(source_digest=fs2['digest'],reference='Synthetic revised',
+                          contracts=[dict(contract_id='market',remaining_cost='110000',reason='Revised')])
+        forecast_result2=cost_post('/forecast/calculate',forecast2)
+        sv2=dict(forecast=forecast2,expected_version=1,preview_digest=forecast_result2['digest'])
+        cost_post('/forecast/save',dict(sv2,expected_version=0),status=409)
+        second_forecast=cost_post('/forecast/save',sv2)
+        hq['revision']=second_forecast['revision']
+        hist=cost_post('/forecast/history',hq,who=v)
+        assert hist['head_version']==2 and hist['versions'][0]['previous_id']==first_forecast['receipt']['id']
+        comp=cost_post('/forecast/compare',dict(hq,base_version=1,target_version=2),who=v)
+        assert Decimal(comp['deltas']['remaining_cost'])==Decimal('10000')
+        assert comp['deltas']['forecast_margin'] is None and not comp['same_source_digest']
+        cost_post('/forecast/load',dict(hq,project_id='unrelated',version_no=1),status=404)
+        raw=a.get(url).json()
+        bad=copy.deepcopy(raw['state']);bad['rows'][pfs.FORM][0]['values']['assumptions']['reference']='tampered'
+        assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==409
+        bad=copy.deepcopy(raw['state']);fake=copy.deepcopy(bad['rows'][pfs.FORM][0]);fake['id']='forged-forecast';bad['rows'][pfs.FORM].append(fake)
+        assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==403
+        assert a.get(url).json()['revision']==hq['revision']
         # Separate native cash scenario. No changes to historical budget.
         raw=a.get(url).json();native=raw['state']
         native['rows']['core.period'].append(row('april',dict(fiscal_year_id='fy',label='April',period_type='month',start_date='2026-04-01',end_date='2026-04-30'),'co','fy'))
