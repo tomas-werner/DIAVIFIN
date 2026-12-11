@@ -50,6 +50,45 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(sum(D(x['margin']) for x in d['unit_estimates']),D('74.99'))
         body.project_revenue_ht='250'
         with self.assertRaises(HTTPException):f.calculate(src,body)
+    def test_detailed_history_preserved_and_building_margin(self):
+        from tests.test_pilot_cost_price_v5 import fixture as cost_fixture
+        cost_src,q=cost_fixture()
+        cost_src['property_units'][0].update(program_id='pg',building='A')
+        cost_src['property_units'][1].update(program_id='pg',building='B')
+        actual=f.cost.calculate(cost_src,q)
+        hypotheses=dict(unit_assignments=[dict(line_id='x',unit_id='u1',justification='Synthetic direct')],
+            category_bases=[dict(category='construction',basis='m2',justification='Synthetic surface')])
+        detail=f.cost.detailed_units(cost_src,f.cost.DetailedCalculation(**q.model_dump(),
+            cost_digest=actual['digest'],**hypotheses))
+        spec=f.DetailedUnitForecast(detail_digest=detail['digest'],future_basis='unit',
+            future_reason='Synthetic future key',**hypotheses)
+        request=f.ForecastSource(cost_request=q,cost_digest=actual['digest'],detailed_units=spec)
+        plan=f.detailed_unit_plan(cost_src,actual,request)
+        self.assertEqual(D(plan['units'][0]['allocated_cost']),D(detail['units'][0]['allocated_cost']))
+        self.assertEqual(D(plan['units'][0]['direct_cost']),D('100'))
+        self.assertEqual(plan['units'][0]['weight'],'1')
+        src,body=fixture()
+        src.update(project_id=q.project_id,actual_selected_cost=actual['project_cost'],unit_plan=plan)
+        body.cost_request=q;body.cost_digest=actual['digest'];body.detailed_units=spec
+        body.project_revenue_ht=None
+        body.unit_revenues=[f.UnitRevenue(unit_id='u1',revenue_ht='125'),
+                            f.UnitRevenue(unit_id='u2',revenue_ht='125')]
+        result=f.calculate(src,body)
+        self.assertTrue(result['historical_unit_costs_reused'])
+        self.assertEqual(D(result['metrics']['cost_at_completion']),D('180'))
+        self.assertEqual(D(result['metrics']['forecast_margin']),D('70'))
+        self.assertEqual(D(result['unit_estimates'][0]['selected_cost']),D(plan['units'][0]['allocated_cost']))
+        self.assertEqual(D(result['unit_estimates'][0]['remaining_cost']),D('27.50'))
+        self.assertEqual(sum(D(x['margin']) for x in result['building_estimates']),D('70'))
+        self.assertFalse(result['production_authorized'])
+        body.unit_revenues[1].revenue_ht=None
+        unknown=f.calculate(src,body)
+        self.assertIsNone(unknown['metrics']['forecast_margin'])
+        self.assertIsNone(unknown['building_estimates'][1]['margin'])
+        self.assertIsNotNone(unknown['building_estimates'][0]['margin'])
+        request.detailed_units.detail_digest='f'*64
+        with self.assertRaises(HTTPException):f.detailed_unit_plan(cost_src,actual,request)
+
     def test_reject_incomplete_duplicate_stale_future(self):
         for case in ('missing','duplicate','stale','future','reason','category'):
             src,body=fixture()

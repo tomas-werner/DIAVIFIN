@@ -5,7 +5,7 @@ A saved reconciliation is a reference, never automatically an additional cost.
 No stock valuation, certified margin, approval, posting or production change.
 """
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import Field, StrictStr, StrictBool
 from fastapi import APIRouter, Depends, Request, Response
 from . import pilot_cost_price as cost, budget_builder as b, statement_builder as sb
@@ -17,9 +17,17 @@ Reason=Annotated[StrictStr,Field(min_length=1,max_length=500)]
 ZERO=Decimal(0)
 CENT=Decimal('0.01')
 
+class DetailedUnitForecast(b.StrictBody):
+    detail_digest:cost.HASH
+    unit_assignments:list[cost.UnitAssignment]=Field(max_length=cost.MAX_LINES)
+    category_bases:list[cost.CategoryBasis]=Field(max_length=8)
+    future_basis:Literal['unit','m2']
+    future_reason:Reason
+
 class ForecastSource(b.StrictBody):
     cost_request:cost.Calculation
     cost_digest:cost.HASH
+    detailed_units:DetailedUnitForecast|None=None
 
 class ContractEstimate(b.StrictBody):
     contract_id:b.ID
@@ -59,6 +67,27 @@ def complete_sum(values):
 
 def pct(n,d):
     return b.fmt((n/d*100).quantize(CENT,rounding=ROUND_HALF_UP)) if n is not None and d is not None and d>0 else None
+
+def detailed_unit_plan(src,actual,body):
+    """Recompute the selected costs; use a separate key only for additions."""
+    spec=body.detailed_units
+    if spec is None:return actual['unit_result']
+    if not spec.future_reason.strip():b.fail('Justifier la cle des complements et couts futurs.')
+    req=cost.DetailedCalculation(**body.cost_request.model_dump(),cost_digest=body.cost_digest,
+        unit_assignments=spec.unit_assignments,category_bases=spec.category_bases)
+    detail=cost.detailed_units(src,req)
+    if detail['digest']!=spec.detail_digest:b.fail('Ventilation detaillee modifiee : recalculer.',409)
+    if detail['project_cost']!=actual['project_cost'] or not detail['project_cost_conserved']:
+        b.fail('Conservation des couts selectionnes non respectee.',503)
+    units=[]
+    for u in detail['units']:
+        weight=Decimal(1) if spec.future_basis=='unit' else cost.weight(u['surface'])
+        units.append(dict(id=u['unit_id'],code=u['code'],weight=b.fmt(weight),
+            allocated_cost=u['allocated_cost'],direct_cost=u['direct_cost'],
+            distributed_cost=u['distributed_cost'],program_id=u['program_id'],building=u['building']))
+    return dict(basis=spec.future_basis,detail_digest=detail['digest'],
+        future_reason=spec.future_reason.strip(),units=units,completeness_verified=False,
+        issues=detail['property_issues'])
 
 def source(state,cid,body):
     q=body.cost_request
@@ -109,7 +138,7 @@ def source(state,cid,body):
         cost_source_digest=src['digest'],commitment_source_digest=comm['digest'],
         contracts=contracts,reconciliation_status=hint_status,
         annual_horizon_budget_reference=comm['budget_entered'],
-        budget_missing_grains=comm['budget_missing_grains'],unit_plan=actual['unit_result'],
+        budget_missing_grains=comm['budget_missing_grains'],unit_plan=detailed_unit_plan(src,actual,body),
         review_issues=issues,cost_scope_certified=False,production_authorized=False)
     result['digest']=sb.digest(result)
     return result
@@ -164,6 +193,11 @@ def calculate(src,body):
         # separately at the exact cent so displayed components reconcile.
         past_parts=cost.split(complementary,keys) if complementary is not None else {}
         future_parts=cost.split(future,keys) if future is not None else {}
+        if selected is not None and (any(u['allocated_cost'] is None for u in unit_plan['units'])
+                or sum((Decimal(u['allocated_cost']) for u in unit_plan['units']),ZERO)!=selected):
+            b.fail('Couts historiques par bien non reconcilies.',503)
+        if selected is None and any(u['allocated_cost'] is not None for u in unit_plan['units']):
+            b.fail('Couts historiques inconnus incoherents.',503)
         for u in unit_plan['units']:
             uid=u['id'];booked=None if u['allocated_cost'] is None else Decimal(u['allocated_cost'])
             comp=past_parts.get(uid);rem=future_parts.get(uid)
@@ -172,11 +206,28 @@ def calculate(src,body):
             units.append(dict(id=uid,code=u['code'],selected_cost=b.fmt(booked),
                 complementary_cost=b.fmt(comp),remaining_cost=b.fmt(rem),cost_at_completion=b.fmt(uc),
                 revenue_ht=b.fmt(rev),margin=b.fmt(margin),margin_pct=pct(margin,rev)))
+            if unit_plan.get('detail_digest'):
+                units[-1].update(program_id=u['program_id'],building=u['building'],
+                    direct_cost=u['direct_cost'],distributed_cost=u['distributed_cost'])
         if eac is not None and sum((Decimal(x['cost_at_completion']) for x in units),ZERO)!=eac:
             b.fail('Ventilation du cout a terminaison incoherente.',503)
     margin=revenue-eac if revenue is not None and eac is not None else None
     if margin is not None and units and sum((Decimal(x['margin']) for x in units),ZERO)!=margin:
         b.fail('Ventilation de marge incoherente.',503)
+    building_estimates=[]
+    if unit_plan and unit_plan.get('detail_digest'):
+        from collections import defaultdict
+        grouped=defaultdict(list)
+        for u in units:grouped[(u['program_id'],u['building'])].append(u)
+        fields=('selected_cost','complementary_cost','remaining_cost','cost_at_completion','revenue_ht','margin')
+        for (pg,building),rows_by_building in sorted(grouped.items(),key=lambda kv:(kv[0][0],kv[0][1] or '')):
+            totals={k:complete_sum(None if x[k] is None else Decimal(x[k]) for x in rows_by_building) for k in fields}
+            building_estimates.append(dict(program_id=pg,building=building,unit_count=len(rows_by_building),
+                **{k:b.fmt(v) for k,v in totals.items()},margin_pct=pct(totals['margin'],totals['revenue_ht'])))
+        if eac is not None and sum((Decimal(x['cost_at_completion']) for x in building_estimates),ZERO)!=eac:
+            b.fail('Consolidation immeubles incoherente.',503)
+        if margin is not None and sum((Decimal(x['margin']) for x in building_estimates),ZERO)!=margin:
+            b.fail('Consolidation des marges incoherente.',503)
     issues=list(src['review_issues'])
     for k,v in [('selected_cost_unknown',selected),('complementary_cost_unknown',complementary),
                 ('future_cost_unknown',future),('revenue_unknown',revenue),('full_life_budget_unknown',budget)]:
@@ -198,6 +249,10 @@ def calculate(src,body):
         cost_scope_certified=False,certified_inventory_valuation=False,realized_margin_certified=False,
         assumptions_persisted=False,production_authorized=False,
         note='Simulation conditionnelle sur toute la vie du projet. Les complements deja encourus sont des hypotheses documentees, non des ecritures verifiees. Les restes sont incrementaux et sans recouvrement. Le budget de vie est saisi explicitement, pas deduit du budget annuel. Les references de rapprochement ne sont jamais ajoutees automatiquement. Aucune validation ni marge realisee certifiee.')
+    if unit_plan and unit_plan.get('detail_digest'):
+        result.update(detail_digest=unit_plan['detail_digest'],historical_unit_costs_reused=True,
+            additional_cost_basis=unit_plan['basis'],additional_cost_reason=unit_plan['future_reason'],
+            building_estimates=building_estimates)
     result['digest']=sb.digest(result)
     return result
 
