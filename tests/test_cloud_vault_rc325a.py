@@ -10,7 +10,8 @@ from backend import collaboration as c
 from backend.server import app
 from backend.archive_key import init_key,load_key
 from backend.document_vault import documents,decrypt
-from backend.cloud_sync import sync
+from backend.cloud_sync import sync, verify_mirror_copy
+from backend.backup import backup
 from backend.cloudinary_storage import MAGIC, MirrorError
 from tests.test_records import row
 
@@ -37,6 +38,33 @@ class VaultMirrorTest(unittest.TestCase):
                         assert payload==MAGIC+nonce+ct and data not in payload
                         return 'verified'
                 self.assertEqual(sync(c.engine(),WorkingMirror(),documents,load_key(),decrypt),{'verified':1,'failed':0})
+                # Readback uses a private frozen copy, not the live SQL engine.
+                frozen=Path(td)/'frozen.sqlite3';backup(Path(td)/'test.sqlite3',frozen)
+                if os.name=='posix':frozen.chmod(0o600)
+                before=frozen.read_bytes()
+                class ReadMirror:
+                    def put_verified(self,payload):raise AssertionError('Read-only audit uploaded data')
+                    def read_verified(self,payload):
+                        assert payload==MAGIC+nonce+ct and data not in payload
+                        return payload
+                q=verify_mirror_copy(frozen,ReadMirror(),load_key())
+                self.assertEqual((q['documents_checked'],q['verified'],q['failed']),(1,1,0))
+                self.assertTrue(q['all_source_documents_verified'] and q['source_unchanged'])
+                self.assertFalse(q['remote_upload_performed'] or q['whole_database_restore_verified'] or q['production_authorized'])
+                self.assertNotIn(docid,json.dumps(q))
+                class Missing(ReadMirror):
+                    def read_verified(self,payload):raise MirrorError('offline')
+                q=verify_mirror_copy(frozen,Missing(),load_key())
+                self.assertEqual((q['verified'],q['remote_read_failed']),(0,1))
+                self.assertFalse(q['all_source_documents_verified'])
+                class Corrupt(ReadMirror):
+                    def read_verified(self,payload):return payload[:-1]+bytes([payload[-1]^1])
+                q=verify_mirror_copy(frozen,Corrupt(),load_key())
+                self.assertEqual((q['verified'],q['remote_integrity_failed']),(0,1))
+                q=verify_mirror_copy(frozen,ReadMirror(),b'Z'*32)
+                self.assertEqual((q['verified'],q['local_integrity_failed']),(0,1))
+                self.assertEqual(frozen.read_bytes(),before)
+                with self.assertRaises(MirrorError):verify_mirror_copy(Path(td)/'absent.sqlite3',ReadMirror(),load_key())
                 with c.engine().connect() as conn:self.assertEqual(len(conn.execute(select(documents)).all()),1)
                 self.assertEqual(t.get(base+'/vault/'+docid+'/download').content,data)
             finally:
