@@ -1,7 +1,7 @@
 """Read-only controlled auxiliary journal and balance by explicit party/account.
 
 No inference from names, payment allocations or historical Sage balances.
-A cutoff is an accounting date, not a due date; no aging or matching here.
+A cutoff is an accounting date, not a due date; diagnostic only, no matching or aging.
 """
 from collections import Counter,defaultdict
 import json
@@ -70,6 +70,57 @@ def matching_review(groups, missing, invalid):
         'Aucun reliquat ou solde age ne peut en etre deduit.')
 
 
+def source_match_blockers(account,party,line,reason,opening,reversal,policy):
+    """Conservative source preflight, NOT target eligibility or residual evidence.
+
+    Current SQL engine supports explicit primary customer/supplier accounts only.
+    Historical codes and additional links cannot be silently migrated as matches.
+    """
+    blockers=[]
+    if reason or not party:
+        blockers.append(reason or 'unknown_auxiliary')
+    if opening:blockers.append('opening')
+    if reversal:blockers.append('reversal')
+    if l.val(line,'matching_code') not in (None,''):blockers.append('existing_matching_code')
+    if any(l.val(line,k) not in (None,'') for k in ('foreign_currency_code','foreign_amount','fx_rate')):
+        blockers.append('foreign_currency')
+    role=l.val(account,'auxiliary_type')
+    if role not in ('customer','supplier'):blockers.append('unclassified_account')
+    if not l.truth(l.val(account,'active')):blockers.append('inactive_account')
+    if account.get('status')!='approved' or (party and party.get('status')!='approved'):
+        blockers.append('reference_not_approved')
+    if party:
+        if l.val(party,'account_id')!=account['id']:blockers.append('additional_account_link')
+        if l.val(party,'currency_code') not in (None,'','MAD'):blockers.append('foreign_party_currency')
+        if role in ('customer','supplier') and not l.truth(l.val(party,'is_'+role)):
+            blockers.append('party_role_mismatch')
+    if not policy or policy['values']['general_length']!=10 or policy['values']['party_length']!=10:
+        blockers.append('ten_digit_policy_not_active')
+    elif not ap.exact(l.val(account,'code'),10) or not party or not ap.exact(l.val(party,'code'),10):
+        blockers.append('code_not_standard')
+    return sorted(set(blockers))
+
+
+def source_match_inventory(items):
+    counts=Counter(); groups=defaultdict(lambda:[l.ZERO,l.ZERO,0])
+    for x in items:
+        counts.update(x['blockers'])
+        if not x['blockers']:
+            v=groups[x['account_id'],x['party_id'],x['account_code'],x['party_code']]
+            v[0]+=l.amount(x['debit']);v[1]+=l.amount(x['credit']);v[2]+=1
+    candidates=[dict(account_id=aid,party_id=pid,account_code=ac,party_code=pc,
+                    gross_debit=l.fmt(v[0]),gross_credit=l.fmt(v[1]),line_count=v[2])
+                for (aid,pid,ac,pc),v in sorted(groups.items())]
+    blocked=sum(bool(x['blockers']) for x in items)
+    return dict(lines=items,source_line_count=len(items),blocked_line_count=blocked,
+        source_candidate_count=len(items)-blocked,blockers=dict(sorted(counts.items())),
+        candidate_groups=candidates,target_mapping_verified=False,
+        residuals_verified=False,write_authorized=False,production_authorized=False,
+        note='Inventaire source uniquement : identifiants SQL, droits, reprise des anciens codes, '
+        'periode d effet ouverte et residuels a verifier dans le moteur normalise. '
+        'Montants bruts, aucun reste du calcule et aucune demande de lettrage creee.')
+
+
 def report(records,cid,body):
     co=l.row(l.COMPANY,records,cid,cid)
     fy=l.row(l.FY,records,body.year_id,cid)
@@ -109,7 +160,7 @@ def report(records,cid,body):
         if not when or when<=end:excluded['legacy_entries']+=1
     buckets=defaultdict(lambda:[l.ZERO]*4);controls=defaultdict(lambda:[l.ZERO]*4)
     issues=Counter();detail=[];source_count=0
-    matching_groups=defaultdict(list);missing_code=invalid_code=0
+    matching_groups=defaultdict(list);missing_code=invalid_code=0;preflight=[]
     reversed_ids={e.get('ledger_reversal_of') for _,__,___,____,j,e,opening in relevant
                   if e.get('ledger_reversal_of')}
     for when,_,__,eid,j,e,opening in sorted(relevant,key=lambda x:x[:4]):
@@ -134,6 +185,11 @@ def report(records,cid,body):
             key=(aid,pid,reason,'' if pid else aux)
             de,cr=l.amount(l.val(line,'debit')),l.amount(l.val(line,'credit'));idx=0 if prior else 2
             for v in (buckets[key],controls[aid]):v[idx]+=de;v[idx+1]+=cr
+            blockers=source_match_blockers(a,parties.get(pid),line,reason,opening,
+                eid in reversed_ids or bool(e.get('ledger_reversal_of')),policy)
+            preflight.append(dict(line_id=line['id'],entry_id=eid,date=str(when),account_id=aid,
+                account_code=l.val(a,'code'),party_id=pid or None,party_code=aux,
+                debit=l.fmt(de),credit=l.fmt(cr),blockers=blockers))
             code=l.val(line,'matching_code')
             if code in (None,''):
                 missing_code+=1
@@ -171,6 +227,7 @@ def report(records,cid,body):
         start_date=body.start_date,end_date=body.end_date,currency='MAD',policy_active=policy is not None,
         balance=balance,lines=detail,reconciliation=reconciliation,issues=dict(issues),
         matching_review=matching_review(matching_groups,missing_code,invalid_code),
+        matching_preflight=source_match_inventory(preflight),
         excluded=dict(excluded),source_line_count=source_count,opening_entry_count=opening_count,
         coverage_certified=False,production_authorized=False,
         note='Perimetre des ecritures controlees approuvees uniquement. Ouverture = a-nouveaux et mouvements anterieurs dans le meme exercice. Les soldes d avance et de dette restent separes par compte. Les codes de lettrage sont des references, pas une preuve de reglement. Pas de balance agee ni certification de couverture.')

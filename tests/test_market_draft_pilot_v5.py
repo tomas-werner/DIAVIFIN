@@ -451,6 +451,30 @@ def main():
         assert m['groups'][0]['matching_code']=='OPEN' and m['groups'][0]['status']=='blocked_source'
         assert m['groups'][0]['blockers']==['opening']
         assert not m['settlement_certified'] and not m['write_authorized']
+        p=report['matching_preflight'];assert p['source_line_count']==4
+        assert p['blocked_line_count']==4 and p['source_candidate_count']==0
+        assert p['blockers']['opening']==1 and p['blockers']['additional_account_link']==1
+        assert p['blockers']['existing_matching_code']==1
+        assert not p['target_mapping_verified'] and not p['residuals_verified'] and not p['write_authorized']
+        assert all(x['date']<='2026-03-31' for x in p['lines'])
+        # Test the independent source classification with explicit master data;
+        # pilot approval still does not authorize the normalized SQL target.
+        from backend import auxiliary_ledger as aux
+        acct=dict(id='collective',status='approved',values=dict(code='4411000000',active=True,auxiliary_type='supplier'))
+        party=dict(id='tier',status='approved',values=dict(code='0000000001',account_id='collective',is_supplier=True))
+        line=dict(values={})
+        assert not aux.source_match_blockers(acct,party,line,'',False,False,saved)
+        assert 'reversal' in aux.source_match_blockers(acct,party,line,'',False,True,saved)
+        assert 'existing_matching_code' in aux.source_match_blockers(acct,party,dict(values={'matching_code':'A'}),'',False,False,saved)
+        assert 'foreign_currency' in aux.source_match_blockers(acct,party,dict(values={'foreign_currency_code':'EUR'}),'',False,False,saved)
+        x=dict(account_id='collective',account_code='4411000000',party_id='tier',party_code='0000000001',debit='40.0000',credit='0.0000',blockers=[])
+        y=dict(x,debit='0.0000',credit='50.0000')
+        z=dict(x,blockers=['opening'])
+        inventory=aux.source_match_inventory([x,y,z])
+        assert inventory['source_candidate_count']==2 and inventory['blocked_line_count']==1
+        assert inventory['candidate_groups'][0]['gross_debit']=='40.0000'
+        assert inventory['candidate_groups'][0]['gross_credit']=='50.0000'
+        assert not inventory['write_authorized']
         assert v.post(reporturl+'/report',headers=H,json=dict(req,revision=req['revision']-1)).status_code==409
         # Code references remain diagnostic: include prior movements, respect
         # cutoff, and never compensate distinct general/advance accounts.
@@ -467,6 +491,9 @@ def main():
         assert pair['status']=='balanced_pair_reference' and pair['line_count']==2 and pair['difference']=='0.0000'
         assert groups['collective','LATER']['status']=='unbalanced' and groups['collective','LATER']['line_count']==1
         assert groups['collective','CROSS']['status']==groups['advance','CROSS']['status']=='unbalanced'
+        p=r.json()['matching_preflight'];assert p['source_line_count']==9
+        assert all(x['date']<='2026-03-31' for x in p['lines'])
+        assert p['blockers']['existing_matching_code']==6
         assert a.get(u2).json()['revision']==req['revision']
         assert a.get(u2+'/account-code-policy').json()['policy']==saved
         assert a.get(url+'/account-code-policy').json()['policy'] is None
