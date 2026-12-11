@@ -1050,6 +1050,178 @@ def main():
         assert c.execute("SELECT state,row_version FROM market_rc073.certificate WHERE (company_id,contract_id,certificate_no)=(%s,%s,1)",(co,initial_contract)).fetchone()==('rejected',3)
         assert c.execute("SELECT action,source_sha256 FROM market_rc073.certificate_event WHERE (company_id,contract_id,certificate_no)=(%s,%s,1) ORDER BY version",(co,initial_contract)).fetchall()==[('submit',first_hash),('reject',first_hash)]
         assert one(c,'SELECT count(*) FROM accounting.journal_entry WHERE company_id=%s',(co,))==0
+
+    # Mount the proposed router only in this test application. Exercise real
+    # pilot sessions, membership/read/write policies and independent mapped
+    # PostgreSQL connections; do not override the authentication dependency.
+    from fastapi import FastAPI, HTTPException
+    from fastapi.testclient import TestClient
+    from backend import collaboration as pilot, market_api_rc073 as api
+    from backend import read_access, write_access, mfa
+    from backend.archive_key import init_key
+    import tempfile
+    import time
+    from contextlib import ExitStack
+
+    with psycopg.connect(**admin) as c:
+        http_contracts={}
+        for suffix in ('approve','reject'):
+            market_id=one(c,"INSERT INTO operations.contract(company_id,party_id,reference,contract_type,start_date,currency_code,project_id,source_document_id,validation_status) VALUES(%s,%s,%s,'purchase','2024-01-01','MAD',%s,%s,'validated') RETURNING id",(co,market['party_id'],'RC073-HTTP-'+suffix,market['project_id'],doc))
+            http_contracts[suffix]=market_id
+            c.execute("INSERT INTO market_rc073.item VALUES(%s,%s,'A','Synthetic HTTP works','m2')",(co,market_id))
+            c.execute("INSERT INTO market_rc073.revision(company_id,contract_id,revision_no,effective_on,reference,document_id,state) VALUES(%s,%s,1,'2024-01-01','HTTP-R1',%s,'validated')",(co,market_id,doc))
+            c.execute("INSERT INTO market_rc073.revision_item VALUES(%s,%s,1,'A',1000,1000,0.2)",(co,market_id))
+
+    def http_snapshot():
+        with psycopg.connect(**admin) as c:
+            return one(c,"SELECT jsonb_build_object('headers',(SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY contract_id,certificate_no),'[]'::jsonb) FROM market_rc073.certificate h WHERE company_id=%s),'lines',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY contract_id,certificate_no,item_code),'[]'::jsonb) FROM market_rc073.certificate_line l WHERE company_id=%s),'adjustments',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY contract_id,certificate_no,line_no),'[]'::jsonb) FROM market_rc073.adjustment a WHERE company_id=%s),'reviews',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY contract_id,certificate_no),'[]'::jsonb) FROM market_rc073.certificate_review r WHERE company_id=%s),'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY contract_id,certificate_no,version),'[]'::jsonb) FROM market_rc073.certificate_event e WHERE company_id=%s),'seals',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY contract_id,certificate_no),'[]'::jsonb) FROM market_rc073.submission_snapshot s WHERE company_id=%s),'postings',(SELECT count(*) FROM accounting.journal_entry WHERE company_id=%s))",(co,co,co,co,co,co,co))
+
+    http_denials=0
+    with tempfile.TemporaryDirectory(prefix='diavifin-rc073-http-') as td:
+        settings_env={'DIAVIFIN_DATABASE_URL':'sqlite:///'+str(Path(td)/'pilot.sqlite3'),
+                      'DIAVIFIN_ARCHIVE_KEY_FILE':str(Path(td)/'archive.key'),
+                      'DIAVIFIN_ENABLE_MARKET_HTTP_RECIPE':'1'}
+        assert pilot._engine is None,'HTTP fixture requires a separate unused pilot engine'
+        with patch.dict(os.environ,settings_env), ExitStack() as stack:
+            stack.callback(lambda: setattr(pilot,'_engine',None))
+            init_key()
+            ids={};clients={};engines={};bindings={}
+            app=FastAPI()
+            app.include_router(pilot.router)
+            app.include_router(read_access.router)
+            app.include_router(write_access.router)
+            def resolve(wid,user):
+                binding=bindings.get((wid,user['id']))
+                if binding is None:
+                    raise HTTPException(403,'Affectation de recette absente.')
+                return binding
+            app.include_router(api.make_recipe_router(resolve))
+            password_http='Synthetic-rc073-HTTP-Only!'+secrets.token_hex(8)
+            headers={'X-DIAVIFIN-Request':'workspace'}
+            base='/api/collab'
+            for name in ('admin','author','reviewer','director','peer','outsider','unmapped'):
+                login='rc073-http-'+name
+                ids[name]=pilot.create_account(login,'Synthetic HTTP '+name,password_http,name=='admin')
+                secret=secrets.token_bytes(20)
+                past=int(time.time())-90
+                mfa.enroll(login,password_http,secret,mfa.code_at(secret,past//30),past)
+                client=stack.enter_context(TestClient(app,base_url='https://testserver'))
+                clients[name]=client
+                logged=client.post(base+'/login',headers=headers,json={'login':login,'password':password_http,'otp':mfa.code_at(secret,int(time.time())//30)})
+                assert logged.status_code==200,('Synthetic HTTP login',name,logged.status_code)
+                assert logged.json()['id']==ids[name]
+            stack.callback(pilot._engine.dispose)
+            anonymous=stack.enter_context(TestClient(app,base_url='https://testserver'))
+            admin_client=clients['admin']
+            def ok(response,expected=200):
+                assert response.status_code==expected,('HTTP recipe',response.status_code,expected,response.text[:300])
+                return response.json()
+            wid=ok(admin_client.post(base+'/admin/workspaces',headers=headers,json={'label':'Synthetic RC073 HTTP'}))['id']
+            family=write_access.catalog()[0].get('sector.project_progress')
+            assert family is not None
+            def set_role(name,role):
+                ok(admin_client.put(f'{base}/admin/workspaces/{wid}/members',headers=headers,json={'user_id':ids[name],'role':role}))
+            def set_read(name,mode='full'):
+                ok(admin_client.put(f'{base}/admin/workspaces/{wid}/members/{ids[name]}/read-policy',headers=headers,json={'mode':mode,'forms':{},'approved_only':True,'years':None}))
+            def set_write(name,actions):
+                ok(admin_client.put(f'{base}/admin/workspaces/{wid}/members/{ids[name]}/write-policy',headers=headers,json={'restricted':True,'families':{family:actions},'special':[]}))
+            for name,role in (('author','reviewer'),('reviewer','reviewer'),('director','reviewer'),('peer','editor'),('unmapped','editor')):
+                set_role(name,role)
+                set_read(name)
+                set_write(name,['create','edit','submit','approve'])
+            set_read('admin')
+            for name in ('author','reviewer','director','peer','outsider'):
+                url=URL.create('postgresql+psycopg',username=names[name],password=password,host='127.0.0.1',
+                               port=port,database=env['PGDATABASE'])
+                engine=create_engine(url,poolclass=NullPool,hide_parameters=True,isolation_level='SERIALIZABLE',
+                                     connect_args={'connect_timeout':5})
+                engines[name]=engine
+                stack.callback(engine.dispose)
+                bindings[(wid,ids[name])]=api.RecipeBinding(wid,ids[name],co,users[name],engine,api.ACTIONS)
+            prefix=f'{base}/workspaces/{wid}/market-recipe'
+            target=f'{prefix}/markets/{http_contracts["approve"]}/certificates/1'
+            rejected_target=f'{prefix}/markets/{http_contracts["reject"]}/certificates/1'
+            new_body=dict(expected_sha256=None,payload=initial_payload)
+
+            def denied(client,method,url,status,**kwargs):
+                nonlocal http_denials
+                before=http_snapshot()
+                response=client.request(method,url,**kwargs)
+                assert response.status_code==status,('HTTP refusal',method,status,response.status_code,response.text[:300])
+                assert http_snapshot()==before
+                http_denials+=1
+
+            author_client=clients['author']
+            reviewer_client=clients['reviewer']
+            denied(anonymous,'GET',target+'/preview',401)
+            denied(author_client,'POST',target,403,json=new_body)
+            denied(clients['outsider'],'POST',target,404,headers=headers,json=new_body)
+            denied(clients['unmapped'],'POST',target,403,headers=headers,json=new_body)
+            with patch.dict(os.environ,{'DIAVIFIN_ENABLE_MARKET_HTTP_RECIPE':'0'}):
+                denied(author_client,'POST',target,503,headers=headers,json=new_body)
+            set_write('author',[])
+            denied(author_client,'POST',target,403,headers=headers,json=new_body)
+            set_write('author',['create','edit','submit','approve'])
+            set_read('author','filtered')
+            denied(author_client,'POST',target,403,headers=headers,json=new_body)
+            set_read('author')
+            original_binding=bindings[(wid,ids['author'])]
+            bindings[(wid,ids['author'])]=api.RecipeBinding(wid,ids['author'],co,users['author'],engines['author'],frozenset({'preview_submit'}))
+            denied(author_client,'POST',target,403,headers=headers,json=new_body)
+            bindings[(wid,ids['author'])]=api.RecipeBinding(wid,ids['author'],co,users['reviewer'],engines['author'],api.ACTIONS)
+            denied(author_client,'POST',target,422,headers=headers,json=new_body)
+            bindings[(wid,ids['author'])]=original_binding
+            for extra in ('actor_id','company_id','amounts','role'):
+                denied(author_client,'POST',target,422,headers=headers,json={**new_body,extra:1})
+            denied(author_client,'POST',target,415,headers=headers,content='not json')
+            denied(author_client,'POST',target,413,headers={**headers,'Content-Type':'application/json'},content=b' '* (api.MAX_BODY+1))
+            denied(author_client,'POST',target,422,headers={**headers,'Content-Type':'application/json'},content='{"expected_sha256":null,"expected_sha256":null,"payload":{}}')
+            denied(author_client,'POST',target,422,headers=headers,json=dict(expected_sha256=None,payload={**initial_payload,'physical_fraction':0.5}))
+            initial_http=http_snapshot()
+            response=author_client.post(target,headers=headers,json=new_body)
+            created_http=ok(response,201)
+            assert response.headers['cache-control']=='no-store'
+            assert created_http['receipt']['state']=='draft'
+            assert created_http['workpaper']['report']['certificates'][0]['net_to_pay']=='230000.00'
+            assert created_http['production_authorized'] is False
+            hash_http=created_http['receipt']['source_sha256']
+            denied(author_client,'POST',target,409,headers=headers,json=new_body)
+            denied(clients['peer'],'PUT',target,403,headers=headers,json=dict(expected_sha256=hash_http,payload=initial_payload))
+            denied(reviewer_client,'GET',target+'/preview',403)
+            before_preview=http_snapshot()
+            response=author_client.get(target+'/preview')
+            assert ok(response)['source_sha256']==hash_http and response.headers['cache-control']=='no-store'
+            assert http_snapshot()==before_preview
+            edited_payload_http=deepcopy(initial_payload);edited_payload_http['lines'][0]['period_quantity']='201'
+            edited_http=ok(author_client.put(target,headers=headers,json=dict(expected_sha256=hash_http,payload=edited_payload_http)))
+            assert edited_http['workpaper']['report']['certificates'][0]['net_to_pay']=='231200.00'
+            denied(author_client,'PUT',target,409,headers=headers,json=dict(expected_sha256=hash_http,payload=initial_payload))
+            hash_http=edited_http['receipt']['source_sha256']
+            action_body=dict(expected_sha256=hash_http,reason='Synthetic HTTP submission')
+            denied(author_client,'POST',target+'/submit',422,headers=headers,json={**action_body,'amounts':{}})
+            assert ok(author_client.post(target+'/submit',headers=headers,json=action_body))['receipt']['state']=='submitted'
+            denied(author_client,'POST',target+'/approve',403,headers=headers,json=action_body)
+            denied(clients['peer'],'POST',target+'/approve',403,headers=headers,json=action_body)
+            review_http=ok(reviewer_client.get(target+'/preview',params={'stage':'decide'}))
+            assert review_http['source_sha256']==hash_http
+            assert ok(reviewer_client.post(target+'/approve',headers=headers,json=dict(expected_sha256=hash_http,reason='Synthetic HTTP approval')))['receipt']['state']=='validated'
+            denied(reviewer_client,'POST',target+'/approve',403,headers=headers,json=action_body)
+            reject_http=ok(author_client.post(rejected_target,headers=headers,json=new_body),201)
+            reject_body=dict(expected_sha256=reject_http['receipt']['source_sha256'],reason='Synthetic HTTP rejection')
+            assert ok(author_client.post(rejected_target+'/submit',headers=headers,json=reject_body))['receipt']['state']=='submitted'
+            assert ok(clients['director'].post(rejected_target+'/reject',headers=headers,json=reject_body))['receipt']['state']=='rejected'
+            ok(reviewer_client.post(base+'/logout',headers=headers))
+            denied(reviewer_client,'GET',target+'/preview',401)
+            final_http=http_snapshot()
+            assert final_http['postings']==initial_http['postings']==0
+            assert len(final_http['events'])==len(initial_http['events'])+4
+            assert len(final_http['seals'])==len(initial_http['seals'])+2
+            assert all(row in final_http['headers'] for row in initial_http['headers'])
+            assert all(row in final_http['seals'] for row in initial_http['seals'])
+            assert all(row in final_http['events'] for row in initial_http['events'])
+            assert draft_snapshot()==terminal3
+    print(f'PASS RC07.3 HTTP recipe: {http_denials} denied requests, real pilot authentication and MFA, mapped individual PostgreSQL roles, create/edit/submit/approve/reject, unchanged history, no postings')
+    with psycopg.connect(**admin) as c:
         for name in names.values():
             c.execute(sql.SQL('REVOKE {} FROM {}').format(sql.Identifier(service.ROLE),sql.Identifier(name)))
     assert draft_snapshot()==terminal3
