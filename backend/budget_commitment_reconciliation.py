@@ -110,3 +110,79 @@ def calculate(inventory,body):
                 note='Enveloppes de charges engagees sur le meme horizon, non montants bruts de marche. Affectations explicites d ecritures entieres. Les charges non affectees restent dans le realise total. Zero affecte ne prouve pas zero realise. Le reste est max(0, enveloppe - realise net affecte) ; les depassements deja reconnus sont distincts. Aucune couverture certifiee ni validation.')
     result['digest']=sb.digest(result)
     return result
+
+
+def completion_preview(src,inventory,body):
+    """Conditional project estimate at completion in the class-6 budget basis.
+
+    Contract remaining costs are rebuilt from explicit actual assignments.
+    Other commitments and not-yet-committed work are disjoint operator
+    hypotheses. Invoices, certificates, payments and stock are not added.
+    Neither a missing actual nor a missing budget is converted to zero.
+    """
+    if src['digest']!=body.source_digest or inventory['source_digest']!=src['digest']:
+        b.fail('Sources modifiees : recalculer le rapprochement.',409)
+    reconciled=calculate(inventory,body)
+    if inventory['actual_entered']!=src['actual_entered']:
+        b.fail('Realise source divergent.',503)
+    def reason(value):
+        if not value.strip():b.fail('Justification non vide obligatoire.')
+        return value.strip()
+    other=pc.amount(body.other_committed_cost,'money')
+    uncommitted=pc.amount(body.uncommitted_future_cost,'money')
+    remaining=Decimal(reconciled['remaining_commitments'])
+    etc=remaining+other+uncommitted
+    actual=Decimal(src['actual_entered']) if src['actual_entered'] is not None else None
+    budget=Decimal(src['budget_entered']) if src['budget_entered'] is not None else None
+    assigned=Decimal(reconciled['actual_assigned'])
+    unassigned=Decimal(reconciled['unassigned_actual'])
+    if actual is not None and assigned+unassigned!=actual:
+        b.fail('Conservation du realise non respectee.',503)
+    if actual is None and (assigned or unassigned or inventory['lines']):
+        b.fail('Realise inconnu avec mouvements.',503)
+    complete_budget=(budget is not None and src['budget_missing_grains']==0
+        and bool(src['monthly']) and all(x['budget'] is not None for x in src['monthly']))
+    # Only explicit operator coverage can unlock a conditional forecast.
+    # It never proves historical or accounting completeness.
+    conditional=body.coverage_confirmed
+    eac=actual+etc if conditional and actual is not None else None
+    consumed=actual+remaining+other if conditional and actual is not None else None
+    availability=budget-consumed if complete_budget and consumed is not None else None
+    variance=budget-eac if complete_budget and eac is not None else None
+    markets=[]
+    for row in reconciled['rows']:
+        actual_market=Decimal(row['actual_assigned'])
+        rest=Decimal(row['remaining_cost'])
+        markets.append(dict(contract_id=row['contract_id'],reference=row['reference'],
+            committed_cost=row['committed_cost'],actual_assigned=row['actual_assigned'],
+            remaining_committed_cost=row['remaining_cost'],
+            estimated_cost_at_completion=b.fmt(actual_market+rest),
+            recognized_overrun=row['recognized_overrun'],
+            actual_line_count=row['actual_line_count'],negative_actual=row['negative_actual']))
+    if sum((Decimal(r['remaining_committed_cost']) for r in markets),ZERO)!=remaining:
+        b.fail('Conservation des engagements non respectee.',503)
+    result=dict(engine='diavifin.project-completion.design.v1',source_digest=src['digest'],
+        inventory_digest=inventory['digest'],reconciliation_digest=reconciled['digest'],
+        revision=src['revision'],company_id=src['company_id'],project_id=src['project']['id'],
+        scenario_id=src['scenario']['id'],year_id=src['year_id'],cutoff=src['cutoff'],
+        horizon_end=src['horizon_end'],currency='MAD',budget_scope=src['budget_scope'],
+        budget_entered=b.fmt(budget),budget_grid_complete=complete_budget,
+        actual_entered=b.fmt(actual),actual_assigned=b.fmt(assigned),
+        actual_unassigned=b.fmt(unassigned),unassigned_line_count=reconciled['unassigned_count'],
+        remaining_market_commitments=b.fmt(remaining),other_committed_cost=b.fmt(other),
+        uncommitted_future_cost=b.fmt(uncommitted),future_cost_estimate=b.fmt(etc),
+        cost_at_completion=b.fmt(eac),budget_available_before_uncommitted=b.fmt(availability),
+        variance_at_completion=b.fmt(variance),
+        projected_overrun=b.fmt(max(-variance,ZERO)) if variance is not None else None,
+        recognized_market_overruns=reconciled['recognized_overruns'],markets=markets,
+        other_reason=reason(body.other_reason),uncommitted_reason=reason(body.uncommitted_reason),
+        coverage_confirmed_by_operator=conditional,coverage_reason=reason(body.coverage_reason),
+        accounting_coverage_certified=False,market_cost_basis_certified=False,
+        actuals_conserved=True,conditional=True,production_authorized=False,
+        note='Simulation sur charges de classe 6 du projet et horizon du scenario. '
+        'Le cout a terminaison conditionnel est le realise net plus engagements restants '
+        'plus autres engagements et depenses non engagees estimees sans chevauchement. '
+        'Budget incomplet ou realise absent : ecart inconnu. Aucun ajout des factures, '
+        'decomptes, paiements, stocks ou immobilisations. Aucune autorisation de depense.')
+    result['digest']=sb.digest(result)
+    return result

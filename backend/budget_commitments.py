@@ -55,6 +55,15 @@ class Reconcile(ReconcileSource):
     envelopes:list[cr.Envelope]=Field(max_length=LIMIT)
     assignments:list[cr.Assignment]=Field(max_length=cr.MAX_LINES)
 
+class CompletionPreview(Reconcile):
+    other_committed_cost:Money
+    other_reason:Reason
+    uncommitted_future_cost:Money
+    uncommitted_reason:Reason
+    coverage_confirmed:StrictBool
+    coverage_reason:Reason
+
+
 class ReconcileSave(Reconcile):
     expected_version:StrictInt=Field(ge=0,le=rs.MAX_VERSIONS)
     preview_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
@@ -343,3 +352,13 @@ def reconcile_save(wid:str,body:ReconcileSave,request:Request,response:Response,
         response.headers['Cache-Control']='no-store'
         return dict(receipt=receipt,revision=result['revision'],source_digest=current['digest'],
                     inventory=current_inventory,production_authorized=False)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/completion-preview',dependencies=[Depends(c.write_guard)])
+def completion_preview(wid:str,body:CompletionPreview,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        src,inventory=reconciliation_context(state,sp['company_id'],body)
+        result=cr.completion_preview(src,inventory,body)
+        response.headers['Cache-Control']='no-store'
+        return result

@@ -38,6 +38,57 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(Decimal(r['remaining_commitments']),Decimal('850.0001'))
         self.assertEqual(r['unassigned_count'],1)
         self.assertFalse(r['production_authorized'])
+    def completion_fixture(self):
+        _,src,inv,body=fixture()
+        src.update(revision=7,scenario=dict(id='base'),cutoff='2026-03-31',
+                   horizon_end='2026-12-31',budget_scope='working',
+                   budget_entered='2000',budget_missing_grains=0)
+        src['monthly'][0]['budget']='2000'
+        body.source_digest=src['digest']
+        body.other_committed_cost='100'
+        body.other_reason='Synthetic other commitment'
+        body.uncommitted_future_cost='200'
+        body.uncommitted_reason='Synthetic future costs'
+        body.coverage_confirmed=True
+        body.coverage_reason='Explicit scenario assumption'
+        return src,inv,body
+
+    def test_completion_exact_conservation(self):
+        src,inv,body=self.completion_fixture()
+        r=m.completion_preview(src,inv,body)
+        self.assertEqual(Decimal(r['actual_entered']),Decimal('350'))
+        self.assertEqual(Decimal(r['actual_assigned']),Decimal('250'))
+        self.assertEqual(Decimal(r['actual_unassigned']),Decimal('100'))
+        self.assertEqual(Decimal(r['future_cost_estimate']),Decimal('1150.0001'))
+        self.assertEqual(Decimal(r['cost_at_completion']),Decimal('1500.0001'))
+        self.assertEqual(Decimal(r['budget_available_before_uncommitted']),Decimal('699.9999'))
+        self.assertEqual(Decimal(r['variance_at_completion']),Decimal('499.9999'))
+        self.assertEqual(Decimal(r['projected_overrun']),Decimal(0))
+        self.assertTrue(r['actuals_conserved'])
+        self.assertFalse(r['production_authorized'])
+        self.assertFalse(r['accounting_coverage_certified'])
+        body.uncommitted_future_cost='900'
+        r=m.completion_preview(src,inv,body)
+        self.assertEqual(Decimal(r['projected_overrun']),Decimal('200.0001'))
+
+    def test_completion_unknown_and_scope(self):
+        src,inv,body=self.completion_fixture()
+        body.coverage_confirmed=False
+        r=m.completion_preview(src,inv,body)
+        self.assertIsNone(r['cost_at_completion'])
+        self.assertIsNone(r['variance_at_completion'])
+        body.coverage_confirmed=True
+        src['budget_missing_grains']=1
+        r=m.completion_preview(src,inv,body)
+        self.assertIsNotNone(r['cost_at_completion'])
+        self.assertIsNone(r['variance_at_completion'])
+        self.assertFalse(r['budget_grid_complete'])
+        src['budget_missing_grains']=0
+        src['monthly'][0]['budget']=None
+        self.assertIsNone(m.completion_preview(src,inv,body)['variance_at_completion'])
+        body.source_digest='f'*64
+        with self.assertRaises(HTTPException):m.completion_preview(src,inv,body)
+
     def test_overrun_not_negative_commitment(self):
         _,_,inv,body=fixture()
         body.envelopes[0].committed_cost='200'
