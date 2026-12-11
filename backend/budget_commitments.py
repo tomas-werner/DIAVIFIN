@@ -14,6 +14,7 @@ from pydantic import Field, StrictBool, StrictInt, StrictStr
 from . import budget_builder as b, analytic_budget as a, collaboration as c
 from . import accounting_ledger as l, planning_controls as pc, statement_builder as sb
 from . import market_commitment_evidence as me, market_detail_design as md, market_draft_store as ds, market_documents as docs
+from . import budget_commitment_reconciliation as cr
 
 router=APIRouter(prefix='/api/collab', tags=['budget-commitments'])
 ENGINE='diavifin.budget-commitments.v5.design.v1'
@@ -45,6 +46,14 @@ class DraftHistory(DraftSelection):
 
 class DraftLoad(DraftSelection):
     version_no:StrictInt=Field(ge=1,le=500)
+
+class ReconcileSource(Selection):
+    source_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+
+class Reconcile(ReconcileSource):
+    inventory_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+    envelopes:list[cr.Envelope]=Field(max_length=LIMIT)
+    assignments:list[cr.Assignment]=Field(max_length=cr.MAX_LINES)
 
 class Estimate(b.StrictBody):
     contract_id:b.ID
@@ -263,3 +272,25 @@ def market_documents(wid:str,body:DraftSelection,request:Request,response:Respon
         src=draft_source(state,sp['company_id'],body)
         response.headers['Cache-Control']='no-store'
         return docs.inventory(conn,wid,user,role,c.record_map(state),src,body.contract_id)
+
+
+def reconciliation_inventory(state,cid,body):
+    src=source(state,cid,body)
+    if src['digest']!=body.source_digest:b.fail('Sources modifiees : actualiser.',409)
+    return cr.actual_inventory(c.record_map(state),src)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/reconcile/source',dependencies=[Depends(c.write_guard)])
+def reconcile_source(wid:str,body:ReconcileSource,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        response.headers['Cache-Control']='no-store'
+        return reconciliation_inventory(state,sp['company_id'],body)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/reconcile/calculate',dependencies=[Depends(c.write_guard)])
+def reconcile_calculate(wid:str,body:Reconcile,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        response.headers['Cache-Control']='no-store'
+        return cr.calculate(reconciliation_inventory(state,sp['company_id'],body),body)
