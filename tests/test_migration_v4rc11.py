@@ -24,28 +24,14 @@ def exercise_durable_registry(engine,state,wid,rev,manifest):
     from backend import normalized_journal_rehearsal as j
     from sqlalchemy.exc import DBAPIError
     if engine.dialect.name!='postgresql':raise ValueError('PostgreSQL required')
+    from backend import journal_persistence as durable
     plan=j.prepare(state,wid,rev)
-    j.validate_history_manifest(manifest,state,wid,rev)
     with engine.begin() as conn:
         conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
-        j._guard(conn);j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
-        baseline=reader.read_verified(conn,state,wid,rev)
-        company=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),{'w':wid}).scalar_one()
-        ids=dict(conn.execute(text('SELECT source_id,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r'),{'w':wid,'r':rev}).all())
-        with conn.begin_nested():
-            j._stage_history_manifest(conn,state,wid,rev,manifest)
-            entries,lines,bank=j._stage(conn,plan,company,ids)
-            conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
-            j.verify(conn,entries,lines);j.verify_bank(conn,bank)
-            j._rehearse_mapping_registry(conn,plan,company,ids,bind_history=True)
-            j._verify_history_mapping_binding(conn,manifest,wid,rev)
-            em,lm=j._resolve_source_mapping(conn,plan,company,ids)
-            seal=dict(singleton=1,workspace_id=wid,company_id=company,source_revision=rev,
-                source_sha256=plan['source_sha256'],entry_count=len(em),line_count=len(lm),
-                mapping_sha256=j._registry_digest(em,lm))
-            history=[dict(workspace_id=wid,company_id=company,manifest_sha256=manifest['manifest_sha256'],**r)
-                for r in manifest['revisions']]
-            j._verify_registry_seal(conn,seal);j._verify_history_rows(conn,history)
+        staged=durable._stage_snapshot(conn,state,wid,rev,manifest)
+        company=staged['company'];ids=staged['ids'];baseline=staged['baseline']
+        entries=staged['entries'];lines=staged['lines'];bank=staged['bank']
+        em=staged['entry_map'];lm=staged['line_map'];seal=staged['seal'];history=staged['history']
     # The outer commit is intentional ONLY in this isolated test. Dispose the
     # pool so the following transaction uses a fresh physical connection.
     engine.dispose()
