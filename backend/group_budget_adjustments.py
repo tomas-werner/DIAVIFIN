@@ -123,7 +123,7 @@ def adjust(gross,matches,confirmed):
         AdjustedDetail=adjusted,GrossGroupMonthly=src['GroupMonthly'],NetGroupMonthly=monthly,
         GrossGroupTotals=src['GroupTotals'],NetGroupTotals=totals,ActualExclusions=src['ActualExclusions']),REL,NOTE)
 
-def dataset(body,user):
-    gross=gb.dataset(body.portfolio,user)
+def dataset(body,user,conn=None):
+    gross=gb.dataset(body.portfolio,user,conn=conn)
     if gross['digest']!=body.gross_digest:b.fail('Budget brut modifie : recharger le perimetre.',409)
     return adjust(gross,body.matches,body.confirm_reciprocity)

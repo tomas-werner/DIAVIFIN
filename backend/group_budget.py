@@ -4,6 +4,7 @@ No statutory consolidation, ownership weighting, intercompany elimination,
 FX translation, or inferred zero. Keep each company/account/axis grain.
 """
 from collections import defaultdict
+from contextlib import nullcontext
 from decimal import Decimal
 import json
 from typing import Literal
@@ -69,7 +70,7 @@ def summarize(rows,member_count):
     return out
 
 
-def dataset(body,user):
+def dataset(body,user,conn=None):
     if not body.confirm_scope or not body.confirm_policies:
         b.fail('Confirmer le perimetre et les conventions comparables.')
     label=gr.text_required(body.group_label);note=gr.text_required(body.scope_reference)
@@ -79,7 +80,7 @@ def dataset(body,user):
     if len({s.budget_scope for s in sels})!=1:b.fail('Le statut du budget doit etre commun.')
     tables={k:[] for k in SCHEMA}
     detail=tables['BudgetDetail'];baseline=None;identities=set()
-    with c.engine().begin() as conn:
+    with (c.engine().begin() if conn is None else nullcontext(conn)) as conn:
         spaces=[c.indexed_read(conn,s.workspace_id,user)[0] for s in sels]
         for s,sp in zip(sels,spaces):
             if sp['revision']!=s.revision:b.fail('Dossier modifie : recharger la selection.',409)

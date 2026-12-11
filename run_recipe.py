@@ -110,6 +110,7 @@ V5_UI=[
 # unittest discovery provides the same import context as the targeted CI steps.
 V5_UNITTEST=[
  'test_budget_commitment_reconciliation_v5.py',
+ 'test_group_budget_history_v5.py',
  'test_budget_commitments_v5.py',
  'test_market_commitment_evidence_v5.py',
  'test_market_detail_design_v5.py',
