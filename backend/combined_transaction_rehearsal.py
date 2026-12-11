@@ -135,3 +135,36 @@ def rehearse(conn,snap,workspace,bindings,*,history_manifest=None,matching_selec
             'postgresql_executed':conn.dialect.name=='postgresql','source_of_truth':'pilot_register',
             'global_components_included':False,'historical_approval_transferred':False,
             'official_posting':False,'production_authorized':False}
+
+
+
+def rehearse_from_archive(conn,archive,scratch,source,workspace,expected_revision,bindings,*,start_revision=0,matching_selection=None):
+    """Authenticate one frozen source before the combined rollback-only recipe.
+
+    Explicit bindings remain mandatory, including their component digests.
+    No externally supplied snapshot or historical manifest is accepted here.
+    The existing isolated target guard and rollback guarantees are unchanged.
+    """
+    from .migration_preservation import verified_journal_snapshot
+    journal._guard(conn)
+    with verified_journal_snapshot(archive,scratch,source,workspace,expected_revision,
+            start_revision=start_revision) as (snap,manifest,evidence):
+        result=rehearse(conn,snap,workspace,bindings,history_manifest=manifest,
+                        matching_selection=matching_selection)
+        jp=result['components']['journal']
+        if (result['source_revision']!=evidence['source_revision'] or
+                result['source_state_sha256']!=evidence['source_state_sha256'] or
+                jp['history_manifest_sha256']!=evidence['history_manifest_sha256'] or
+                jp['history_revisions_verified']!=evidence['history_revisions_verified'] or
+                not jp['history_mapping_head_bound'] or result['staged_tables']!=len(TABLES) or
+                result['staged_registry_tables']!=4 or not result['history_registry_included'] or
+                result['matching_handoff_included']!=(matching_selection is not None) or
+                result['rollback_verified'] is not True or result['normalized_rows_persisted']!=0 or
+                result['historical_approval_transferred'] is not False or
+                result['official_posting'] is not False or result['production_authorized'] is not False):
+            raise ValueError('Combined archive and SQL rehearsal evidence mismatch')
+        _empty(conn)
+        journal._mapping_registry_absent(conn);journal._history_registry_absent(conn)
+    return {**result,'archive_handoff':{**evidence,'source_unchanged':True,
+        'archive_unchanged':True,'temporary_restore_removed':True,
+        'production_authorized':False}}

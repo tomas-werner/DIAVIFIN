@@ -123,8 +123,9 @@ def exercise(conn,snap,wid,bindings,*,faults=True):
     return result
 
 
-def local_target(engine,snap,wid,bindings,*,additional_test=None):
-    extend_fixture(engine)
+def install_local_components(engine):
+    # The journal fixture must already be installed. This helper also lets
+    # the authenticated-archive test reuse the very same isolated projection.
     @event.listens_for(engine,'before_cursor_execute',retval=True)
     def translate(conn,cursor,statement,parameters,context,executemany):
         return statement.replace('documents.document','main.documents_document'),parameters
@@ -139,6 +140,9 @@ def local_target(engine,snap,wid,bindings,*,additional_test=None):
             conn.execute(text('INSERT INTO core.app_user VALUES(:u,:s,1)'),{'u':uid,'s':subject})
             conn.execute(text("INSERT INTO core.organization_member VALUES(1,:u,'analyst',1)"),{'u':uid})
             conn.execute(text("INSERT INTO core.company_access VALUES(1,:c,:u,'analyst')"),{'u':uid,'c':co})
+def local_target(engine,snap,wid,bindings,*,additional_test=None):
+    extend_fixture(engine)
+    install_local_components(engine)
     with engine.begin() as conn:
         result=exercise(conn,snap,wid,bindings)
         assert not result['postgresql_executed']

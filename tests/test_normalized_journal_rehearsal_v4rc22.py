@@ -271,6 +271,43 @@ def main():
                     with conn.begin_nested() as sp:
                         conn.execute(text(sql));reject(j.rehearse,conn,s,wid,rev);sp.rollback()
             with engine.connect() as conn:j._empty(conn)
+            # Authenticate and replay the SAME frozen pilot in the combined
+            # path as well. This source has journal entries but may have no
+            # eligible work-log, document catalogue or review-history rows.
+            # The separate combined fixture exercises populated components.
+            from backend import combined_transaction_rehearsal as combined
+            from tests.test_combined_transaction_rehearsal_v4rc22 import install_local_components
+            install_local_components(engine)
+            with patch.dict(os.environ,key_env):
+                snap=mp.full_snapshot(frozen)
+                bindings={name:dict(workspace_id=wid,source_digest=module.digest(snap,wid),links=[])
+                    for name,(module,_) in combined.COMPONENTS.items()}
+                expected,_=combined.prepare(snap,wid,bindings)
+                with engine.begin() as conn:
+                    acl=combined._acl(conn)
+                    got=combined.rehearse_from_archive(conn,archive,scratch,frozen,wid,rev,bindings,
+                        matching_selection=selection)
+                    evidence=got['archive_handoff']
+                    assert got['staged_tables']==6 and got['staged_registry_tables']==4 and got['rollback_verified']
+                    assert got['source_state_sha256']==j.b.state_digest(s) and got['source_revision']==rev
+                    assert evidence['archive_authenticated'] and evidence['freshness_against_frozen_source_verified']
+                    assert evidence['history_revisions_verified']==rev+1 and evidence['temporary_restore_removed']
+                    assert evidence['archive_sha256']==archive_hash and evidence['source_sha256']==frozen_hash
+                    assert not got['production_authorized'] and got['normalized_rows_persisted']==0
+                    jp=got['components']['journal']
+                    assert jp['mapped_current_entry_count']==2 and jp['mapped_current_line_count']==5
+                    assert jp['matching_handoff']['executable_requests']==0
+                    assert all(got['components'][k]['rows_checked']==len(expected[k]['rows']) for k in expected)
+                    bad=copy.deepcopy(bindings);bad['document_metadata']['source_digest']='0'*64
+                    with patch.object(combined,'_stage',side_effect=AssertionError('Invalid binding reached SQL staging')):
+                        reject(combined.rehearse_from_archive,conn,archive,scratch,frozen,wid,rev,bad)
+                    reject(combined.rehearse_from_archive,conn,archive,scratch,frozen,wid,rev+1,bindings)
+                    with patch.object(combined,'_stage',side_effect=AssertionError('Tampered archive reached SQL staging')):
+                        reject(combined.rehearse_from_archive,conn,damaged,scratch,frozen,wid,rev,bindings)
+                    combined._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+                    assert combined._acl(conn)==acl
+                    assert mp.fingerprint(frozen)==frozen_hash and mp.file_hash(archive)==archive_hash
+                    assert not list(scratch.iterdir())
         local_transaction_adapter(s,wid,rev,exercise)
         assert s==before
         disk=create_engine('sqlite:///'+str(Path(td)/'forbidden.sqlite'))
