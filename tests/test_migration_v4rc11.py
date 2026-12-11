@@ -53,6 +53,22 @@ def exercise_durable_registry(engine,state,wid,rev,manifest):
             assert independent['mapping_sha256']==seal['mapping_sha256']
             assert independent['read_only'] and independent['seal_triggers_present']==4
             assert not independent['archive_authenticated'] and not independent['production_authorized']
+            from backend import matching_persistence_preview as mp
+            # Classification fixture only; no assumption that source rows
+            # in this migration dataset are eligible for actual matching.
+            sim=dict(pairs=[dict(debit_line_id='d',credit_line_id='c',amount='10.00'),
+                            dict(debit_line_id='d',credit_line_id='missing',amount='5.00')],
+                     total_proposed='15.00')
+            maps=[dict(source_line_id='d',target_line_id=1,target_entry_id=1),
+                  dict(source_line_id='c',target_line_id=2,target_entry_id=2)]
+            bound=mp._bind_pairs(sim,maps)
+            assert bound['mapped_draft_pairs']==1 and bound['preserved_source_pairs']==1
+            assert bound['mapped_gross_amount']=='10.00' and bound['preserved_gross_amount']=='5.00'
+            assert bound['executable_requests']==0 and not bound['write_authorized']
+            assert 'target_line_id' not in str(bound)
+            try:mp._bind_pairs(sim,maps+[dict(maps[0])])
+            except ValueError:pass
+            else:raise AssertionError('Duplicate mapping accepted')
             try:persisted.verify_persisted(conn,state,wid,rev+1,manifest)
             except ValueError:pass
             else:raise AssertionError('Stale persisted revision accepted')
