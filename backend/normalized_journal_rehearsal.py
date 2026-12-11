@@ -5,9 +5,12 @@ recreated, no target posting or production write path is exposed. The recipe
 is restricted to the existing disposable migration database and memory fixtures.
 """
 import os
+import json
+from hashlib import sha256
 from collections import Counter, defaultdict
 from decimal import Decimal
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from . import accounting_ledger as ledger, normalized_bridge as b
 from . import legacy_normalization as legacy, migration_readback as rb
 from . import unified_projection as unified, unified_read as reader
@@ -243,18 +246,22 @@ def verify_source_mapping(conn,plan,company,ids):
 
 ENTRY_MAP='pilot_bridge.journal_entry_identity'
 LINE_MAP='pilot_bridge.journal_line_identity'
+MAP_SEAL='pilot_bridge.journal_identity_seal'
+MAP_GUARD='pilot_bridge.reject_journal_identity_mutation'
 MAP_CONTEXT=('workspace_id','company_id','source_revision','source_sha256')
 ENTRY_MAP_COLS=(*MAP_CONTEXT,'source_entry_id','target_entry_id')
 LINE_MAP_COLS=(*ENTRY_MAP_COLS,'source_line_id','target_line_id','line_number')
 
 
 def _mapping_registry_absent(conn):
-    for name in (ENTRY_MAP,LINE_MAP):
+    for name in (ENTRY_MAP,LINE_MAP,MAP_SEAL):
         if conn.dialect.name=='postgresql':
             exists=conn.execute(text('SELECT to_regclass(:name) IS NOT NULL'),{'name':name}).scalar_one()
         else:
             exists=conn.execute(text("SELECT count(*) FROM pilot_bridge.sqlite_master WHERE type='table' AND name=:name"),{'name':name.split('.')[1]}).scalar_one()
         if exists:raise ValueError('Journal identity registry must not preexist')
+    if conn.dialect.name=='postgresql' and conn.execute(text('SELECT to_regprocedure(:name) IS NOT NULL'),{'name':MAP_GUARD+'()'}).scalar_one():
+        raise ValueError('Journal identity guard must not preexist')
 
 
 def _verify_mapping_registry(conn,entry_map,line_map):
@@ -268,6 +275,88 @@ def _verify_mapping_registry(conn,entry_map,line_map):
         'WHERE l.id IS NULL OR l.entry_id<>m.target_entry_id OR l.line_number<>m.line_number')).scalar_one()
     if wrong:raise ValueError('Journal identity registry line relation mismatch')
     return dict(registry_entry_rows_verified=len(entry_map),registry_line_rows_verified=len(line_map))
+
+
+def _registry_digest(entry_map,line_map):
+    # All values are text or integers. Sort by the source key so physical read
+    # order does not influence the fingerprint; include both mapping relations.
+    payload=dict(entries=sorted(entry_map,key=lambda r:(r['workspace_id'],r['source_entry_id'])),
+        lines=sorted(line_map,key=lambda r:(r['workspace_id'],r['source_line_id'])))
+    return sha256(json.dumps(payload,sort_keys=True,separators=(',',':'),
+        ensure_ascii=False,allow_nan=False).encode('utf-8')).hexdigest()
+
+
+def _verify_registry_seal(conn,expected):
+    rows=conn.execute(text('SELECT singleton,'+','.join(MAP_CONTEXT)+
+        ',entry_count,line_count,mapping_sha256 FROM '+MAP_SEAL)).mappings().all()
+    if len(rows)!=1 or dict(rows[0])!=expected:
+        raise ValueError('Journal identity seal mismatch')
+    entries=[dict(r) for r in conn.execute(text('SELECT '+','.join(ENTRY_MAP_COLS)+' FROM '+ENTRY_MAP)).mappings()]
+    lines=[dict(r) for r in conn.execute(text('SELECT '+','.join(LINE_MAP_COLS)+' FROM '+LINE_MAP)).mappings()]
+    if (len(entries),len(lines),_registry_digest(entries,lines))!=(expected['entry_count'],expected['line_count'],expected['mapping_sha256']):
+        raise ValueError('Journal identity seal content mismatch')
+    if any(any(r[k]!=expected[k] for k in MAP_CONTEXT) for r in entries+lines):
+        raise ValueError('Journal identity seal revision mismatch')
+    manifest=conn.execute(text('SELECT company_id,source_revision,source_state_sha256 FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),{'w':expected['workspace_id']}).one()
+    if tuple(manifest)!=(expected['company_id'],expected['source_revision'],expected['source_sha256']):
+        raise ValueError('Journal identity seal manifest mismatch')
+
+
+def _seal_mapping_registry(conn,plan,company,entry_map,line_map):
+    pg=conn.dialect.name=='postgresql'
+    fk=',FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id)' if pg else ''
+    conn.execute(text('CREATE TABLE '+MAP_SEAL+
+        ' (singleton integer PRIMARY KEY CHECK(singleton=1),workspace_id text NOT NULL,company_id bigint NOT NULL,'
+        'source_revision integer NOT NULL CHECK(source_revision>=0),source_sha256 text NOT NULL CHECK(length(source_sha256)=64),'
+        'entry_count integer NOT NULL CHECK(entry_count>=0),line_count integer NOT NULL CHECK(line_count>=0),'
+        'mapping_sha256 text NOT NULL CHECK(length(mapping_sha256)=64)'+fk+')'))
+    expected=dict(singleton=1,workspace_id=plan['workspace_id'],company_id=company,
+        source_revision=plan['revision'],source_sha256=plan['source_sha256'],
+        entry_count=len(entry_map),line_count=len(line_map),mapping_sha256=_registry_digest(entry_map,line_map))
+    cols=tuple(expected)
+    conn.execute(text('INSERT INTO '+MAP_SEAL+' ('+','.join(cols)+') VALUES ('+
+        ','.join(':'+k for k in cols)+')'),expected)
+    _verify_registry_seal(conn,expected)
+    # Single sealed snapshot per isolated recipe. No append/reseal path,
+    # and no trigger attached to the existing accounting or manifest tables.
+    if pg:
+        conn.execute(text("CREATE FUNCTION "+MAP_GUARD+"() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $ BEGIN RAISE EXCEPTION 'Journal identity registry sealed' USING ERRCODE='55000'; END; $"))
+        conn.execute(text('REVOKE ALL ON FUNCTION '+MAP_GUARD+'() FROM PUBLIC'))
+        for table in (ENTRY_MAP,LINE_MAP,MAP_SEAL):
+            conn.execute(text('REVOKE ALL ON '+table+' FROM PUBLIC'))
+            conn.execute(text('CREATE TRIGGER journal_identity_immutable BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON '+table+' FOR EACH STATEMENT EXECUTE FUNCTION '+MAP_GUARD+'()'))
+    else:
+        for table in (ENTRY_MAP,LINE_MAP,MAP_SEAL):
+            name=table.split('.')[1]
+            for verb in ('INSERT','UPDATE','DELETE'):
+                conn.execute(text('CREATE TRIGGER pilot_bridge.'+name+'_sealed_'+verb.lower()+
+                    ' BEFORE '+verb+' ON '+name+" BEGIN SELECT RAISE(ABORT, 'Journal identity registry sealed'); END"))
+    # Negative tests use nested savepoints so PG errors cannot poison the
+    # surrounding recipe transaction. Verify the specific guard, not just
+    # a duplicate-key or unrelated failure.
+    blocked=0
+    for table,first,rows in ((ENTRY_MAP,'source_entry_id',entry_map),
+        (LINE_MAP,'source_line_id',line_map),(MAP_SEAL,'singleton',[expected])):
+        commands=[]
+        if pg or rows:
+            commands.extend(('UPDATE '+table+' SET '+first+'='+first,
+                'DELETE FROM '+table,'INSERT INTO '+table+' SELECT * FROM '+table))
+        if pg:commands.append('TRUNCATE TABLE '+table)
+        for sql in commands:
+            sp=conn.begin_nested()
+            try:
+                conn.execute(text(sql))
+            except DBAPIError as exc:
+                if 'Journal identity registry sealed' not in str(exc.orig):
+                    raise ValueError('Unexpected registry mutation error') from exc
+                blocked+=1
+            else:
+                raise ValueError('Sealed journal registry accepted mutation')
+            finally:sp.rollback()
+    _verify_registry_seal(conn,expected)
+    return dict(registry_seal_verified=True,registry_revision_verified=True,
+        registry_mutations_blocked=blocked,registry_single_snapshot=True,
+        registry_history_migration_supported=False)
 
 
 def _rehearse_mapping_registry(conn,plan,company,ids):
@@ -301,7 +390,8 @@ def _rehearse_mapping_registry(conn,plan,company,ids):
             conn.execute(text('INSERT INTO '+table+' ('+','.join(cols)+') VALUES ('+
                 ','.join(':'+k for k in cols)+')'),rows)
     proof=_verify_mapping_registry(conn,entry_map,line_map)
-    return {**proof,'registry_schema_rehearsed':True,'registry_postgresql_fks_declared':pg,
+    seal=_seal_mapping_registry(conn,plan,company,entry_map,line_map)
+    return {**proof,**seal,'registry_schema_rehearsed':True,'registry_postgresql_fks_declared':pg,
         'registry_persisted':False}
 
 

@@ -104,6 +104,9 @@ def main():
                 assert result['registry_entry_rows_verified']==2 and result['registry_line_rows_verified']==5
                 assert result['registry_schema_rehearsed'] and not result['registry_persisted']
                 assert not result['registry_postgresql_fks_declared'];j._mapping_registry_absent(conn)
+                assert result['registry_seal_verified'] and result['registry_revision_verified']
+                assert result['registry_mutations_blocked']==9 and result['registry_single_snapshot']
+                assert not result['registry_history_migration_supported']
                 reject(j.rehearse,conn,s,wid,rev+1)
                 # Check every corruption through the real rehearsal savepoint.
                 original=j.verify
@@ -141,6 +144,14 @@ def main():
                 with patch.object(j,'_verify_mapping_registry',side_effect=corrupt_registry):
                     reject(j.rehearse,conn,s,wid,rev)
                 j._empty(conn);j._mapping_registry_absent(conn)
+                assert j.rehearse(conn,s,wid,rev)==result
+                original_seal=j._verify_registry_seal
+                def corrupt_seal(conn,expected):
+                    conn.execute(text("UPDATE "+j.MAP_SEAL+" SET source_revision=source_revision+1"))
+                    return original_seal(conn,expected)
+                with patch.object(j,'_verify_registry_seal',side_effect=corrupt_seal):
+                    reject(j.rehearse,conn,s,wid,rev)
+                j._mapping_registry_absent(conn);j._empty(conn)
                 assert j.rehearse(conn,s,wid,rev)==result
                 # A preexisting official row or altered bridge blocks the recipe.
                 for sql in ("INSERT INTO accounting.journal_entry(company_id) SELECT id FROM core.company", "UPDATE ledger_projection.line SET account_id=999"):

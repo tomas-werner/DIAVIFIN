@@ -198,6 +198,9 @@ def run():
                         assert replay['registry_entry_rows_verified']==replay['entries_verified']
                         assert replay['registry_line_rows_verified']==replay['lines_verified']
                         assert not replay['registry_persisted'];normalized_journal._mapping_registry_absent(conn)
+                        assert replay['registry_seal_verified'] and replay['registry_revision_verified']
+                        assert replay['registry_mutations_blocked']==12 and replay['registry_single_snapshot']
+                        assert not replay['registry_history_migration_supported']
                         assert replay['postgresql_executed'] and replay['rolled_back'] and not replay['official_posting']
                         assert replay['entries_verified']==3 and replay['lines_verified']==6 and replay['bank_rows_verified']==1,replay
                         assert replay['normalized_rows_persisted']==0
