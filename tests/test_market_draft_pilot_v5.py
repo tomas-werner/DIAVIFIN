@@ -216,5 +216,29 @@ def main():
         assert forecast_result['metrics']['remaining_cost']=='100000.00'
         cost_post('/forecast/source',fq,who=o,status=404)
         cost_post('/forecast/calculate',dict(forecast,source_digest='0'*64),status=409)
-        print('PASS actual pilot API, costs, conditional project forecast, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
+        # Separate native cash scenario. No changes to historical budget.
+        raw=a.get(url).json();native=raw['state']
+        native['rows']['core.period'].append(row('april',dict(fiscal_year_id='fy',label='April',period_type='month',start_date='2026-04-01',end_date='2026-04-30'),'co','fy'))
+        native['rows']['planning.scenario'].append(row('cash-scenario',dict(code='CASH',label='Synthetic cash',revision=1,scenario_type='base',start_date='2026-03-01',end_date='2026-04-30'),'co','fy'))
+        native['rows']['planning.cash_flow_plan']=[
+            row('cash-in',dict(scenario_id='cash-scenario',period_id='april',expected_date='2026-04-10',direction='incoming',flow_class='operating',label='Synthetic receipt',amount='100',currency_code='MAD',fx_rate_to_base='1'),'co','fy'),
+            row('cash-out',dict(scenario_id='cash-scenario',period_id='april',expected_date='2026-04-20',direction='outgoing',flow_class='operating',label='Synthetic payment',amount='250',currency_code='MAD',fx_rate_to_base='1'),'co','fy')]
+        a.put(url,headers=H,json={'revision':raw['revision'],'state':native}).raise_for_status()
+        cashq=dict(revision=a.get(url).json()['revision'],scenario_id='cash-scenario',cutoff_period_id='march',scope='working')
+        def cash_post(path,body,who=e,status=200):
+            r=who.post(url+'/cash-forecast'+path,headers=H,json=body)
+            assert r.status_code==status,(path,r.status_code,r.text[:1000])
+            return r.json()
+        cash=cash_post('/source',cashq,who=v)
+        assert len(cash['flows'])==2 and len(cash['months'])==1
+        cash_post('/source',cashq,who=o,status=404)
+        cash_body=dict(cashq,source_digest=cash['digest'],opening_cash='100',opening_reason='Synthetic opening',minimum_cash='20',
+                       coverage=[dict(period_id='april',confirmed=True,reason='Synthetic coverage')])
+        outcome=cash_post('/calculate',cash_body)
+        from decimal import Decimal
+        assert Decimal(outcome['metrics']['closing_cash'])==Decimal('-50')
+        assert Decimal(outcome['metrics']['peak_funding_gap'])==Decimal('70')
+        cash_post('/calculate',dict(cash_body,source_digest='0'*64),status=409)
+        assert a.get(url).json()['revision']==cashq['revision']
+        print('PASS actual pilot API, costs, project forecast, native cash forecast, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()

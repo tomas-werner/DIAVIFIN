@@ -1,0 +1,93 @@
+"""Synthetic exact cash arithmetic, native flow and documentary link tests."""
+import copy
+import unittest
+from decimal import Decimal as D
+from fastapi import HTTPException
+from backend import pilot_cash_forecast as m, collaboration as c
+
+def row(id,values,year='fy',status='approved',company='co'):
+    return dict(id=id,company=company,year=year,status=status,values=values)
+
+def fixture():
+    state=c.empty_state()
+    ps=[row(id,dict(fiscal_year_id='fy',label=id,period_type='month',start_date=start,end_date=end)) for id,start,end in (
+        ('mar','2026-03-01','2026-03-31'),('apr','2026-04-01','2026-04-30'),('may','2026-05-01','2026-05-31'))]
+    def flow(id,pid,dt,dr,amt,kind='operating',**kw):
+        return row(id,dict(scenario_id='s',period_id=pid,expected_date=dt,direction=dr,
+                          label=id,flow_class=kind,amount=amt,currency_code='MAD',fx_rate_to_base='1',**kw),status='draft')
+    state['rows']={
+        'core.company':[row('co',dict(currency_code='MAD'),year='',company='')],
+        'core.fiscal_year':[row('fy',dict(start_date='2026-01-01',end_date='2026-12-31'),year='')],
+        'core.period':ps,
+        'planning.scenario':[row('s',dict(code='S',label='Synthetic',revision=1,start_date='2026-03-01',end_date='2026-05-31'),status='draft')],
+        'operations.party':[row('cust',dict(code='0000000001',legal_name='Synthetic client',is_customer=True),year='')],
+        'operations.invoice':[row('inv',dict(party_id='cust',period_id='mar',direction='sale',invoice_kind='invoice',invoice_number='F1',invoice_date='2026-03-01',currency_code='MAD'))],
+        'operations.invoice_line':[row('line',dict(invoice_id='inv',line_number=1,label='Synthetic',quantity='1',unit_price='1000',discount_rate='0',tax_rate='0.2'))],
+        'operations.invoice_due':[row('due',dict(invoice_id='inv',sequence_no=1,due_date='2026-04-15',amount='1200'))],
+        'planning.cash_flow_plan':[
+          flow('past','mar','2026-03-15','incoming','10000'),
+          flow('recv','apr','2026-04-15','incoming','1000.0001',invoice_due_id='due',party_id='cust'),
+          flow('pay','apr','2026-04-20','outgoing','1300'),
+          flow('transfer','apr','2026-04-25','incoming','99999','internal_transfer'),
+          flow('fin','may','2026-05-15','incoming','500','financing')]}
+    q=m.Selection(revision=1,scenario_id='s',cutoff_period_id='mar')
+    return state,q
+
+def calc(src,**kw):
+    d=dict(revision=1,scenario_id='s',cutoff_period_id='mar',source_digest=src['digest'],
+        opening_cash='100',opening_reason='Synthetic reconciled opening',minimum_cash='50',
+        coverage=[dict(period_id=k,confirmed=True,reason='Synthetic complete month') for k in ('apr','may')])
+    d.update(kw)
+    return m.calculate(src,m.Calculation(**d))
+
+class CashTests(unittest.TestCase):
+    def test_native_link_no_double_count(self):
+        state,q=fixture();src=m.source(state,'co',q)
+        self.assertEqual(len(src['months']),2)
+        self.assertEqual(D(src['open_items'][0]['open']),D('1200'))
+        self.assertEqual(D(src['open_items'][0]['remaining_not_explicitly_linked']),D('199.9999'))
+        self.assertEqual(src['skipped']['at_or_before_cutoff'],1)
+        self.assertEqual(src['skipped']['internal_transfer'],1)
+        r=calc(src)
+        self.assertEqual(D(r['months'][0]['closing_cash']),D('-199.9999'))
+        self.assertEqual(D(r['metrics']['closing_cash']),D('300.0001'))
+        self.assertEqual(D(r['metrics']['total_incoming']),D('1500.0001'))
+        self.assertEqual(D(r['metrics']['peak_funding_gap']),D('249.9999'))
+        self.assertFalse(r['cash_balance_certified'])
+    def test_unknown_coverage_and_zero_only_confirmed(self):
+        state,q=fixture();src=m.source(state,'co',q)
+        r=calc(src,coverage=[dict(period_id='apr',confirmed=False,reason=''),dict(period_id='may',confirmed=True,reason='Reviewed')])
+        self.assertIsNone(r['months'][0]['closing_cash'])
+        self.assertIsNone(r['months'][1]['closing_cash'])
+        self.assertIsNone(r['metrics']['peak_funding_gap'])
+        self.assertEqual(D(r['months'][1]['outgoing']),D(0))
+        self.assertIsNone(calc(src,opening_cash=None)['metrics']['closing_cash'])
+    def test_overplanned_due_blocks_coverage(self):
+        state,q=fixture()
+        plan=state['rows']['planning.cash_flow_plan']
+        duplicate=copy.deepcopy(plan[1]);duplicate['id']='second';plan.append(duplicate)
+        src=m.source(state,'co',q);r=calc(src)
+        self.assertEqual(r['months'][0]['blocked_flow_count'],2)
+        self.assertFalse(r['months'][0]['coverage_usable'])
+        self.assertIsNone(r['metrics']['closing_cash'])
+    def test_scope_and_invalid_links(self):
+        state,q=fixture();q.scope='approved'
+        with self.assertRaises(HTTPException):m.source(state,'co',q)
+        q.scope='working'
+        state['rows']['planning.cash_flow_plan'][1]['values']['invoice_due_id']='outside'
+        src=m.source(state,'co',q)
+        self.assertEqual(calc(src)['months'][0]['blocked_flow_count'],1)
+        with self.assertRaises(HTTPException):calc(src,source_digest='b'*64)
+        with self.assertRaises(HTTPException):calc(src,coverage=[dict(period_id='apr',confirmed=True,reason='Reviewed')])
+    def test_debt_reference_not_balance_certificate(self):
+        state,q=fixture()
+        state['rows']['treasury.financing']=[row('loan',dict(currency_code='MAD'),year='')]
+        state['rows']['treasury.debt_schedule']=[row('schedule',dict(financing_id='loan',schedule_version=1,due_date='2026-05-10',principal_due='90',interest_due='10',fees_due='0'))]
+        state['rows']['planning.cash_flow_plan'].append(row('repay',dict(scenario_id='s',period_id='may',expected_date='2026-05-10',direction='outgoing',flow_class='financing',label='Debt',amount='100',currency_code='MAD',fx_rate_to_base='1',debt_schedule_id='schedule'),status='draft'))
+        src=m.source(state,'co',q);repay=next(x for x in src['flows'] if x['id']=='repay')
+        self.assertTrue(repay['eligible']);self.assertFalse(repay['debt_balance_verified'])
+        self.assertEqual(D(calc(src)['metrics']['closing_cash']),D('200.0001'))
+        state['rows']['planning.cash_flow_plan'][-1]['values']['amount']='101'
+        self.assertEqual(calc(m.source(state,'co',q))['months'][1]['blocked_flow_count'],1)
+
+if __name__=='__main__':unittest.main()

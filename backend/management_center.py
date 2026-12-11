@@ -21,6 +21,7 @@ WINDOWS = (
     ('budget-dashboard','Pilotage Budget / Réalisé / Forecast'),
     ('budget-commitments','Engagements et budget disponible'),
     ('cost-price','Coûts de revient — charges analytiques'),
+    ('cash-forecast','Plan de trésorerie prévisionnelle'),
     ('budget-workbench','Poste de travail budgétaire complet'),
     ('budget-builder','Construction et consolidation budgétaire'),
     ('analytic-budget','Budget analytique détaillé'),
