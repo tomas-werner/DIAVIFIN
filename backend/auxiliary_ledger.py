@@ -31,6 +31,45 @@ def amounts(v):
          'movement_credit','closing_net','closing_debit','closing_credit'),
         (od,oc,op,de,cr,cl,max(cl,l.ZERO),max(-cl,l.ZERO)))}
 
+def matching_review(groups, missing, invalid):
+    """Review existing code references only; never allocate or certify settlement.
+
+    A code is scoped to one general account within the current company/year.
+    A repeated code across parties on that account is conservatively withheld.
+    Opening, reversed and unresolved lines are retained as blockers, not removed
+    to manufacture a balanced pair. Prior movements through the cutoff count.
+    """
+    review=[]
+    counts=Counter()
+    for (aid,code),items in sorted(groups.items()):
+        debit=sum((x['debit'] for x in items),l.ZERO)
+        credit=sum((x['credit'] for x in items),l.ZERO)
+        parties={x['party_id'] for x in items if x['party_id']}
+        if any(x['blocked'] for x in items):
+            status='blocked_source'
+        elif len(parties)!=1:
+            status='ambiguous_party'
+        elif debit!=credit:
+            status='unbalanced'
+        elif len(items)!=2 or len({x['entry_id'] for x in items})!=2:
+            status='group_review'
+        else:
+            status='balanced_pair_reference'
+        counts[status]+=1
+        review.append(dict(account_id=aid,account_code=items[0]['account_code'],
+            matching_code=code,party_id=next(iter(parties)) if len(parties)==1 else None,
+            party_code=items[0]['party_code'] if len(parties)==1 else None,
+            line_count=len(items),debit=l.fmt(debit),credit=l.fmt(credit),
+            difference=l.fmt(debit-credit),status=status,
+            line_ids=[x['line_id'] for x in items],
+            blockers=sorted({x['blocked'] for x in items if x['blocked']})))
+    return dict(groups=review,counts=dict(counts),missing_code_lines=missing,
+        invalid_code_lines=invalid,settlement_certified=False,write_authorized=False,
+        note='Codes existants controles sur tout exercice jusqu a la date d arrete. '
+        'Une paire equilibree reste une reference a verifier, pas un lettrage valide. '
+        'Aucun reliquat ou solde age ne peut en etre deduit.')
+
+
 def report(records,cid,body):
     co=l.row(l.COMPANY,records,cid,cid)
     fy=l.row(l.FY,records,body.year_id,cid)
@@ -70,6 +109,9 @@ def report(records,cid,body):
         if not when or when<=end:excluded['legacy_entries']+=1
     buckets=defaultdict(lambda:[l.ZERO]*4);controls=defaultdict(lambda:[l.ZERO]*4)
     issues=Counter();detail=[];source_count=0
+    matching_groups=defaultdict(list);missing_code=invalid_code=0
+    reversed_ids={e.get('ledger_reversal_of') for _,__,___,____,j,e,opening in relevant
+                  if e.get('ledger_reversal_of')}
     for when,_,__,eid,j,e,opening in sorted(relevant,key=lambda x:x[:4]):
         prior=opening or when<begin
         for line in sorted(lines[eid],key=lambda r:l.val(r,'line_number')):
@@ -92,6 +134,17 @@ def report(records,cid,body):
             key=(aid,pid,reason,'' if pid else aux)
             de,cr=l.amount(l.val(line,'debit')),l.amount(l.val(line,'credit'));idx=0 if prior else 2
             for v in (buckets[key],controls[aid]):v[idx]+=de;v[idx+1]+=cr
+            code=l.val(line,'matching_code')
+            if code in (None,''):
+                missing_code+=1
+            elif not l.text(code,80) or code!=code.strip():
+                invalid_code+=1
+            else:
+                blocked=reason or ('opening' if opening else
+                    'reversal' if eid in reversed_ids or e.get('ledger_reversal_of') else '')
+                matching_groups[aid,code].append(dict(line_id=line['id'],entry_id=eid,
+                    account_code=l.val(a,'code'),party_id=pid,party_code=aux,
+                    debit=de,credit=cr,blocked=blocked))
             if not prior:
                 net=buckets[key][0]-buckets[key][1]+buckets[key][2]-buckets[key][3]
                 detail.append(dict(line_id=line['id'],entry_id=eid,date=str(when),journal=l.val(j,'code'),
@@ -117,6 +170,7 @@ def report(records,cid,body):
     return dict(engine=ENGINE,company_id=cid,revision=body.revision,year_id=body.year_id,
         start_date=body.start_date,end_date=body.end_date,currency='MAD',policy_active=policy is not None,
         balance=balance,lines=detail,reconciliation=reconciliation,issues=dict(issues),
+        matching_review=matching_review(matching_groups,missing_code,invalid_code),
         excluded=dict(excluded),source_line_count=source_count,opening_entry_count=opening_count,
         coverage_certified=False,production_authorized=False,
         note='Perimetre des ecritures controlees approuvees uniquement. Ouverture = a-nouveaux et mouvements anterieurs dans le meme exercice. Les soldes d avance et de dette restent separes par compte. Les codes de lettrage sont des references, pas une preuve de reglement. Pas de balance agee ni certification de couverture.')

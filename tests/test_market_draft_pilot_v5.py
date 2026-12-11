@@ -420,17 +420,17 @@ def main():
         st['rows']['accounting.account'].append(row('bank2',dict(code='5141000000',name='Bank',account_class='5',nature='asset',active=True),'co2'))
         try_state(st,200)
         ledger=u2+'/accounting-ledger'
-        def post_entry(number,date,journal,items,approve=True):
+        def post_entry(number,date,journal,items,approve=True,matching=''):
             body=dict(revision=a.get(u2).json()['revision'],year_id='fy2',period_id='p2',journal_id=journal,
                 accounting_date=date,piece_reference=number,entry_number=number,label='Synthetic entry',
-                lines=[dict(account_id=aid,label='Synthetic',debit=de,credit=cr,auxiliary_code=aux) for aid,de,cr,aux in items])
+                lines=[dict(account_id=aid,label='Synthetic',debit=de,credit=cr,auxiliary_code=aux,matching_code=matching if aux else '') for aid,de,cr,aux in items])
             r=e.post(ledger+'/entries',headers=H,json=body);r.raise_for_status()
             eid=r.json()['id']
             if approve:
                 for who,act in ((e,'submit'),(a,'review'),(a,'approve')):
                     who.post(ledger+'/entries/'+eid+'/action',headers=H,json=dict(revision=a.get(u2).json()['revision'],action=act)).raise_for_status()
             return eid
-        post_entry('AN2','2026-01-01','an2',[('bank2','100','0',''),('collective','0','100','0000000001')])
+        post_entry('AN2','2026-01-01','an2',[('bank2','100','0',''),('collective','0','100','0000000001')],matching='OPEN')
         post_entry('OD2','2026-02-01','od2',[('legacy','50','0',''),('collective','0','50','0000000001')])
         post_entry('OD3','2026-03-01','od2',[('advance','30','0','0000000001'),('bank2','0','30','')])
         post_entry('OD4','2026-03-02','od2',[('collective','40','0','0000000001'),('bank2','0','40','')])
@@ -446,7 +446,28 @@ def main():
         assert len(report['lines'])==2 and report['excluded']['unapproved_entries']==1
         assert not report['issues'] and all(x['conserved'] for x in report['reconciliation'])
         assert not report['coverage_certified'] and report['source_line_count']==4
+        m=report['matching_review']
+        assert m['missing_code_lines']==3 and m['invalid_code_lines']==0
+        assert m['groups'][0]['matching_code']=='OPEN' and m['groups'][0]['status']=='blocked_source'
+        assert m['groups'][0]['blockers']==['opening']
+        assert not m['settlement_certified'] and not m['write_authorized']
         assert v.post(reporturl+'/report',headers=H,json=dict(req,revision=req['revision']-1)).status_code==409
+        # Code references remain diagnostic: include prior movements, respect
+        # cutoff, and never compensate distinct general/advance accounts.
+        post_entry('M1','2026-02-10','od2',[('legacy','60','0',''),('collective','0','60','0000000001')],matching='PAIR')
+        post_entry('M2','2026-03-10','od2',[('collective','60','0','0000000001'),('bank2','0','60','')],matching='PAIR')
+        post_entry('M3','2026-03-11','od2',[('legacy','25','0',''),('collective','0','25','0000000001')],matching='LATER')
+        post_entry('M4','2026-04-01','od2',[('collective','25','0','0000000001'),('bank2','0','25','')],matching='LATER')
+        post_entry('M5','2026-03-12','od2',[('advance','10','0','0000000001'),('bank2','0','10','')],matching='CROSS')
+        post_entry('M6','2026-03-13','od2',[('legacy','10','0',''),('collective','0','10','0000000001')],matching='CROSS')
+        req['revision']=a.get(u2).json()['revision']
+        r=v.post(reporturl+'/report',headers=H,json=req);r.raise_for_status();m=r.json()['matching_review']
+        groups={(x['account_id'],x['matching_code']):x for x in m['groups']}
+        pair=groups['collective','PAIR']
+        assert pair['status']=='balanced_pair_reference' and pair['line_count']==2 and pair['difference']=='0.0000'
+        assert groups['collective','LATER']['status']=='unbalanced' and groups['collective','LATER']['line_count']==1
+        assert groups['collective','CROSS']['status']==groups['advance','CROSS']['status']=='unbalanced'
+        assert a.get(u2).json()['revision']==req['revision']
         assert a.get(u2+'/account-code-policy').json()['policy']==saved
         assert a.get(url+'/account-code-policy').json()['policy'] is None
         print('PASS actual pilot API, exports, atomic budget approval, historical receipt, independent revision and scoped account code policy', 'PostgreSQL' if pg else 'SQLite')
