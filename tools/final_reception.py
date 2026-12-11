@@ -24,16 +24,26 @@ from tools import cloud8_recipe as pg
 
 EXTERNAL = {
     'normalized_cutover': 'Migration complete des formulaires, historiques, documents, droits et ecritures; reconciliation et bascule a source unique.',
-    'neon': 'Recette PostgreSQL sur branche Neon isolee, TLS, droits et restauration.',
+    'group_budget_history': 'Valider le contrat candidat 20 tables, les recus et marqueurs, les droits INSERT/SELECT, la restauration, le redemarrage et les API historiques avant activation; distinct du modele normalise 162 tables.',
+    'budget_mpi': 'Recette metier budgetaire MPI B01-B18 sur donnees autorisees, trois acteurs distincts, preuves privees et PV du seul perimetre budgetaire.',
+    'neon': 'Recette PostgreSQL sur branche Neon isolee, compatibilite PG18, TLS, droits, RLS effective, restauration et cible operationnelle distincte.',
     'cloudinary': 'Archivage chiffre, relecture et restauration hors site.',
-    'sage': 'Edition Sage identifiee, connecteur natif et rapprochement reel.',
+    'sage': 'Sage i7 natif, plans general et tiers MPI a 10 chiffres en texte, correspondances, aller-retour et rapprochement reel.',
     'power_bi': 'Validation Power BI Desktop/Service et confidentialite.',
     'imports': 'OCR de scans, volumes cibles et affectations multi-factures si requis par le perimetre final.',
     'accounting': 'Validation CGNC, fiscalite et calculs sur donnees autorisees par les responsables.',
     'security': 'Audit independant, protection des donnees et revue des habilitations.',
+    'runtime': 'Concevoir et recetter le profil de production explicite, sans transformer le mode synthetique ni contourner les gardes de base, de reseau ou de secrets.',
     'hosting': 'Serveur cible, domaine, HTTPS, supervision, capacite, exercice de retour arriere.',
     'approval': 'Recette utilisateurs, formation et autorisation formelle de production.'
 }
+
+
+def external_requirements(*, public_recipe=False):
+    """The plan and final report must expose the same external blockers."""
+    return {**EXTERNAL, **({'historical_register':
+        'Verifier le registre historique prive original et le package complet sur poste autorise.'}
+        if public_recipe else {})}
 
 
 def expected(kind, *, public_recipe=False):
@@ -182,7 +192,7 @@ def evaluate(reports, manifest, commit, *, public_recipe=False):
             'package_scope': 'public_recipe' if public_recipe else 'full_release', 'checks': checks, 'coverage': coverage,
             'postgresql': consolidated, 'malformed_reports': malformed,
             'status': ('public_technical_recipe_passed_full_release_and_external_gates_required' if public_recipe else 'technical_recipe_passed_external_gates_required') if all(checks.values()) else 'blocked_or_incomplete',
-            'external_gates': {k: {'status': 'not_validated_by_this_tool', 'requirement': v} for k, v in {**EXTERNAL, **({'historical_register': 'Verifier le registre historique prive original et le package complet sur poste autorise.'} if public_recipe else {})}.items()},
+            'external_gates': {k: {'status': 'not_validated_by_this_tool', 'requirement': v} for k, v in external_requirements(public_recipe=public_recipe).items()},
             **({'historical_register_verified': False} if public_recipe else {}),
             'production_authorized': False, 'production_cutover': False,
             'note': 'Reports structurally checked, not digitally signed; independent review and external acceptance remain mandatory.'}
@@ -223,7 +233,7 @@ def main():
             report = {'build': RELEASE, 'manifest_sha256': manifest, 'source_commit': a.commit,
                       'package_scope': 'public_recipe' if a.public_recipe else 'full_release',
                       'local_scripts': expected('local', public_recipe=a.public_recipe), 'browser_scripts': expected('browser', public_recipe=a.public_recipe),
-                      'postgresql_shards': pg.shards(), 'external_gates': EXTERNAL,
+                      'postgresql_shards': pg.shards(), 'external_gates': external_requirements(public_recipe=a.public_recipe),
                       'status': 'plan_only', 'production_authorized': False}
             ok = True
         elif a.action == 'merge':

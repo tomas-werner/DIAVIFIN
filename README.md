@@ -6,7 +6,7 @@
 - Fichiers de configuration : les exemples `.env.example` et `.env.neon.example` sont publics ; les identifiants reels, cles et donnees restent hors Git. Ne pas utiliser une base reelle pour les recettes.
 - `node_modules` n'est plus versionne ; si l'outil de configuration Neon en JavaScript est necessaire, reinstaller ses dependances avec `npm ci` et le lockfile. Le frontend HTML/JS et le moteur Python/Node ne requierent pas ces packages Neon pour leur demarrage local.
 - Le package public de recette se construit avec `python -m tools.prepare_public_recipe`, puis `python tools/package_release.py --public-recipe --output diavifin-public.zip`. Le package complet strict exige le registre historique prive original.
-- [Plan de stabilisation](docs/v5_rc07_1/PLAN_STABILISATION_MAIN.md) · [Recette publique](docs/v5_rc07_1/RECETTE_PUBLIQUE.md) · [Checklist finale V5.0](docs/V5.0_CHECKLIST.md).
+- [Plan de stabilisation](docs/v5_rc07_1/PLAN_STABILISATION_MAIN.md) · [Recette publique](docs/v5_rc07_1/RECETTE_PUBLIQUE.md) · [Checklist finale V5.0](docs/V5.0_CHECKLIST.md) · [Dossier de mise en service V5](docs/V5.0_PRODUCTION_HANDOFF.md).
 
 **Aucun passage en production automatique.** Les tests locaux, les recettes PostgreSQL physiques, les controles de securite des dependances et la validation metier restent distincts.
 
