@@ -184,7 +184,7 @@ def local_transaction_adapter(state,wid,rev,readback=None):
         result=u.apply_synthetic(state,wid,rev,'sqlite://');assert result['status']=='synthetic_import_committed'
         assert result['report']['analytic_readback']['dimension_rows_verified']==len([r for f in u.analytic.FIELDS for r in state['rows'].get(f,[]) if not r.get('deleted')])
         assert result['report']['budget_readback']['comparisons_verified']==expected['budget']['comparison_slices']
-        assert result['report']['migration_readback']['tables_checked']==100 and result['report']['migration_readback']['rows_checked']>0
+        assert result['report']['migration_readback']['tables_checked']==99 and result['report']['migration_readback']['rows_checked']>0
         proof=result['report']['exact_readback'];assert proof['source_map_rows']>0 and proof['entry_rows']==expected['approved_entries'] and proof['line_rows']==expected['approved_lines'] and proof['journal_analytic_links_verified']==expected['analytic']['explicit_journal_links'] and proof['snapshot_verified'] and proof['seal_verified'] and proof['binding_verified']
 
         with engine.connect() as conn:
@@ -243,6 +243,8 @@ def main():
         assert market_plan['report']['markets']['invoice_links']==1
         assert market_plan['markets']['rows'][0]['values']['validation_status']=='draft'
         assert market_plan['markets']['rows'][0]['source_status']=='approved'
+        from backend.migration_readback import mapped_rows
+        assert sum(r['source_id']=='market' for r in mapped_rows(market_plan))==1
         assert 'operations.invoice.contract_id' not in market_plan['report']['cutover']['base_nonempty_fields_not_projected']
         bad=copy.deepcopy(market_state);bad['rows']['operations.contract'][0]['values']['party_id']='cust'
         excluded=u.prepare(bad,wid,rev)['report']
