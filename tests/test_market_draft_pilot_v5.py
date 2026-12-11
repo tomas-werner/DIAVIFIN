@@ -494,6 +494,31 @@ def main():
         p=r.json()['matching_preflight'];assert p['source_line_count']==9
         assert all(x['date']<='2026-03-31' for x in p['lines'])
         assert p['blockers']['existing_matching_code']==6
+        # The export is recomputed server-side, bound to the exact report
+        # and visible to the same authorized viewer only.
+        import csv,io,zipfile
+        from hashlib import sha256
+        from openpyxl import load_workbook
+        export_req=dict(req,include_commercial_comparison=True)
+        rr=v.post(reporturl+'/report',headers=H,json=export_req);rr.raise_for_status()
+        report=rr.json();export_req['report_digest']=report['digest']
+        assert o.post(reporturl+'/export',headers=H,json=export_req).status_code==404
+        assert v.post(reporturl+'/export',headers=H,json=dict(export_req,report_digest='0'*64)).status_code==409
+        assert v.post(reporturl+'/export',headers=H,json=dict(export_req,revision=req['revision']-1)).status_code==409
+        rr=v.post(reporturl+'/export',headers=H,json=dict(export_req,format='csv'));rr.raise_for_status()
+        assert rr.headers['cache-control']=='no-store'
+        with zipfile.ZipFile(io.BytesIO(rr.content)) as z:
+            m=json.loads(z.read('manifest.json'))
+            assert m['kind']=='auxiliary' and not m['production_authorized']
+            assert m['row_counts']['MatchingPreflight']==report['source_line_count']
+            for name,digest in m['files_sha256'].items():assert sha256(z.read(name)).hexdigest()==digest
+            rows=list(csv.DictReader(io.StringIO(z.read('AuxBalance.csv').decode('utf-8-sig')),delimiter=';'))
+            assert any(x['party_code']=='0000000001' and x['account_code']=='4411000000' for x in rows)
+            assert m['row_counts']['CommercialComparison']==len(report['commercial_comparison']['rows'])
+        rr=v.post(reporturl+'/export',headers=H,json=dict(export_req,format='xlsx'));rr.raise_for_status()
+        wb=load_workbook(io.BytesIO(rr.content));sh=wb['AuxBalance'];columns={x.value:x.column for x in sh[1]}
+        assert all(sh.cell(i,columns['account_code']).data_type=='s' for i in range(2,sh.max_row+1))
+        assert any(sh.cell(i,columns['party_code']).value=='0000000001' for i in range(2,sh.max_row+1))
         assert a.get(u2).json()['revision']==req['revision']
         assert a.get(u2+'/account-code-policy').json()['policy']==saved
         assert a.get(url+'/account-code-policy').json()['policy'] is None

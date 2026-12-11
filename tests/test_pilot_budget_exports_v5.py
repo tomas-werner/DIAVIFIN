@@ -52,6 +52,12 @@ class ExportTests(unittest.TestCase):
             records=list(csv.DictReader(io.StringIO(z.read('CashFlows.csv').decode('utf-8-sig')),delimiter=';'))
             self.assertEqual(sum(Decimal(x['amount']) for x in records if x['eligible']=='true' and x['direction']=='incoming'),Decimal('1500.0001'))
             self.assertEqual(len(d['tables']['OpenItems']),1)
+            self.assertEqual(d['tables']['OpenItems'][0]['aging_bucket'],'not_due')
+            self.assertEqual(len(d['tables']['AgingBuckets']),12)
+            self.assertEqual(len(d['tables']['AgingTotals']),2)
+            self.assertEqual(sum(Decimal(x['open']) for x in d['tables']['AgingBuckets']),Decimal('1200'))
+            self.assertEqual(sum(Decimal(x['open']) for x in d['tables']['AgingTotals']),Decimal('1200'))
+            self.assertEqual(m['schema']['OpenItems']['days_overdue'],'integer')
         self.assertFalse(d['powerbi_execution_verified'])
     def test_csv_escaping_and_negative_decimal(self):
         rows=[dict(code='0000000001',label='  =1+1',amount='-10.0001',missing=None)]
