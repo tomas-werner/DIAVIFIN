@@ -60,6 +60,16 @@ def exercise_durable_registry(engine,state,wid,rev,manifest):
                 j._verify_registry_seal(conn,seal);j._verify_history_rows(conn,history)
                 assert j._verify_history_mapping_binding(conn,manifest,wid,rev)['history_mapping_fk_verified']
             assert (len(entries),len(lines),len(bank),len(history))==(3,6,1,2)
+            from backend import journal_persistence_readback as persisted
+            independent=persisted.verify_persisted(conn,state,wid,rev,manifest)
+            assert independent['entry_rows_verified']==3 and independent['line_rows_verified']==6
+            assert independent['bank_rows_verified']==1 and independent['history_revisions_verified']==2
+            assert independent['mapping_sha256']==seal['mapping_sha256']
+            assert independent['read_only'] and independent['seal_triggers_present']==4
+            assert not independent['archive_authenticated'] and not independent['production_authorized']
+            try:persisted.verify_persisted(conn,state,wid,rev+1,manifest)
+            except ValueError:pass
+            else:raise AssertionError('Stale persisted revision accepted')
         with engine.begin() as conn:
             conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
             j._guard(conn)
