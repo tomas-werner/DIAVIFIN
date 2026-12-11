@@ -9,6 +9,7 @@ from pydantic import Field
 from . import collaboration as c, budget_builder as b, statement_builder as sb
 from . import budget_dashboard as budget, pilot_cash_forecast as cash, auxiliary_ledger as auxiliary
 from .bi_portfolio import csv_cell
+from . import pilot_project_forecast as pf, project_forecast_store as pfs, pilot_cost_price as cp
 
 router=APIRouter(prefix='/api/collab',tags=['pilot-planning-exports'])
 VERSION='diavifin.pilot-planning-export.v1'
@@ -330,4 +331,169 @@ def export_auxiliary(wid:str,body:AuxiliaryExport,request:Request,user=Depends(c
         report['workspace_id']=wid;report['digest']=sb.digest(report)
         if report['digest']!=body.report_digest:b.fail('Sources modifiees : recalculer avant export.',409)
         d=auxiliary_dataset(wid,report)
+    return download(d,body.format)
+
+
+# Financial simulation exports use the existing typed, formula-safe file writer.
+FORECAST_METRICS='selected_cost complementary_incurred_cost incurred_cost_estimate contract_remaining additional_to_engage other_remaining remaining_cost cost_at_completion full_life_budget cost_variance cost_variance_pct revenue_ht forecast_margin forecast_margin_pct realized_margin'
+FORECAST_NOTE=('Simulation conditionnelle, en MAD, non approuvee. Les charges retenues ne sont pas un cout complet certifie. '
+    'Les hypotheses et sources historiques ne sont pas recalculees a la date courante. '
+    'Les totaux, biens, immeubles, marches et categories ont des grains distincts : ne pas les additionner. '
+    'Les taux sont des pourcentages, jamais des montants ; vide signifie inconnu. '
+    'Aucune valorisation de stock, marge realisee certifiee ni validation metier.')
+FORECAST_SCHEMA={
+    'Source':fields('workspace_id company_id project_id scenario_id year_id cutoff_period_id currency source_digest report_digest assumptions_digest receipt_digest reference reconciliation_status mode additional_cost_basis additional_cost_reason note',
+        integer='source_revision workspace_revision version_no',boolean='historical coverage_confirmed cost_scope_certified production_authorized',dates='start_date cutoff completion_date'),
+    'ForecastTotals':fields('complementary_reason budget_reason',money=FORECAST_METRICS),
+    'ForecastContracts':fields('contract_id reference recorded_currency reason reference_receipt_digest',money='recorded_amount reference_remaining_cost remaining_cost',integer='reference_version_no',boolean='after_horizon',dates='start_date'),
+    'ForecastCategories':fields('category reason',money='to_engage other_remaining'),
+    'ForecastUnits':fields('unit_id code program_id building',money='direct_cost distributed_cost selected_cost complementary_cost remaining_cost cost_at_completion revenue_ht margin margin_pct'),
+    'ForecastBuildings':fields('program_id building',integer='unit_count',money='selected_cost complementary_cost remaining_cost cost_at_completion revenue_ht margin margin_pct'),
+    'AccountRules':fields('account_id category justification'),
+    'ProjectWeights':fields('project_id reason',money='weight'),
+    'UnitAssignments':fields('line_id unit_id justification'),
+    'CategoryKeys':fields('category basis justification'),
+    'Issues':fields('issue')}
+COMPARE_SCHEMA={
+    'Source':fields('workspace_id company_id project_id scenario_id cutoff_period_id currency base_receipt_digest target_receipt_digest base_source_digest target_source_digest note',
+        integer='workspace_revision base_version target_version',boolean='same_source_digest source_freshness_verified production_authorized'),
+    'VersionComparison':fields('metric unit',money='base target delta')}
+COST_SCHEMA={
+    'Source':fields('workspace_id company_id project_id scenario_id year_id cutoff_period_id currency source_digest report_digest unit_basis allocation_reason note',
+        integer='workspace_revision',boolean='cost_scope_complete production_authorized',dates='start_date cutoff'),
+    'CostTotals':fields(money='total_selected_cost total_allocated unassigned_cost project_cost excluded_charge_total'),
+    'CostProjects':fields('project_id code name status',money='allocated_cost'),
+    'CostCategories':fields('category',money='amount'),
+    'CostCenters':fields('cost_center_id code',money='amount'),
+    'CostAllocations':fields('line_id period_id account_id account_code project_id cost_center_id cost_center_code category basis',money='amount'),
+    'CostExceptions':fields('line_id account_code project_id category reason justification kind',money='amount'),
+    'CostUnits':fields('unit_id code label',money='weight allocated_cost'),
+    'AccountRules':fields('account_id category justification'),
+    'ProjectWeights':fields('project_id',money='weight')}
+COST_NOTE=('Charges analytiques partielles, signe debit moins credit. Le detail de ventilation et les syntheses ne sont pas additifs entre eux. '
+    'Les charges exclues et non affectees ne sont pas des couts du projet. Les stocks et immobilisations ne sont pas valorises. '
+    'Aucune certification ni ecriture.')
+
+
+def forecast_dataset(wid,revision,src,hyp,report,receipt=None):
+    tables={k:[] for k in FORECAST_SCHEMA}
+    detail=hyp.get('detailed_units') or {};q=hyp['cost_request'];receipt=receipt or {}
+    tables['Source']=[pick(dict(src,workspace_id=wid,workspace_revision=revision,source_revision=src['revision'],
+        start_date=src['start'],completion_date=report['completion_date'],source_digest=src['digest'],
+        report_digest=report['digest'],assumptions_digest=report['assumptions_digest'],receipt_digest=receipt.get('receipt_digest'),
+        version_no=receipt.get('version_no'),reference=report['reference'],historical=bool(receipt),
+        coverage_confirmed=report['coverage_confirmed_by_operator'],mode='detail' if detail else q['unit_basis'],
+        additional_cost_basis=detail.get('future_basis'),additional_cost_reason=detail.get('future_reason'),
+        note=FORECAST_NOTE),FORECAST_SCHEMA['Source'])]
+    tables['ForecastTotals']=[pick(dict(report['metrics'],complementary_reason=report['complementary_reason'],
+        budget_reason=report['budget_reason']),FORECAST_SCHEMA['ForecastTotals'])]
+    for ct in report['contracts']:
+        hint=ct.get('reference_hint') or {}
+        tables['ForecastContracts'].append(pick(dict(ct,contract_id=ct['id'],
+            reference_receipt_digest=hint.get('receipt_digest'),reference_version_no=hint.get('version_no'),
+            reference_remaining_cost=hint.get('remaining_cost')),FORECAST_SCHEMA['ForecastContracts']))
+    tables['ForecastCategories']=[pick(r,FORECAST_SCHEMA['ForecastCategories']) for r in report['other']]
+    tables['ForecastUnits']=[pick(dict(r,unit_id=r['id']),FORECAST_SCHEMA['ForecastUnits']) for r in report['unit_estimates']]
+    tables['ForecastBuildings']=[pick(r,FORECAST_SCHEMA['ForecastBuildings']) for r in report.get('building_estimates',[])]
+    tables['AccountRules']=[pick(r,FORECAST_SCHEMA['AccountRules']) for r in q['rules']]
+    tables['ProjectWeights']=[pick(dict(r,reason=q['allocation_reason']),FORECAST_SCHEMA['ProjectWeights']) for r in q['shares']]
+    tables['UnitAssignments']=[pick(r,FORECAST_SCHEMA['UnitAssignments']) for r in detail.get('unit_assignments',[])]
+    tables['CategoryKeys']=[pick(r,FORECAST_SCHEMA['CategoryKeys']) for r in detail.get('category_bases',[])]
+    tables['Issues']=[dict(issue=r) for r in report['issues']]
+    return finish('forecast',FORECAST_SCHEMA,tables,[],FORECAST_NOTE)
+
+
+def forecast_compare_dataset(wid,revision,key,report):
+    a,z=report['base'],report['target']
+    row=pick(dict(key,workspace_id=wid,workspace_revision=revision,currency='MAD',
+        base_receipt_digest=a['receipt_digest'],target_receipt_digest=z['receipt_digest'],
+        base_source_digest=a['source_digest'],target_source_digest=z['source_digest'],
+        base_version=a['version_no'],target_version=z['version_no'],
+        same_source_digest=report['same_source_digest'],source_freshness_verified=False,
+        production_authorized=False,note=report['note']),COMPARE_SCHEMA['Source'])
+    facts=[dict(metric=k,unit='percentage_points' if k=='forecast_margin_pct' else 'MAD',
+        base=a['metrics'][k],target=z['metrics'][k],delta=report['deltas'][k]) for k in pfs.METRICS]
+    return finish('forecast_compare',COMPARE_SCHEMA,{'Source':[row],'VersionComparison':facts},[],FORECAST_NOTE+' '+report['note'])
+
+
+def cost_dataset(wid,src,q,report):
+    tables={k:[] for k in COST_SCHEMA}
+    tables['Source']=[pick(dict(src,workspace_id=wid,workspace_revision=src['revision'],cutoff_period_id=q.cutoff_period_id,
+        start_date=src['start'],source_digest=src['digest'],report_digest=report['digest'],
+        unit_basis=q.unit_basis,allocation_reason=q.allocation_reason,note=COST_NOTE),COST_SCHEMA['Source'])]
+    tables['CostTotals']=[pick(report,COST_SCHEMA['CostTotals'])]
+    tables['CostProjects']=[pick(dict(r,project_id=r['id']),COST_SCHEMA['CostProjects']) for r in report['projects']]
+    tables['CostCategories']=[pick(r,COST_SCHEMA['CostCategories']) for r in report['categories']]
+    tables['CostCenters']=[pick(r,COST_SCHEMA['CostCenters']) for r in report['centers']]
+    tables['CostAllocations']=[pick(r,COST_SCHEMA['CostAllocations']) for r in report['allocations']]
+    for group in ('excluded','unassigned'):
+        tables['CostExceptions'].extend(pick(dict(r,line_id=r['id'],kind=group),COST_SCHEMA['CostExceptions']) for r in report[group])
+    tables['CostUnits']=[pick(dict(r,unit_id=r['id']),COST_SCHEMA['CostUnits']) for r in (report['unit_result'] or {}).get('units',[])]
+    tables['AccountRules']=[pick(r.model_dump(),COST_SCHEMA['AccountRules']) for r in q.rules]
+    tables['ProjectWeights']=[pick(r.model_dump(),COST_SCHEMA['ProjectWeights']) for r in q.shares]
+    return finish('cost_price',COST_SCHEMA,tables,[],COST_NOTE)
+
+
+class ProjectForecastExport(b.StrictBody):
+    forecast:pf.Forecast
+    report_digest:cp.HASH
+    format:Literal['xlsx','csv']='xlsx'
+
+class ProjectHistoryExport(pf.ForecastLoad):
+    receipt_digest:cp.HASH
+    format:Literal['xlsx','csv']='xlsx'
+
+class ProjectCompareExport(pf.ForecastCompare):
+    base_receipt_digest:cp.HASH
+    target_receipt_digest:cp.HASH
+    format:Literal['xlsx','csv']='xlsx'
+
+class CostPriceExport(b.StrictBody):
+    calculation:cp.Calculation
+    report_digest:cp.HASH
+    format:Literal['xlsx','csv']='xlsx'
+
+
+@router.post('/workspaces/{wid}/cost-price/export',dependencies=[Depends(c.write_guard)])
+def export_cost_price(wid:str,body:CostPriceExport,request:Request,user=Depends(c.require_user)):
+    q=body.calculation
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,q.revision)
+        c.ensure_record_index(conn,sp)
+        src=cp.source(state,sp['company_id'],q);report=cp.calculate(src,q)
+        if report['digest']!=body.report_digest:b.fail('Sources modifiees : recalculer avant export.',409)
+        d=cost_dataset(wid,src,q,report)
+    return download(d,body.format)
+
+
+@router.post('/workspaces/{wid}/cost-price/forecast/export',dependencies=[Depends(c.write_guard)])
+def export_project_forecast(wid:str,body:ProjectForecastExport,request:Request,user=Depends(c.require_user)):
+    q=body.forecast
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,q.cost_request.revision)
+        c.ensure_record_index(conn,sp)
+        src=pf.source(state,sp['company_id'],q);report=pf.calculate(src,q)
+        if report['digest']!=body.report_digest:b.fail('Sources modifiees : recalculer avant export.',409)
+        d=forecast_dataset(wid,sp['revision'],src,q.model_dump(),report)
+    return download(d,body.format)
+
+
+@router.post('/workspaces/{wid}/cost-price/forecast/history-export',dependencies=[Depends(c.write_guard)])
+def export_project_history(wid:str,body:ProjectHistoryExport,request:Request,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=pf.historical_context(conn,wid,user,request,body)
+        saved=pfs.load(records,key,body.version_no)
+        if saved['receipt']['receipt_digest']!=body.receipt_digest:b.fail('Recu historique divergent.',409)
+        d=forecast_dataset(wid,body.revision,saved['source'],saved['assumptions'],saved['calculation'],saved['receipt'])
+    return download(d,body.format)
+
+
+@router.post('/workspaces/{wid}/cost-price/forecast/compare-export',dependencies=[Depends(c.write_guard)])
+def export_project_compare(wid:str,body:ProjectCompareExport,request:Request,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        records,key=pf.historical_context(conn,wid,user,request,body)
+        report=pfs.compare(records,key,body.base_version,body.target_version)
+        if report['base']['receipt_digest']!=body.base_receipt_digest or report['target']['receipt_digest']!=body.target_receipt_digest:
+            b.fail('Recus historiques divergents.',409)
+        d=forecast_compare_dataset(wid,body.revision,key,report)
     return download(d,body.format)

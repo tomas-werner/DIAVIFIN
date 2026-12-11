@@ -227,6 +227,26 @@ def main():
         assert forecast_result['metrics']['remaining_cost']=='100000.00'
         cost_post('/forecast/source',fq,who=o,status=404)
         cost_post('/forecast/calculate',dict(forecast,source_digest='0'*64),status=409)
+        # Current exports are recomputed by the server, not trusted client data.
+        import io,zipfile
+        from openpyxl import load_workbook
+        def export_check(path,payload,who=v,status=200):
+            r=who.post(url+'/cost-price'+path,headers=H,json=payload)
+            assert r.status_code==status,(path,r.status_code,r.text[:500] if r.status_code!=200 else '')
+            if status==200:assert r.headers['cache-control']=='no-store'
+            return r
+        exp=dict(forecast=forecast,report_digest=forecast_result['digest'],format='xlsx')
+        w=load_workbook(io.BytesIO(export_check('/forecast/export',exp).content),data_only=True)
+        assert 'ForecastTotals' in w.sheetnames and 'AccountRules' in w.sheetnames
+        sh=w['ForecastTotals'];cols={x.value:x.column for x in sh[1]}
+        assert sh.cell(2,cols['cost_at_completion']).value is None
+        assert sh.cell(2,cols['remaining_cost_exact']).value=='100000.00'
+        export_check('/forecast/export',exp,who=o,status=404)
+        export_check('/forecast/export',dict(exp,report_digest='0'*64),status=409)
+        cost_exp=dict(calculation=cp,report_digest=actual['digest'],format='csv')
+        with zipfile.ZipFile(io.BytesIO(export_check('/export',cost_exp).content)) as zz:
+            manifest=json.loads(zz.read('manifest.json'))
+            assert manifest['kind']=='cost_price' and 'CostAllocations.csv' in zz.namelist()
         # Immutable forecast snapshots; exercise the canonical SQLite/PG API.
         from backend import project_forecast_store as pfs
         hq=dict(cq)
@@ -265,6 +285,23 @@ def main():
         assert Decimal(comp['deltas']['remaining_cost'])==Decimal('10000')
         assert comp['deltas']['forecast_margin'] is None and not comp['same_source_digest']
         cost_post('/forecast/load',dict(hq,project_id='unrelated',version_no=1),status=404)
+        he=dict(hq,version_no=1,receipt_digest=first_forecast['receipt']['receipt_digest'],format='xlsx')
+        w=load_workbook(io.BytesIO(export_check('/forecast/history-export',he).content),data_only=True)
+        sh=w['Source'];cols={x.value:x.column for x in sh[1]}
+        assert sh.cell(2,cols['historical']).value is True
+        assert sh.cell(2,cols['version_no']).value==1
+        export_check('/forecast/history-export',he,who=o,status=404)
+        export_check('/forecast/history-export',dict(he,receipt_digest='0'*64),status=409)
+        ce=dict(hq,base_version=1,target_version=2,base_receipt_digest=comp['base']['receipt_digest'],
+                target_receipt_digest=comp['target']['receipt_digest'],format='csv')
+        with zipfile.ZipFile(io.BytesIO(export_check('/forecast/compare-export',ce).content)) as zz:
+            import csv
+            rows=list(csv.DictReader(io.StringIO(zz.read('VersionComparison.csv').decode('utf-8-sig')),delimiter=';'))
+            assert Decimal(next(x for x in rows if x['metric']=='remaining_cost')['delta'])==Decimal('10000')
+            assert next(x for x in rows if x['metric']=='forecast_margin')['delta']==''
+        export_check('/forecast/compare-export',ce,who=o,status=404)
+        export_check('/forecast/compare-export',dict(ce,target_receipt_digest='0'*64),status=409)
+        export_check('/forecast/export',exp,status=409)
         raw=a.get(url).json()
         bad=copy.deepcopy(raw['state']);bad['rows'][pfs.FORM][0]['values']['assumptions']['reference']='tampered'
         assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==409
