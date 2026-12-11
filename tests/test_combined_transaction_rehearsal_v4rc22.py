@@ -57,7 +57,47 @@ def exercise(conn,snap,wid,bindings,*,faults=True):
     assert all(result['components'][k]['rows_checked']==1 for k in combined.COMPONENTS)
     assert result['components']['journal']['entries_verified']==3 and result['components']['journal']['lines_verified']==6 and result['components']['journal']['bank_rows_verified']==1,result
     combined._empty(conn);assert combined._acl(conn)==before
+    # Exercise all six component tables and all four registry tables in one
+    # savepoint on both the local adapter and the physical PostgreSQL profile.
+    state=snap['workspaces'][wid]['state'];rev=snap['workspaces'][wid]['revision']
+    n=sum(len(state['rows'].get(form,[])) for form in (journal.ENTRY,journal.LINE))
+    assert rev>=1
+    revisions=[dict(source_revision=rev-1,source_state_sha256='a'*64,previous_revision=None,
+        previous_state_sha256=None,journal_row_count=n,journal_event_count=0),
+        dict(source_revision=rev,source_state_sha256=journal.b.state_digest(state),previous_revision=rev-1,
+        previous_state_sha256='a'*64,journal_row_count=n,journal_event_count=0)]
+    manifest=dict(workspace_id=wid,revisions=revisions)
+    manifest['manifest_sha256']=journal.b.state_digest(manifest)
+    selection=dict(revision=rev,year_id='fy',start_date='2026-01-01',end_date='2026-12-31')
+    linked=combined.rehearse(conn,snap,wid,bindings,history_manifest=manifest,matching_selection=selection)
+    jp=linked['components']['journal']
+    assert linked['history_registry_included'] and linked['matching_handoff_included'] and linked['staged_registry_tables']==4
+    assert jp['history_revisions_verified']==2 and jp['history_seal_verified'] and jp['history_mapping_head_bound']
+    assert jp['mapped_current_entry_count']==3 and jp['mapped_current_line_count']==6
+    assert jp['matching_handoff']['source_mapping_verified'] and jp['matching_handoff']['executable_requests']==0
+    assert linked['rollback_verified'] and linked['normalized_rows_persisted']==0 and not linked['production_authorized']
+    assert jp['history_mapping_fk_verified']==(conn.dialect.name=='postgresql')
+    assert all(linked['components'][k]['rows_checked']==1 for k in combined.COMPONENTS)
+    combined._empty(conn);journal._mapping_registry_absent(conn);journal._history_registry_absent(conn)
+    assert combined._acl(conn)==before
     if faults:
+        # Late failure must roll back every component, including both seals.
+        def fail_after_seals(connection,*args):
+            assert all(connection.execute(text('SELECT count(*) FROM '+table)).scalar_one()>0
+                for table in (*combined.TABLES,journal.HISTORY_TABLE,journal.ENTRY_MAP,journal.LINE_MAP,journal.MAP_SEAL))
+            raise ValueError('Injected final handoff failure')
+        with patch.object(journal,'_verify_matching_handoff',side_effect=fail_after_seals):
+            try:combined.rehearse(conn,snap,wid,bindings,history_manifest=manifest,matching_selection=selection)
+            except ValueError as exc:assert 'Injected final handoff failure' in str(exc)
+            else:raise AssertionError('Expected late handoff failure')
+        combined._empty(conn);journal._mapping_registry_absent(conn);journal._history_registry_absent(conn)
+        assert combined._acl(conn)==before
+        for bad_history,bad_selection in ((None,selection),(manifest,dict(selection,revision=rev-1))):
+            try:combined.rehearse(conn,snap,wid,bindings,history_manifest=bad_history,matching_selection=bad_selection)
+            except ValueError:pass
+            else:raise AssertionError('Expected history/selection refusal')
+            combined._empty(conn);journal._mapping_registry_absent(conn);journal._history_registry_absent(conn)
+        assert combined._acl(conn)==before
         # Mixed identities must fail even though each separate binding is valid.
         bad=copy.deepcopy(bindings);bad['review_history']['links'][0]['external_subject']=WORK_SUBJECT
         reject(combined.rehearse,conn,snap,wid,bad)

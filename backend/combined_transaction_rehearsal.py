@@ -89,26 +89,49 @@ def _verify_rollback(conn,target,state,workspace,revision):
         raise ValueError('Combined rollback diverges from baseline')
 
 
-def rehearse(conn,snap,workspace,bindings):
-    """All six target tables staged under one savepoint, then always rolled back.
+def rehearse(conn,snap,workspace,bindings,*,history_manifest=None,matching_selection=None):
+    """Stage six target tables and optionally the four sealed registry tables.
 
-    Caller supplies an already verified isolated target and explicitly mapped
-    existing users. The caller's outer transaction is never committed here.
+    All staged objects are rolled back together. The optional history manifest
+    is checked against the exact selected source head; it does not authenticate
+    past snapshots or transfer historical approvals. No production authorization.
+    Caller supplies the isolated target and explicitly mapped existing users.
     """
     item=snap['workspaces'][workspace];state=item['state'];revision=item['revision']
+    if matching_selection is not None and history_manifest is None:
+        raise ValueError('Matching handoff requires a history manifest')
     target=_prepare_target(conn,snap,workspace,bindings)
+    journal._mapping_registry_absent(conn);journal._history_registry_absent(conn)
     sp=conn.begin_nested()
     try:
+        history_proof={} if history_manifest is None else journal._stage_history_manifest(conn,state,workspace,revision,history_manifest)
         staged=_stage(conn,target)
         if conn.dialect.name=='postgresql':conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
         proof=_verify(conn,target,staged)
+        if history_manifest is not None:
+            jproof=journal._rehearse_mapping_registry(conn,target['jplan'],target['company'],target['ids'],bind_history=True)
+            jproof.update(journal._verify_history_mapping_binding(conn,history_manifest,workspace,revision))
+            if matching_selection is not None:
+                jproof.update(journal._verify_matching_handoff(conn,state,target['jplan'],target['company'],target['ids'],matching_selection))
+            proof['journal'].update(history_proof)
+            proof['journal'].update(jproof)
+            # All six staged tables must still reconcile after the registry
+            # tests; do not silently accept side effects of schema preparation.
+            reread=_verify(conn,target,staged)
+            for name,expected in reread.items():
+                if any(proof[name].get(k)!=v for k,v in expected.items()):
+                    raise ValueError('Combined readback changed during registry rehearsal')
     finally:
         sp.rollback()
+        journal._mapping_registry_absent(conn);journal._history_registry_absent(conn)
         _verify_rollback(conn,target,state,workspace,revision)
     return {'scope':'combined_rollback_only_rehearsal','source_revision':revision,
             'source_state_sha256':bridge.state_digest(state),'components':proof,
             'source_inventories':{key:p['report'] for key,p in target['plans'].items()},'journal_inventory':target['jplan']['report'],
-            'staged_tables':len(TABLES),'rollback_verified':True,'normalized_rows_persisted':0,
+            'staged_tables':len(TABLES),'staged_registry_tables':4 if history_manifest is not None else 0,
+            'history_registry_included':history_manifest is not None,
+            'matching_handoff_included':matching_selection is not None,
+            'rollback_verified':True,'normalized_rows_persisted':0,
             'postgresql_executed':conn.dialect.name=='postgresql','source_of_truth':'pilot_register',
             'global_components_included':False,'historical_approval_transferred':False,
             'official_posting':False,'production_authorized':False}
