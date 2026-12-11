@@ -10,6 +10,7 @@ from collections import Counter
 from decimal import Decimal
 from hashlib import sha256
 from typing import Literal
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Response
@@ -459,6 +460,97 @@ def options(wid: str, user=Depends(c.require_user)):
                     history=[dict(id=rid, kind=m['kind'], source_reference=m['source_reference'],
                                   created=len(m['created']), matched=m['matched'], revision=m['source_revision'] + 1)
                              for rid, m in sorted(receipts.items(), key=lambda pair: -pair[1]['source_revision'])])
+
+
+def reference_plan_workbook(records, cid, kind):
+    """Export the exact ten-digit exchange profile, not a full backup.
+
+    Refuse incompatible legacy rows rather than silently excluding them.
+    Reuse the same import planner to check the exported fields before writing.
+    """
+    if kind not in ('accounts', 'sage_parties'):
+        fail('Type de plan non pris en charge.')
+    form = ledger.ACCOUNT if kind == 'accounts' else PARTY
+    header = ACCOUNT_HEADER if kind == 'accounts' else PARTY_HEADER
+    rows = [r for f, r in records.values()
+            if f == form and r.get('company') == cid and ledger.active(r)]
+    if not rows or len(rows) > MAX_ROWS:
+        fail('Plan vide ou supérieur à la limite du profil d’échange.')
+    output = []
+    def exact(value, optional=False):
+        if optional and value in (None, ''):
+            return ''
+        if not isinstance(value, str) or not value or value.strip() != value or any(ord(ch) < 32 for ch in value):
+            fail('Champ texte non conforme au profil : corriger la source sans renumérotation.')
+        return value
+    def flag(value):
+        if value is True or value in ('true', '1'):
+            return '1'
+        if value is False or value in ('false', '0'):
+            return '0'
+        fail('Indicateur booléen absent ou non conforme au profil.')
+    for r in rows:
+        v = r['values']
+        code = ten_digit_code(v.get('code'), len(output)+2)
+        if r.get('year') not in ('', None):
+            fail('Référentiel non permanent : export refusé.')
+        if kind == 'accounts':
+            output.append((code, exact(v.get('name')), exact(v.get('account_class')),
+                           exact(v.get('nature')), exact(v.get('expected_side'), True),
+                           exact(v.get('auxiliary_type'), True), flag(v.get('active'))))
+        else:
+            acc = ledger.row(ledger.ACCOUNT, records, v.get('account_id'), cid)
+            output.append((code, exact(v.get('legal_name')), flag(v.get('is_customer')),
+                           flag(v.get('is_supplier')), exact(v.get('ice'), True),
+                           ten_digit_code(ledger.val(acc, 'code'), len(output)+2)))
+    output.sort(key=lambda row: row[0])
+    raw = io.StringIO(newline='')
+    writer = csv.writer(raw, delimiter=';', lineterminator='\n')
+    writer.writerow(header)
+    writer.writerows(output)
+    request = SimpleNamespace(kind=kind, csv_text=raw.getvalue(), period_id='',
+                              bank_account_id='', start_date='', end_date='',
+                              opening_balance='', closing_balance='')
+    planned, _ = (account_plan if kind == 'accounts' else party_plan)(records, cid, request)
+    if len(planned) != len(output) or any(row['action'] != 'match' for row in planned):
+        fail('Le plan ne peut pas être réimporté à l’identique.')
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Plan general' if kind == 'accounts' else 'Plan tiers'
+    for i, row in enumerate([header, *output], 1):
+        for j, value in enumerate(row, 1):
+            cell = ws.cell(i, j, value)
+            cell.data_type = 's'  # preserve leading zeros and literal formula-like labels
+            cell.number_format = '@'
+            if i == 1:
+                cell.font = Font(bold=True, color='FFFFFF')
+                cell.fill = PatternFill('solid', fgColor='123349')
+    ws.freeze_panes = 'A2'
+    ws.auto_filter.ref = ws.dimensions
+    for col in ws.columns:
+        ws.column_dimensions[col[0].column_letter].width = min(60, max(14, max(len(str(cell.value or '')) for cell in col)+2))
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    wb.close()
+    return buffer.getvalue()
+
+
+@router.get('/workspaces/{wid}/import-center/reference-plans/{kind}')
+def export_reference_plan(wid: str, kind: Literal['accounts', 'sage_parties'],
+                          revision: int, user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp, role = c.indexed_read(conn, wid, user)
+        permission(conn, wid, user, role)
+        if sp['revision'] != revision:
+            fail('Révision modifiée : actualiser le dossier.', 409)
+        content = reference_plan_workbook(c.record_map(json.loads(sp['state'])),
+                                          sp['company_id'], kind)
+    name = 'DIAVIFIN_plan_general.xlsx' if kind == 'accounts' else 'DIAVIFIN_plan_tiers.xlsx'
+    return Response(content, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': 'attachment; filename="'+name+'"',
+                             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 class SourceInspect(sources.SourceSelection):

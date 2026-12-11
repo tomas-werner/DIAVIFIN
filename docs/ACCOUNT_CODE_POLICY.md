@@ -27,6 +27,10 @@ Deux types de lots dédiés sont ajoutés au centre d'importation. Importer d'ab
 - Limite : `operations.party` exige une qualité client et/ou fournisseur et ne possède qu'un seul rattachement comptable. Les autres catégories et les rattachements multiples nécessitent une extension du modèle.
 - Ces lots reprennent le registre pilote existant, non une nouvelle source maître PostgreSQL. Pas d'activation de contrainte globale ni de migration de données. Le format CSV normalisé est propre à DIAVIFIN ; la compatibilité des exports natifs Sage doit encore être recettée.
 
+## Export de contrôle Excel
+
+Le centre d'importation propose un export XLSX des deux plans à 10 chiffres, sur la révision courante et pour les collaborateurs habilités. Les cellules sont des chaînes de caractères, y compris les intitulés commençant par un signe de formule. Les codes et les rattachements passent les mêmes contrôles que lors de l'import. Un dossier incompatible est refusé, sans exclusion silencieuse. Le format couvre les champs des deux profils, pas les champs complémentaires, la hiérarchie, les journaux ni l'historique ; ce n'est pas une sauvegarde exhaustive ou un fichier Sage natif certifié. Tests synthétiques ajoutés à la CI.
+
 ## Diagnostic préalable non destructif
 
 Exécuter en lecture seule sur le dossier de recette, jamais comme migration. Les résultats sont agrégés et n'exposent pas de numéros réels.

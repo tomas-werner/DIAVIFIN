@@ -1,5 +1,9 @@
 """Synthetic tests of the two ten-digit reference import planners."""
 from types import SimpleNamespace
+from io import BytesIO
+from base64 import b64encode
+from openpyxl import load_workbook
+from backend import source_formats
 import unittest
 from fastapi import HTTPException
 from backend import import_center as ic
@@ -49,6 +53,44 @@ class ReferencePlanTests(unittest.TestCase):
             raw=source(ic.PARTY_HEADER,[(code,'Tiers fictif','0','1','',general)])
             with self.assertRaises(HTTPException):
                 ic.party_plan({},'company-a',req('sage_parties',raw))
+
+    def test_account_workbook_roundtrip(self):
+        r=req('accounts',source(ic.ACCOUNT_HEADER,[account(name='=Intitule litteral')]))
+        planned,_=ic.account_plan({},'company-a',r)
+        records=existing(planned[0]['values'])
+        data=ic.reference_plan_workbook(records,'company-a','accounts')
+        wb=load_workbook(BytesIO(data),data_only=False)
+        self.assertEqual(wb.active['B2'].data_type,'s')
+        self.assertEqual(wb.active['B2'].value,'=Intitule litteral')
+        wb.close()
+        spec=source_formats.SourceFile(filename='plan.xlsx',content_b64=b64encode(data).decode(),
+                                      mapping={field:i for i,field in enumerate(ic.ACCOUNT_HEADER,1)})
+        result,_=source_formats.prepare(spec,'accounts',True)
+        imported,_=ic.account_plan(records,'company-a',req('accounts',result['csv_text']))
+        self.assertEqual(imported[0]['action'],'match')
+
+    def test_party_workbook_preserves_zeros(self):
+        records=existing(dict(code='4411000000',active=True))
+        raw=source(ic.PARTY_HEADER,[('0000000001','Tiers fictif','0','1','','4411000000')])
+        planned,_=ic.party_plan(records,'company-a',req('sage_parties',raw))
+        records['party-a']=(ic.PARTY,dict(id='party-a',company='company-a',year='',values=planned[0]['values']))
+        data=ic.reference_plan_workbook(records,'company-a','sage_parties')
+        wb=load_workbook(BytesIO(data),data_only=False)
+        self.assertEqual(wb.active['A2'].value,'0000000001')
+        self.assertEqual(wb.active['A2'].data_type,'s')
+        wb.close()
+        spec=source_formats.SourceFile(filename='tiers.xlsx',content_b64=b64encode(data).decode(),
+                                      mapping={field:i for i,field in enumerate(ic.PARTY_HEADER,1)})
+        result,_=source_formats.prepare(spec,'sage_parties',True)
+        imported,_=ic.party_plan(records,'company-a',req('sage_parties',result['csv_text']))
+        self.assertEqual(imported[0]['action'],'match')
+
+    def test_export_refuses_legacy_and_other_company(self):
+        records=existing(dict(code='4411',active=True))
+        with self.assertRaises(HTTPException):
+            ic.reference_plan_workbook(records,'company-a','accounts')
+        with self.assertRaises(HTTPException):
+            ic.reference_plan_workbook(records,'company-b','accounts')
 
 if __name__ == '__main__':
     unittest.main()
