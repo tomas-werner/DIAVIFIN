@@ -1,6 +1,6 @@
 """Shard and consolidate synthetic PostgreSQL recipes without cloud secrets.
 Evidence is structural and scoped to the same build/CI commit, not an attestation
-of production readiness. Each shard runs the existing isolated Docker runner.
+of production readiness. Each shard runs an explicit isolated Docker or native PostgreSQL runner.
 """
 import argparse
 import json
@@ -118,6 +118,7 @@ def main():
     run_parser.add_argument('--report', type=Path, required=True)
     run_parser.add_argument('--timeout', type=int, default=600)
     run_parser.add_argument('--execute', action='store_true')
+    run_parser.add_argument('--runner', choices=('docker','native'),default='docker')
     merge = sub.add_parser('merge')
     merge.add_argument('--reports', type=Path, required=True)
     merge.add_argument('--commit', required=True)
@@ -136,7 +137,7 @@ def main():
         if args.command == 'run':
             if not 60 <= args.timeout <= 1800:
                 raise ValueError('Invalid timeout')
-            report = run(shards()[args.shard], args.execute, args.timeout)
+            report = run(shards()[args.shard], args.execute, args.timeout,runner=args.runner)
             report.update(shard_index=args.shard, shard_count=SHARD_COUNT, source_commit=commit)
             success = report['status'] == 'plan_only' or check_report(report, args.shard, commit)
         else:

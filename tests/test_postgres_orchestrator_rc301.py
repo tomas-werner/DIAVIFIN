@@ -128,3 +128,49 @@ fake=Fake(bad_identity=True);report=scenario(fake,['pilot']);assert not report['
 fake=Fake(empty_readback=True);report=scenario(fake,['pilot']);assert report['profiles_passed']==[] and report['status']=='incomplete_or_failed'
 fake=Fake(fail='down');report=scenario(fake,['pilot']);assert report['profiles_passed']==['pilot'] and not report['cleanup_passed'] and report['status']=='incomplete_or_failed'
 print('PASS RC30.1: plan and fail-closed gates, environment isolation, all mocked profiles, physical readback, failure and cleanup, catalogue policy; no actual PostgreSQL execution.')
+
+# Exercise the native orchestration contract with mock processes and real
+# private directory cleanup. Physical PostgreSQL remains the CI test.
+NATIVE={'programs':{'initdb':True,'pg_ctl':True,'postgres':True,'psql':True,'bash':True,'node':True},
+        'modules':{'psycopg':True},'native_nonroot_linux':True}
+class FakeNative(Fake):
+    def __init__(self,fail=None):
+        super().__init__(fail);self.live=False;self.root=None
+    def __call__(self,cmd,env,timeout):
+        if Path(cmd[0]).name=='pg_ctl':
+            if '--version' in cmd:
+                self.calls.append((cmd.copy(),env.copy()))
+                return subprocess.CompletedProcess(cmd,0,'pg_ctl (PostgreSQL) 16.8\n','')
+            data=Path(cmd[cmd.index('-D')+1])
+            if 'status' in cmd:
+                self.calls.append((cmd.copy(),env.copy()))
+                return subprocess.CompletedProcess(cmd,0 if self.live else 3,'','')
+            if 'start' in cmd and self.fail!='start':self.live=True
+            if 'stop' in cmd and self.fail!='stop':self.live=False
+        if Path(cmd[0]).name=='initdb':
+            data=Path(cmd[cmd.index('-D')+1]);self.root=data.parent
+            assert self.root.stat().st_mode & 0o077==0
+            pw=Path(next(x.split('=',1)[1] for x in cmd if x.startswith('--pwfile=')))
+            assert pw.stat().st_mode & 0o077==0
+            assert '--auth-host=scram-sha-256' in cmd and '--auth-local=scram-sha-256' in cmd
+            data.mkdir();(data/'PG_VERSION').write_text('16')
+        return super().__call__(cmd,env,timeout)
+
+def native_scenario(fake):
+    with patch.object(r,'native_prerequisites',return_value=NATIVE),patch.object(r,'free_loopback_port',return_value=55439),patch.object(r,'launch',side_effect=fake),patch.dict(os.environ,raw),contextlib.redirect_stdout(io.StringIO()):
+        result=r.run(['pilot'],True,runner='native')
+    assert result['production_authorized'] is False
+    assert all('real-secret' not in str(env) and 'PYTHONOPTIMIZE' not in env for cmd,env in fake.calls)
+    assert not any(cmd[0]=='docker' for cmd,env in fake.calls)
+    return result
+fake=FakeNative();report=native_scenario(fake)
+assert report['status']=='passed' and r.steps_complete(report,['pilot']) and report['runner']=='native'
+assert not fake.root.exists() and not fake.live
+assert not r.steps_complete(dict(report,runner='docker'),['pilot'])
+fake=FakeNative(fail='start');report=native_scenario(fake)
+assert report['status']=='incomplete_or_failed' and report['cleanup_passed'] and not fake.root.exists()
+fake=FakeNative(fail='stop');report=native_scenario(fake)
+assert report['status']=='incomplete_or_failed' and not report['cleanup_passed'] and fake.root.exists()
+import shutil
+shutil.rmtree(fake.root) # mock only: no real server
+print('PASS native runner: isolated cluster lifecycle, proof contract, startup failure and cleanup failure.')

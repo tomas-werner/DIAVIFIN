@@ -34,6 +34,15 @@ def main():
     assert set(p for g in groups for p in g) == set(PROFILES)
     valid = [fake(i) for i in range(7)]
     assert shard.aggregate(valid, COMMIT)['all_profiles_passed']
+    native=deepcopy(valid)
+    for r in native:
+        r['runner']='native'
+        r['steps']=[dict(step=s,status='passed',returncode=0) for s in expected_steps(r['profiles_requested'],'native')]
+    assert shard.aggregate(native,COMMIT)['all_profiles_passed']
+    wrong=deepcopy(native);wrong[0]['runner']='docker'
+    assert not shard.aggregate(wrong,COMMIT)['all_profiles_passed']
+    wrong=deepcopy(native);wrong[0]['runner']='unknown'
+    assert not shard.aggregate(wrong,COMMIT)['all_profiles_passed']
     assert not shard.aggregate(valid[:-1], COMMIT)['all_profiles_passed']
     assert not shard.aggregate(valid + [valid[0]], COMMIT)['all_profiles_passed']
     assert not shard.aggregate(valid + [None], COMMIT)['all_profiles_passed']

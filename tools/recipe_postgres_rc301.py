@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import signal
 import shutil
 import socket
@@ -174,25 +175,31 @@ PROFILES = {
 }
 
 
-def expected_steps(profiles):
+def expected_steps(profiles, runner='docker'):
     """Exact steps of a successful isolated recipe, shared by evidence gates."""
-    result = ['compose-version', 'start-isolated-postgres', 'confirm-server-identity']
+    if runner=='docker':
+        result=['compose-version','start-isolated-postgres','confirm-server-identity']
+    elif runner=='native':
+        result=['native-postgres-version','init-isolated-postgres','start-isolated-postgres','create-isolated-admin-db','confirm-server-identity']
+    else:raise ValueError('Unknown PostgreSQL recipe runner')
     for name in profiles:
         result.extend([name + ':create-empty-db', name + ':verify-db'])
         result.extend(name + ':' + ('runtime-catalog' if cmd == ('catalog',) else cmd[1])
                       for cmd in PROFILES[name][1])
         result.append(name + ':physical-readback')
-    result.append('remove-own-project-and-volume')
+    result.append('remove-own-project-and-volume' if runner=='docker' else 'stop-and-remove-own-native-cluster')
     return result
 
 
 def steps_complete(report, profiles):
     steps = report.get('steps')
+    runner=report.get('runner','docker')
+    if runner not in ('docker','native'):return False
     return (isinstance(steps, list)
             and all(isinstance(s, dict) and s.get('status') == 'passed'
                     and type(s.get('returncode')) is int and s['returncode'] == 0
                     and s.get('unexpected_skip', False) is False for s in steps)
-            and [s.get('step') for s in steps] == expected_steps(profiles))
+            and [s.get('step') for s in steps] == expected_steps(profiles,runner))
 
 
 def clean_environment(source):
@@ -337,96 +344,182 @@ def execute(report, profiles, timeout):
         if not task(report, 'start-isolated-postgres', compose + ['up', '-d', '--wait', '--wait-timeout', '90'], docker_env, 240):
             return
         with tempfile.TemporaryDirectory(prefix='diavifin-rc301-') as td:
-            admin = env_for(base, 'admin', port, password, td)
-            psql = ['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At']
-            # Authentication with unique per-run credentials and explicit identity.
-            if not task(report, 'confirm-server-identity', psql + ['-c', "SELECT current_database()||'|'||current_user||'|'||current_setting('server_version_num')||'|'||current_setting('server_encoding')"], admin, 20,
-                        lambda s: bool(re.fullmatch(r'diavifin_test_rc301_admin\|diavifin_test\|16[0-9]{4}\|UTF8', s.strip()))):
-                return
-            report['postgresql_connected'] = True
-            for profile in profiles:
-                profile_dir = Path(td) / profile
-                profile_dir.mkdir()
-                env = env_for(base, profile, port, password, profile_dir)
-                db = env['PGDATABASE']
-                if not task(report, profile + ':create-empty-db', psql + ['-c', 'CREATE DATABASE ' + db], admin, 30):
-                    continue
-                if not task(report, profile + ':verify-db', psql + ['-c', "SELECT current_database()"], env, 15, lambda s: s.strip() == db):
-                    continue
-                for cmd in PROFILES[profile][1]:
-                    if cmd == ('catalog',):
-                        def check_catalog(stdout):
-                            data = json.loads(stdout.strip())
-                            report['catalog'] = data
-                            return catalog_ok(data)
-                        passed = task(report, profile + ':runtime-catalog', psql + ['-f', 'database/RC301_catalog_audit.sql'], env, timeout, check_catalog)
-                    else:
-                        actual = psql + ['-f', cmd[1]] if cmd[0] == 'psql' else [sys.executable if cmd[0] == 'python' else cmd[0], *cmd[1:]]
-                        # Existing shell scripts invoke `python`; explicitly resolve to the
-                        # current interpreter's directory (venv invocation recommended).
-                        env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env.get('PATH', '')
-                        passed = task(report, profile + ':' + cmd[1], actual, env, timeout)
-                    if not passed:
-                        break
-                else:
-                    # Confirm the target actually received rows, even if an old
-                    # test were to silently fall back to SQLite.
-                    if profile == 'rc064-structure':
-                        sql = "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('cloud4.submission')"
-                    elif profile == 'rc064-transaction':
-                        sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON (m.workspace_id,m.company_id,m.source_revision,m.source_state_sha256)=(s.workspace_id,s.company_id,s.revision,s.source_sha256) JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
-                    elif profile == 'normalized':
-                        sql = 'SELECT count(*) FROM ledger_projection.snapshot'
-                    elif profile == 'budget-unified':
-                        sql = "SELECT count(*) FROM planning.budget_line b JOIN pilot_bridge.source_map m ON m.target_table='planning.budget_line' AND m.target_id=b.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=m.workspace_id AND p.company_id=b.company_id AND p.source_revision=m.source_revision"
-                    elif profile == 'v4-migration':
-                        sql = "SELECT count(*) FROM operations.asset_movement m JOIN operations.fixed_asset a ON (m.company_id,m.asset_id)=(a.company_id,a.id) JOIN pilot_bridge.source_map s ON s.target_table='operations.asset_movement' AND s.target_id=m.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=s.workspace_id AND p.company_id=m.company_id AND p.source_revision=s.source_revision"
-                    elif profile == 'cloud-journal':
-                        sql = "SELECT count(*) FROM configuration.form_preference p JOIN core.app_user u ON u.id=p.user_id WHERE u.external_subject='v5pref_bob' AND p.preferences->'grid_v1'->>'revision'='1' AND EXISTS(SELECT 1 FROM cloud4.submission s JOIN accounting.journal_entry e ON (e.company_id,e.id)=(s.company_id,s.entry_id) WHERE s.state='approved' AND e.posting_state='posted' AND e.validation_status='validated') AND EXISTS(SELECT 1 FROM core.project q JOIN core.establishment t ON (t.company_id,t.id)=(q.company_id,q.establishment_id) JOIN core.cost_center c ON (c.company_id,c.id)=(q.company_id,q.cost_center_id) JOIN core.app_user a ON a.id=q.created_by WHERE a.external_subject='v5ref_alice' AND q.code='PRJ-001' AND q.row_version=4 AND q.validation_status='validated') AND EXISTS(SELECT 1 FROM core.fiscal_year y JOIN core.company c ON c.id=y.company_id WHERE c.code='V5_REVIEW_A' AND y.label='Synthetic FY 2028' AND (SELECT count(*) FROM core.period p WHERE p.company_id=y.company_id AND p.fiscal_year_id=y.id)=12 AND EXISTS(SELECT 1 FROM accounting.account a WHERE a.company_id=y.company_id AND a.code='0514' AND a.active AND a.validation_status='validated')) AND EXISTS(SELECT 1 FROM cloud4.submission n JOIN accounting.journal_entry e ON (e.company_id,e.id)=(n.company_id,n.entry_id) JOIN core.company c ON c.id=e.company_id WHERE c.code='V5_NUMBER_A' AND n.request_id='v5auto_first' AND n.state='approved' AND e.entry_number='V5A-000000000006' AND e.posting_state='posted') AND EXISTS(SELECT 1 FROM cloud4.reversal_link r JOIN cloud4.submission s ON (s.company_id,s.request_id)=(r.company_id,r.request_id) JOIN accounting.journal_entry e ON (e.company_id,e.id)=(r.company_id,r.reversal_entry_id) JOIN accounting.journal_entry o ON (o.company_id,o.id)=(r.company_id,r.original_entry_id) JOIN core.company c ON c.id=r.company_id WHERE c.code='V5_REV_A' AND r.request_id='v5auto_rev_first' AND s.state='approved' AND e.posting_state='posted' AND o.posting_state='posted')"
-                    elif profile in {'unified','cloud-projection'}:
-                        sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON m.workspace_id=s.workspace_id AND m.company_id=s.company_id AND m.source_revision=s.revision AND m.source_state_sha256=s.source_sha256 JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
-                    elif profile in {'bridge', 'projection', 'commercial', 'legacy'}:
-                        sql = 'SELECT count(*) FROM pilot_bridge.source_map'
-                    elif profile == 'db-runtime':
-                        sql = 'SELECT count(*) FROM public.pilot_records'
-                    elif profile == 'group-budget-history':
-                        sql = "SELECT count(*) FROM public.pilot_group_budget_snapshots s JOIN public.pilot_admin_events a ON a.action='group_budget_snapshot_created' AND a.target=s.scope_key||':'||s.version_no::text||':'||s.receipt_digest AND a.actor_id=s.actor_id WHERE (SELECT count(*) FROM public.pilot_group_budget_snapshots)=2 AND (SELECT count(*) FROM public.pilot_admin_events WHERE action='group_budget_snapshot_created')=2 AND (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE')=20"
-                    elif profile == 'security-admin':
-                        sql = 'SELECT count(*) FROM public.pilot_admin_events'
-                    else:
-                        sql = 'SELECT count(*) FROM public.pilot_workspaces'
-                    if task(report, profile + ':physical-readback', psql + ['-c', sql], env, 20,
-                            lambda v: v.strip().isdigit() and int(v.strip()) > 0):
-                        report['profiles_passed'].append(profile)
+            execute_profiles(report,profiles,timeout,base,port,password,td)
     finally:
         # Only the project created with the unpredictable local name above.
         report['cleanup_passed'] = task(report, 'remove-own-project-and-volume', compose + ['down', '--volumes', '--remove-orphans'], docker_env, 120)
 
 
-def run(profiles, do_execute=False, timeout=600):
+def execute_profiles(report,profiles,timeout,base,port,password,td):
+    admin = env_for(base, 'admin', port, password, td)
+    psql = ['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At']
+    # Authentication with unique per-run credentials and explicit identity.
+    if not task(report, 'confirm-server-identity', psql + ['-c', "SELECT current_database()||'|'||current_user||'|'||current_setting('server_version_num')||'|'||current_setting('server_encoding')"], admin, 20,
+                lambda s: bool(re.fullmatch(r'diavifin_test_rc301_admin\|diavifin_test\|16[0-9]{4}\|UTF8', s.strip()))):
+        return
+    report['postgresql_connected'] = True
+    for profile in profiles:
+        profile_dir = Path(td) / profile
+        profile_dir.mkdir()
+        env = env_for(base, profile, port, password, profile_dir)
+        db = env['PGDATABASE']
+        if not task(report, profile + ':create-empty-db', psql + ['-c', 'CREATE DATABASE ' + db], admin, 30):
+            continue
+        if not task(report, profile + ':verify-db', psql + ['-c', "SELECT current_database()"], env, 15, lambda s: s.strip() == db):
+            continue
+        for cmd in PROFILES[profile][1]:
+            if cmd == ('catalog',):
+                def check_catalog(stdout):
+                    data = json.loads(stdout.strip())
+                    report['catalog'] = data
+                    return catalog_ok(data)
+                passed = task(report, profile + ':runtime-catalog', psql + ['-f', 'database/RC301_catalog_audit.sql'], env, timeout, check_catalog)
+            else:
+                actual = psql + ['-f', cmd[1]] if cmd[0] == 'psql' else [sys.executable if cmd[0] == 'python' else cmd[0], *cmd[1:]]
+                # Existing shell scripts invoke `python`; explicitly resolve to the
+                # current interpreter's directory (venv invocation recommended).
+                env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env.get('PATH', '')
+                passed = task(report, profile + ':' + cmd[1], actual, env, timeout)
+            if not passed:
+                break
+        else:
+            # Confirm the target actually received rows, even if an old
+            # test were to silently fall back to SQLite.
+            if profile == 'rc064-structure':
+                sql = "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('cloud4.submission')"
+            elif profile == 'rc064-transaction':
+                sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON (m.workspace_id,m.company_id,m.source_revision,m.source_state_sha256)=(s.workspace_id,s.company_id,s.revision,s.source_sha256) JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
+            elif profile == 'normalized':
+                sql = 'SELECT count(*) FROM ledger_projection.snapshot'
+            elif profile == 'budget-unified':
+                sql = "SELECT count(*) FROM planning.budget_line b JOIN pilot_bridge.source_map m ON m.target_table='planning.budget_line' AND m.target_id=b.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=m.workspace_id AND p.company_id=b.company_id AND p.source_revision=m.source_revision"
+            elif profile == 'v4-migration':
+                sql = "SELECT count(*) FROM operations.asset_movement m JOIN operations.fixed_asset a ON (m.company_id,m.asset_id)=(a.company_id,a.id) JOIN pilot_bridge.source_map s ON s.target_table='operations.asset_movement' AND s.target_id=m.id JOIN pilot_bridge.projection_manifest p ON p.workspace_id=s.workspace_id AND p.company_id=m.company_id AND p.source_revision=s.source_revision"
+            elif profile == 'cloud-journal':
+                sql = "SELECT count(*) FROM configuration.form_preference p JOIN core.app_user u ON u.id=p.user_id WHERE u.external_subject='v5pref_bob' AND p.preferences->'grid_v1'->>'revision'='1' AND EXISTS(SELECT 1 FROM cloud4.submission s JOIN accounting.journal_entry e ON (e.company_id,e.id)=(s.company_id,s.entry_id) WHERE s.state='approved' AND e.posting_state='posted' AND e.validation_status='validated') AND EXISTS(SELECT 1 FROM core.project q JOIN core.establishment t ON (t.company_id,t.id)=(q.company_id,q.establishment_id) JOIN core.cost_center c ON (c.company_id,c.id)=(q.company_id,q.cost_center_id) JOIN core.app_user a ON a.id=q.created_by WHERE a.external_subject='v5ref_alice' AND q.code='PRJ-001' AND q.row_version=4 AND q.validation_status='validated') AND EXISTS(SELECT 1 FROM core.fiscal_year y JOIN core.company c ON c.id=y.company_id WHERE c.code='V5_REVIEW_A' AND y.label='Synthetic FY 2028' AND (SELECT count(*) FROM core.period p WHERE p.company_id=y.company_id AND p.fiscal_year_id=y.id)=12 AND EXISTS(SELECT 1 FROM accounting.account a WHERE a.company_id=y.company_id AND a.code='0514' AND a.active AND a.validation_status='validated')) AND EXISTS(SELECT 1 FROM cloud4.submission n JOIN accounting.journal_entry e ON (e.company_id,e.id)=(n.company_id,n.entry_id) JOIN core.company c ON c.id=e.company_id WHERE c.code='V5_NUMBER_A' AND n.request_id='v5auto_first' AND n.state='approved' AND e.entry_number='V5A-000000000006' AND e.posting_state='posted') AND EXISTS(SELECT 1 FROM cloud4.reversal_link r JOIN cloud4.submission s ON (s.company_id,s.request_id)=(r.company_id,r.request_id) JOIN accounting.journal_entry e ON (e.company_id,e.id)=(r.company_id,r.reversal_entry_id) JOIN accounting.journal_entry o ON (o.company_id,o.id)=(r.company_id,r.original_entry_id) JOIN core.company c ON c.id=r.company_id WHERE c.code='V5_REV_A' AND r.request_id='v5auto_rev_first' AND s.state='approved' AND e.posting_state='posted' AND o.posting_state='posted')"
+            elif profile in {'unified','cloud-projection'}:
+                sql = 'SELECT count(*) FROM pilot_bridge.projection_manifest m JOIN ledger_projection.snapshot s ON m.workspace_id=s.workspace_id AND m.company_id=s.company_id AND m.source_revision=s.revision AND m.source_state_sha256=s.source_sha256 JOIN ledger_projection.seal z ON (z.workspace_id,z.company_id,z.revision)=(s.workspace_id,s.company_id,s.revision)'
+            elif profile in {'bridge', 'projection', 'commercial', 'legacy'}:
+                sql = 'SELECT count(*) FROM pilot_bridge.source_map'
+            elif profile == 'db-runtime':
+                sql = 'SELECT count(*) FROM public.pilot_records'
+            elif profile == 'group-budget-history':
+                sql = "SELECT count(*) FROM public.pilot_group_budget_snapshots s JOIN public.pilot_admin_events a ON a.action='group_budget_snapshot_created' AND a.target=s.scope_key||':'||s.version_no::text||':'||s.receipt_digest AND a.actor_id=s.actor_id WHERE (SELECT count(*) FROM public.pilot_group_budget_snapshots)=2 AND (SELECT count(*) FROM public.pilot_admin_events WHERE action='group_budget_snapshot_created')=2 AND (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE')=20"
+            elif profile == 'security-admin':
+                sql = 'SELECT count(*) FROM public.pilot_admin_events'
+            else:
+                sql = 'SELECT count(*) FROM public.pilot_workspaces'
+            if task(report, profile + ':physical-readback', psql + ['-c', sql], env, 20,
+                    lambda v: v.strip().isdigit() and int(v.strip()) > 0):
+                report['profiles_passed'].append(profile)
+
+
+
+# The native mode is deliberately explicit, Linux non-root only, on a fresh
+# cluster owned by this process. No system cluster or external DSN is used.
+NATIVE_BIN=Path('/usr/lib/postgresql/16/bin')
+
+def native_prerequisites():
+    programs={x:bool(shutil.which(x)) for x in ('bash','node')}
+    programs.update({x:(NATIVE_BIN/x).is_file() and os.access(NATIVE_BIN/x,os.X_OK)
+                     for x in ('initdb','pg_ctl','postgres','psql')})
+    modules={x:importlib.util.find_spec(x) is not None for x in ('psycopg','sqlalchemy','fastapi','httpx','openpyxl')}
+    return {'programs':programs,'modules':modules,
+            'native_nonroot_linux':sys.platform.startswith('linux') and hasattr(os,'geteuid') and os.geteuid()!=0}
+
+def native_ready(checks):
+    return checks['native_nonroot_linux'] and all(checks['programs'].values()) and all(checks['modules'].values())
+
+def cleanup_native(report,root,base):
+    start=time.monotonic();entry={'step':'stop-and-remove-own-native-cluster','status':'failed','returncode':1}
+    ctl=str(NATIVE_BIN/'pg_ctl');data=root/'data'
+    try:
+        # pg_ctl status 3 means no server running for this data directory.
+        # If identity/status is uncertain, retain the private directory rather
+        # than deleting live database files or touching a system cluster.
+        if (data/'PG_VERSION').is_file():
+            status=launch([ctl,'-D',str(data),'status'],base,15)
+            if status.returncode==0:
+                stop=launch([ctl,'-D',str(data),'-m','fast','-w','-t','60','stop'],base,75)
+                if stop.returncode!=0:raise ValueError('Native cluster stop failed')
+                status=launch([ctl,'-D',str(data),'status'],base,15)
+            if status.returncode!=3:raise ValueError('Native cluster status uncertain')
+        elif (data/'postmaster.pid').exists():
+            raise ValueError('Native cluster identity uncertain')
+        shutil.rmtree(root)
+        if root.exists():raise ValueError('Native cluster directory retained')
+        entry.update(status='passed',returncode=0,unexpected_skip=False)
+    except (OSError,ValueError,subprocess.TimeoutExpired):
+        pass
+    entry['seconds']=round(time.monotonic()-start,2);report['steps'].append(entry)
+    print(entry['status'].upper(),entry['step'],flush=True)
+    return entry['status']=='passed'
+
+def execute_native(report,profiles,timeout):
+    base=clean_environment(os.environ)
+    base['PATH']=str(NATIVE_BIN)+os.pathsep+base.get('PATH','/usr/bin:/bin')
+    port=free_loopback_port();password=secrets.token_hex(24)
+    report['loopback_port']=port
+    ctl=str(NATIVE_BIN/'pg_ctl');initdb=str(NATIVE_BIN/'initdb')
+    if not task(report,'native-postgres-version',[ctl,'--version'],base,15,
+                lambda s:bool(re.search(r'\b16(?:\.\d+)+(?:\s|$)',s))):
+        return
+    root=Path(tempfile.mkdtemp(prefix='diavifin-pg16-'))
+    data=root/'data';socket_dir=root/'socket';pw=root/'password'
+    report['postgresql_attempted']=True
+    try:
+        socket_dir.mkdir(mode=0o700)
+        fd=os.open(pw,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,'w') as f:f.write(password+'\n')
+        try:
+            if not task(report,'init-isolated-postgres',
+                        [initdb,'-D',str(data),'--username='+USER,'--pwfile='+str(pw),
+                         '--auth-host=scram-sha-256','--auth-local=scram-sha-256',
+                         '--encoding=UTF8','--locale=C.UTF-8'],base,120):
+                return
+        finally:pw.unlink(missing_ok=True)
+        options='-h 127.0.0.1 -p '+str(port)+' -k '+shlex.quote(str(socket_dir))
+        if not task(report,'start-isolated-postgres',
+                    [ctl,'-D',str(data),'-l',str(root/'server.log'),'-o',options,
+                     '-w','-t','90','start'],base,110):
+            return
+        admin=env_for(base,'admin',port,password,root);admin['PGDATABASE']='postgres'
+        if not task(report,'create-isolated-admin-db',
+                    ['psql','-X','-q','-v','ON_ERROR_STOP=1','-At','-c','CREATE DATABASE '+ADMIN_DB],admin,30):
+            return
+        with tempfile.TemporaryDirectory(prefix='diavifin-rc301-') as td:
+            execute_profiles(report,profiles,timeout,base,port,password,td)
+    finally:
+        report['cleanup_passed']=cleanup_native(report,root,base)
+
+
+def run(profiles, do_execute=False, timeout=600, *, runner='docker'):
+    if runner not in ('docker','native'):raise ValueError('Unknown runner')
     if not profiles or len(set(profiles)) != len(profiles) or not set(profiles) <= set(PROFILES):
         raise ValueError('Unknown or repeated profile')
     if do_execute and not __debug__:
         raise RuntimeError('Run without Python optimization: test assertions are required')
     report = {'version': VERSION, 'build': RELEASE, 'scope': 'synthetic_disposable_postgresql',
               'created_utc': datetime.now(timezone.utc).isoformat(), 'profiles_requested': list(profiles),
-              'profiles_passed': [], 'steps': [], 'prerequisites': prerequisites(),
+              'profiles_passed': [], 'steps': [], 'runner':runner,
+              'prerequisites': prerequisites() if runner=='docker' else native_prerequisites(),
               'postgresql_attempted': False, 'postgresql_connected': False, 'cleanup_passed': None,
               'production_authorized': False, 'production_cutover': False}
     if not do_execute:
         report['status'] = 'plan_only'
-    elif not readiness(report['prerequisites']):
+    elif not (readiness(report['prerequisites']) if runner=='docker' else native_ready(report['prerequisites'])):
         report['status'] = 'blocked_missing_prerequisites'
     else:
-        execute(report, profiles, timeout)
-        report['status'] = 'passed' if report['profiles_passed'] == list(profiles) and report['cleanup_passed'] is True else 'incomplete_or_failed'
+        (execute if runner=='docker' else execute_native)(report, profiles, timeout)
+        report['status'] = 'passed' if report['profiles_passed'] == list(profiles) and report['cleanup_passed'] is True and steps_complete(report,profiles) else 'incomplete_or_failed'
     report['all_profiles_passed'] = report['status'] == 'passed' and list(profiles) == list(PROFILES)
     return report
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--execute', action='store_true', help='Create and remove isolated synthetic local Docker cluster')
+    p.add_argument('--execute', action='store_true', help='Create and remove an isolated synthetic local cluster')
+    p.add_argument('--runner',choices=('docker','native'),default='docker')
     p.add_argument('--profile', action='append', choices=tuple(PROFILES), help='Repeat for a subset; default all')
     p.add_argument('--timeout', type=int, default=600, help='Per test/script, seconds (60..1800)')
     p.add_argument('--report', type=Path, help='New JSON file only; never overwrite')
@@ -436,7 +529,7 @@ def main():
         p.error('Unique profiles and a timeout of 60..1800 seconds required')
     if a.report and a.report.exists():
         p.error('Report already exists')
-    report = run(profiles, a.execute, a.timeout)
+    report = run(profiles, a.execute, a.timeout,runner=a.runner)
     text = json.dumps(report, indent=2, ensure_ascii=False)
     if a.report:
         with a.report.open('x', encoding='utf-8') as f:
