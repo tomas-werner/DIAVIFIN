@@ -286,14 +286,15 @@ def _space(conn,wid,user,request,revision):
 @router.get('/workspaces/{wid}/budget-builder')
 def options(wid:str,response:Response,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,_=c.indexed_read(conn,wid,user);rec=c.record_map(json.loads(sp['state']));cid=sp['company_id']
+        sp,role=c.indexed_read(conn,wid,user);rec=c.record_map(json.loads(sp['state']));cid=sp['company_id']
         def choices(code):
             return [dict(id=r['id'],code=l.val(r,'code'),name=l.val(r,'name'),
                          label=l.val(r,'label'),status=r['status'])
                     for r in ab.live(rec,code,cid)]
         response.headers['Cache-Control']='no-store'
-        return dict(revision=sp['revision'],label=sp['label'],scenarios=[ab.brief(r) for r in ab.live(rec,SCENARIO,cid)],
-                    periods=[ab.brief(r) for r in ab.live(rec,l.PERIOD,cid)],accounts=choices(l.ACCOUNT),
+        return dict(revision=sp['revision'],label=sp['label'],role=role,
+                    scenarios=[dict(ab.brief(r),year_id=r.get('year')) for r in ab.live(rec,SCENARIO,cid)],
+                    periods=[dict(ab.brief(r),year_id=r.get('year')) for r in ab.live(rec,l.PERIOD,cid)],accounts=choices(l.ACCOUNT),
                     projects=choices('core.project'),cost_centers=choices('core.cost_center'))
 
 
