@@ -53,7 +53,8 @@ def enforce_state(conn,wid,user,prev,state,records,ledger_operation=None):
     if p is None:return
     previous=c.record_map(prev);families,_=catalog()
     def require(code,act):
-        family=families.get(code,'custom')
+        from .market_draft_store import FORM as MARKET_DRAFT_FORM, FAMILY as MARKET_DRAFT_FAMILY
+        family=MARKET_DRAFT_FAMILY if code==MARKET_DRAFT_FORM else families.get(code,'custom')
         if act not in p['families'].get(family,[]):raise HTTPException(403,f'Action {act} non autorisée pour la famille {family}.')
     for rid,(code,row) in records.items():
         old=previous.get(rid)

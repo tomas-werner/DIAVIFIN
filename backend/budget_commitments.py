@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictBool, StrictInt, StrictStr
 from . import budget_builder as b, analytic_budget as a, collaboration as c
 from . import accounting_ledger as l, planning_controls as pc, statement_builder as sb
-from . import market_commitment_evidence as me, market_detail_design as md
+from . import market_commitment_evidence as me, market_detail_design as md, market_draft_store as ds
 
 router=APIRouter(prefix='/api/collab', tags=['budget-commitments'])
 ENGINE='diavifin.budget-commitments.v5.design.v1'
@@ -28,10 +28,23 @@ class Selection(b.StrictBody):
     cutoff_period_id:b.ID
     budget_scope:Literal['working','approved']='working'
 
-class MarketDetail(Selection):
+class DraftSelection(Selection):
     contract_id:b.ID
     source_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+
+class MarketDetail(DraftSelection):
     snapshot:md.Snapshot
+
+class DraftSave(MarketDetail):
+    expected_version:StrictInt=Field(ge=0,le=500)
+    preview_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+
+class DraftHistory(DraftSelection):
+    before:StrictInt|None=Field(default=None,ge=1)
+    limit:StrictInt=Field(default=25,ge=1,le=50)
+
+class DraftLoad(DraftSelection):
+    version_no:StrictInt=Field(ge=1,le=500)
 
 class Estimate(b.StrictBody):
     contract_id:b.ID
@@ -194,3 +207,49 @@ def market_preview(wid:str,body:MarketDetail,request:Request,response:Response,u
         sp,_,state=b._space(conn,wid,user,request,body.revision)
         response.headers['Cache-Control']='no-store'
         return md.preview(source(state,sp['company_id'],body),body.contract_id,body.snapshot,body.source_digest)
+
+
+def draft_source(state,cid,body):
+    src=source(state,cid,body)
+    if src['digest']!=body.source_digest:b.fail('Sources modifiees : actualiser.',409)
+    if not any(x['id']==body.contract_id for x in src['contracts']):
+        b.fail('Marche hors perimetre.',404)
+    return src
+
+
+@router.post('/workspaces/{wid}/budget-commitments/market-drafts/history',dependencies=[Depends(c.write_guard)])
+def draft_history(wid:str,body:DraftHistory,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        src=draft_source(state,sp['company_id'],body)
+        response.headers['Cache-Control']='no-store'
+        return ds.history(c.record_map(state),src,body.contract_id,body.before,body.limit)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/market-drafts/load',dependencies=[Depends(c.write_guard)])
+def draft_load(wid:str,body:DraftLoad,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        src=draft_source(state,sp['company_id'],body)
+        response.headers['Cache-Control']='no-store'
+        return ds.load(c.record_map(state),src,body.contract_id,body.version_no)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/market-drafts/save',dependencies=[Depends(c.write_guard)])
+def draft_save(wid:str,body:DraftSave,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision)
+        if role not in ('editor','reviewer'):b.fail('Lecture seule.',403)
+        c.ensure_record_index(conn,sp)
+        src=draft_source(state,sp['company_id'],body)
+        calculation=md.preview(src,body.contract_id,body.snapshot,body.source_digest)
+        row,receipt=ds.create(state,src,body,user['id'],calculation,c.record_map(state))
+        result=c.commit_workspace(conn,sp,role,user,state,server_market_draft_id=row['id'])
+        current=source(result['state'],sp['company_id'],body.model_copy(update={'revision':result['revision']}))
+        if ds.comparison_digest(current)!=ds.comparison_digest(src):
+            b.fail('Le rapport source a change pendant la sauvegarde : transaction annulee.',503)
+        response.headers['Cache-Control']='no-store'
+        return dict(receipt=receipt,revision=result['revision'],source_digest=current['digest'],
+                    simulation_only=True,production_authorized=False)
