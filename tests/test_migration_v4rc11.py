@@ -19,6 +19,86 @@ from tests.test_records import row, H
 from tools.audit_cloud7 import build_inventory
 
 
+def exercise_durable_registry(engine,state,wid,rev,manifest):
+    """Physical commit/reconnect proof, exclusively on the disposable local PG profile."""
+    from backend import normalized_journal_rehearsal as j
+    from sqlalchemy.exc import DBAPIError
+    if engine.dialect.name!='postgresql':raise ValueError('PostgreSQL required')
+    plan=j.prepare(state,wid,rev)
+    j.validate_history_manifest(manifest,state,wid,rev)
+    with engine.begin() as conn:
+        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+        j._guard(conn);j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+        baseline=reader.read_verified(conn,state,wid,rev)
+        company=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),{'w':wid}).scalar_one()
+        ids=dict(conn.execute(text('SELECT source_id,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r'),{'w':wid,'r':rev}).all())
+        with conn.begin_nested():
+            j._stage_history_manifest(conn,state,wid,rev,manifest)
+            entries,lines,bank=j._stage(conn,plan,company,ids)
+            conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
+            j.verify(conn,entries,lines);j.verify_bank(conn,bank)
+            j._rehearse_mapping_registry(conn,plan,company,ids,bind_history=True)
+            j._verify_history_mapping_binding(conn,manifest,wid,rev)
+            em,lm=j._resolve_source_mapping(conn,plan,company,ids)
+            seal=dict(singleton=1,workspace_id=wid,company_id=company,source_revision=rev,
+                source_sha256=plan['source_sha256'],entry_count=len(em),line_count=len(lm),
+                mapping_sha256=j._registry_digest(em,lm))
+            history=[dict(workspace_id=wid,company_id=company,manifest_sha256=manifest['manifest_sha256'],**r)
+                for r in manifest['revisions']]
+            j._verify_registry_seal(conn,seal);j._verify_history_rows(conn,history)
+    # The outer commit is intentional ONLY in this isolated test. Dispose the
+    # pool so the following transaction uses a fresh physical connection.
+    engine.dispose()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+            j._guard(conn)
+            with conn.begin_nested():
+                j.verify(conn,entries,lines);j.verify_bank(conn,bank)
+                assert j._resolve_source_mapping(conn,plan,company,ids)==(em,lm)
+                j._verify_mapping_registry(conn,em,lm)
+                j._verify_registry_seal(conn,seal);j._verify_history_rows(conn,history)
+                assert j._verify_history_mapping_binding(conn,manifest,wid,rev)['history_mapping_fk_verified']
+            assert (len(entries),len(lines),len(bank),len(history))==(3,6,1,2)
+        with engine.begin() as conn:
+            conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+            j._guard(conn)
+            # Duplicate publication is rejected, and both seals survive commit.
+            try:j._empty(conn)
+            except ValueError:pass
+            else:raise AssertionError('Occupied journal target accepted')
+            for table,column in ((j.MAP_SEAL,'singleton'),(j.HISTORY_TABLE,'source_revision')):
+                sp=conn.begin_nested()
+                try:conn.execute(text('UPDATE '+table+' SET '+column+'='+column))
+                except DBAPIError as exc:
+                    assert (getattr(exc.orig,'sqlstate',None) or getattr(exc.orig,'pgcode',None))=='55000'
+                else:raise AssertionError('Committed seal accepted mutation')
+                finally:sp.rollback()
+    finally:
+        # Fail closed on unexpected rows. The isolated runner removes its own
+        # disposable volume on failure. Never use CASCADE or truncate data.
+        with engine.begin() as conn:
+            conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+            j._guard(conn)
+            j.verify(conn,entries,lines);j.verify_bank(conn,bank)
+            j._verify_registry_seal(conn,seal);j._verify_history_rows(conn,history)
+            for table in (j.MAP_SEAL,j.LINE_MAP,j.ENTRY_MAP,j.HISTORY_TABLE):
+                conn.execute(text('DROP TABLE '+table))
+            for fn in (j.MAP_GUARD,j.HISTORY_GUARD):conn.execute(text('DROP FUNCTION '+fn+'()'))
+            for table,rows in ((j.RECON,bank),(j.LINE,lines),(j.ENTRY,entries)):
+                for key in rows:
+                    assert conn.execute(text('DELETE FROM '+table+' WHERE company_id=:c AND id=:i'),
+                        {'c':company,'i':key}).rowcount==1
+            j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+            assert reader.read_verified(conn,state,wid,rev)==baseline
+    engine.dispose()
+    with engine.begin() as conn:
+        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+        j._guard(conn);j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
+        assert reader.read_verified(conn,state,wid,rev)==baseline
+    print('PASS physical PostgreSQL commit, reconnect, sealed mappings and exact cleanup; synthetic drafts only')
+
+
 def run():
     if '--postgres' in sys.argv:
         from tests.test_federated_transaction_rehearsal_v4rc22 import secondary_source
@@ -322,6 +402,7 @@ def run():
                     finally:tx.rollback()
                 with engine.connect() as conn:
                     assert conn.execute(text('SELECT count(*) FROM core.app_user WHERE external_subject IN (:a,:b)'),{'a':WORK_SUBJECT,'b':REVIEW_SUBJECT}).scalar_one()==0
+                exercise_durable_registry(engine,pg_state,wid,rev,manifest)
                 print('PASS actual PostgreSQL V4 migration subset, identity-bound work log, document metadata and review-history rollback and independent readback')
             finally:engine.dispose()
         else:print('SKIP PostgreSQL V4 migration: dedicated profile not executed')
