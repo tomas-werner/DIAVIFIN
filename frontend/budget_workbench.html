@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DIAVIFIN | Poste budgétaire</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f7fa;--panel:#fff;--ink:#16364c;--muted:#526b7e;--line:#dce5eb;--accent:#08786c;--soft:#e6f4f0;--warn:#946118;--bad:#a12828}
+@media(prefers-color-scheme:dark){:root{--bg:#101b25;--panel:#192a37;--ink:#e0edf5;--muted:#afc2d0;--line:#344959;--accent:#77dbbf;--soft:#193d38;--warn:#f0c284;--bad:#ffaaa6}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Montserrat,system-ui,sans-serif}
+header{background:#112d43;color:white;padding:22px max(16px,4vw)}h1{font-size:clamp(20px,3vw,28px);margin:4px 0}header a{color:white}a{color:var(--accent)}
+main{max-width:1450px;margin:auto;padding:16px}section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0;min-width:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:14px 0 8px}p{margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px}
+.actions,nav,.tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.actions{margin-top:12px}
+label{display:block;font-weight:600;margin-bottom:5px}input,select,button,textarea{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:9px;min-width:0;max-width:100%}input:not([type=checkbox]),select,textarea{width:100%}textarea{resize:vertical;min-height:42px}
+button{background:#15584f;color:white;border:1px solid #15584f;cursor:pointer;font-weight:600}.secondary,.tabs button{background:var(--panel);color:var(--ink);border-color:var(--line)}.tabs button[aria-selected=true]{background:var(--soft);border-color:var(--accent);color:var(--ink)}
+button:disabled,select:disabled,input:disabled,textarea:disabled{opacity:.55;cursor:default}
+.muted{color:var(--muted);font-size:12px;overflow-wrap:anywhere}.notice{border-left:4px solid var(--accent);padding:10px 12px;background:var(--soft);border-radius:5px;overflow-wrap:anywhere}.error{border-color:var(--bad);color:var(--bad)}
+.metric{padding:14px;border:1px solid var(--line);border-radius:8px;min-width:0}.metric b{display:block;font-size:clamp(17px,2vw,24px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;margin:5px 0}
+.scroll{overflow:auto;max-width:100%;margin-top:10px}table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{background:var(--soft)}td.num,th.num{text-align:right}td select{min-width:140px}td input:not([type=checkbox]){min-width:105px}td input[data-key=justification]{min-width:220px}
+small,.small{font-size:12px}.entry{border:1px solid var(--line);border-radius:9px;padding:14px;margin:10px 0}.entry-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+[hidden]{display:none!important}@media(max-width:600px){main{padding:10px}section{padding:12px}header{padding:16px}}
+</style></head>
+<body><header><small>DIAVIFIN V5 · FINANCIAL PLANNING</small><h1>Poste de travail budgétaire</h1><p>Budgets opérationnels · CAPEX · financement · BFR · états prévisionnels</p><nav><a href="/collaboration">Portail</a><a id="builder">Constructeur budgétaire</a><a id="analytic">Budget / réalisé</a><a id="fpa">FP&amp;A</a><a id="management">Contrôle de gestion</a></nav></header>
+<main><p id="context" class="muted"></p><div id="message" class="notice" role="status" aria-live="polite">Chargement…</div>
+<section id="scope" hidden><h2>Scénario de travail</h2><div class="grid"><div><label for="scenario">Scénario / version</label><select id="scenario"></select></div><div><label for="plan">Type de plan</label><select id="plan"><option value="budget">Budget</option><option value="forecast">Forecast</option></select></div><div><label>Horizon</label><p id="horizon"></p></div></div><div class="actions"><button id="refresh" class="secondary">Actualiser les sources</button><button id="load">Charger le scénario</button></div><p class="muted">Données de l’espace collaboratif. Les lignes créées restent en brouillon. Aucune approbation automatique.</p></section>
+<div id="work" hidden>
+<nav class="tabs" aria-label="Budgets"><button data-tab="operating" aria-selected="true">Exploitation</button><button data-tab="capital" aria-selected="false">Investissement &amp; financement</button><button data-tab="forecast" aria-selected="false">BFR &amp; états financiers</button><button data-tab="manual" aria-selected="false">Trésorerie saisie</button></nav>
+<section data-panel="operating"><h2>Budgets opérationnels</h2><p>Hypothèses mensuelles déjà enregistrées : ventes, consommations, personnel et charges. Sélectionner les sources et leurs affectations. Le calcul utilise les comptes CGNC et les axes existants.</p><div class="actions" id="operatingLinks"></div><p id="operatingCoverage" class="muted"></p><div class="scroll"><table><thead><tr><th>Inclure</th><th>Source / période</th><th>Hypothèses</th><th>Compte</th><th>Projet</th><th>Centre de coûts</th></tr></thead><tbody id="operatingRows"></tbody></table></div><div class="actions"><button id="operatingCalc">Calculer la proposition</button><button id="operatingSave" disabled>Créer les lignes en brouillon</button></div><div id="operatingResult" hidden><div class="grid" id="operatingMetrics"></div><p id="operatingNote" class="notice"></p><div class="scroll" id="operatingTable"></div></div></section>
+<section data-panel="capital" hidden><h2>Investissements et financement</h2><p>Acquisitions et échéanciers des nouveaux actifs et financements. Les dotations et intérêts peuvent alimenter le budget général ; le capital remboursé ne constitue pas une charge du CPC.</p><div class="actions" id="capitalLinks"></div><div class="grid" id="capitalMetrics"></div><div class="scroll" id="capitalTable"></div><h3>Échéanciers par source</h3><div id="schedules"></div><h3>Affectation des dotations et intérêts</h3><div class="scroll"><table><thead><tr><th>Inclure</th><th>Source</th><th>Compte CGNC</th><th>Projet</th><th>Centre</th></tr></thead><tbody id="capitalRows"></tbody></table></div><div class="actions"><button id="capitalCalc">Calculer les charges à budgéter</button><button id="capitalSave" disabled>Créer les lignes en brouillon</button></div><div id="capitalResult" hidden><p id="capitalNote" class="notice"></p><div class="scroll" id="capitalProposal"></div></div></section>
+<section data-panel="forecast" hidden><h2>BFR et états financiers prévisionnels</h2><p>Projection simplifiée construite à partir du budget général mensuel, des délais clients/fournisseurs et des investissements. Elle n’est pas un état réglementaire CGNC complet.</p><div class="actions" id="forecastLinks"></div><h3>1. Bilan d’ouverture</h3><div class="grid" id="opening"></div><h3>2. Affectation du budget général</h3><p class="muted">Tous les comptes de gestion doivent être affectés. Les dotations, intérêts et impôts saisis doivent correspondre aux calculs ; ils ne sont pas additionnés deux fois.</p><div class="scroll"><table><thead><tr><th>Compte</th><th>Catégorie</th><th>Justification</th></tr></thead><tbody id="forecastAccounts"></tbody></table></div><h3>3. Paiements des investissements</h3><p class="muted">Saisir l’échéancier complet par acquisition, même si une partie est payée après l’horizon.</p><div id="payments"></div><h3>4. Obligations d’ouverture et fiscalité</h3><p class="muted">Taux effectif en fraction (ex. 0.20). Renseigner explicitement les montants nuls. Impôt simplifié payé dans le mois ; TVA et fiscalité réglementaire non calculées.</p><div class="scroll"><table><thead id="obligationHead"></thead><tbody id="obligations"></tbody></table></div><div class="actions"><button id="zeros" class="secondary">Renseigner les montants vides à zéro</button></div><p><label><input id="perimeter" type="checkbox"> Je confirme que ce périmètre simplifié et les hypothèses saisies correspondent à la simulation souhaitée (ceci n’est pas une approbation du budget).</label></p><div class="actions"><button id="forecastCalc">Calculer les états prévisionnels</button></div><div id="forecastResult" hidden><div class="grid" id="forecastMetrics"></div><p id="forecastNote" class="notice"></p><h3>Résultat mensuel et cumul</h3><div class="scroll" id="cpcTable"></div><h3>Bilan d’ouverture et clôtures</h3><div class="scroll" id="balanceTable"></div><h3>BFR et trésorerie</h3><div class="scroll" id="cashTable"></div><h3>Tableau de financement</h3><div class="scroll" id="fundingTable"></div><h3>Rapprochement des charges calculées</h3><div class="scroll" id="reconcileTable"></div></div></section>
+<section data-panel="manual" hidden><h2>Plan de trésorerie saisi</h2><p>Lecture des flux enregistrés dans le scénario. Cette vue est indépendante de la projection calculée : ne pas les additionner.</p><div class="actions" id="manualLinks"></div><label for="manualOpening">Trésorerie initiale (MAD, signée)</label><input id="manualOpening" inputmode="decimal"><div class="actions"><button id="manualCalc">Calculer le plan saisi</button></div><div id="manualResult" hidden><div class="grid" id="manualMetrics"></div><p id="manualNote" class="notice"></p><div class="scroll" id="manualTable"></div></div></section>
+</div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const wid=location.pathname.match(/^\/workspace\/([a-f0-9-]{36})\/budget-workbench\/?$/i)?.[1];
+const root=wid?'/workspace/'+encodeURIComponent(wid):'';
+const base=wid?'/api/collab/workspaces/'+encodeURIComponent(wid):'';
+let context=null,loaded=null,busy=false,opProposal=null,capProposal=null,tab='operating';
+const node=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n};
+const opt=(v,t)=>{const n=node('option',t);n.value=v;return n};
+const amount=v=>v===undefined||v===null?'—':String(v).replace('.',',');
+const title=x=>[x?.code,x?.label||x?.name].filter(Boolean).join(' · ')||x?.id||'Non affecté';
+const chosen=()=>context?.scenarios.find(s=>s.id===$('scenario').value);
+const editable=()=>chosen()?.status==='draft'&&['editor','reviewer'].includes(context?.role);
+const lookup=(list,id)=>title(list.find(x=>x.id===id));
+function msg(text,bad=false){$('message').textContent=text;$('message').className='notice'+(bad?' error':'')}
+function invalidate(kind){
+ if(!kind||kind==='operating'){opProposal=null;$('operatingResult').hidden=true}
+ if(!kind||kind==='capital'){capProposal=null;$('capitalResult').hidden=true}
+ if(!kind||kind==='forecast')$('forecastResult').hidden=true;
+ if(!kind||kind==='manual')$('manualResult').hidden=true;
+ buttons();
+}
+function buttons(){
+ for(const n of document.querySelectorAll('button,input,select,textarea'))n.disabled=busy;
+ $('load').disabled=busy||!chosen();
+ $('operatingCalc').disabled=busy||!loaded||!editable();
+ $('capitalCalc').disabled=busy||!loaded||!editable();
+ $('operatingSave').disabled=busy||!editable()||!opProposal?.result.can_create;
+ $('capitalSave').disabled=busy||!editable()||!capProposal?.result.can_create;
+ $('forecastCalc').disabled=busy||!loaded;
+ $('manualCalc').disabled=busy||!loaded;
+}
+function setBusy(v){busy=v;buttons()}
+function clearLoaded(){loaded=null;$('work').hidden=true;invalidate()}
+function failure(e){
+ invalidate();msg(e.message,true);
+ if([401,403,404,409].includes(e.status)){clearLoaded();context=null;$('scope').hidden=true}
+}
+async function request(path,body){
+ if(!wid)throw Error('Ouvrir depuis un espace collaboratif.');
+ const res=await fetch(base+path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},cache:'no-store',body:JSON.stringify(body)});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok){const e=Error(typeof data.detail==='string'?data.detail:'Requête refusée.');e.status=res.status;throw e}
+ return data;
+}
+function selection(){if(!chosen())throw Error('Sélectionner un scénario.');return {revision:context.revision,scenario_id:chosen().id,plan_type:$('plan').value}}
+function metric(k,v){const n=node('div',undefined,'metric');n.append(node('small',k),node('b',amount(v)+(v===null||v===undefined?'':' DH')));return n}
+function metrics(id,entries){$(id).replaceChildren(...entries.map(([k,v])=>metric(k,v)))}
+function table(target,headers,rows){const t=node('table'),h=node('thead'),r=node('tr'),body=node('tbody');
+ for(const k of headers){const n=node('th',k);n.scope='col';r.append(n)}h.append(r);
+ for(const values of rows){const row=node('tr');for(const v of values)row.append(node('td',v===null||v===undefined?'—':v));body.append(row)}
+ t.append(h,body);target.replaceChildren(t)}
+function cell(row,child){const td=node('td');td.append(child);row.append(td);return child}
+function select(items,key,value='',optional=true){const n=node('select');n.dataset.key=key;n.append(opt('',optional?'Non affecté':'Choisir…'),...items.map(x=>opt(x.id,title(x))));n.value=value||'';return n}
+function field(key,value='',kind='decimal'){const n=node('input');n.dataset.key=key;n.type=kind==='date'?'date':'text';if(kind==='decimal'){n.inputMode='decimal';n.dataset.money='1'}n.value=value;return n}
+function labelled(label,n){const l=node('label',label);l.append(n);return l}
+function checked(){const n=node('input');n.type='checkbox';n.dataset.key='selected';n.setAttribute('aria-label','Inclure la source');return n}
+function val(row,key){return row.querySelector('[data-key="'+key+'"]').value}
+function decimal(n,signed=false,rate=false){let s=n.trim().replace(',','.');const re=rate?/^(0(\.[0-9]{1,4})?|1(\.0{1,4})?)$/:signed?/^-?[0-9]{1,12}(\.[0-9]{1,2})?$/:/^[0-9]{1,12}(\.[0-9]{1,2})?$/;if(!re.test(s))throw Error('Renseigner un montant exact ou un taux valide : '+n);return s}
+function required(s){if(!s.trim())throw Error('Renseigner les champs et justifications obligatoires.');return s.trim()}
+function register(form,label){const a=node('a',label);a.href=root+'/remote-grid?'+new URLSearchParams({form,year:chosen().year_id});return a}
+function showHorizon(){clearLoaded();const s=chosen();$('horizon').textContent=s?s.start_date+' → '+s.end_date:'Choisir un scénario.';buttons()}
+async function refresh(keep=true){
+ if(busy)return;const previous=keep?$('scenario').value:'';clearLoaded();context=null;setBusy(true);
+ try{context=await request('/budget-builder');$('context').textContent=context.label+' · Révision '+context.revision+' · '+context.role;
+  $('scenario').replaceChildren(opt('','Choisir…'),...context.scenarios.map(s=>opt(s.id,title(s)+' · v'+s.revision+' · '+s.status)));
+  const id=previous||new URLSearchParams(location.search).get('scenario_id');if(context.scenarios.some(x=>x.id===id))$('scenario').value=id;
+  $('scope').hidden=false;showHorizon();msg('Sélectionner et charger le scénario.');
+ }catch(e){failure(e);$('scope').hidden=true}finally{setBusy(false)}
+}
+function periodName(pid){const p=context.periods.find(x=>x.id===pid);return p?.label||p?.start_date?.slice(0,7)||pid}
+function codeFilter(prefixes){return context.accounts.filter(a=>prefixes.some(p=>String(a.code||'').startsWith(p)))}
+function renderOperating(d){
+ $('operatingLinks').replaceChildren(register('planning.revenue_driver','Hypothèses de ventes'),register('planning.cost_driver','Hypothèses de charges'));
+ $('operatingCoverage').textContent=d.sources.length+' source(s) mensuelle(s), '+d.outside.length+' hors horizon. Aucune hypothèse manquante n’est remplacée automatiquement.';
+ $('operatingRows').replaceChildren();
+ for(const x of d.sources){const r=node('tr');r.dataset.id=x.id;const v=x.values,sales=x.form==='planning.revenue_driver';
+  cell(r,checked());cell(r,node('span',periodName(v.period_id)+' · '+(v.label||v.segment||x.id)+' · '+x.status));
+  cell(r,node('span',(sales?['volume','unit_price','discount_rate','growth_rate','seasonality_factor']:['cost_type','fixed_amount','variable_unit_cost','volume','fte','cost_per_fte','inflation_rate']).filter(k=>v[k]!==null&&v[k]!==undefined&&v[k]!=='').map(k=>k+' : '+v[k]).join(' | ')));
+  cell(r,select(codeFilter(sales?['711','712']:['6']),'account_id',v.account_id,false));cell(r,select(context.projects,'project_id',v.project_id));cell(r,select(context.cost_centers,'cost_center_id',v.cost_center_id));$('operatingRows').append(r)
+ }
+}
+function renderCapital(d){
+ $('capitalLinks').replaceChildren(register('planning.capex_plan','Plan CAPEX'),register('planning.financing_plan','Plan de financement'));
+ metrics('capitalMetrics',[['Acquisitions',d.summary.acquisitions],['Dotations',d.summary.depreciation],['Tirages',d.summary.debt_draws],['Apports',d.summary.equity_contributions],['Capital remboursé',d.summary.principal],['Intérêts',d.summary.interest]]);
+ table($('capitalTable'),['Mois','Acquisitions','Dotations','Tirages','Apports','Principal','Intérêts'],d.monthly.map(r=>[periodName(r.period_id),...['acquisitions','depreciation','debt_draws','equity_contributions','principal','interest'].map(k=>amount(r[k]))]));
+ $('capitalRows').replaceChildren();$('schedules').replaceChildren();
+ for(const x of d.sources){
+  const detail=node('details'),head=node('summary',(x.label||x.source_id)+' · '+amount(x.amount)+' DH'),wrap=node('div',undefined,'scroll');detail.append(head,wrap);$('schedules').append(detail);
+  if(x.form==='planning.capex_plan')table(wrap,['Date','Dotation','Valeur nette'],x.schedule.map(r=>[r.date,amount(r.depreciation),amount(r.remaining_book_value)]));
+  else table(wrap,['Date','Capital','Intérêt','Échéance','Restant dû'],x.schedule.map(r=>[r.date,amount(r.principal),amount(r.interest),amount(r.installment),amount(r.remaining_principal)]));
+  if(x.kind==='equity'||x.form==='planning.capex_plan'&&!x.depreciation_available)continue;
+  const r=node('tr');r.dataset.id=x.source_id;cell(r,checked());cell(r,node('span',x.label||x.source_id));cell(r,select(codeFilter([x.form==='planning.capex_plan'?'619':'631']),'account_id','',false));cell(r,select(context.projects,'project_id',x.project_id));cell(r,select(context.cost_centers,'cost_center_id'));$('capitalRows').append(r)
+ }
+}
+const openFields=[['cash','Trésorerie nette signée'],['receivables','Créances clients'],['inventory','Stocks'],['suppliers','Fournisseurs exploitation'],['fixed_net','Immobilisations nettes'],['financing_debt','Dettes de financement'],['equity','Capitaux propres signés'],['capex_payables','Dettes d’investissement'],['justification','Justification du bilan d’ouverture']];
+const obFields=[['opening_asset_depreciation','Dotations actifs d’ouverture'],['opening_debt_interest','Intérêts dette d’ouverture'],['opening_debt_principal','Principal dette d’ouverture'],['opening_capex_payables_paid','Règlements CAPEX d’ouverture'],['income_tax_rate','Taux effectif IS'],['dividends','Dividendes'],['justification','Justification']];
+const categories=[['sales','Ventes'],['consumption','Consommations'],['cash_expense','Charges décaissées'],['depreciation','Dotations'],['interest','Intérêts'],['income_tax','Impôt']];
+function suggested(code){return /^(711|712)/.test(code)?'sales':/^(611|612)/.test(code)?'consumption':/^619/.test(code)?'depreciation':/^631/.test(code)?'interest':/^670/.test(code)?'income_tax':''}
+function paymentRow(panel){const r=node('div',undefined,'grid');r.dataset.payment='1';const remove=node('button','Retirer','secondary');remove.onclick=()=>{r.remove();invalidate('forecast')};r.append(labelled('Date de paiement',field('expected_date','','date')),labelled('Montant MAD',field('amount')),remove);panel.append(r);invalidate('forecast')}
+function renderForecast(budget,capital){
+ $('forecastLinks').replaceChildren(register('planning.working_capital_driver','Délais DSO / DPO / DIO'),register('planning.budget_line','Budget général'),register('planning.assumption','Hypothèses'));
+ $('opening').replaceChildren(...openFields.map(([k,t])=>labelled(t,field(k,'',k==='justification'?'text':'decimal'))));
+ const accounts=new Map(budget.matrix.filter(x=>/^[67]/.test(x.account_code)).map(x=>[x.account_id,x]));$('forecastAccounts').replaceChildren();
+ for(const [id,x] of accounts){const r=node('tr');r.dataset.id=id;cell(r,node('span',x.account_code+' · '+(x.account_name||'')));const s=node('select');s.dataset.key='category';s.append(opt('','Choisir…'),...categories.map(([k,t])=>opt(k,t)));s.value=suggested(x.account_code);cell(r,s);cell(r,field('justification','','text'));$('forecastAccounts').append(r)}
+ $('payments').replaceChildren();for(const x of capital.sources.filter(x=>x.form==='planning.capex_plan')){
+  const panel=node('div',undefined,'entry');panel.dataset.id=x.source_id;const head=node('div',undefined,'entry-head'),add=node('button','Ajouter un paiement','secondary');head.append(node('b',(x.label||x.source_id)+' · '+amount(x.amount)+' DH · '+x.acquisition_date),add);panel.append(head);add.onclick=()=>paymentRow(panel);$('payments').append(panel);paymentRow(panel)
+ }
+ const hr=node('tr');for(const label of ['Mois',...obFields.map(x=>x[1])])hr.append(node('th',label));$('obligationHead').replaceChildren(hr);$('obligations').replaceChildren();
+ for(const p of budget.periods){const r=node('tr');r.dataset.id=p.id;cell(r,node('span',periodName(p.id)));for(const [k] of obFields)cell(r,field(k,'',k==='justification'?'text':'decimal'));$('obligations').append(r)}
+ $('perimeter').checked=false;
+ $('manualLinks').replaceChildren(register('planning.cash_flow_plan','Registre des flux prévisionnels'));
+ $('manualOpening').value='';
+}
+async function load(){
+ if(busy)return;clearLoaded();setBusy(true);
+ try{const s=selection(),[op,cap,budget]=await Promise.all([request('/operational-budget/sources',s),request('/capital-budget/report',{...s,mappings:[]}),request('/budget-builder/consolidate',s)]);
+  loaded={op,cap,budget};renderOperating(op);renderCapital(cap);renderForecast(budget,cap);$('work').hidden=false;msg('Scénario chargé. Les calculs ne valent pas validation.');
+ }catch(e){failure(e)}finally{setBusy(false)}
+}
+function mappings(id){return [...$(id).rows].filter(r=>r.querySelector('[data-key=selected]').checked).map(r=>({source_id:r.dataset.id,account_id:required(val(r,'account_id')),project_id:val(r,'project_id')||null,cost_center_id:val(r,'cost_center_id')||null}))}
+function proposedTable(target,d){table(target,['Mois','Compte','Projet','Centre','Montant signé'],d.lines.map(x=>[periodName(x.period_id),lookup(context.accounts,x.account_id),lookup(context.projects,x.project_id),lookup(context.cost_centers,x.cost_center_id),amount(x.amount)]))}
+async function propose(kind){
+ if(busy||!loaded||!editable())return;invalidate(kind);setBusy(true);
+ try{const body={...selection(),mappings:mappings(kind==='operating'?'operatingRows':'capitalRows')};if(!body.mappings.length)throw Error('Sélectionner au moins une source.');
+  const d=await request(kind==='operating'?'/operational-budget/preview':'/capital-budget/report',body);
+  const p={body,result:d};
+  if(kind==='operating'){opProposal=p;metrics('operatingMetrics',[['Produits',d.totals.products],['Charges',d.totals.charges],['Résultat de la sélection',d.totals.result]]);$('operatingNote').textContent=d.note+' '+d.conflicts.length+' conflit(s), '+d.source_coverage.omitted_source_ids.length+' hypothèse(s) non sélectionnée(s).';proposedTable($('operatingTable'),d);$('operatingResult').hidden=false}
+  else{capProposal=p;$('capitalNote').textContent=d.note+' '+d.conflicts.length+' conflit(s).';proposedTable($('capitalProposal'),d);$('capitalResult').hidden=false}
+  msg('Proposition calculée ; aucune écriture enregistrée.')
+ }catch(e){failure(e)}finally{setBusy(false)}
+}
+async function save(kind){
+ if(busy||!editable())return;const p=kind==='operating'?opProposal:capProposal;if(!p?.result.can_create)return;setBusy(true);let result;
+ try{result=await request(kind==='operating'?'/operational-budget/create-drafts':'/capital-budget/create-drafts',{...p.body,digest:p.result.digest});clearLoaded()}
+ catch(e){failure(e)}finally{setBusy(false)}
+ if(result){await refresh(true);if(chosen())await load();if(loaded)msg(result.created_count+' lignes créées en brouillon. Sources actualisées.')}
+}
+function projectionBody(){
+ const opening=Object.fromEntries(openFields.map(([k])=>[k,k==='justification'?required(val($('opening'),k)):decimal(val($('opening'),k),['cash','equity'].includes(k))]));
+ const accounts=[...$('forecastAccounts').rows].map(r=>({account_id:r.dataset.id,category:required(val(r,'category')),justification:required(val(r,'justification'))}));
+ const capex_payments=[...$('payments').children].flatMap(panel=>[...panel.querySelectorAll('[data-payment]')].map(r=>({source_id:panel.dataset.id,expected_date:required(val(r,'expected_date')),amount:decimal(val(r,'amount'))})));
+ const existing_obligations=[...$('obligations').rows].map(r=>({period_id:r.dataset.id,...Object.fromEntries(obFields.map(([k])=>[k,k==='justification'?required(val(r,k)):decimal(val(r,k),false,k==='income_tax_rate')]))}));
+ if(!$('perimeter').checked)throw Error('Confirmer le périmètre de simulation.');
+ return {...selection(),opening,accounts,capex_payments,existing_obligations,model_perimeter_confirmed:true};
+}
+function statement(target,items,records,last){
+ table(target,['Poste',...records.map(r=>r.label),...(last?['Cumul']:[])],items.map(([k,label])=>[label,...records.map(r=>amount(r.value[k])),...(last?[amount(last[k])]:[])]));
+}
+function renderProjection(d){
+ metrics('forecastMetrics',[['Chiffre d’affaires',d.summary.sales],['Résultat net',d.summary.net_result],['CAF',d.summary.caf],['Autofinancement',d.summary.self_financing],['FRF',d.closing_balance.frf],['BFG',d.closing_balance.bfg],['TN',d.closing_balance.tn],['Besoin maximal',d.summary.peak_cash_need]]);
+ $('forecastNote').textContent=d.note;
+ statement($('cpcTable'),[['sales','Ventes'],['consumption','Consommations'],['other_cash_expenses','Autres charges'],['operating_cash_surplus','Excédent opérationnel simplifié'],['depreciation','Dotations'],['operating_result','Résultat d’exploitation'],['interest','Intérêts'],['pretax_result','Résultat avant impôt'],['income_tax','Impôt'],['net_result','Résultat net'],['caf','CAF']],d.monthly.map(r=>({label:periodName(r.period_id),value:r.cpc})),d.summary);
+ statement($('balanceTable'),[['fixed_assets_net','Immobilisations nettes'],['receivables','Clients'],['inventory','Stocks'],['treasury_assets','Trésorerie actif'],['total_assets','Total actif'],['equity','Capitaux propres'],['financing_debt','Dettes de financement'],['suppliers','Fournisseurs'],['capex_payables','Dettes CAPEX'],['treasury_liabilities','Trésorerie passif'],['total_liabilities','Total passif'],['balance_difference','Écart bilan']], [{label:'Ouverture',value:d.opening_balance},...d.monthly.map(r=>({label:periodName(r.period_id),value:r.balance}))]);
+ statement($('cashTable'),[['operating_bfr','BFR exploitation'],['nonoperating_bfr','BFR hors exploitation'],['frf','FRF'],['bfg','BFG'],['tn','TN'],['operating','Flux exploitation'],['investing','Flux investissement'],['financing','Flux financement'],['opening','Trésorerie début'],['closing','Trésorerie fin'],['need','Besoin']],d.monthly.map(r=>({label:periodName(r.period_id),value:{...r.balance,...r.cash_flow}})));
+ statement($('fundingTable'),[['stable_resources','Ressources stables (flux)'],['stable_uses','Emplois stables (flux)'],['delta_frf','Variation FRF'],['delta_bfg','Variation BFG'],['delta_tn','Variation TN']],d.monthly.map(r=>({label:periodName(r.period_id),value:r.financing})));
+ table($('reconcileTable'),['Mois','Nature','Budget saisi','Calcul','État'],d.budget_reconciliation.map(r=>[periodName(r.period_id),r.category,amount(r.budget_entered),amount(r.projected),r.status==='matched'?'Rapproché':'Calcul uniquement — non enregistré']));
+ $('forecastResult').hidden=false;
+}
+async function forecast(){if(busy||!loaded)return;invalidate('forecast');setBusy(true);try{const d=await request('/budget-financial-statements/report',projectionBody());renderProjection(d);msg('États prévisionnels calculés, sans enregistrement ni approbation.')}catch(e){failure(e)}finally{setBusy(false)}}
+async function manual(){if(busy||!loaded)return;invalidate('manual');setBusy(true);try{const d=await request('/working-capital-budget/manual',{...selection(),opening_cash:decimal($('manualOpening').value,true)});metrics('manualMetrics',[['Trésorerie finale du plan saisi',d.cash_close]]);$('manualNote').textContent=d.note+' '+d.repeated_reference_warnings.length+' référence(s) répétée(s).';table($('manualTable'),['Mois','Flux','Exploitation','Investissement','Financement','Transferts internes','Net externe','Trésorerie début','Trésorerie fin'],d.monthly.map(r=>[periodName(r.period_id),r.source_count,...['operating','investing','financing','internal_transfer','net_external','cash_open','cash_close'].map(k=>amount(r[k]))]));$('manualResult').hidden=false;msg('Plan saisi calculé séparément.')}catch(e){failure(e)}finally{setBusy(false)}}
+for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>{tab=button.dataset.tab;for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b===button));for(const p of document.querySelectorAll('[data-panel]'))p.hidden=p.dataset.panel!==tab};
+for(const panel of document.querySelectorAll('[data-panel]'))panel.addEventListener('input',()=>invalidate(panel.dataset.panel));
+$('refresh').onclick=()=>refresh();$('load').onclick=load;$('scenario').onchange=showHorizon;$('plan').onchange=clearLoaded;
+$('operatingCalc').onclick=()=>propose('operating');$('capitalCalc').onclick=()=>propose('capital');$('operatingSave').onclick=()=>save('operating');$('capitalSave').onclick=()=>save('capital');
+$('forecastCalc').onclick=forecast;$('manualCalc').onclick=manual;
+$('zeros').onclick=()=>{for(const n of document.querySelectorAll('#opening [data-money],#obligations [data-money]'))if(!n.value.trim())n.value='0';invalidate('forecast');msg('Montants vides du bilan et des obligations renseignés à zéro à votre demande. Vérifier les hypothèses avant calcul.')};
+if(wid){$('builder').href=root+'/budget-builder';$('analytic').href=root+'/analytic-budget';$('fpa').href=root+'/fpa-review';$('management').href=root+'/management-center'}
+refresh(false);
+</script></body></html>
