@@ -1,6 +1,7 @@
 """Synthetic exact cash arithmetic, native flow and documentary link tests."""
 import copy
 import unittest
+from datetime import date
 from decimal import Decimal as D
 from fastapi import HTTPException
 from backend import pilot_cash_forecast as m, collaboration as c
@@ -46,6 +47,11 @@ class CashTests(unittest.TestCase):
         self.assertEqual(len(src['months']),2)
         self.assertEqual(D(src['open_items'][0]['open']),D('1200'))
         self.assertEqual(D(src['open_items'][0]['remaining_not_explicitly_linked']),D('199.9999'))
+        aging=src['commercial_aging'];self.assertEqual(src['open_items'][0]['aging_bucket'],'not_due')
+        self.assertEqual(D(aging['summary'][0]['open']),D('1200'))
+        self.assertEqual(D(aging['summary'][0]['explicit_linked_plan']),D('1000.0001'))
+        self.assertEqual(D(aging['summary'][0]['remaining_not_explicitly_linked']),D('199.9999'))
+        self.assertFalse(aging['ledger_reconciled'] or aging['cash_flows_generated'] or aging['production_authorized'])
         self.assertEqual(src['skipped']['at_or_before_cutoff'],1)
         self.assertEqual(src['skipped']['internal_transfer'],1)
         r=calc(src)
@@ -54,6 +60,25 @@ class CashTests(unittest.TestCase):
         self.assertEqual(D(r['metrics']['total_incoming']),D('1500.0001'))
         self.assertEqual(D(r['metrics']['peak_funding_gap']),D('249.9999'))
         self.assertFalse(r['cash_balance_certified'])
+    def test_aging_boundaries_and_separate_directions(self):
+        day=date(2026,6,30);items=[]
+        from datetime import timedelta
+        for i,days in enumerate((-1,0,1,30,31,60,61,90,91,None)):
+            due=(day-timedelta(days=days)).isoformat() if days is not None else None
+            items.append(dict(invoice_id='i'+str(i),due_id=None,direction='incoming' if i%2==0 else 'outgoing',
+                due_date=due,open='100.0001',explicit_linked_plan='40.0000',remaining_not_explicitly_linked='60.0001'))
+        report=m.commercial_aging(items,day)
+        self.assertEqual([x['aging_bucket'] for x in items],
+            ['not_due','not_due','1_30','1_30','31_60','31_60','61_90','61_90','over_90','unknown_due'])
+        self.assertEqual([D(g['open']) for g in report['summary']],[D('500.0005')]*2)
+        self.assertEqual([D(g['overdue']) for g in report['summary']],[D('400.0004'),D('300.0003')])
+        self.assertEqual(D(report['summary'][1]['unknown_due']),D('100.0001'))
+        for g in report['summary']:
+            self.assertEqual(D(g['open']),D(g['explicit_linked_plan'])+D(g['remaining_not_explicitly_linked']))
+        with self.assertRaises(HTTPException):m.commercial_aging(items+[dict(items[0])],day)
+        bad=copy.deepcopy(items);bad[0]['remaining_not_explicitly_linked']='0'
+        with self.assertRaises(HTTPException):m.commercial_aging(bad,day)
+        self.assertFalse(m.commercial_aging([],day)['commercial_coverage_certified'])
     def test_unknown_coverage_and_zero_only_confirmed(self):
         state,q=fixture();src=m.source(state,'co',q)
         r=calc(src,coverage=[dict(period_id='apr',confirmed=False,reason=''),dict(period_id='may',confirmed=True,reason='Reviewed')])

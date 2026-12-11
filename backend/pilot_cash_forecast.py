@@ -19,6 +19,7 @@ ENGINE='diavifin.pilot-cash-forecast.v1'
 LIMIT=2000
 ZERO=Decimal(0)
 CLASSES=('operating','investing','financing')
+AGING_BUCKETS=('not_due','1_30','31_60','61_90','over_90','unknown_due')
 Money=Annotated[StrictStr,Field(pattern=r'^[0-9]{1,12}(\.[0-9]{1,4})?$',max_length=17)]
 Signed=Annotated[StrictStr,Field(pattern=r'^-?[0-9]{1,12}(\.[0-9]{1,4})?$',max_length=18)]
 Reason=Annotated[StrictStr,Field(min_length=1,max_length=500)]
@@ -65,6 +66,9 @@ def open_items(records,cid,cutoff):
         # Native cash plan supports explicit invoice_due_id only. Ordinary
         # invoices without a schedule remain visible, not auto matched.
         if inv['dues']:
+            remaining=[Decimal(due['open']) for due in inv['dues']]
+            if any(x<ZERO for x in remaining) or sum(remaining,ZERO)!=Decimal(inv['open']):
+                b.fail('Echeancier ouvert non reconcilie.',503)
             for due in inv['dues']:
                 left=Decimal(due['open'])
                 if left>ZERO:out.append(dict(**base,due_id=due['id'],due_date=due['date'],open=b.fmt(left)))
@@ -73,6 +77,49 @@ def open_items(records,cid,cutoff):
     if len(out)>LIMIT:b.fail('Trop d echeances ouvertes pour ce comparatif.',413)
     out.sort(key=lambda x:(x['due_date'] or '9999-12-31',x['invoice_id'],x['due_id'] or ''))
     return out,dict(excluded)
+
+def commercial_aging(items,cutoff):
+    """Age documented open invoice dues, never certify the auxiliary ledger.
+
+    Amounts are positive gross residuals, separately by cash direction; no
+    offset with unallocated payments or credit notes. Due today is not overdue.
+    Explicitly linked future flows remain only a comparative planning measure.
+    """
+    totals={d:{k:[ZERO,ZERO,ZERO,0] for k in AGING_BUCKETS} for d in ('incoming','outgoing')}
+    seen=set()
+    for item in items:
+        identity=(item['invoice_id'],item['due_id'])
+        if identity in seen or item['direction'] not in totals:
+            b.fail('Identite ou sens echeance divergent.',503)
+        seen.add(identity)
+        due=l.iso(item['due_date']) if item['due_date'] else None
+        if item['due_date'] and due is None:b.fail('Date echeance invalide.',503)
+        days=(cutoff-due).days if due is not None else None
+        bucket=('unknown_due' if days is None else 'not_due' if days<=0 else
+            '1_30' if days<=30 else '31_60' if days<=60 else '61_90' if days<=90 else 'over_90')
+        gross=Decimal(item['open'])
+        linked=Decimal(item['explicit_linked_plan']) if item['explicit_linked_plan'] is not None else ZERO
+        unlinked=Decimal(item['remaining_not_explicitly_linked'])
+        if gross<=ZERO or min(linked,unlinked)<ZERO or linked+unlinked!=gross:
+            b.fail('Echeance et flux lies non reconcilies.',503)
+        item.update(aging_bucket=bucket,days_overdue=max(0,days) if days is not None else None)
+        v=totals[item['direction']][bucket]
+        v[0]+=gross;v[1]+=linked;v[2]+=unlinked;v[3]+=1
+    summary=[]
+    for direction,buckets in totals.items():
+        rows=[dict(bucket=k,open=b.fmt(v[0]),explicit_linked_plan=b.fmt(v[1]),
+            remaining_not_explicitly_linked=b.fmt(v[2]),item_count=v[3]) for k,v in buckets.items()]
+        sums=[sum((v[i] for v in buckets.values()),ZERO) for i in range(3)]
+        if sums[0]!=sums[1]+sums[2]:b.fail('Balance agee commerciale non reconciliee.',503)
+        summary.append(dict(direction=direction,buckets=rows,open=b.fmt(sums[0]),
+            explicit_linked_plan=b.fmt(sums[1]),remaining_not_explicitly_linked=b.fmt(sums[2]),
+            overdue=b.fmt(sum((buckets[k][0] for k in ('1_30','31_60','61_90','over_90')),ZERO)),
+            unknown_due=b.fmt(buckets['unknown_due'][0])))
+    return dict(as_of=cutoff.isoformat(),currency='MAD',summary=summary,
+        item_count=len(items),reconciled_to_included_open_items=True,
+        commercial_coverage_certified=False,ledger_reconciled=False,
+        cash_flows_generated=False,production_authorized=False)
+
 
 def source(state,cid,body):
     records,co,scenario,year,periods=b.horizon(state,cid,body.scenario_id)
@@ -168,6 +215,7 @@ def source(state,cid,body):
     result=dict(engine=ENGINE,revision=body.revision,company_id=cid,scenario=ab.brief(scenario),
         year_id=year['id'],scope=body.scope,cutoff_period_id=body.cutoff_period_id,cutoff=cutoff.isoformat(),
         currency='MAD',months=[ab.brief(p) for _,_,p in future],flows=rows,open_items=items,
+        commercial_aging=commercial_aging(items,cutoff),
         skipped=dict(skipped),commercial_exclusions=exclusions,
         debt_documentary_reference_count=sum(bool(x['debt_schedule_id']) and x['eligible'] for x in rows),
         cash_balance_certified=False,production_authorized=False,
