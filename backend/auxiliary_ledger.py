@@ -26,6 +26,60 @@ class Selection(b.StrictBody):
 
     include_commercial_comparison:StrictBool=False
 
+class MatchPair(b.StrictBody):
+    debit_line_id:b.ID
+    credit_line_id:b.ID
+    amount:Annotated[StrictStr,Field(pattern=r'^(0|[1-9][0-9]{0,11})\.[0-9]{2}$',max_length=15)]
+
+
+class MatchingPreview(Selection):
+    report_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+    pairs:Annotated[list[MatchPair],Field(min_length=1,max_length=10)]
+
+
+def simulate_pairs(preflight,pairs):
+    """Check explicit pairs against source gross amounts, not actual residuals.
+
+    No automatic pairing, SQL target ID, executable request or approval.
+    One-to-many and many-to-one are allowed within the same account/party;
+    reject repeated pairs and aggregate over-allocation of either line.
+    """
+    rows=preflight['lines'];byid={r['line_id']:r for r in rows}
+    if len(byid)!=len(rows):b.fail('Identites auxiliaires dupliquees.',503)
+    if not 1<=len(pairs)<=10:b.fail('Une a dix paires requises.')
+    seen=set();used=defaultdict(lambda:l.ZERO);gross={};out=[]
+    for pair in pairs:
+        d,cid=pair.debit_line_id,pair.credit_line_id
+        if d==cid or (d,cid) in seen:b.fail('Paire identique ou dupliquee.')
+        seen.add((d,cid));left,right=byid.get(d),byid.get(cid)
+        if not left or not right or left['blockers'] or right['blockers']:
+            b.fail('Ligne absente ou bloquee dans le diagnostic source.')
+        if (not left['party_id'] or left['party_id']!=right['party_id']
+                or left['account_id']!=right['account_id'] or left['entry_id']==right['entry_id']
+                or left['account_code']!=right['account_code'] or left['party_code']!=right['party_code']):
+            b.fail('Compte et tiers identiques, ecritures distinctes requis.')
+        dl,cl=l.amount(left['debit']),l.amount(left['credit'])
+        dr,cr=l.amount(right['debit']),l.amount(right['credit'])
+        amount=l.amount(pair.amount)
+        if dl<=l.ZERO or cl!=l.ZERO or dr!=l.ZERO or cr<=l.ZERO or amount<=l.ZERO:
+            b.fail('Lignes de sens opposes et montant strictement positif requis.')
+        for lid,capacity in ((d,dl),(cid,cr)):
+            if lid in gross and gross[lid]!=capacity:b.fail('Capacite source divergente.',503)
+            gross[lid]=capacity;used[lid]+=amount
+            if used[lid]>capacity:b.fail('Cumul propose superieur au montant brut de la ligne.')
+        out.append(dict(debit_line_id=d,credit_line_id=cid,account_code=left['account_code'],
+            party_code=left['party_code'],amount=format(amount,'.2f')))
+    return dict(pairs=out,line_checks=[dict(line_id=lid,gross_amount=format(gross[lid],'.2f'),
+        proposed_amount=format(used[lid],'.2f'),gross_not_proposed=format(gross[lid]-used[lid],'.2f'))
+        for lid in sorted(used)],total_proposed=format(sum((Decimal(x['amount']) for x in out),l.ZERO),'.2f'),
+        currency='MAD',source_gross_checks_passed=True,residuals_verified=False,
+        target_mapping_verified=False,effective_period_verified=False,request_created=False,
+        write_authorized=False,production_authorized=False,
+        note='Simulation sur montants bruts. Aucun reliquat comptable certifie, aucune date d effet validee, '
+        'aucun lettrage ou de lettrage execute. Le moteur SQL doit recontroler les droits, les soldes '
+        'residuels, les references et la periode avant toute operation.')
+
+
 def amounts(v):
     od,oc,de,cr=v
     op=od-oc;cl=op+de-cr
@@ -328,3 +382,22 @@ def preview(wid:str,body:Selection,request:Request,response:Response,user=Depend
         d['workspace_id']=wid;d['digest']=sb.digest(d)
         response.headers['Cache-Control']='no-store'
         return d
+
+
+@router.post('/workspaces/{wid}/auxiliary-ledger/matching-preview',dependencies=[Depends(c.write_guard)])
+def preview_matching(wid:str,body:MatchingPreview,request:Request,response:Response,user=Depends(c.require_user)):
+    # Recompute the full report under the same revision and permission checks
+    # as its original read endpoint. Do not trust the browser's source amounts.
+    selection=Selection.model_validate(body.model_dump(include=set(Selection.model_fields)))
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,selection.revision)
+        c.ensure_record_index(conn,sp)
+        d=report(c.record_map(state),sp['company_id'],selection)
+        d['workspace_id']=wid;d['digest']=sb.digest(d)
+        if d['digest']!=body.report_digest:b.fail('Sources modifiees : recalculer le rapport.',409)
+        result=simulate_pairs(d['matching_preflight'],body.pairs)
+        result.update(workspace_id=wid,revision=selection.revision,year_id=selection.year_id,
+            as_of=selection.end_date,report_digest=d['digest'])
+        result['simulation_digest']=sb.digest(result)
+        response.headers['Cache-Control']='no-store'
+        return result

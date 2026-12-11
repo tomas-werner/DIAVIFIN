@@ -475,6 +475,26 @@ def main():
         assert inventory['candidate_groups'][0]['gross_debit']=='40.0000'
         assert inventory['candidate_groups'][0]['gross_credit']=='50.0000'
         assert not inventory['write_authorized']
+        from fastapi import HTTPException
+        debit=dict(x,line_id='d1',entry_id='e1')
+        credit=dict(y,line_id='c1',entry_id='e2')
+        credit2=dict(y,line_id='c2',entry_id='e3')
+        preflight=aux.source_match_inventory([debit,credit,credit2])
+        pair=lambda d,c,m:aux.MatchPair(debit_line_id=d,credit_line_id=c,amount=m)
+        sim=aux.simulate_pairs(preflight,[pair('d1','c1','25.00'),pair('d1','c2','15.00')])
+        assert sim['total_proposed']=='40.00' and not sim['request_created']
+        assert not sim['residuals_verified'] and not sim['write_authorized']
+        assert next(x for x in sim['line_checks'] if x['line_id']=='d1')['gross_not_proposed']=='0.00'
+        for pairs in ([pair('d1','c1','41.00')],[pair('d1','c1','25.00'),pair('d1','c2','16.00')],
+                      [pair('d1','c1','1.00'),pair('d1','c1','1.00')],[pair('c1','d1','1.00')]):
+            try:aux.simulate_pairs(preflight,pairs)
+            except HTTPException:pass
+            else:raise AssertionError('Invalid source proposal accepted')
+        q=dict(req,report_digest=report['digest'],pairs=[dict(debit_line_id='d1',credit_line_id='c1',amount='1.00')])
+        assert o.post(reporturl+'/matching-preview',headers=H,json=q).status_code==404
+        assert v.post(reporturl+'/matching-preview',headers=H,json=q).status_code==422
+        assert v.post(reporturl+'/matching-preview',headers=H,json=dict(q,report_digest='0'*64)).status_code==409
+        assert a.get(u2).json()['revision']==req['revision']
         assert v.post(reporturl+'/report',headers=H,json=dict(req,revision=req['revision']-1)).status_code==409
         # Code references remain diagnostic: include prior movements, respect
         # cutoff, and never compensate distinct general/advance accounts.
