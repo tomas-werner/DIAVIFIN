@@ -19,6 +19,7 @@ REGISTERS = (
 )
 WINDOWS = (
     ('budget-dashboard','Pilotage Budget / Réalisé / Forecast'),
+    ('budget-approval','Validation budgétaire — scénario et lignes'),
     ('budget-commitments','Engagements et budget disponible'),
     ('cost-price','Coûts de revient — charges analytiques'),
     ('cash-forecast','Plan de trésorerie prévisionnelle'),

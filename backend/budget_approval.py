@@ -1,0 +1,175 @@
+"""Opt-in budget routing with atomic scenario/line transitions.
+
+A dedicated monthly budget or forecast, not other planning registers. Existing
+workspace transaction, permissions, history, and separation of duties apply.
+"""
+from collections import Counter
+import json
+from typing import Annotated, Literal
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import Field, StrictInt, StrictStr
+from sqlalchemy import select
+from . import collaboration as c, budget_builder as b, planning_controls as pc
+from . import statement_builder as sb, accounting_ledger as l
+from . import workflow_builder as wf
+
+router=APIRouter(prefix='/api/collab',tags=['budget-approval'])
+SCENARIO=b.SCENARIO
+LINE=b.LINE
+MAX_LINES=2000
+STEPS={'submit':(('draft',),'submitted'),'review':(('submitted',),'reviewed'),
+       'approve':(('reviewed',),'approved'),'return':(('submitted','reviewed'),'draft')}
+
+class Selection(b.StrictBody):
+    revision:StrictInt=Field(ge=0,le=2147483646)
+    scenario_id:b.ID
+
+class Action(Selection):
+    action:Literal['submit','review','approve','return']
+    digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+
+def children(records,sid):
+    return {rid:(code,r) for rid,(code,r) in records.items()
+            if code in pc.SCENARIO_CHILDREN and r['values'].get('scenario_id')==sid and not r.get('deleted')}
+
+def has_budget(records,sid):
+    return any(code==LINE for code,_ in children(records,sid).values())
+
+def material(row):
+    return {k:v for k,v in row.items() if k not in ('status','version','updated')}
+
+def snapshot(state,cid,sid,require_open=True):
+    rec,co,s,y,periods=b.horizon(state,cid,sid)
+    items=children(rec,sid)
+    if not items or not has_budget(rec,sid):b.fail('Scenario budget/forecast vide.')
+    if any(code!=LINE for code,_ in items.values()):
+        b.fail('Scenario mixte : isoler le budget/forecast mensuel des autres registres.')
+    if len(items)>MAX_LINES:b.fail('Trop de lignes pour une validation atomique.',413)
+    if require_open and (pc.closed(y) or any(pc.closed(p) for _,_,p in periods)):
+        b.fail('Exercice ou periode cloturee : validation refusee.')
+    if any(r['status']!=s['status'] for _,r in items.values()):
+        b.fail('Statuts du scenario et de ses lignes divergents.',409)
+    deps={co['id']:('core.company',co),y['id']:(l.FY,y)}
+    deps.update({p['id']:(l.PERIOD,p) for _,_,p in periods})
+    counts=Counter();totals=Counter();covered=set();line_ids=set()
+    for kind in ('budget','forecast'):
+        rows,other=b.native_rows(rec,co,s,y,periods,kind)
+        if other:b.fail('Isoler les lignes annuelles ou trimestrielles.')
+        for key,(row,amount,code) in rows.items():
+            if row['id'] in line_ids:b.fail('Ligne budgetaire dupliquee.')
+            line_ids.add(row['id']);counts[kind]+=1
+            covered.add((kind,key[0]));totals[kind+':'+code[0]]+=amount
+            for field,form in (('account_id',l.ACCOUNT),('project_id','core.project'),
+                               ('cost_center_id','core.cost_center')):
+                rid=l.val(row,field)
+                if rid:deps[rid]=(form,l.row(form,rec,rid,cid))
+    if line_ids!=set(items):b.fail('Ligne de plan inconnue ou non couverte.')
+    base_period=l.val(s,'base_period_id')
+    if base_period:deps[base_period]=(l.PERIOD,l.row(l.PERIOD,rec,base_period,cid))
+    proof=dict(scenario=material(s),lines=[material(items[rid][1]) for rid in sorted(items)],
+               references=[(code,r) for _,(code,r) in sorted(deps.items())])
+    return dict(scenario=s,lines=[items[rid][1] for rid in sorted(items)],
+        fingerprint=sb.digest(proof),line_counts=dict(counts),
+        totals=[dict(plan_type=k.split(':')[0],account_class=k.split(':')[1],amount=b.fmt(v))
+                for k,v in sorted(totals.items())],
+        missing_months=[dict(plan_type=k,period_id=p['id']) for k in sorted(counts)
+                        for _,_,p in periods if (k,p['id']) not in covered])
+
+def submitted_proof(conn,wid,cid,sid,current):
+    events=c.record_events.c
+    event=conn.execute(select(events.revision).where(events.workspace_id==wid,
+        events.record_id==sid,events.action=='submitted').order_by(events.revision.desc()).limit(1)).scalar_one_or_none()
+    if event is None:b.fail('Soumission du budget non prouvee.',409)
+    raw=conn.execute(select(c.versions.c.state).where(c.versions.c.workspace_id==wid,c.versions.c.revision==event)).scalar_one_or_none()
+    if raw is None:b.fail('Version de soumission absente.',409)
+    original=snapshot(json.loads(raw),cid,sid,require_open=False)
+    if original['fingerprint']!=current['fingerprint']:
+        b.fail('Sources du budget modifiees depuis soumission : retourner en brouillon.',409)
+
+def guard(conn,wid,prior,records,state):
+    """Common write-path guard, only when budget routing is enabled."""
+    affected=set()
+    for rid in prior.keys()|records.keys():
+        old,new=prior.get(rid),records.get(rid)
+        if old==new:continue
+        for pair in (old,new):
+            if not pair:continue
+            code,row=pair
+            if code==SCENARIO:affected.add(rid)
+            elif code in pc.SCENARIO_CHILDREN:
+                sid=row['values'].get('scenario_id')
+                if isinstance(sid,str) and sid:affected.add(sid)
+    for sid in sorted(affected):
+        if not (has_budget(prior,sid) or has_budget(records,sid)):continue
+        old,new=prior.get(sid),records.get(sid)
+        if not new or new[0]!=SCENARIO or new[1].get('deleted'):
+            b.fail('Scenario budgetaire actif requis.')
+        before=old[1]['status'] if old else 'draft'
+        after=new[1]['status']
+        prior_children=children(prior,sid);now_children=children(records,sid)
+        if before==after=='draft':
+            if any(code==LINE and r['status']!='draft' and prior.get(r['id'])!=(code,r)
+                   for code,r in now_children.values()):
+                b.fail('Soumettre le scenario et ses lignes ensemble.',409)
+            continue
+        if not old or material(old[1])!=material(new[1]):
+            b.fail('En-tete verrouille : retourner avant modification.',409)
+        if set(prior_children)!=set(now_children) or any(
+            prior_children[rid][0]!=code or material(prior_children[rid][1])!=material(r)
+            for rid,(code,r) in now_children.items()):
+            b.fail('Budget verrouille : aucune modification simultanee.',409)
+        if before==after:
+            if prior_children!=now_children:b.fail('Changer le statut du scenario et de ses lignes ensemble.',409)
+            continue
+        if any(code!=LINE or r['status']!=after or prior_children[rid][1]['status']!=before
+               for rid,(code,r) in now_children.items()):
+            b.fail('Transition atomique du scenario budget/forecast et de toutes ses lignes requise.',409)
+        if after=='draft':continue
+        current=snapshot(state,new[1]['company'],sid)
+        if before in ('submitted','reviewed'):
+            submitted_proof(conn,wid,new[1]['company'],sid,current)
+
+def preview_data(conn,wid,state,cid,body,user,role):
+    rule=wf.current(conn,wid);p=rule['rules'].get(SCENARIO)
+    d=snapshot(state,cid,body.scenario_id,require_open=False)
+    s=d['scenario']
+    ev=c.record_events.c
+    history=conn.execute(select(ev.action,ev.actor_id,ev.created,ev.revision).where(
+            ev.workspace_id==wid,ev.record_id==s['id']).order_by(ev.revision.desc()).limit(30)).mappings()
+    result=dict(engine='diavifin.budget-approval.v1',revision=body.revision,
+        scenario_id=s['id'],scenario_code=l.val(s,'code'),scenario_label=l.val(s,'label'),
+        scenario_revision=int(l.val(s,'revision')),status=s['status'],role=role,
+        policy_configured=p is not None,policy_version=rule['version'],
+        fingerprint=d['fingerprint'],line_count=len(d['lines']),line_counts=d['line_counts'],
+        totals=d['totals'],missing_months=d['missing_months'],history=[dict(x) for x in history],
+        note='Validation des lignes saisies uniquement : pas de certification de couverture, stocks, engagements ou tresorerie. Les scenarios mixtes doivent etre separes.',
+        production_authorized=False)
+    result['digest']=sb.digest(result)
+    return result
+
+@router.post('/workspaces/{wid}/budget-approval/preview',dependencies=[Depends(c.write_guard)])
+def preview(wid:str,body:Selection,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        response.headers['Cache-Control']='no-store'
+        return preview_data(conn,wid,state,sp['company_id'],body,user,role)
+
+@router.post('/workspaces/{wid}/budget-approval/action',dependencies=[Depends(c.write_guard)])
+def action(wid:str,body:Action,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision)
+        if role not in ('editor','reviewer'):b.fail('Lecture seule.',403)
+        c.ensure_record_index(conn,sp)
+        d=preview_data(conn,wid,state,sp['company_id'],body,user,role)
+        if not d['policy_configured']:b.fail('Configurer le circuit budgetaire distinct avant toute action.',409)
+        if d['digest']!=body.digest:b.fail('Sources modifiees : actualiser.',409)
+        before,after=STEPS[body.action]
+        if d['status'] not in before:b.fail('Transition budgetaire invalide.',409)
+        records=c.record_map(state)
+        records[body.scenario_id][1]['status']=after
+        for _,r in children(records,body.scenario_id).values():r['status']=after
+        result=c.commit_workspace(conn,sp,role,user,state)
+        response.headers['Cache-Control']='no-store'
+        return dict(revision=result['revision'],scenario_id=body.scenario_id,status=after,
+                    line_count=d['line_count'],production_authorized=False)

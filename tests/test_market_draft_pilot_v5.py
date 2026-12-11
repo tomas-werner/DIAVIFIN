@@ -264,5 +264,50 @@ def main():
         w=load_workbook(io.BytesIO(exported.content),data_only=True)
         assert 'BudgetDetail' in w.sheetnames and 'ActualLinks' in w.sheetnames
         assert a.get(url).json()['revision']==cashq['revision']
-        print('PASS actual pilot API, costs, project forecast, native cash forecast, Excel/BI exports, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
+        # Dedicated budget scenario, two independent reviewers/approvers.
+        uid_r=c.create_account('draft-budget-review','Budget reviewer',pw)
+        uid_d=c.create_account('draft-budget-director','Budget approver',pw)
+        r,d=TestClient(app),TestClient(app)
+        for t,uid,login in ((r,uid_r,'draft-budget-review'),(d,uid_d,'draft-budget-director')):
+            t.post('/api/collab/login',headers=H,json={'login':login,'password':pw}).raise_for_status()
+            a.put(adm+'/members',headers=H,json={'user_id':uid,'role':'reviewer'}).raise_for_status()
+        a.put(policy,headers=H,json=dict(restricted=True,families={'17':['create','submit','edit']},special=['vault_deposit'])).raise_for_status()
+        wp=adm+'/workflow-policy'
+        rule=dict(reviewers=[uid_r],approvers=[uid_d],distinct=True)
+        a.put(wp,headers=H,json=dict(expected_version=0,rules={'planning.scenario':rule},reason='Synthetic budget routing')).raise_for_status()
+        def preview(who=e):
+            q=dict(revision=a.get(url).json()['revision'],scenario_id='scenario')
+            res=who.post(url+'/budget-approval/preview',headers=H,json=q)
+            res.raise_for_status()
+            return q,res.json()
+        def transition(who,act,status=200):
+            q,p=preview(who)
+            res=who.post(url+'/budget-approval/action',headers=H,json=dict(q,digest=p['digest'],action=act))
+            assert res.status_code==status,(act,res.status_code,res.text[:1000])
+            return res
+        raw=a.get(url).json();candidate=copy.deepcopy(raw['state'])
+        candidate['rows']['planning.scenario'][0]['status']='submitted'
+        assert e.put(url,headers=H,json=dict(revision=raw['revision'],state=candidate)).status_code==409
+        transition(v,'submit',403)
+        transition(e,'submit')
+        transition(d,'review',403)
+        assert a.put(wp,headers=H,json=dict(expected_version=1,rules={},reason='Synthetic withdrawal')).status_code==409
+        transition(r,'review')
+        transition(r,'approve',403)
+        raw=a.get(url).json();candidate=copy.deepcopy(raw['state'])
+        candidate['rows']['accounting.account'][0]['values']['name']='Changed reference'
+        a.put(url,headers=H,json=dict(revision=raw['revision'],state=candidate)).raise_for_status()
+        transition(d,'approve',409)
+        transition(r,'return')
+        # A returning reviewer is not a preparer of financial content.
+        transition(e,'submit')
+        transition(r,'review')
+        transition(d,'approve')
+        raw=a.get(url).json()
+        assert raw['state']['rows']['planning.scenario'][0]['status']=='approved'
+        assert raw['state']['rows']['planning.budget_line'][0]['status']=='approved'
+        candidate=copy.deepcopy(raw['state'])
+        candidate['rows']['planning.budget_line'][0]['values']['amount']='999'
+        assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=candidate)).status_code in (409,422)
+        print('PASS actual pilot API, Excel/BI exports and atomic three-actor budget approval, immutable versions and documentary links', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()

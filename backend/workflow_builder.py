@@ -14,7 +14,7 @@ from .read_access import get_policy as read_policy
 from .business_cycle import d
 
 router=APIRouter(prefix='/api/collab',tags=['workflow-builder'])
-FORMS={'accounting.journal_entry':'Ecriture comptable controlee','operations.invoice':'Facture / avoir','treasury.payment':'Reglement'}
+FORMS={'accounting.journal_entry':'Ecriture comptable controlee','operations.invoice':'Facture / avoir','treasury.payment':'Reglement','planning.scenario':'Budget / Forecast mensuel'}
 THRESHOLD_FORMS={'accounting.journal_entry','treasury.payment'}
 
 def reject(message,status=422):raise HTTPException(status,message)
@@ -26,6 +26,7 @@ DETAILS={
     'accounting.journal_line':('accounting.journal_entry','entry_id'),
     'operations.invoice_line':('operations.invoice','invoice_id'),
     'operations.invoice_due':('operations.invoice','invoice_id'),
+    'planning.budget_line':('planning.scenario','scenario_id'),
 }
 PREPARATION_ACTIONS=('create','update','submitted','baseline','archive','restore')
 LOCKED_STATES={'submitted','reviewed','approved'}
@@ -51,7 +52,7 @@ class Rule(BaseModel):
 class Change(BaseModel):
     model_config=ConfigDict(extra='forbid')
     expected_version:StrictInt=Field(ge=0,le=2147483645)
-    rules:dict[str,Rule]=Field(max_length=3)
+    rules:dict[str,Rule]=Field(max_length=4)
     reason:str=Field(min_length=8,max_length=500)
 
 def canonical(rules):
@@ -63,6 +64,7 @@ def canonical(rules):
         for k in ('reviewers','approvers','senior_approvers'):
             if any(not isinstance(x,str) or not 1<=len(x)<=36 for x in r[k]) or len(set(r[k]))!=len(r[k]):raise ValueError('Identifiants invalides ou dupliques')
             r[k]=sorted(r[k])
+        if code=='planning.scenario' and not r['distinct']:raise ValueError('Controle et approbation budgetaires distincts obligatoires')
         threshold=r['threshold_mad']
         if threshold is not None:
             amount=d(threshold)
@@ -306,10 +308,16 @@ def enforce(conn,wid,user,prev,records,at=None):
     if not rules:return
     prior=c.record_map(prev);uid=user['id'];now=int(time.time()) if at is None else at
     if 'operations.invoice' in rules:guard_invoice_details(prior,records)
+    if 'planning.scenario' in rules:
+        from . import budget_approval as ba
+        state={**prev,'rows':{}}
+        for form,row in records.values():state['rows'].setdefault(form,[]).append(row)
+        ba.guard(conn,wid,prior,records,state)
     links=linked_details(prior,records)
     for rid,(code,row) in records.items():
         r=rules.get(code);old=prior.get(rid)
         if not r or not old or old[1]['status']==row['status']:continue
+        if code=='planning.scenario' and not (ba.has_budget(prior,rid) or ba.has_budget(records,rid)):continue
         after=row['status']
         if after=='draft':continue # existing independent return rights remain, to recover from revocation
         if after not in ('submitted','reviewed','approved'):continue
