@@ -17,6 +17,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies required to generate neutral fixtures
+        run: python -m pip install -r backend/requirements.txt httpx
+      - name: Check final reception evidence separation
+        run: python tests/test_final_reception_v4rc20.py
       - run: python build.py
       - run: python -m tools.prepare_public_recipe
       - run: python tools/package_release.py --public-recipe --check-only
