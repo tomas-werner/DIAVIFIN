@@ -687,6 +687,8 @@ def budget_commitments_page(workspace_id: str, user=Depends(require_user)):
 
 from backend.pilot_cost_price import router as pilot_cost_price_router
 app.include_router(pilot_cost_price_router)
+from backend.pilot_project_forecast import router as pilot_project_forecast_router
+app.include_router(pilot_project_forecast_router)
 
 @app.get('/workspace/{workspace_id}/cost-price', include_in_schema=False)
 def pilot_cost_price_page(workspace_id: str, user=Depends(require_user)):

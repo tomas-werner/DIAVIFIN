@@ -47,6 +47,8 @@ jobs:
         run: python -m unittest discover -s tests -p test_budget_commitment_reconciliation_v5.py
       - name: Test analytical cost allocation on pilot
         run: python -m unittest discover -s tests -p test_pilot_cost_price_v5.py
+      - name: Test conditional project forecast on pilot
+        run: python -m unittest discover -s tests -p test_pilot_project_forecast_v5.py
       - name: Test market documentary evidence
         run: python -m unittest discover -s tests -p test_market_commitment_evidence_v5.py
       - name: Test detailed market design calculator

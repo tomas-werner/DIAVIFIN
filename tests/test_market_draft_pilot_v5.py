@@ -188,5 +188,33 @@ def main():
         rq=recon_scope()
         assert not any(x['comparison_current'] for x in post('/reconcile/history',rq)['versions'])
         assert post('/reconcile/load',dict(rq,version_no=1))['saved_calculation']==calc
-        print('PASS actual pilot API, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
+        # Actual cost/forecast routes, with no ledger actuals: never infer zero.
+        cq={k:rq[k] for k in ('revision','scenario_id','project_id','cutoff_period_id')}
+        def cost_post(path,body,who=e,status=200):
+            r=who.post(url+'/cost-price'+path,headers=H,json=body)
+            assert r.status_code==status,(path,r.status_code,r.text[:1000])
+            return r.json()
+        costs=cost_post('/source',cq)
+        cp=dict(cq,source_digest=costs['digest'],rules=[],shares=[],allocation_reason='',unit_basis='none')
+        actual=cost_post('/calculate',cp)
+        assert actual['project_cost'] is None
+        fq=dict(cost_request=cp,cost_digest=actual['digest'])
+        fs=cost_post('/forecast/source',fq)
+        assert fs['actual_selected_cost'] is None and len(fs['contracts'])==1
+        assert fs['reconciliation_status']=='stale_reconciliation'
+        assert fs['contracts'][0]['reference_hint'] is None
+        forecast=dict(fq,source_digest=fs['digest'],reference='Synthetic',completion_date='2026-12-31',
+            complementary_incurred_cost='0',complementary_reason='Synthetic zero',
+            contracts=[dict(contract_id='market',remaining_cost='100000',reason='Synthetic')],
+            other=[dict(category=k,to_engage='0',other_remaining='0',reason='Synthetic')
+                   for k in ('terrain','etudes','administratif','construction','vrd','indirect','financement','autre')],
+            full_life_budget='140000',budget_reason='Synthetic budget',project_revenue_ht='200000',
+            unit_revenues=[],coverage_confirmed=True)
+        forecast_result=cost_post('/forecast/calculate',forecast)
+        assert forecast_result['metrics']['cost_at_completion'] is None
+        assert forecast_result['metrics']['forecast_margin'] is None
+        assert forecast_result['metrics']['remaining_cost']=='100000.00'
+        cost_post('/forecast/source',fq,who=o,status=404)
+        cost_post('/forecast/calculate',dict(forecast,source_digest='0'*64),status=409)
+        print('PASS actual pilot API, costs, conditional project forecast, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()
