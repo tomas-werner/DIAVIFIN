@@ -19,7 +19,7 @@ def main():
         actual_delta=None,forecast_delta='30',rolling_delta=None,actual_delta_pct=None,
         forecast_delta_pct='10',rolling_delta_pct=None,actual_delta_count=0,forecast_delta_count=2,rolling_delta_count=0)
     detail=[dict(workspace_id=w,month_key=period['start_date'],account_code='6111000000',account_name='Expense',budget='100',actual=None,forecast='110',actual_line_ids='[]') for w in WIDS]
-    members=[dict(workspace_id=w,workspace_label='Company '+str(i),entity_key='CO'+str(i),revision=1,budget_scenario_id='b',forecast_scenario_id='f',budget_scenario_revision=1,forecast_scenario_revision=1,budget_scenario_status='draft',forecast_scenario_status='draft',source_digest=DIGEST) for i,w in enumerate(WIDS,1)]
+    members=[dict(workspace_id=w,company_id='company-'+str(i),workspace_label='Company '+str(i),entity_key='CO'+str(i),revision=1,budget_scenario_id='b',forecast_scenario_id='f',budget_scenario_revision=1,forecast_scenario_revision=1,budget_scenario_status='draft',forecast_scenario_status='draft',source_digest=DIGEST) for i,w in enumerate(WIDS,1)]
     data=dict(kind='group_budget',production_authorized=False,digest=DIGEST,tables=dict(
         Source=[dict(group_label='Synthetic',member_count=2,start_date=period['start_date'],end_date=period['end_date'],actual_through=period['end_date'],budget_scope='working',intercompany_eliminated=False)],
         Members=members,Periods=[dict(month_key=period['start_date'],start_date=period['start_date'],end_date=period['end_date'],actual_in_scope=True)],
@@ -28,6 +28,13 @@ def main():
         MemberMonthly=[dict(summary,workspace_id=w,month_key=period['start_date']) for w in WIDS],ActualExclusions=[]))
     requests=[]
     ic_requests=[]
+    ih_requests=[]
+    history_available=False
+    can_save=False
+    scope=[dict(workspace_id=w,company_id='company-'+str(i),budget_scenario_id='b',forecast_scenario_id='f',actual_through_period_id='p1',budget_scope='working') for i,w in enumerate(WIDS,1)]
+    def receipt(n):
+        return dict(scope_key='e'*64,version_no=n,receipt_digest=str(n)*64,previous_digest=str(n-1)*64 if n>1 else None,actor_id='synthetic',created_at='2026-03-31T12:00:00+00:00',reference='Synthetic V'+str(n),report_digest='d'*64,historical=True,source_freshness_verified=False,production_authorized=False)
+    versions=[receipt(1)]
     rev=dict(detail[0],account_code='7111000000',account_name='Sales',budget='-100',line_key='b'*64)
     exp=dict(detail[1],budget='100',line_key='c'*64)
     def adjusted(q):
@@ -42,7 +49,7 @@ def main():
         matches=[dict(q['matches'][0],month_key=period['start_date'],revenue_workspace_id=WIDS[0],expense_workspace_id=WIDS[1],difference='0',eliminated='25',status='matched_declared')] if matched else []
         return dict(kind='group_budget_adjusted',production_authorized=False,digest='d'*64,note='Synthetic only',tables=dict(
             Source=[dict(gross_digest=DIGEST,intercompany_eliminated=matched,applied_count=int(matched),difference_count=0)],
-            AdjustedDetail=rows,Matches=matches,GrossGroupTotals=totals,NetGroupTotals=net,
+            Members=members,AdjustedDetail=rows,Matches=matches,GrossGroupTotals=totals,NetGroupTotals=net,
             GrossGroupMonthly=monthly,NetGroupMonthly=[dict(x,budget_entered='275') if matched else dict(x) for x in monthly]))
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True)
@@ -55,6 +62,21 @@ def main():
                 r.fulfill(json=[dict(id=w,label='Company '+str(i)) for i,w in enumerate(WIDS,1)])
             elif u.endswith('/budget-builder'):
                 r.fulfill(json=dict(revision=1,label='Synthetic',scenarios=[scenario,dict(scenario,id='f',label='Forecast')],periods=[period]))
+            elif u.endswith('/group-budget/intercompany/history'):
+                q=r.request.post_data_json;ih_requests.append(q)
+                assert q==dict(members=scope)
+                if not history_available:r.fulfill(status=404,json={'detail':'Not Found'})
+                else:r.fulfill(json=dict(scope=scope,head_version=len(versions),versions=versions[::-1],can_save=can_save,source_freshness_verified=False,production_authorized=False))
+            elif u.endswith('/group-budget/intercompany/save'):
+                q=r.request.post_data_json;ih_requests.append(q)
+                assert can_save and q==dict(adjustment=ic_requests[-1],reference='Synthetic V2',expected_version=1,preview_digest='d'*64)
+                versions.append(receipt(2));r.fulfill(json=dict(receipt=versions[-1],scope=scope,production_authorized=False))
+            elif u.endswith('/group-budget/intercompany/load'):
+                assert r.request.post_data_json==dict(members=scope,version_no=2)
+                r.fulfill(json=dict(receipt=versions[-1],scope=scope,assumptions=ic_requests[-1],report=adjusted(ic_requests[-1]),source_freshness_verified=False,production_authorized=False))
+            elif u.endswith('/group-budget/intercompany/compare'):
+                assert r.request.post_data_json==dict(members=scope,base_version=1,target_version=2)
+                r.fulfill(json=dict(base=versions[0],target=versions[1],rows=[dict(table='NetGroupTotals',horizon='full_horizon',category='charges',metric='budget_entered',base='300',target='275',delta='-25'),dict(table='NetGroupTotals',horizon='full_horizon',category='charges',metric='actual_entered',base=None,target=None,delta=None)],source_freshness_verified=False,production_authorized=False))
             elif u.endswith('/group-budget/intercompany/report'):
                 q=r.request.post_data_json;ic_requests.append(q)
                 assert q['portfolio']==requests[-1] and q['gross_digest']==DIGEST
@@ -113,11 +135,33 @@ def main():
         assert '25' in page.locator('#icMatches').inner_text()
         with page.expect_download() as downloaded:page.locator('#icBI').click()
         assert downloaded.value.suggested_filename.endswith('.zip')
+        # The operational server has no history route: fail closed.
+        page.locator('#ihLoad').click()
+        page.wait_for_function("document.getElementById('ihInfo').textContent.includes('indisponible')")
+        assert page.locator('#ihPanel').is_hidden() and page.locator('#ihSave').is_disabled()
+        history_available=True
+        page.locator('#ihLoad').click()
+        page.locator('#ihPanel').wait_for(state='visible')
+        assert page.locator('#ihSave').is_disabled() and page.locator('#ihReference').is_disabled()
+        can_save=True
+        page.locator('#ihLoad').click()
+        page.wait_for_function("!document.getElementById('ihReference').disabled")
+        page.locator('#ihReference').fill('Synthetic V2')
+        page.locator('#ihSave').click()
+        page.wait_for_function("document.getElementById('ihInfo').textContent.includes('2 version(s)')")
+        page.locator('#ihView').click()
+        page.locator('#ihDetail').wait_for(state='visible')
+        assert 'Synthetic V2' in page.locator('#ihDetailInfo').inner_text()
+        assert 'S1' in page.locator('#ihMatches').inner_text()
+        page.locator('#ihCompare').click()
+        page.locator('#ihComparison').wait_for(state='visible')
+        assert '-25' in page.locator('#ihCompareRows').inner_text() and '—' in page.locator('#ihCompareRows').inner_text()
+        assert page.locator('#icResult').is_visible()
         page.locator('#icDrafts button').click()
         assert page.locator('#icResult').is_hidden() and page.locator('#icCalculate').is_disabled()
         assert not page.locator('#icConfirm').is_checked()
         page.locator('#confirmScope').uncheck()
-        assert page.locator('#icPanel').is_hidden()
+        assert page.locator('#icPanel').is_hidden() and page.locator('#ihPanel').is_hidden()
         assert page.locator('#result').is_hidden() and page.locator('#calculate').is_disabled()
         page.locator('#confirmScope').check();page.locator('.entity').nth(1).fill('CO1')
         assert not page.locator('#confirmPolicies').is_checked()

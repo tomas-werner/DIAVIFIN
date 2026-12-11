@@ -15,12 +15,13 @@ body{background:var(--bg);color:var(--ink)}section,.member,.metric{background:va
 <h2 class="section-title">4. Exports</h2><p class="muted">Les exports reprennent la sélection complète, indépendamment des filtres d'affichage. Ne pas additionner les tables de synthèse avec les lignes détaillées.</p><div class="toolbar"><button id="excel" class="primary" type="button" disabled>Exporter Excel</button><button id="bi" type="button" disabled>Power BI — ZIP CSV</button></div><h2 class="section-title">5. Rapprochements intragroupe</h2><p class="muted">Papier de travail non certifié. Seuls les montants réciproques égaux sont éliminés. Justificatifs déclarés ; aucune écriture comptable.</p><button id="icLoad" type="button" disabled>Charger les lignes sources</button><p id="icInfo" role="status" class="muted"></p><div id="icPanel" hidden><div class="grid"><label>Base<select id="icBasis"><option value="budget">Budget</option><option value="actual">Réalisé</option><option value="forecast">Forecast</option></select></label><label>Nature<select id="icKind"><option value="operating">Ventes / achats / prestations</option><option value="financial_interest">Intérêts financiers déclarés</option></select></label><label>Mois<select id="icMonth"></select></label><label>Référence du rapprochement<input id="icRef" maxlength="128"></label></div>
 <div class="member"><h3>Produit intragroupe</h3><div class="grid"><label>Société<select id="icRevCompany"></select></label><label>Filtre compte / projet<input id="icRevFilter" maxlength="100"></label><label>Ligne source<select id="icRevLine"></select></label><label>Montant positif (DH)<input id="icRevAmount" inputmode="decimal" maxlength="17"></label><label>Justificatif déclaré<input id="icRevEvidence" maxlength="240"></label></div><p id="icRevNote" class="muted"></p></div><div class="member"><h3>Charge réciproque</h3><div class="grid"><label>Société<select id="icExpCompany"></select></label><label>Filtre compte / projet<input id="icExpFilter" maxlength="100"></label><label>Ligne source<select id="icExpLine"></select></label><label>Montant positif (DH)<input id="icExpAmount" inputmode="decimal" maxlength="17"></label><label>Justificatif déclaré<input id="icExpEvidence" maxlength="240"></label></div><p id="icExpNote" class="muted"></p></div>
 <button id="icAdd" type="button">Ajouter la paire</button><p class="muted">Les paires restent dans cette page. Pour modifier, retirer puis ressaisir. Exporter le résultat pour conserver le papier de travail.</p><div id="icDrafts" class="scroll"></div><label class="check"><input id="icConfirm" type="checkbox"> Je déclare la réciprocité et les justificatifs de toutes les paires ajoutées.</label><button id="icCalculate" type="button" class="primary">Calculer les éliminations</button>
-<div id="icResult" hidden><h3>Rapprochements calculés</h3><p id="icResultInfo" class="muted"></p><div id="icMatches" class="scroll"></div><h3>Totaux : brut / élimination / net</h3><div id="icTotals" class="scroll"></div><h3>Comparatif mensuel</h3><div id="icMonthly" class="scroll"></div><h3>Lignes ajustées</h3><div id="icDetail" class="scroll"></div><div class="toolbar"><button id="icExcel" type="button">Excel intragroupe</button><button id="icBI" type="button">Power BI intragroupe (ZIP)</button></div></div></div></section></main>
+<div id="icResult" hidden><h3>Rapprochements calculés</h3><p id="icResultInfo" class="muted"></p><div id="icMatches" class="scroll"></div><h3>Totaux : brut / élimination / net</h3><div id="icTotals" class="scroll"></div><h3>Comparatif mensuel</h3><div id="icMonthly" class="scroll"></div><h3>Lignes ajustées</h3><div id="icDetail" class="scroll"></div><div class="toolbar"><button id="icExcel" type="button">Excel intragroupe</button><button id="icBI" type="button">Power BI intragroupe (ZIP)</button></div></div></div><h2 class="section-title">6. Historique intragroupe</h2><p class="muted">Versions historiques non certifiées, distinctes du calcul courant. La sauvegarde exige les droits sur toutes les sociétés. Le registre doit être activé côté serveur.</p><button id="ihLoad" type="button" disabled>Vérifier et charger les versions</button><p id="ihInfo" role="status" class="muted">Disponibilité à vérifier.</p><div id="ihPanel" hidden><div id="ihRows" class="scroll"></div><div class="grid"><label>Référence de la version<input id="ihReference" maxlength="200"></label></div><button id="ihSave" type="button" disabled>Enregistrer le calcul intragroupe courant</button><p id="ihSaveInfo" class="muted"></p><div id="ihVersions" hidden><div class="grid"><label>Version historique<select id="ihVersion"></select></label><label>Version de base<select id="ihBase"></select></label><label>Version cible<select id="ihTarget"></select></label></div><div class="toolbar"><button id="ihView" type="button">Consulter</button><button id="ihCompare" type="button">Comparer</button></div><div id="ihDetail" hidden><h3>Version enregistrée — lecture seule</h3><p id="ihDetailInfo" class="muted"></p><div id="ihSources" class="scroll"></div><div id="ihMatches" class="scroll"></div><div id="ihTotals" class="scroll"></div><div id="ihMonthly" class="scroll"></div></div><div id="ihComparison" hidden><h3>Comparaison des versions</h3><p class="muted">Écarts cible moins base ; les sources et hypothèses peuvent différer. Montants inconnus non imputés à zéro.</p><div id="ihCompareRows" class="scroll"></div></div></div></div></section></main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),base='/api/collab/group-budget',SIZE=100;
 let spaces=[],busy=false,pending=0,last=null,lastBody=null,page=0;
 let icSources=null,icDrafts=[],icReport=null,icBody=null;
+let ih=null,ihKey=null;
 const el=(tag,value,cl)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cl)n.className=cl;return n};
 const opt=(v,t)=>{const n=el('option',t);n.value=v;return n};
 const fmt=v=>v==null?'—':String(v).replace('.',',');
@@ -42,7 +43,7 @@ function buttons(){
   if(last){const n=filtered().length;$('previous').disabled=busy||page<=0;$('next').disabled=busy||(page+1)*SIZE>=n}
   icButtons();
 }
-function invalidate(reset=false){last=null;lastBody=null;page=0;icReset();$('result').hidden=true;if(reset)$('confirmScope').checked=$('confirmPolicies').checked=false;buttons()}
+function invalidate(reset=false){last=null;lastBody=null;page=0;icReset();ihReset();$('result').hidden=true;if(reset)$('confirmScope').checked=$('confirmPolicies').checked=false;buttons()}
 function field(g,t,tag,cl){const l=el('label',t),n=el(tag,undefined,cl);l.append(n);g.append(l);return n}
 function addMember(){
   if(members().length>=Math.min(6,spaces.length))return;
@@ -104,6 +105,7 @@ function icButtons(){
  for(const n of $('icPanel').querySelectorAll('input,select,button'))n.disabled=busy||!icSources;
  $('icAdd').disabled=busy||!icValid();$('icCalculate').disabled=busy||!icSources||!icDrafts.length||!$('icConfirm').checked;
  $('icExcel').disabled=$('icBI').disabled=busy||!icReport||!icBody;
+ ihButtons();
 }
 function icLabel(r){return [last.tables.Members.find(x=>x.workspace_id===r.workspace_id)?.workspace_label||r.workspace_id,r.account_code,r.account_name,r.project_code||'Sans projet',r.cost_center_code||'Sans centre'].join(' · ')}
 function icLines(side){
@@ -157,6 +159,82 @@ $('icLoad').onclick=icLoad;$('icAdd').onclick=icAdd;$('icCalculate').onclick=icC
 for(const id of ['icBasis','icKind','icMonth','icRevCompany','icExpCompany','icRevFilter','icExpFilter'])$(id).oninput=icRefresh;
 for(const id of ['icRef','icRevLine','icExpLine','icRevAmount','icExpAmount','icRevEvidence','icExpEvidence'])$(id).oninput=icButtons;
 $('icConfirm').onchange=()=>{icClear();buttons()};
+
+
+const IH_FIELDS=['workspace_id','company_id','budget_scenario_id','forecast_scenario_id','actual_through_period_id','budget_scope'];
+const IH_METRICS={budget_entered:'Budget',actual_entered:'Réalisé',forecast_entered:'Forecast',rolling_forecast_entered:'Rolling forecast',actual_delta:'Écart réalisé',forecast_delta:'Écart forecast',rolling_delta:'Écart rolling'};
+const ihHash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+function ihScope(){
+ if(!last||!lastBody)return null;
+ const members=lastBody.members.map(m=>({workspace_id:m.workspace_id,company_id:last.tables.Members.find(x=>x.workspace_id===m.workspace_id)?.company_id,budget_scenario_id:m.budget_scenario_id,forecast_scenario_id:m.forecast_scenario_id,actual_through_period_id:m.actual_through_period_id,budget_scope:m.budget_scope})).sort((a,z)=>a.workspace_id<z.workspace_id?-1:a.workspace_id>z.workspace_id?1:0);
+ return members.length>=2&&members.every(m=>IH_FIELDS.every(k=>typeof m[k]==='string'&&m[k]))?members:null;
+}
+function ihScopeKey(members){return Array.isArray(members)?JSON.stringify(members.map(m=>IH_FIELDS.map(k=>m[k]))):null}
+function ihReady(){const key=ihScopeKey(ihScope());return !!ih&&key!==null&&ihKey===key}
+function ihCanSave(){return !busy&&ihReady()&&ih.can_save===true&&ih.head_version<50&&!!icBody&&!!icReport&&icBody.gross_digest===last.digest&&ihHash(icReport.digest)&&$('icConfirm').checked&&!!$('ihReference').value.trim()}
+function ihClearViews(){for(const id of ['ihDetail','ihComparison'])$(id).hidden=true;for(const id of ['ihSources','ihMatches','ihTotals','ihMonthly','ihCompareRows'])$(id).replaceChildren();$('ihDetailInfo').textContent=''}
+function ihReset(){ih=null;ihKey=null;ihClearViews();$('ihPanel').hidden=$('ihVersions').hidden=true;$('ihRows').replaceChildren();$('ihReference').value='';for(const id of ['ihVersion','ihBase','ihTarget'])$(id).replaceChildren();$('ihInfo').textContent='Disponibilité à vérifier.'}
+function ihButtons(){
+ const ready=ihReady(),has=ready&&ih.versions.length>0;
+ $('ihLoad').disabled=busy||!ihScope();
+ $('ihReference').disabled=busy||!ready||!ih.can_save;
+ $('ihSave').disabled=!ihCanSave();
+ for(const id of ['ihVersion','ihBase','ihTarget','ihView'])$(id).disabled=busy||!has;
+ $('ihCompare').disabled=busy||!has||ih.versions.length<2||$('ihBase').value===$('ihTarget').value;
+ $('ihSaveInfo').textContent=!ready?'Vérifier la disponibilité du registre.':!ih.can_save?'Lecture seule : droit de création requis dans toutes les sociétés.':ih.head_version>=50?'Limite de 50 versions atteinte.':!icReport?'Calculer les rapprochements avant de sauvegarder.':'Nouvelle version '+(ih.head_version+1)+' · référence obligatoire.';
+}
+function ihReceipt(v){return v&&ihHash(v.scope_key)&&ihHash(v.receipt_digest)&&ihHash(v.report_digest)&&Number.isInteger(v.version_no)&&typeof v.reference==='string'&&v.historical===true&&v.source_freshness_verified===false&&v.production_authorized===false}
+function ihRenderHistory(d,scope){
+ if(d.production_authorized!==false||d.source_freshness_verified!==false||typeof d.can_save!=='boolean'||ihScopeKey(d.scope)!==ihScopeKey(scope)||!Array.isArray(d.versions)||d.head_version!==d.versions.length||d.versions.length>50)throw Error('Historique incompatible.');
+ const vs=d.versions;
+ if(vs.some((v,i)=>!ihReceipt(v)||v.version_no!==vs.length-i||v.scope_key!==vs[0].scope_key||v.previous_digest!==(vs[i+1]?.receipt_digest??null)))throw Error('Chaîne historique incohérente.');
+ ihClearViews();ih=d;ihKey=ihScopeKey(scope);
+ table('ihRows',['Version','Référence','Création UTC','Auteur','Empreinte résultat','Reçu'],vs.map(v=>['V'+v.version_no,v.reference,v.created_at,v.actor_id,v.report_digest,v.receipt_digest]));
+ for(const id of ['ihVersion','ihBase','ihTarget'])$(id).replaceChildren(...vs.map(v=>opt(String(v.version_no),'V'+v.version_no+' · '+v.reference)));
+ if(vs.length)$('ihBase').value=String(vs[vs.length-1].version_no);
+ $('ihPanel').hidden=false;$('ihVersions').hidden=!vs.length;
+ $('ihInfo').textContent=vs.length+' version(s) historique(s) · '+(d.can_save?'Création autorisée.':'Lecture seule.')+' Fraîcheur des sources non vérifiée.';
+}
+async function ihFetch(scope){const d=await(await api(base+'/intercompany/history',{members:scope})).json();ihRenderHistory(d,scope)}
+async function ihLoad(){
+ if(busy||!ihScope())return;const scope=ihScope();ihReset();busy=true;buttons();
+ try{await ihFetch(scope)}catch(e){ihReset();$('ihInfo').textContent='Historique indisponible ou accès refusé : '+e.message;message(e.message,true)}finally{busy=false;buttons()}
+}
+async function ihSave(){
+ if(!ihCanSave())return;
+ const scope=ihScope(),previous=ih.versions[0]?.receipt_digest??null,q={adjustment:icBody,reference:$('ihReference').value.trim(),expected_version:ih.head_version,preview_digest:icReport.digest};
+ busy=true;buttons();
+ try{
+  const d=await(await api(base+'/intercompany/save',q)).json(),v=d.receipt;
+  if(d.production_authorized!==false||ihScopeKey(d.scope)!==ihScopeKey(scope)||!ihReceipt(v)||v.version_no!==q.expected_version+1||v.previous_digest!==previous||v.report_digest!==q.preview_digest||v.reference!==q.reference)throw Error('Réponse de sauvegarde incohérente : vérifier le registre avant toute nouvelle tentative.');
+  ihReset();try{await ihFetch(scope);message('Version '+v.version_no+' enregistrée. Dossiers sources inchangés.')}catch(e){ihReset();$('ihInfo').textContent='Version '+v.version_no+' enregistrée ; recharger l’historique.';message(e.message,true)}
+ }catch(e){ihReset();$('ihInfo').textContent='Sauvegarde non confirmée. Recharger les versions avant toute nouvelle tentative.';message(e.message,true)}finally{busy=false;buttons()}
+}
+async function ihView(){
+ if(busy||!ihReady())return;const scope=ihScope(),n=Number($('ihVersion').value),v=ih.versions.find(x=>x.version_no===n);if(!v)return;
+ ihClearViews();busy=true;buttons();
+ try{
+  const d=await(await api(base+'/intercompany/load',{members:scope,version_no:n})).json();
+  if(d.production_authorized!==false||d.source_freshness_verified!==false||ihScopeKey(d.scope)!==ihScopeKey(scope)||!ihReceipt(d.receipt)||d.receipt.version_no!==n||d.receipt.receipt_digest!==v.receipt_digest||d.report?.digest!==v.report_digest||d.report?.kind!=='group_budget_adjusted'||d.report?.production_authorized!==false)throw Error('Version historique incompatible.');
+  const t=d.report.tables,labels=new Map(t.Members.map(x=>[x.workspace_id,x.workspace_label]));
+  $('ihDetailInfo').textContent='V'+n+' · '+v.reference+' · '+v.created_at+' · Reçu '+v.receipt_digest+' · Sources historiques non actualisées.';
+  table('ihSources',['Société','Révision source','Budget','Forecast','Empreinte source'],t.Members.map(x=>[x.workspace_label,x.revision,x.budget_scenario_id,x.forecast_scenario_id,x.source_digest]));
+  table('ihMatches',['Référence','Mois','Base','Société produit','Société charge','Justificatif produit','Justificatif charge','Écart','Éliminé','Statut'],t.Matches.map(r=>[r.reference,r.month_key,icLabels[r.basis],labels.get(r.revenue_workspace_id),labels.get(r.expense_workspace_id),r.revenue_evidence,r.expense_evidence,fmt(r.difference),fmt(r.eliminated),icLabels[r.status]||r.status]));
+  const h=['Périmètre','Nature','Base','Brut (DH)','Élimination (DH)','Net (DH)','Sociétés contributrices'];
+  table('ihTotals',h,icComparison(t.GrossGroupTotals,t.NetGroupTotals,'horizon'));table('ihMonthly',h,icComparison(t.GrossGroupMonthly,t.NetGroupMonthly,'month_key'));
+  $('ihDetail').hidden=false;message('Version consultée en lecture seule ; le calcul courant reste inchangé.');
+ }catch(e){ihReset();$('ihInfo').textContent='Recharger l’historique.';message(e.message,true)}finally{busy=false;buttons()}
+}
+async function ihCompare(){
+ if(busy||!ihReady())return;const scope=ihScope(),a=Number($('ihBase').value),z=Number($('ihTarget').value),va=ih.versions.find(v=>v.version_no===a),vz=ih.versions.find(v=>v.version_no===z);
+ if(!va||!vz||a===z)return;ihClearViews();busy=true;buttons();
+ try{const d=await(await api(base+'/intercompany/compare',{members:scope,base_version:a,target_version:z})).json();
+ if(d.production_authorized!==false||d.source_freshness_verified!==false||d.base?.receipt_digest!==va.receipt_digest||d.target?.receipt_digest!==vz.receipt_digest||!Array.isArray(d.rows))throw Error('Comparaison incompatible.');
+ table('ihCompareRows',['Agrégat','Périmètre','Nature','Indicateur','V'+a+' (DH)','V'+z+' (DH)','Écart (DH)'],d.rows.map(r=>[r.table==='GrossGroupTotals'?'Brut':r.table==='NetGroupTotals'?'Net':r.table,icLabels[r.horizon]||r.horizon,icLabels[r.category]||r.category,IH_METRICS[r.metric]||r.metric,fmt(r.base),fmt(r.target),fmt(r.delta)]));$('ihComparison').hidden=false;message('Comparaison historique calculée.');
+ }catch(e){ihReset();$('ihInfo').textContent='Recharger l’historique.';message(e.message,true)}finally{busy=false;buttons()}
+}
+$('ihLoad').onclick=ihLoad;$('ihSave').onclick=ihSave;$('ihView').onclick=ihView;$('ihCompare').onclick=ihCompare;$('ihReference').oninput=ihButtons;
+for(const id of ['ihVersion','ihBase','ihTarget'])$(id).onchange=()=>{ihClearViews();ihButtons()};
 
 $('groupLabel').oninput=$('scopeReference').oninput=()=>invalidate(true);$('budgetScope').onchange=()=>{for(const p of members())scenarioOptions(p);invalidate(true)};$('confirmScope').onchange=$('confirmPolicies').onchange=()=>invalidate();$('add').onclick=addMember;$('reload').onclick=reload;$('calculate').onclick=calculate;$('excel').onclick=()=>download('xlsx');$('bi').onclick=()=>download('csv');$('nature').onchange=$('horizon').onchange=renderSummary;for(const id of ['filterMember','filterMonth','filterAccount'])$(id).oninput=()=>{page=0;renderDetail()};$('previous').onclick=()=>{page--;renderDetail()};$('next').onclick=()=>{page++;renderDetail()};reload();
 </script></body></html>

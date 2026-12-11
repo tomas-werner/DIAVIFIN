@@ -4,7 +4,7 @@ Not imported or mounted by the operational server. Mount explicitly in the
 isolated recipe only; the schema/backup/runtime cutover remains separate.
 """
 from typing import Literal
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request, Response, HTTPException
 from pydantic import Field, StrictInt, StrictStr
 from . import collaboration as c, budget_builder as b
 from . import group_budget_history as h, group_budget_adjustments as ga
@@ -84,7 +84,13 @@ def make_router(table):
         with c.engine().begin() as conn:
             schema(conn);scope=read_context(conn,body,user,request)
             rows=h.chain(conn,table,scope)
-            return dict(head_version=len(rows),versions=[h.metadata(r,v) for r,v in reversed(rows)],
+            try:
+                h.authorize(conn,scope,user,request,write=True)
+                can_save=True
+            except HTTPException as exc:
+                if exc.status_code!=403:raise
+                can_save=False
+            return dict(head_version=len(rows),versions=[h.metadata(r,v) for r,v in reversed(rows)],can_save=can_save,
                         scope=scope,source_freshness_verified=False,production_authorized=False)
 
     @router.post('/load',dependencies=[Depends(c.write_guard)])

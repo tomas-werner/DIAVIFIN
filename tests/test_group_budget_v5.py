@@ -128,7 +128,9 @@ def main():
         table=candidate.tables[gh.TABLE]
         app.include_router(make_router(table))
         hs=dict(members=scope)
-        assert post(hs,path='/intercompany/history').json()['head_version']==0
+        empty=post(hs,path='/intercompany/history').json()
+        assert empty['head_version']==0 and empty['can_save'] is False
+        assert post(hs,who=a,path='/intercompany/history').json()['can_save'] is True
         sv=dict(adjustment=matched,reference='Synthetic group V1',expected_version=0,preview_digest=adj['digest'])
         post(sv,status=403,path='/intercompany/save')
         post(sv,who=o,status=404,path='/intercompany/save')
@@ -137,6 +139,7 @@ def main():
         policy='/api/collab/admin/workspaces/'+sels[1]['workspace_id']+'/members/'+clients['admin'][0]+'/write-policy'
         a.put(policy,headers=H,json=dict(restricted=True,families={'04':['create']},special=[])).raise_for_status()
         post(sv,who=a,status=403,path='/intercompany/save')
+        assert post(hs,who=a,path='/intercompany/history').json()['can_save'] is False
         a.put(policy,headers=H,json=dict(restricted=False,families={},special=[])).raise_for_status()
         first=post(sv,who=a,path='/intercompany/save').json()
         assert first['receipt']['version_no']==1 and first['scope']==scope
