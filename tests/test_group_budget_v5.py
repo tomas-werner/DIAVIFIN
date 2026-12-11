@@ -18,6 +18,113 @@ from tests.test_records import H,row
 BASE='/api/collab/group-budget'
 
 
+def run_restart_recipe(engine,payload):
+    """Run the full application in a new interpreter, on the same test DB."""
+    import subprocess
+    # Do not let a real project .env, Cloudinary configuration or runtime DSN
+    # leak into the child. Only the already-guarded synthetic target is passed.
+    env={k:v for k,v in os.environ.items()
+         if not k.startswith('DIAVIFIN_') and k not in ('DATABASE_URL','CLOUDINARY_URL')}
+    env.update(DIAVIFIN_RECIPE_NO_DOTENV='1',
+               DIAVIFIN_GROUP_BUDGET_REOPEN_RECIPE='1',
+               DIAVIFIN_CLOUD_MIRROR='0',
+               DIAVIFIN_DB_MODE=engine.dialect.name,
+               DIAVIFIN_DATABASE_URL=engine.url.render_as_string(hide_password=False))
+    if engine.dialect.name=='postgresql':
+        env['DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST']='1'
+    subprocess.run([sys.executable,'-m','tests.test_group_budget_v5','--candidate-reopen-child'],
+                   input=json.dumps(payload),text=True,check=True,timeout=120,
+                   cwd=str(Path(__file__).resolve().parents[1]),env=env)
+
+
+def restart_recipe_child():
+    """One-shot test entry point, not a network server or production launcher."""
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.engine import make_url
+    from backend import group_budget_schema as gs, group_budget_history as gh
+    from backend.group_budget_history_api import make_router
+    from backend.deployment import settings
+    from backend.pg_recipe_url import recipe_url
+    if (os.getenv('DIAVIFIN_GROUP_BUDGET_REOPEN_RECIPE')!='1'
+            or os.getenv('DIAVIFIN_RECIPE_NO_DOTENV')!='1' or settings.tls):
+        raise ValueError('Explicit local group-budget restart recipe required')
+    u=make_url(os.environ['DIAVIFIN_DATABASE_URL'])
+    if u.drivername=='postgresql+psycopg':
+        u=recipe_url(u)
+        if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1'
+                or u.host not in ('127.0.0.1','localhost','::1')
+                or u.database!='diavifin_test_rc301_group_budget_api'):
+            raise ValueError('Dedicated local PostgreSQL recipe required')
+    elif u.drivername=='sqlite':
+        path=Path(u.database or '')
+        if (u.query or not path.is_absolute() or path.name!='group-budget.sqlite3'
+                or path.is_symlink() or not path.is_file()
+                or not path.resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())):
+            raise ValueError('Existing disposable SQLite recipe file required')
+    else:
+        raise ValueError('Unsupported recipe database')
+    payload=json.load(sys.stdin)
+    history_path=BASE+'/intercompany/history'
+    def history_mounted():
+        return any(getattr(r,'path',None)==history_path for r in app.routes)
+    assert c._engine is None and not history_mounted()
+    engine=create_engine(u,hide_parameters=True)
+    if u.drivername=='sqlite':
+        @event.listens_for(engine,'connect')
+        def candidate_sqlite(dbapi_connection,_):
+            cursor=dbapi_connection.cursor()
+            try:cursor.execute('PRAGMA foreign_keys=ON')
+            finally:cursor.close()
+    try:
+        # Never publish an engine or mount a route before the complete
+        # candidate has been verified, including all independent audit markers.
+        if payload['corrupt']:
+            try:gs.verify_candidate_engine(engine)
+            except ValueError:pass
+            else:raise AssertionError('Corrupt candidate accepted on restart')
+            assert c._engine is None and not history_mounted()
+            print('PASS full-server restart rejected before mounting history')
+            return
+        proof=gs.verify_candidate_engine(engine)
+        assert proof==dict(tables_verified=20,group_budget_versions_verified=2,
+                           production_authorized=False,operational_activation=False)
+        # Bind only within this separate synthetic test interpreter. The normal
+        # backend.server and collaboration bootstrap remain unchanged.
+        c._engine=engine
+        app.include_router(make_router(gs.candidate_metadata().tables[gh.TABLE]))
+        assert history_mounted()
+        with TestClient(app) as reader:
+            hs=payload['scope']
+            assert reader.post(history_path,headers=H,json=hs).status_code==401
+            reader.post('/api/collab/login',headers=H,json={
+                'login':'gb-viewer','password':'Synthetic-group-budget-1!'}).raise_for_status()
+            assert reader.get('/api/collab/me').json()['admin'] is False
+            assert reader.post(history_path,json=hs).status_code==403
+            history=reader.post(history_path,headers=H,json=hs)
+            history.raise_for_status()
+            assert history.headers['cache-control']=='no-store'
+            assert history.headers['x-content-type-options']=='nosniff'
+            value=history.json()
+            assert value['head_version']==2 and value['can_save'] is False
+            assert value['versions'][0]['receipt_digest']==payload['head_digest']
+            loaded=reader.post(BASE+'/intercompany/load',headers=H,json=dict(hs,version_no=1))
+            loaded.raise_for_status()
+            assert loaded.json()['report']['digest']==payload['first_report_digest']
+            compare=reader.post(BASE+'/intercompany/compare',headers=H,
+                                json=dict(hs,base_version=1,target_version=2))
+            compare.raise_for_status()
+            assert compare.json()==payload['comparison']
+            assert reader.post(BASE+'/intercompany/save',headers=H,
+                               json=payload['save']).status_code==403
+            reader.post('/api/collab/logout',headers=H).raise_for_status()
+            assert reader.post(history_path,headers=H,json=hs).status_code==401
+        assert gs.verify_candidate_engine(engine)==proof
+        print('PASS full-server restart: login, history, comparison, write refusal and logout')
+    finally:
+        if c._engine is engine:c._engine=None
+        engine.dispose()
+
+
 def main(postgres=False):
     with tempfile.TemporaryDirectory() as td:
         if postgres:
@@ -207,6 +314,11 @@ def main(postgres=False):
                 with TestClient(fresh_app,base_url=str(v.base_url)) as anonymous:
                     post(hs,who=anonymous,status=401,path='/intercompany/history')
         finally:reopened.dispose()
+        # Rehearse a real Python process restart, with the full application
+        # lifespan and middleware, a new engine and a fresh authenticated session.
+        run_restart_recipe(c.engine(),dict(corrupt=False,scope=hs,
+            head_digest=second['receipt']['receipt_digest'],first_report_digest=adj['digest'],
+            comparison=comp,save=sv))
         # One-company access is insufficient, including when a version is known.
         a.put('/api/collab/admin/workspaces/'+sels[0]['workspace_id']+'/members',headers=H,json={'user_id':clients['outsider'][0],'role':'viewer'}).raise_for_status()
         post(hs,who=o,status=404,path='/intercompany/history')
@@ -218,6 +330,9 @@ def main(postgres=False):
             conn.execute(delete(table).where(table.c.version_no==2))
         post(hs,status=503,path='/intercompany/history')
         post(dict(hs,version_no=1),status=503,path='/intercompany/load')
+        # A fresh process must also reject the corrupted candidate before any
+        # engine is made available or history routes are installed.
+        run_restart_recipe(c.engine(),dict(corrupt=True))
         with c.engine().begin() as conn:
             conn.execute(insert(table).values(**removed))
             assert gh.verify_audit(conn,table,scope)==2
@@ -230,4 +345,6 @@ def main(postgres=False):
         print('PASS group budget: aligned dates, partial coverage, exact exports, history access and revision gates; dialect='+c.engine().dialect.name)
 
 
-if __name__=='__main__':main('--postgres' in sys.argv)
+if __name__=='__main__':
+    if sys.argv[1:]==['--candidate-reopen-child']:restart_recipe_child()
+    else:main('--postgres' in sys.argv)
