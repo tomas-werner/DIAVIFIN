@@ -1,5 +1,6 @@
 """Synthetic real API / transactional register; SQLite or fresh isolated PG."""
 import copy
+from decimal import Decimal
 import json
 from urllib.parse import quote
 from unittest.mock import patch
@@ -151,6 +152,16 @@ def main():
                   assignments=[])
         calc=post('/reconcile/calculate',body)
         assert calc['actual_entered'] is None and calc['remaining_commitments']=='100000.0001'
+        completion=dict(body,other_committed_cost='100',other_reason='Synthetic other',
+            uncommitted_future_cost='200',uncommitted_reason='Synthetic future',
+            coverage_confirmed=True,coverage_reason='Synthetic explicit assumption')
+        projected=post('/completion-preview',completion,who=v)
+        assert projected['cost_at_completion'] is None and projected['variance_at_completion'] is None
+        assert projected['actuals_conserved'] and not projected['production_authorized']
+        assert Decimal(projected['future_cost_estimate'])==Decimal('100300.0001')
+        post('/completion-preview',completion,who=o,status=404)
+        post('/completion-preview',dict(completion,inventory_digest='0'*64),status=409)
+        assert a.get(url).json()['revision']==rq['revision']
         save=dict(body,expected_version=0,preview_digest=calc['digest'])
         post('/reconcile/save',save,who=v,status=403)
         post('/reconcile/history',rq,who=o,status=404)

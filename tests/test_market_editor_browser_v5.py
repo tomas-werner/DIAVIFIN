@@ -15,6 +15,9 @@ def main():
     ct=dict(id='ct1',reference='M01',start_date='2027-01-01',end_date=None,recorded_currency='MAD',recorded_amount='1000000',invoice_records=0,progress_records=0)
     source=dict(digest=DIGEST,revision=1,contracts=[ct],note='Synthetic',horizon_start=period['start_date'],horizon_end=period['end_date'],cutoff=period['end_date'],monthly=[],excluded_contracts={},budget_entered='1200000',actual_entered='100000',budget_missing_grains=0)
     requests=[]
+    completion_requests=[]
+    inventory=dict(digest='b'*64,actual_entered='100000',contracts=[dict(id='ct1',reference='M01',after_horizon=False)],
+        lines=[dict(id='line1',date='2027-01-15',piece_reference='P1',account_code='6111000000',label='Charge',amount='100000')])
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True)
         page=browser.new_page()
@@ -28,6 +31,18 @@ def main():
             elif u.endswith('/budget-commitments/market-preview'):
                 body=r.request.post_data_json;requests.append(body)
                 r.fulfill(json=dict(report=dict(certificates=[],remaining_items=[]),documentary_comparison={},note='Synthetic response'))
+            elif u.endswith('/budget-commitments/reconcile/source'):
+                r.fulfill(json=inventory)
+            elif u.endswith('/budget-commitments/completion-preview'):
+                body=r.request.post_data_json;completion_requests.append(body)
+                r.fulfill(json=dict(source_digest=DIGEST,inventory_digest=inventory['digest'],revision=1,
+                    production_authorized=False,actuals_conserved=True,budget_entered='1200000',
+                    actual_entered='100000',actual_assigned='100000',actual_unassigned='0',
+                    remaining_market_commitments='400000',other_committed_cost='50000',
+                    uncommitted_future_cost='100000',future_cost_estimate='550000',
+                    cost_at_completion='650000',budget_available_before_uncommitted='650000',
+                    variance_at_completion='550000',projected_overrun='0',markets=[],
+                    budget_grid_complete=True,coverage_confirmed_by_operator=True,note='Synthetic'))
             else:r.fulfill(status=404,body='')
         page.route('**/*',route)
         page.goto(URL)
@@ -63,6 +78,29 @@ def main():
         assert draft()==saved
         page.locator('#detailContract').select_option('')
         assert draft()['revisions']==[]
+        page.locator('#reconcileRefresh').click()
+        page.locator('#reconcileForm').wait_for(state='visible')
+        page.locator('#reconcileEnvelopes input').fill('500000')
+        page.locator('#reconcileEnvelopes textarea').fill('Synthetic envelope')
+        page.locator('#reconcileLines select').select_option('ct1')
+        page.locator('#completionOther').fill('50000')
+        page.locator('#completionOtherReason').fill('Synthetic other')
+        page.locator('#completionFuture').fill('100000')
+        page.locator('#completionFutureReason').fill('Synthetic future')
+        page.locator('#completionCoverageReason').fill('Synthetic assumptions')
+        page.locator('#completionCoverage').check()
+        page.locator('#completionCalculate').click()
+        page.locator('#completionResult').wait_for(state='visible')
+        assert '650000' in page.locator('#completionMetrics').inner_text()
+        assert completion_requests[-1]['inventory_digest']==inventory['digest']
+        assert completion_requests[-1]['assignments']==[dict(line_id='line1',contract_id='ct1')]
+        assert completion_requests[-1]['coverage_confirmed'] is True
+        page.locator('#completionFuture').fill('120000')
+        assert page.locator('#completionResult').is_hidden()
+        assert not page.locator('#completionCoverage').is_checked()
+        page.locator('#project').select_option('')
+        assert page.locator('#completionResult').is_hidden()
+        assert page.locator('#completionFuture').input_value()==''
         assert not errors, errors
         browser.close()
     print('PASS synthetic market editor browser contract')
