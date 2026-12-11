@@ -240,5 +240,29 @@ def main():
         assert Decimal(outcome['metrics']['peak_funding_gap'])==Decimal('70')
         cash_post('/calculate',dict(cash_body,source_digest='0'*64),status=409)
         assert a.get(url).json()['revision']==cashq['revision']
-        print('PASS actual pilot API, costs, project forecast, native cash forecast, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
+        import io, zipfile
+        from openpyxl import load_workbook
+        export_body=dict(cash_body,report_digest=outcome['digest'],format='xlsx')
+        response=v.post(url+'/cash-forecast/export',headers=H,json=export_body)
+        assert response.status_code==200,response.text[:500] if response.status_code!=200 else ''
+        w=load_workbook(io.BytesIO(response.content),data_only=True)
+        assert 'CashMonthly' in w.sheetnames and 'CashTotals' in w.sheetnames
+        z=e.post(url+'/cash-forecast/export',headers=H,json=dict(export_body,format='csv'))
+        assert z.status_code==200
+        with zipfile.ZipFile(io.BytesIO(z.content)) as archive:
+            manifest=json.loads(archive.read('manifest.json'))
+            assert manifest['row_counts']['CashFlows']==2
+        assert e.post(url+'/cash-forecast/export',headers=H,json=dict(export_body,report_digest='0'*64)).status_code==409
+        assert o.post(url+'/cash-forecast/export',headers=H,json=export_body).status_code==404
+        budgetq=dict(revision=cashq['revision'],budget_scenario_id='scenario',forecast_scenario_id='scenario',
+                     actual_through_period_id='march',budget_scope='working')
+        budget_report=e.post(url+'/budget-dashboard/report',headers=H,json=budgetq)
+        budget_report.raise_for_status()
+        bq=dict(budgetq,report_digest=budget_report.json()['digest'],format='xlsx')
+        exported=e.post(url+'/budget-dashboard/export',headers=H,json=bq)
+        exported.raise_for_status()
+        w=load_workbook(io.BytesIO(exported.content),data_only=True)
+        assert 'BudgetDetail' in w.sheetnames and 'ActualLinks' in w.sheetnames
+        assert a.get(url).json()['revision']==cashq['revision']
+        print('PASS actual pilot API, costs, project forecast, native cash forecast, Excel/BI exports, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()

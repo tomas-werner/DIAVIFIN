@@ -691,6 +691,8 @@ from backend.pilot_project_forecast import router as pilot_project_forecast_rout
 app.include_router(pilot_project_forecast_router)
 from backend.pilot_cash_forecast import router as pilot_cash_forecast_router
 app.include_router(pilot_cash_forecast_router)
+from backend.pilot_budget_exports import router as pilot_budget_exports_router
+app.include_router(pilot_budget_exports_router)
 
 @app.get('/workspace/{workspace_id}/cash-forecast', include_in_schema=False)
 def pilot_cash_forecast_page(workspace_id: str, user=Depends(require_user)):
