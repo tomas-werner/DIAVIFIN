@@ -1,11 +1,16 @@
 name: DIAVIFIN V4 final technical reception (no deployment)
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/final-reception.yml'
+      - 'tools/final_reception.py'
 permissions:
   contents: read
 jobs:
   package:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -13,7 +18,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: python build.py
-      - run: python tools/package_release.py --output /tmp/diavifin-reception.zip
+      - run: python -m tools.prepare_public_recipe
+      - run: python tools/package_release.py --public-recipe --check-only
+      - run: python tools/package_release.py --public-recipe --output /tmp/diavifin-reception.zip
       - uses: actions/upload-artifact@v4
         with:
           name: final-source-package
@@ -21,7 +28,7 @@ jobs:
           if-no-files-found: error
   local-and-browser:
     needs: package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -47,7 +54,7 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - run: |
           cd /tmp/source/DIAVIFIN_V4_RC22
-          python -m tools.final_reception '${{ matrix.phase }}' --commit "$GITHUB_SHA" --report '/tmp/phase-${{ matrix.phase }}.json'
+          python -m tools.final_reception '${{ matrix.phase }}' --public-recipe --commit "$GITHUB_SHA" --report '/tmp/phase-${{ matrix.phase }}.json'
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -56,7 +63,7 @@ jobs:
           if-no-files-found: error
   postgres:
     needs: package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -75,11 +82,15 @@ jobs:
           name: final-source-package
           path: /tmp/source
       - run: unzip -q /tmp/source/diavifin-reception.zip -d /tmp/source
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Install native PostgreSQL 16 (isolated recipe)
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y postgresql-16 postgresql-client-16
+          /usr/lib/postgresql/16/bin/pg_ctl --version
       - run: |
           cd /tmp/source/DIAVIFIN_V4_RC22
           python -m pip install -r backend/requirements-postgres.txt httpx
-          python -m tools.final_reception postgres --shard '${{ matrix.shard }}' --commit "$GITHUB_SHA" --report '/tmp/phase-postgres-${{ matrix.shard }}.json'
+          python -m tools.final_reception postgres --public-recipe --runner native --shard '${{ matrix.shard }}' --commit "$GITHUB_SHA" --report '/tmp/phase-postgres-${{ matrix.shard }}.json'
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -89,7 +100,7 @@ jobs:
   consolidate:
     if: always() && needs.package.result == 'success'
     needs: [package, local-and-browser, postgres]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/setup-python@v5
@@ -107,7 +118,7 @@ jobs:
       - run: |
           unzip -q /tmp/source/diavifin-reception.zip -d /tmp/source
           cd /tmp/source/DIAVIFIN_V4_RC22
-          python -m tools.final_reception merge --commit "$GITHUB_SHA" --reports /tmp/evidence --report /tmp/final-reception.json
+          python -m tools.final_reception merge --public-recipe --commit "$GITHUB_SHA" --reports /tmp/evidence --report /tmp/final-reception.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:

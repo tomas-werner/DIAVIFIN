@@ -56,3 +56,28 @@ bad=deepcopy(reports);bad[0]['result']['results'][0]['explicit_skips']=['SKIP un
 assert not check(bad)['checks']['local']
 assert not check(reports+[None])['checks']['report_set']
 print('PASS: 54 profile coverage, single manifest and commit, complete local/browser/PG evidence, missing/duplicate/stale/failed evidence blocked. Simulated reports only; external gates remain open.')
+
+# Public package proof must not be substituted for the full historical release.
+public_reports = deepcopy(reports)
+for envelope in public_reports:
+    envelope['package_scope'] = 'public_recipe'
+for k, envelope in zip(('local', 'browser'), public_reports[:2]):
+    r = envelope['result']
+    r['scope'] = 'isolated_public_' + k + '_recipe'
+    r['historical_register_verified'] = False
+    r['excluded_full_release_checks'] = ['test_patrimoine_v5rc01.py']
+    for row in r['results']:
+        if row['script'] == 'test_patrimoine_v5rc01.py':
+            row['script'] = 'test_public_recipe_rc072.py'
+    assert [row['script'] for row in r['results']] == f.expected(k, public_recipe=True)
+public = f.evaluate(public_reports, MANIFEST, COMMIT, public_recipe=True)
+assert all(public['checks'].values()) and public['production_authorized'] is False
+assert public['historical_register_verified'] is False and 'historical_register' in public['external_gates']
+assert not all(f.evaluate(public_reports, MANIFEST, COMMIT)['checks'].values())
+assert not all(f.evaluate(reports, MANIFEST, COMMIT, public_recipe=True)['checks'].values())
+for i in range(len(public_reports)):
+    mixed = deepcopy(public_reports); mixed[i].pop('package_scope')
+    assert not all(f.evaluate(mixed, MANIFEST, COMMIT, public_recipe=True)['checks'].values())
+bad = deepcopy(public_reports); bad[0]['result']['historical_register_verified'] = True
+assert not f.evaluate(bad, MANIFEST, COMMIT, public_recipe=True)['checks']['local']
+print('PASS: public package evidence isolated from full release; historical register and production gates remain open.')
