@@ -19,3 +19,8 @@ Depuis le cockpit, la préconsolidation ou le tableau de bord budgétaire, ouvri
 ## Ajustements intragroupe
 
 API /intercompany/report et /intercompany/export, liées à l'empreinte du rapport brut. Un premier appel sans rapprochement fournit les clés des lignes. Paires explicites de sociétés distinctes, même mois, bases budget/actual/forecast, références justificatives déclarées. Racines opérationnelles 711/712 et 611–614, financières 738/631. Montants égaux uniquement, contrôle de capacité et de réutilisation des justificatifs. Écarts non éliminés. Conservation du résultat net et des inconnues. Brut/net séparés, rolling recalculé. Aucun mouvement comptable, aucune migration, aucune certification. Interface et recette CI à confirmer.
+
+
+### Interface des ajustements intragroupe
+
+Dans /group-budget, calculer d'abord le rapport brut, puis charger les lignes sources. Choisir la base, la nature, le mois, les deux sociétés et les lignes précises ; saisir deux montants positifs et deux références justificatives. Les propositions restent en mémoire de la page, sans persistance serveur. L'ajout ou le retrait impose de confirmer de nouveau les justificatifs et invalide le résultat ajusté. Les montants bruts, éliminations et nets restent distincts ; les différences ne sont pas éliminées. Les exports utilisent l'empreinte du rapport ajusté et les paramètres exacts. Un changement du périmètre efface les propositions. Sélection limitée à 200 lignes compatibles par filtre, 200 paires maximum. Test navigateur synthétique étendu ; CI à confirmer. Aucune certification ni écriture, aucun changement Neon.

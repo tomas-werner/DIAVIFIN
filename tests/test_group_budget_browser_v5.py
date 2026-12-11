@@ -27,6 +27,23 @@ def main():
         GroupMonthly=[dict(summary,month_key=period['start_date'])],
         MemberMonthly=[dict(summary,workspace_id=w,month_key=period['start_date']) for w in WIDS],ActualExclusions=[]))
     requests=[]
+    ic_requests=[]
+    rev=dict(detail[0],account_code='7111000000',account_name='Sales',budget='-100',line_key='b'*64)
+    exp=dict(detail[1],budget='100',line_key='c'*64)
+    def adjusted(q):
+        matched=bool(q['matches'])
+        rows=[dict(x,gross_budget=x['budget'],eliminated_budget='0') for x in (rev,exp)]
+        if matched:
+            rows[0].update(budget='-75',eliminated_budget='25')
+            rows[1].update(budget='75',eliminated_budget='25')
+        totals=[dict(x) for x in data['tables']['GroupTotals']]
+        net=[dict(x,budget_entered='275') if matched else dict(x) for x in totals]
+        monthly=data['tables']['GroupMonthly']
+        matches=[dict(q['matches'][0],month_key=period['start_date'],revenue_workspace_id=WIDS[0],expense_workspace_id=WIDS[1],difference='0',eliminated='25',status='matched_declared')] if matched else []
+        return dict(kind='group_budget_adjusted',production_authorized=False,digest='d'*64,note='Synthetic only',tables=dict(
+            Source=[dict(gross_digest=DIGEST,intercompany_eliminated=matched,applied_count=int(matched),difference_count=0)],
+            AdjustedDetail=rows,Matches=matches,GrossGroupTotals=totals,NetGroupTotals=net,
+            GrossGroupMonthly=monthly,NetGroupMonthly=[dict(x,budget_entered='275') if matched else dict(x) for x in monthly]))
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True)
         page=browser.new_page(accept_downloads=True)
@@ -38,6 +55,16 @@ def main():
                 r.fulfill(json=[dict(id=w,label='Company '+str(i)) for i,w in enumerate(WIDS,1)])
             elif u.endswith('/budget-builder'):
                 r.fulfill(json=dict(revision=1,label='Synthetic',scenarios=[scenario,dict(scenario,id='f',label='Forecast')],periods=[period]))
+            elif u.endswith('/group-budget/intercompany/report'):
+                q=r.request.post_data_json;ic_requests.append(q)
+                assert q['portfolio']==requests[-1] and q['gross_digest']==DIGEST
+                if q['matches']:
+                    assert q['confirm_reciprocity'] and q['matches'][0]['revenue_line_key']=='b'*64
+                    assert q['matches'][0]['expense_line_key']=='c'*64
+                r.fulfill(json=adjusted(q))
+            elif u.endswith('/group-budget/intercompany/export'):
+                assert r.request.post_data_json==dict(ic_requests[-1],expected_digest='d'*64,format='csv')
+                r.fulfill(content_type='application/zip',body=b'synthetic')
             elif u.endswith('/group-budget/report'):
                 q=r.request.post_data_json;requests.append(q)
                 assert [x['workspace_id'] for x in q['members']]==WIDS
@@ -69,7 +96,28 @@ def main():
         assert '1–1 / 1' in page.locator('#pageInfo').inner_text()
         with page.expect_download() as downloaded:page.locator('#bi').click()
         assert downloaded.value.suggested_filename.endswith('.zip')
+        page.locator('#icLoad').click()
+        page.locator('#icPanel').wait_for(state='visible')
+        page.locator('#icRevCompany').select_option(WIDS[0])
+        page.locator('#icExpCompany').select_option(WIDS[1])
+        page.locator('#icRevLine').select_option('b'*64)
+        page.locator('#icExpLine').select_option('c'*64)
+        for key,value in [('icRef','IC1'),('icRevAmount','25'),('icExpAmount','25'),('icRevEvidence','S1'),('icExpEvidence','P1')]:
+            page.locator('#'+key).fill(value)
+        page.locator('#icAdd').click()
+        assert page.locator('#icCalculate').is_disabled()
+        page.locator('#icConfirm').check()
+        page.locator('#icCalculate').click()
+        page.locator('#icResult').wait_for(state='visible')
+        assert '275' in page.locator('#icTotals').inner_text()
+        assert '25' in page.locator('#icMatches').inner_text()
+        with page.expect_download() as downloaded:page.locator('#icBI').click()
+        assert downloaded.value.suggested_filename.endswith('.zip')
+        page.locator('#icDrafts button').click()
+        assert page.locator('#icResult').is_hidden() and page.locator('#icCalculate').is_disabled()
+        assert not page.locator('#icConfirm').is_checked()
         page.locator('#confirmScope').uncheck()
+        assert page.locator('#icPanel').is_hidden()
         assert page.locator('#result').is_hidden() and page.locator('#calculate').is_disabled()
         page.locator('#confirmScope').check();page.locator('.entity').nth(1).fill('CO1')
         assert not page.locator('#confirmPolicies').is_checked()

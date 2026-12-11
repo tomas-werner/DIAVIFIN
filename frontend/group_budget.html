@@ -12,11 +12,15 @@ body{background:var(--bg);color:var(--ink)}section,.member,.metric{background:va
 <p class="muted">Deux à six dossiers distincts en accès complet. Les exercices, mois et arrêtés doivent coïncider. Choisir les scénarios dans chaque dossier ; les identifiants locaux n'ont pas besoin de coïncider.</p><div id="members"></div><div class="toolbar"><button id="add" type="button" disabled>Ajouter une société</button><button id="reload" type="button">Actualiser les dossiers</button></div><label class="check"><input type="checkbox" id="confirmScope"> Je confirme les identités distinctes et le périmètre à 100 % déclaré.</label><label class="check"><input type="checkbox" id="confirmPolicies"> Je confirme les conventions de gestion, méthodes et périodes comparables.</label><button id="calculate" class="primary" type="button" disabled>Calculer le budget groupe</button></section>
 <section id="result" hidden><h2>2. Synthèse du groupe</h2><p id="sourceInfo" class="muted"></p><div class="grid"><label>Nature<select id="nature"><option value="charges">Charges</option><option value="products">Produits</option></select></label><label>Horizon<select id="horizon"><option value="full_horizon">Horizon complet</option><option value="year_to_date">Cumul à l'arrêté</option></select></label></div><div id="cards" class="grid"></div><p class="muted">Montants en DH. Les écarts utilisent seulement les paires comparables au grain exact. Écart positif défavorable (débit − crédit), même pour les produits. Les montants des produits sont affichés en crédit net. Le nombre de sociétés contributrices ne certifie pas la couverture.</p><h3>Totaux mensuels groupe</h3><div id="monthly" class="scroll"></div><h3>Comparaison mensuelle par société</h3><div id="memberMonthly" class="scroll"></div><h3>Sources et révisions</h3><div id="sources" class="scroll"></div><h3>Exclusions du réalisé</h3><div id="exclusions" class="scroll"></div>
 <h2 class="section-title">3. Détail et traçabilité</h2><div class="grid"><label>Société<select id="filterMember"></select></label><label>Mois<select id="filterMonth"></select></label><label>Compte (code ou libellé)<input id="filterAccount" maxlength="100"></label></div><div class="toolbar"><button id="previous" type="button">Précédent</button><span id="pageInfo" role="status"></span><button id="next" type="button">Suivant</button></div><div id="detail" class="scroll"></div>
-<h2 class="section-title">4. Exports</h2><p class="muted">Les exports reprennent la sélection complète, indépendamment des filtres d'affichage. Ne pas additionner les tables de synthèse avec les lignes détaillées.</p><div class="toolbar"><button id="excel" class="primary" type="button" disabled>Exporter Excel</button><button id="bi" type="button" disabled>Power BI — ZIP CSV</button></div></section></main>
+<h2 class="section-title">4. Exports</h2><p class="muted">Les exports reprennent la sélection complète, indépendamment des filtres d'affichage. Ne pas additionner les tables de synthèse avec les lignes détaillées.</p><div class="toolbar"><button id="excel" class="primary" type="button" disabled>Exporter Excel</button><button id="bi" type="button" disabled>Power BI — ZIP CSV</button></div><h2 class="section-title">5. Rapprochements intragroupe</h2><p class="muted">Papier de travail non certifié. Seuls les montants réciproques égaux sont éliminés. Justificatifs déclarés ; aucune écriture comptable.</p><button id="icLoad" type="button" disabled>Charger les lignes sources</button><p id="icInfo" role="status" class="muted"></p><div id="icPanel" hidden><div class="grid"><label>Base<select id="icBasis"><option value="budget">Budget</option><option value="actual">Réalisé</option><option value="forecast">Forecast</option></select></label><label>Nature<select id="icKind"><option value="operating">Ventes / achats / prestations</option><option value="financial_interest">Intérêts financiers déclarés</option></select></label><label>Mois<select id="icMonth"></select></label><label>Référence du rapprochement<input id="icRef" maxlength="128"></label></div>
+<div class="member"><h3>Produit intragroupe</h3><div class="grid"><label>Société<select id="icRevCompany"></select></label><label>Filtre compte / projet<input id="icRevFilter" maxlength="100"></label><label>Ligne source<select id="icRevLine"></select></label><label>Montant positif (DH)<input id="icRevAmount" inputmode="decimal" maxlength="17"></label><label>Justificatif déclaré<input id="icRevEvidence" maxlength="240"></label></div><p id="icRevNote" class="muted"></p></div><div class="member"><h3>Charge réciproque</h3><div class="grid"><label>Société<select id="icExpCompany"></select></label><label>Filtre compte / projet<input id="icExpFilter" maxlength="100"></label><label>Ligne source<select id="icExpLine"></select></label><label>Montant positif (DH)<input id="icExpAmount" inputmode="decimal" maxlength="17"></label><label>Justificatif déclaré<input id="icExpEvidence" maxlength="240"></label></div><p id="icExpNote" class="muted"></p></div>
+<button id="icAdd" type="button">Ajouter la paire</button><p class="muted">Les paires restent dans cette page. Pour modifier, retirer puis ressaisir. Exporter le résultat pour conserver le papier de travail.</p><div id="icDrafts" class="scroll"></div><label class="check"><input id="icConfirm" type="checkbox"> Je déclare la réciprocité et les justificatifs de toutes les paires ajoutées.</label><button id="icCalculate" type="button" class="primary">Calculer les éliminations</button>
+<div id="icResult" hidden><h3>Rapprochements calculés</h3><p id="icResultInfo" class="muted"></p><div id="icMatches" class="scroll"></div><h3>Totaux : brut / élimination / net</h3><div id="icTotals" class="scroll"></div><h3>Comparatif mensuel</h3><div id="icMonthly" class="scroll"></div><h3>Lignes ajustées</h3><div id="icDetail" class="scroll"></div><div class="toolbar"><button id="icExcel" type="button">Excel intragroupe</button><button id="icBI" type="button">Power BI intragroupe (ZIP)</button></div></div></div></section></main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),base='/api/collab/group-budget',SIZE=100;
 let spaces=[],busy=false,pending=0,last=null,lastBody=null,page=0;
+let icSources=null,icDrafts=[],icReport=null,icBody=null;
 const el=(tag,value,cl)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cl)n.className=cl;return n};
 const opt=(v,t)=>{const n=el('option',t);n.value=v;return n};
 const fmt=v=>v==null?'—':String(v).replace('.',',');
@@ -36,8 +40,9 @@ function buttons(){
   for(const id of ['groupLabel','scopeReference','budgetScope','confirmScope','confirmPolicies','nature','horizon','filterMember','filterMonth','filterAccount'])$(id).disabled=busy;
   for(const p of members())for(const n of p.querySelectorAll('button,input,select'))n.disabled=busy||p.loading&&n!==p.querySelector('.workspace')&&n!==p.querySelector('.remove');
   if(last){const n=filtered().length;$('previous').disabled=busy||page<=0;$('next').disabled=busy||(page+1)*SIZE>=n}
+  icButtons();
 }
-function invalidate(reset=false){last=null;lastBody=null;page=0;$('result').hidden=true;if(reset)$('confirmScope').checked=$('confirmPolicies').checked=false;buttons()}
+function invalidate(reset=false){last=null;lastBody=null;page=0;icReset();$('result').hidden=true;if(reset)$('confirmScope').checked=$('confirmPolicies').checked=false;buttons()}
 function field(g,t,tag,cl){const l=el('label',t),n=el(tag,undefined,cl);l.append(n);g.append(l);return n}
 function addMember(){
   if(members().length>=Math.min(6,spaces.length))return;
@@ -86,5 +91,72 @@ function render(d){
 async function calculate(){if(busy||pending||!valid())return;const q=selection();invalidate();busy=true;buttons();try{last=await(await api(base+'/report',q)).json();lastBody=q;render(last);message('Agrégation brute calculée ; données partielles non certifiées.')}catch(e){invalidate();message(e.message,true)}finally{busy=false;buttons()}}
 async function download(format){if(busy||!last||!lastBody)return;busy=true;buttons();try{const r=await api(base+'/export',{...lastBody,expected_digest:last.digest,format});const expected=format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/zip';if(!(r.headers.get('Content-Type')||'').includes(expected))throw Error('Format d’export inattendu.');const u=URL.createObjectURL(await r.blob()),a=el('a');a.href=u;a.download='DIAVIFIN_budget_groupe_'+last.digest.slice(0,12)+(format==='xlsx'?'.xlsx':'.zip');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);message('Export complet revalidé. Données confidentielles.')}catch(e){invalidate();message(e.message,true)}finally{busy=false;buttons()}}
 async function reload(){if(busy||pending)return;invalidate(true);busy=true;buttons();$('members').replaceChildren();spaces=[];try{spaces=await(await api(base+'/workspaces')).json();for(let i=0;i<Math.min(2,spaces.length);i++)addMember();message(spaces.length<2?'Deux dossiers en accès complet sont nécessaires.':'Sélectionner deux à six sociétés.')}catch(e){message(e.message,true)}finally{busy=false;buttons()}}
+
+const IC_SIDES=['Rev','Exp'],IC_BASES=['budget','actual','forecast','rolling_forecast'];
+const icPrefixes={operating:{Rev:['711','712'],Exp:['611','612','613','614']},financial_interest:{Rev:['738'],Exp:['631']}};
+const icLabels={budget:'Budget',actual:'Réalisé',forecast:'Forecast',rolling_forecast:'Rolling forecast',charges:'Charges',products:'Produits',full_horizon:'Horizon complet',year_to_date:'Cumul à l’arrêté',matched_declared:'Rapproché déclaré',difference_not_eliminated:'Écart non éliminé'};
+function icClear(){icReport=null;icBody=null;$('icResult').hidden=true;for(const id of ['icMatches','icTotals','icMonthly','icDetail'])$(id).replaceChildren()}
+function icReset(){icSources=null;icDrafts=[];icClear();$('icPanel').hidden=true;$('icConfirm').checked=false;$('icInfo').textContent='Aucun rapprochement chargé.';$('icDrafts').replaceChildren();for(const id of ['icRef','icRevFilter','icExpFilter','icRevAmount','icExpAmount','icRevEvidence','icExpEvidence'])$(id).value='';for(const id of ['icMonth','icRevCompany','icExpCompany','icRevLine','icExpLine'])$(id).replaceChildren()}
+function icDraft(){return {reference:$('icRef').value.trim(),kind:$('icKind').value,basis:$('icBasis').value,revenue_line_key:$('icRevLine').value,expense_line_key:$('icExpLine').value,revenue_amount:$('icRevAmount').value.trim(),expense_amount:$('icExpAmount').value.trim(),revenue_evidence:$('icRevEvidence').value.trim(),expense_evidence:$('icExpEvidence').value.trim()}}
+function icValid(){if(!icSources)return false;const q=icDraft(),money=s=>/^\d{1,12}(\.\d{1,4})?$/.test(s)&&/[1-9]/.test(s);return q.reference&&q.revenue_line_key&&q.expense_line_key&&$('icRevCompany').value!==$('icExpCompany').value&&money(q.revenue_amount)&&money(q.expense_amount)&&q.revenue_evidence&&q.expense_evidence&&icDrafts.length<200}
+function icButtons(){
+ $('icLoad').disabled=busy||!last||!!icSources;
+ for(const n of $('icPanel').querySelectorAll('input,select,button'))n.disabled=busy||!icSources;
+ $('icAdd').disabled=busy||!icValid();$('icCalculate').disabled=busy||!icSources||!icDrafts.length||!$('icConfirm').checked;
+ $('icExcel').disabled=$('icBI').disabled=busy||!icReport||!icBody;
+}
+function icLabel(r){return [last.tables.Members.find(x=>x.workspace_id===r.workspace_id)?.workspace_label||r.workspace_id,r.account_code,r.account_name,r.project_code||'Sans projet',r.cost_center_code||'Sans centre'].join(' · ')}
+function icLines(side){
+ if(!icSources)return;const input=$('ic'+side+'Line'),old=input.value,basis=$('icBasis').value,wid=$('ic'+side+'Company').value,month=$('icMonth').value,q=$('ic'+side+'Filter').value.trim().toLowerCase(),prefix=icPrefixes[$('icKind').value][side];
+ const rows=icSources.filter(r=>wid&&r.workspace_id===wid&&r.month_key===month&&prefix.some(p=>r.account_code.startsWith(p))&&r[basis]!=null&&(side==='Rev'?Number(r[basis])<0:Number(r[basis])>0)&&(!q||icLabel(r).toLowerCase().includes(q)));
+ input.replaceChildren(opt('','Choisir…'),...rows.slice(0,200).map(r=>opt(r.line_key,icLabel(r)+' · '+fmt(r[basis])+' DH')));if([...input.options].some(o=>o.value===old))input.value=old;
+ $('ic'+side+'Note').textContent=rows.length+' ligne(s) compatible(s). '+(rows.length>200?'Affichage limité à 200 : préciser le filtre.':'Capacité contrôlée côté serveur.');
+}
+function icRefresh(){for(const side of IC_SIDES)icLines(side);icButtons()}
+function icValidate(d){if(!last||d.kind!=='group_budget_adjusted'||d.production_authorized!==false||d.tables?.Source?.[0]?.gross_digest!==last.digest||!/^([a-f0-9]{64})$/.test(d.digest)||!Array.isArray(d.tables?.AdjustedDetail)||!Array.isArray(d.tables?.Matches))throw Error('Papier de travail incompatible ou source divergente.')}
+async function icLoad(){
+ if(busy||!last||icSources)return;busy=true;buttons();
+ try{const d=await(await api(base+'/intercompany/report',{portfolio:lastBody,gross_digest:last.digest,confirm_reciprocity:false,matches:[]})).json();icValidate(d);if(d.tables.Matches.length||d.tables.Source[0].intercompany_eliminated!==false)throw Error('Initialisation incohérente.');
+ icSources=d.tables.AdjustedDetail;$('icMonth').replaceChildren(...last.tables.Periods.map(p=>opt(p.month_key,p.start_date+' → '+p.end_date)));for(const side of IC_SIDES)$('ic'+side+'Company').replaceChildren(opt('','Choisir…'),...last.tables.Members.map(m=>opt(m.workspace_id,m.workspace_label)));$('icPanel').hidden=false;$('icInfo').textContent=icSources.length+' lignes sources chargées.';icRefresh();icRenderDrafts();}
+ catch(e){invalidate();message(e.message,true)}finally{busy=false;buttons()}
+}
+function icRenderDrafts(){
+ table('icDrafts',['Référence','Base','Produit','Charge','Montant produit','Montant charge','Justificatif produit','Justificatif charge','Action'],icDrafts.map(q=>[q.reference,icLabels[q.basis],icLabel(icSources.find(r=>r.line_key===q.revenue_line_key)),icLabel(icSources.find(r=>r.line_key===q.expense_line_key)),fmt(q.revenue_amount),fmt(q.expense_amount),q.revenue_evidence,q.expense_evidence,'']));
+ if(icDrafts.length)[...$('icDrafts').querySelectorAll('tbody tr')].forEach((row,i)=>{const n=el('button','Retirer');n.type='button';n.onclick=()=>{icDrafts.splice(i,1);icChanged()};row.lastChild.append(n)});
+}
+function icChanged(){icClear();$('icConfirm').checked=false;icRenderDrafts();buttons()}
+function icAdd(){if(busy||!icValid())return;const q=icDraft();if(icDrafts.some(x=>x.reference.toLowerCase()===q.reference.toLowerCase())){message('Référence déjà utilisée.',true);return}icDrafts.push(q);for(const id of ['icRef','icRevAmount','icExpAmount','icRevEvidence','icExpEvidence'])$(id).value='';icChanged();message('Paire ajoutée ; confirmer les justificatifs puis calculer.')}
+function icSubtract(a,z){
+ if(a==null||z==null)return null;
+ const scale=Math.max((String(a).split('.')[1]||'').length,(String(z).split('.')[1]||'').length);
+ function fixed(s){const neg=String(s).startsWith('-'),[whole,frac='']=String(s).replace(/^-/,'').split('.');return BigInt(whole+frac.padEnd(scale,'0'))*(neg?-1n:1n)}
+ const n=fixed(a)-fixed(z),digits=(n<0n?-n:n).toString().padStart(scale+1,'0');return (n<0n?'-':'')+(scale?digits.slice(0,-scale)+'.'+digits.slice(-scale):digits)
+}
+function icComparison(gross,net,key){const m=new Map(net.map(r=>[r[key]+'|'+r.category,r]));return gross.flatMap(a=>{const z=m.get(a[key]+'|'+a.category);if(!z)throw Error('Synthèse ajustée manquante.');return IC_BASES.map(k=>[icLabels[a[key]]||a[key],icLabels[a.category],icLabels[k],fmt(a[k+'_entered']),fmt(icSubtract(a[k+'_entered'],z[k+'_entered'])),fmt(z[k+'_entered']),z[k+'_members']+'/'+z.member_count])})}
+function icRender(d){
+ const t=d.tables,s=t.Source[0],labels=new Map(last.tables.Members.map(x=>[x.workspace_id,x.workspace_label]));
+ $('icResultInfo').textContent=s.applied_count+' paire(s) éliminée(s) · '+s.difference_count+' écart(s) non éliminé(s) · '+d.note+' · Empreinte : '+d.digest;
+ table('icMatches',['Référence','Mois','Base','Société produit','Société charge','Produit déclaré','Charge déclarée','Écart','Éliminé','Statut'],t.Matches.map(r=>[r.reference,r.month_key,icLabels[r.basis],labels.get(r.revenue_workspace_id),labels.get(r.expense_workspace_id),fmt(r.revenue_amount),fmt(r.expense_amount),fmt(r.difference),fmt(r.eliminated),icLabels[r.status]||r.status]));
+ const h=['Périmètre','Nature','Base','Brut (DH)','Élimination (DH)','Net (DH)','Sociétés contributrices'];
+ table('icTotals',h,icComparison(t.GrossGroupTotals,t.NetGroupTotals,'horizon'));table('icMonthly',h,icComparison(t.GrossGroupMonthly,t.NetGroupMonthly,'month_key'));
+ table('icDetail',['Ligne source','Mois','Base','Brut signé','Élimination absolue','Net signé'],t.AdjustedDetail.flatMap(r=>IC_BASES.filter(k=>r['eliminated_'+k]!=null&&Number(r['eliminated_'+k])!==0).map(k=>[icLabel(r),r.month_key,icLabels[k],fmt(r['gross_'+k]),fmt(r['eliminated_'+k]),fmt(r[k])])));
+ $('icResult').hidden=false;
+}
+async function icCalculate(){
+ if(busy||!icSources||!icDrafts.length||!$('icConfirm').checked)return;
+ icClear();const q={portfolio:lastBody,gross_digest:last.digest,confirm_reciprocity:true,matches:icDrafts.map(x=>({...x}))};busy=true;buttons();
+ try{const d=await(await api(base+'/intercompany/report',q)).json();icValidate(d);if(d.tables.Matches.length!==q.matches.length)throw Error('Nombre de rapprochements divergent.');icRender(d);icReport=d;icBody=q;message('Rapprochements calculés ; aucune écriture comptable.')}
+ catch(e){icClear();if(/modifie|divergent|incompatible/i.test(e.message))invalidate();message(e.message,true)}finally{busy=false;buttons()}
+}
+async function icExport(format){
+ if(busy||!icReport||!icBody)return;busy=true;buttons();
+ try{const r=await api(base+'/intercompany/export',{...icBody,expected_digest:icReport.digest,format});const mime=format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/zip';if(!(r.headers.get('Content-Type')||'').includes(mime))throw Error('Format d’export inattendu.');const u=URL.createObjectURL(await r.blob()),a=el('a');a.href=u;a.download='DIAVIFIN_intragroupe_'+icReport.digest.slice(0,12)+(format==='xlsx'?'.xlsx':'.zip');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);message('Papier de travail exporté. Données confidentielles.')}
+ catch(e){icClear();if(/modifie|divergent|incompatible/i.test(e.message))invalidate();message(e.message,true)}finally{busy=false;buttons()}
+}
+$('icLoad').onclick=icLoad;$('icAdd').onclick=icAdd;$('icCalculate').onclick=icCalculate;$('icExcel').onclick=()=>icExport('xlsx');$('icBI').onclick=()=>icExport('csv');
+for(const id of ['icBasis','icKind','icMonth','icRevCompany','icExpCompany','icRevFilter','icExpFilter'])$(id).oninput=icRefresh;
+for(const id of ['icRef','icRevLine','icExpLine','icRevAmount','icExpAmount','icRevEvidence','icExpEvidence'])$(id).oninput=icButtons;
+$('icConfirm').onchange=()=>{icClear();buttons()};
+
 $('groupLabel').oninput=$('scopeReference').oninput=()=>invalidate(true);$('budgetScope').onchange=()=>{for(const p of members())scenarioOptions(p);invalidate(true)};$('confirmScope').onchange=$('confirmPolicies').onchange=()=>invalidate();$('add').onclick=addMember;$('reload').onclick=reload;$('calculate').onclick=calculate;$('excel').onclick=()=>download('xlsx');$('bi').onclick=()=>download('csv');$('nature').onchange=$('horizon').onchange=renderSummary;for(const id of ['filterMember','filterMonth','filterAccount'])$(id).oninput=()=>{page=0;renderDetail()};$('previous').onclick=()=>{page--;renderDetail()};$('next').onclick=()=>{page++;renderDetail()};reload();
 </script></body></html>
