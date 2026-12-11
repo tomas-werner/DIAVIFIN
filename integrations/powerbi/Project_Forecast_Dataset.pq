@@ -5,7 +5,7 @@
 let
     Folder = if Text.EndsWith(Forecast_Export_Folder,"/") or Text.EndsWith(Forecast_Export_Folder,"\") then Forecast_Export_Folder else Forecast_Export_Folder & "/",
     Manifest = Json.Document(File.Contents(Folder & "manifest.json")),
-    Schema = if Manifest[version] <> "diavifin.pilot-planning-export.v1" or not List.Contains({"forecast","forecast_compare","cost_price","cash","cash_history","cash_compare","group_budget"},Manifest[kind]) or Manifest[production_authorized] <> false then error "Export incompatible" else Manifest[schema],
+    Schema = if Manifest[version] <> "diavifin.pilot-planning-export.v1" or not List.Contains({"forecast","forecast_compare","cost_price","cash","cash_history","cash_compare","group_budget","group_budget_adjusted"},Manifest[kind]) or Manifest[production_authorized] <> false then error "Export incompatible" else Manifest[schema],
     Names = Record.FieldNames(Schema),
     ReadTable = (Name as text) as table =>
         let

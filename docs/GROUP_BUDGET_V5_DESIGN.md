@@ -14,3 +14,8 @@ BudgetDetail garde les identifiants locaux et la traçabilité du réalisé ; Me
 ## Poste de travail
 
 Depuis le cockpit, la préconsolidation ou le tableau de bord budgétaire, ouvrir Budget multisociété. Sélection explicite de dossiers en accès complet, statut commun, scénarios, arrêté et identité distincte ; les modifications de périmètre invalident les confirmations et le rapport. Comparatif charges/produits, horizon complet ou cumul à l'arrêté, synthèse mensuelle groupe et sociétés, sources, exclusions et détail paginé (100 lignes). Les filtres locaux ne modifient pas le périmètre exporté. Les requêtes d'export sont revérifiées avec l'empreinte du rapport. Test navigateur synthétique ajouté à la recette. Éliminations intragroupe budgétaires à traiter séparément, aucune déduction automatique. CI à confirmer.
+
+
+## Ajustements intragroupe
+
+API /intercompany/report et /intercompany/export, liées à l'empreinte du rapport brut. Un premier appel sans rapprochement fournit les clés des lignes. Paires explicites de sociétés distinctes, même mois, bases budget/actual/forecast, références justificatives déclarées. Racines opérationnelles 711/712 et 611–614, financières 738/631. Montants égaux uniquement, contrôle de capacité et de réutilisation des justificatifs. Écarts non éliminés. Conservation du résultat net et des inconnues. Brut/net séparés, rolling recalculé. Aucun mouvement comptable, aucune migration, aucune certification. Interface et recette CI à confirmer.

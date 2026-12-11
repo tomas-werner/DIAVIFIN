@@ -84,6 +84,35 @@ def main():
         post(dict(q,confirm_scope=False),status=422)
         bad=copy.deepcopy(q);bad['members'][1]['revision']-=1;post(bad,status=409)
         bad=copy.deepcopy(q);bad['members'][1]['budget_scope']='approved';post(bad,status=422)
+        req=dict(portfolio=q,gross_digest=data['digest'],matches=[],confirm_reciprocity=False)
+        blank=post(req,path='/intercompany/report').json()
+        lines=blank['tables']['AdjustedDetail']
+        sale=next(r for r in lines if r['workspace_id']==sels[0]['workspace_id'] and r['account_id']=='sales')
+        expense=next(r for r in lines if r['workspace_id']==sels[1]['workspace_id'] and r['account_id']=='expense')
+        pair=dict(reference='Internal synthetic 1',kind='operating',basis='budget',
+            revenue_line_key=sale['line_key'],expense_line_key=expense['line_key'],
+            revenue_amount='75',expense_amount='75',revenue_evidence='sale-1',expense_evidence='purchase-1')
+        matched=dict(req,matches=[pair],confirm_reciprocity=True)
+        adj=post(matched,path='/intercompany/report').json()
+        net={r['category']:r for r in adj['tables']['NetGroupTotals'] if r['horizon']=='full_horizon'}
+        assert D(net['charges']['budget_entered'])==D(225)
+        assert D(net['products']['budget_entered'])==D(2925)
+        assert D(net['charges']['forecast_entered'])==D(330)
+        assert net['charges']['actual_entered'] is None
+        assert D(net['products']['budget_entered'])-D(net['charges']['budget_entered'])==D(2700)
+        mismatch=post(dict(matched,matches=[dict(pair,expense_amount='74')]),path='/intercompany/report').json()
+        assert mismatch['tables']['Matches'][0]['status']=='difference_not_eliminated'
+        assert D(mismatch['tables']['Matches'][0]['eliminated'])==D(0)
+        for bad in (dict(matched,confirm_reciprocity=False),dict(matched,matches=[dict(pair,revenue_amount='201',expense_amount='201')]),
+                    dict(matched,matches=[dict(pair,basis='actual')]),dict(matched,matches=[pair,dict(pair,reference='Duplicate proof')])):
+            post(bad,status=422,path='/intercompany/report')
+        post(dict(matched,gross_digest='0'*64),status=409,path='/intercompany/report')
+        post(matched,who=o,status=404,path='/intercompany/report')
+        exported=dict(matched,expected_digest=adj['digest'],format='xlsx')
+        w=load_workbook(io.BytesIO(post(exported,path='/intercompany/export').content),data_only=True)
+        assert 'Matches' in w.sheetnames and 'NetGroupTotals' in w.sheetnames
+        post(dict(exported,expected_digest='0'*64),status=409,path='/intercompany/export')
+        assert [a.get(u).json()['revision'] for u in urls]==before
         a.put('/api/collab/admin/workspaces/'+sels[1]['workspace_id']+'/members/'+clients['viewer'][0]+'/read-policy',
             headers=H,json={'mode':'filtered','approved_only':True,'forms':{'planning.budget_line':['amount']}}).raise_for_status()
         post(q,status=403)

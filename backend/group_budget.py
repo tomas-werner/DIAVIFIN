@@ -161,3 +161,18 @@ def export(body:Export,user=Depends(c.require_user)):
     d=dataset(body,user)
     if d['digest']!=body.expected_digest:b.fail('Selection ou sources modifiees : recalculer avant export.',409)
     return ex.download(d,body.format)
+
+
+# Separate working paper: never modify the gross report or source records.
+from . import group_budget_adjustments as ga
+
+@router.post('/intercompany/report',dependencies=[Depends(c.write_guard)])
+def intercompany_report(body:ga.Request,response:Response,user=Depends(c.require_user)):
+    response.headers['Cache-Control']='no-store'
+    return ga.dataset(body,user)
+
+@router.post('/intercompany/export',dependencies=[Depends(c.write_guard)])
+def intercompany_export(body:ga.Export,user=Depends(c.require_user)):
+    d=ga.dataset(body,user)
+    if d['digest']!=body.expected_digest:b.fail('Rapprochements ou sources modifies : recalculer avant export.',409)
+    return ex.download(d,body.format)
