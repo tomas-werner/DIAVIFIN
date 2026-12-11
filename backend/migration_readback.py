@@ -16,11 +16,12 @@ NULL_FIELDS = {
     'accounting.statement_snapshot': {'approved_by', 'approved_at', 'source_document_id', 'created_by'},
     'accounting.balance_snapshot': {'approved_by', 'approved_at', 'source_document_id', 'created_by'},
     'operations.invoice': {'contract_id'},
+    'operations.contract': {'project_id','source_document_id','created_by','updated_by','deleted_at'},
     'operations.invoice_line': {'item_id'},
     'workflow.mission': {'coordinator_id', 'created_by', 'updated_by', 'deleted_at'},
     'workflow.task': {'mission_id', 'assigned_to', 'source_document_id', 'period_id', 'collaborator_id'},
 }
-TABLES = (*b.TABLES, *legacy.ALIASES.values(), 'accounting.journal', *assets.TABLES, *imports.TABLES, *treasury.TABLES, *analysis.TABLES)
+TABLES = (*b.TABLES, *legacy.ALIASES.values(), 'accounting.journal', *assets.TABLES, *imports.TABLES, *treasury.TABLES, *analysis.TABLES, 'operations.contract')
 REFERENCE_TABLES = frozenset(('core.company', 'core.fiscal_year', 'core.period', 'accounting.account', 'accounting.journal'))
 
 
@@ -73,7 +74,7 @@ def equal(actual, expected):
 
 def business_rows(plan):
     q = plan['legacy']
-    return q['base']['rows'] + q['extra'] + plan['journals'] + plan.get('assets', {}).get('rows', []) + plan.get('import_history', {}).get('rows', []) + plan.get('treasury_history', {}).get('rows', []) + plan.get('analysis_history', {}).get('rows', [])
+    return q['base']['rows'] + q['extra'] + plan['journals'] + plan.get('assets', {}).get('rows', []) + plan.get('import_history', {}).get('rows', []) + plan.get('treasury_history', {}).get('rows', []) + plan.get('analysis_history', {}).get('rows', []) + plan.get('markets', {}).get('rows', [])
 
 
 def mapped_rows(plan):
@@ -105,6 +106,9 @@ def verify(conn, plan, ids, company, *, organization=None):
     fields_checked = 0
     for table in TABLES:
         expected = {ids[r['source_id']]: expected_values(r, ids, company, organization, q['company_links']) for r in grouped[table]}
+        if table=='operations.invoice':
+            for link in plan.get('markets',{}).get('links',[]):
+                expected[ids[link['source_id']]]['contract_id']=ids[link['contract_source_id']]
         if len(expected) != len(grouped[table]):
             raise ValueError('RC11 identifiants cibles dupliques : ' + table)
         cols = sorted(set().union(*(v.keys() for v in expected.values()))) if expected else []

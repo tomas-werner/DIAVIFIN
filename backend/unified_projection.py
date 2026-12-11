@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import text
 from . import collaboration as c, normalized_bridge as b, legacy_normalization as legacy, accounting_ledger as l, ledger_bridge as ledger, accounting_proposals as ap
 
-from . import projection_reconciliation as reconciliation, analytic_projection as analytic, budget_projection as budget, migration_readback as migration, asset_projection as assets, import_projection as imports, treasury_projection as treasury, analysis_projection as analysis
+from . import projection_reconciliation as reconciliation, analytic_projection as analytic, budget_projection as budget, migration_readback as migration, asset_projection as assets, import_projection as imports, treasury_projection as treasury, analysis_projection as analysis, market_projection as markets
 
 router=APIRouter(prefix='/api/collab',tags=['unified-projection'])
 JOURNAL_TYPES={'purchase','sale','bank','cash','general','opening'}
@@ -17,6 +17,7 @@ def prepare(state,wid,revision):
     p=legacy.prepare(state,wid,revision)
     cid=p['company_links']['company_source_id']; rec=c.record_map(state)
     analytic_plan=analytic.prepare(state,p['base'],cid)
+    market_plan=markets.prepare(state,p['base'],analytic_plan['dimensions'],cid)
     budget_plan=budget.prepare(state,p['base'],analytic_plan['dimensions'],cid,revision)
     asset_plan=assets.prepare(state,p['base'],analytic_plan['dimensions'],cid)
     import_plan=imports.prepare(state,p['base'],cid)
@@ -41,7 +42,7 @@ def prepare(state,wid,revision):
             if rid not in refs or refs[rid]['table']!=kind:raise ValueError('Référence du journal non couverte par la passerelle commerciale.')
     # Reconcile the exact source IDs, not labels, across every plan. A proposal link
     # is evidence only; it is not another entry and must never add to ledger totals.
-    projected={r['source_id'] for r in p['base']['rows']+p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+asset_plan['rows']+import_plan['rows']+treasury_plan['rows']+analysis_plan['rows']}
+    projected={r['source_id'] for r in p['base']['rows']+p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+asset_plan['rows']+import_plan['rows']+treasury_plan['rows']+analysis_plan['rows']+market_plan['rows']}
     book_ids={x['source_entry_id'] for x in lp['entries']}|{x['source_line_id'] for x in lp['lines']}
     if projected&book_ids:raise ValueError('Double comptage des identifiants source.')
     links=[];seen=set()
@@ -52,15 +53,20 @@ def prepare(state,wid,revision):
         kind=marker['source_kind'];rid=marker.get('source_id');form={'invoice':'operations.invoice','payment':'treasury.payment'}[kind]
         if rid not in refs or refs[rid]['table']!=form or (kind,rid) in seen:raise ValueError('Pièce source non projetée ou liée plusieurs fois.')
         seen.add((kind,rid));links.append({'source_id':rid,'source_form':form,'entry_id':eid})
-    coverage=legacy.coverage(state,p['base'],p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+asset_plan['rows']+import_plan['rows']+treasury_plan['rows']+analysis_plan['rows']+[{'source_id':rid,'table':rec[rid][0]} for rid in sorted(book_ids)])
+    coverage=legacy.coverage(state,p['base'],p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+asset_plan['rows']+import_plan['rows']+treasury_plan['rows']+analysis_plan['rows']+market_plan['rows']+[{'source_id':rid,'table':rec[rid][0]} for rid in sorted(book_ids)])
     # The source record hash identifies one complete revision, not official balances.
-    report={'status':'dry_run_completed','workspace_id':wid,'source_revision':revision,'source_state_sha256':b.state_digest(state),'coverage':coverage,'commercial_and_directory_rows':len(p['base']['rows'])+len(p['extra'])+len(analytic_plan['dimensions']),'journal_references':len(journals),'approved_entries':lp['entry_count'],'approved_lines':lp['line_count'],'total_debit':str(lp['total_debit']),'total_credit':str(lp['total_credit']),'explicit_proposal_links':len(links),'ledger_excluded_entries':sum(1 for code,r in rec.values() if code==l.ENTRY and l.active(r))-lp['entry_count'],'ledger_excluded_lines':sum(1 for code,r in rec.values() if code==l.LINE and l.active(r))-lp['line_count'],'official_posting':False,'production_authorized':False,'full_migration':False}
+    report={'status':'dry_run_completed','workspace_id':wid,'source_revision':revision,'source_state_sha256':b.state_digest(state),'coverage':coverage,'commercial_and_directory_rows':len(p['base']['rows'])+len(p['extra'])+len(analytic_plan['dimensions'])+len(market_plan['rows']),'journal_references':len(journals),'approved_entries':lp['entry_count'],'approved_lines':lp['line_count'],'total_debit':str(lp['total_debit']),'total_credit':str(lp['total_credit']),'explicit_proposal_links':len(links),'ledger_excluded_entries':sum(1 for code,r in rec.values() if code==l.ENTRY and l.active(r))-lp['entry_count'],'ledger_excluded_lines':sum(1 for code,r in rec.values() if code==l.LINE and l.active(r))-lp['line_count'],'official_posting':False,'production_authorized':False,'full_migration':False}
     # Coverage is not migration readiness: preserve the omitted-field inventory and
     # never present a dry run as a successful transfer or production clearance.
     omitted=dict(p['report']['base_nonempty_fields_not_projected'])
     for field,count in analytic_plan['report']['recovered_base_fields'].items():
         if omitted.get(field)!=count:raise ValueError('Couverture des champs analytiques incoherente.')
         del omitted[field]
+    for field,count in market_plan['report']['recovered_base_fields'].items():
+        if omitted.get(field,0)<count:raise ValueError('Couverture des liens marchés incohérente.')
+        omitted[field]-=count
+        if not omitted[field]:del omitted[field]
+    report['markets']=market_plan['report']
     report['mission_projection']=p['report']['mission_projection']
     report['analytic']=analytic_plan['report']
     report['budget']=budget_plan['report']
@@ -81,7 +87,7 @@ def prepare(state,wid,revision):
         'production_cutover':False,'exact_readback':'required_on_disposable_target'}
     p['base']['summary']['rc312_unified']=report
     p['base']['summary']['rc312_lineage']=links
-    return {'legacy':p,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'report':report}
+    return {'legacy':p,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'markets':market_plan,'report':report}
 
 
 def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
@@ -92,6 +98,7 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
     def extension(conn,base,ids,org,company):
         legacy.insert_extension(conn,q,ids,org,company)
         analytic.insert(conn,p['analytic'],ids,company,wid,revision)
+        markets.insert(conn,p['markets'],ids,company,wid,revision)
         budget.insert(conn,p['budget'],ids,company,wid,revision)
         assets.insert(conn,p['assets'],ids,company,wid,revision)
         imports.insert(conn,p['import_history'],ids,company,wid,revision)

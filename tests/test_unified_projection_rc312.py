@@ -24,6 +24,20 @@ def add_dimensions(s):
     next(r for r in s['rows']['operations.invoice_line'] if r['id']=='la')['values'].update(cost_center_id='child')
     return s
 
+def add_market_fixture(state):
+    """Only for the synthetic projection; no production state mutation."""
+    from tests.test_records import row
+    state=copy.deepcopy(state)
+    state['rows']['operations.contract']=[row('market',dict(party_id='supp',
+        reference='M-SYNTHETIC',contract_type='purchase',start_date='2026-01-01',
+        end_date='2026-12-31',amount='1000.1234',currency_code='MAD',
+        project_id='project',terms='Synthetic terms'),'co','fy')]
+    state['rows']['operations.contract'][0]['status']='approved'
+    invoice=next(r for r in state['rows']['operations.invoice'] if r['id']=='inv-c')
+    invoice['values'].update(project_id='project',contract_id='market')
+    return state
+
+
 def setup(td,analytic=False):
     os.environ.pop('DIAVIFIN_TEST_DATABASE_URL',None)
     os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'source.sqlite3')
@@ -170,7 +184,7 @@ def local_transaction_adapter(state,wid,rev,readback=None):
         result=u.apply_synthetic(state,wid,rev,'sqlite://');assert result['status']=='synthetic_import_committed'
         assert result['report']['analytic_readback']['dimension_rows_verified']==len([r for f in u.analytic.FIELDS for r in state['rows'].get(f,[]) if not r.get('deleted')])
         assert result['report']['budget_readback']['comparisons_verified']==expected['budget']['comparison_slices']
-        assert result['report']['migration_readback']['tables_checked']==99 and result['report']['migration_readback']['rows_checked']>0
+        assert result['report']['migration_readback']['tables_checked']==100 and result['report']['migration_readback']['rows_checked']>0
         proof=result['report']['exact_readback'];assert proof['source_map_rows']>0 and proof['entry_rows']==expected['approved_entries'] and proof['line_rows']==expected['approved_lines'] and proof['journal_analytic_links_verified']==expected['analytic']['explicit_journal_links'] and proof['snapshot_verified'] and proof['seal_verified'] and proof['binding_verified']
 
         with engine.connect() as conn:
@@ -223,10 +237,25 @@ def main():
         print('PASS eight invalid analytic source cases rejected')
         try:b.apply_test(p['legacy']['base'],'sqlite://','REFUSE');raise AssertionError('Extension dropped')
         except ValueError as ex:assert 'Extension RC31.1' in str(ex)
-        local_transaction_adapter(s,wid,rev)
+        market_state=add_market_fixture(s)
+        market_plan=u.prepare(market_state,wid,rev)
+        assert market_plan['report']['markets']['contract_rows']==1
+        assert market_plan['report']['markets']['invoice_links']==1
+        assert market_plan['markets']['rows'][0]['values']['validation_status']=='draft'
+        assert market_plan['markets']['rows'][0]['source_status']=='approved'
+        assert 'operations.invoice.contract_id' not in market_plan['report']['cutover']['base_nonempty_fields_not_projected']
+        bad=copy.deepcopy(market_state);bad['rows']['operations.contract'][0]['values']['party_id']='cust'
+        excluded=u.prepare(bad,wid,rev)['report']
+        assert excluded['markets']['contract_rows']==0 and excluded['markets']['preserved_contracts']
+        assert excluded['markets']['invoice_links']==0 and excluded['cutover']['base_nonempty_fields_not_projected']['operations.invoice.contract_id']==1
+        def market_readback(engine):
+            with engine.connect() as conn:
+                assert conn.execute(text("SELECT c.reference,c.validation_status,c.amount FROM operations.contract c JOIN operations.invoice i ON i.company_id=c.company_id AND i.contract_id=c.id WHERE i.invoice_number='A-01'")).one()==('M-SYNTHETIC','draft','1000.1234')
+        local_transaction_adapter(market_state,wid,rev,readback=market_readback)
         if pg:
             from tests.test_journal_analytic_rc321d import exercise
             s,rev,p=exercise(a,e,o,url,wid)
+            s=add_market_fixture(s);p=u.prepare(s,wid,rev)
             # Inject an exception AFTER all ledger inserts, before commit; both parts must roll back.
             eng=create_engine(target,hide_parameters=True)
             publish=u.ledger.publish
@@ -245,6 +274,8 @@ def main():
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.line')).scalar_one()==7
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.line WHERE project_id IS NOT NULL AND cost_center_id IS NOT NULL AND establishment_id IS NOT NULL')).scalar_one()==2
                 assert conn.execute(text('SELECT count(*) FROM operations.invoice')).scalar_one()==4
+                market=conn.execute(text("SELECT c.reference,c.validation_status,c.amount FROM operations.contract c JOIN operations.invoice i ON i.company_id=c.company_id AND i.contract_id=c.id WHERE i.invoice_number='A-01'")).one()
+                assert tuple(market)==('M-SYNTHETIC','draft',Decimal('1000.1234'))
                 assert conn.execute(text("SELECT p.code,c.code FROM operations.invoice i JOIN core.project p ON (p.company_id,p.id)=(i.company_id,i.project_id) JOIN core.cost_center c ON (c.company_id,c.id)=(i.company_id,i.cost_center_id) WHERE i.invoice_number='F-01'")).one()==('P1','CC1')
                 m=conn.execute(text('SELECT summary,source_state_sha256 FROM pilot_bridge.projection_manifest')).one();assert m[1]==p['report']['source_state_sha256'] and m[0]['rc312_lineage']==p['links']
             eng.dispose();print('PASS actual PostgreSQL atomic combined projection and forced rollback')
