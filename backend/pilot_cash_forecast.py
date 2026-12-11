@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictInt, StrictStr, StrictBool
 from . import collaboration as c, budget_builder as b, accounting_ledger as l
 from . import analytic_budget as ab, business_cycle as bc, planning_controls as pc
-from . import statement_builder as sb, cash_opening_review as opening_review
+from . import statement_builder as sb, cash_opening_review as opening_review, cash_debt_review as debt_review
 
 router=APIRouter(prefix='/api/collab',tags=['pilot-cash-forecast'])
 ENGINE='diavifin.pilot-cash-forecast.v1'
@@ -138,7 +138,9 @@ def source(state,cid,body):
     items,exclusions=open_items(records,cid,cutoff)
     dues={x['due_id']:x for x in items if x['due_id'] is not None}
     rows=[];skipped=Counter();due_rows=defaultdict(list);debt_rows=defaultdict(list)
-    financing_versions=defaultdict(set);debt_caps={}
+    debt=debt_review.review(records,cid,cutoff)
+    debt_by_id={r['schedule_id']:r for r in debt['schedules']}
+    debt_caps={}
     candidates=[r for r in ab.live(records,'planning.cash_flow_plan',cid)
                 if l.val(r,'scenario_id')==scenario['id']]
     if len(candidates)>LIMIT:b.fail('Trop de flux dans le scenario.',413)
@@ -178,38 +180,30 @@ def source(state,cid,body):
                 block('invoice_due_not_open_or_incompatible')
             else:due_rows[did].append(row)
         elif sid:
-            # Structural check only. No deduction of repayments and no choice
-            # of latest debt schedule version by inference.
-            pair=records.get(sid) if isinstance(sid,str) else None
-            if (not pair or pair[0]!='treasury.debt_schedule' or not l.active(pair[1])
-                or pair[1].get('company')!=cid or pair[1]['status']!='approved'
-                or direction!='outgoing' or kind not in ('financing','operating')):
+            item=debt_by_id.get(sid) if isinstance(sid,str) else None
+            if not item or direction!='outgoing' or kind not in ('financing','operating'):
                 block('debt_schedule_incompatible')
+            elif not item['net_documentary_usable']:
+                block('debt_schedule_net_unresolved')
             else:
-                dv=pair[1]['values'];fid=dv.get('financing_id')
-                parent=records.get(fid) if isinstance(fid,str) else None
-                if (not parent or parent[0]!='treasury.financing' or not l.active(parent[1])
-                    or parent[1].get('company')!=cid or parent[1]['status']!='approved'
-                    or l.val(parent[1],'currency_code')!='MAD'):
-                    block('financing_not_eligible')
-                else:
-                    pc.revision(dv.get('schedule_version'))
-                    pc.when(dv.get('due_date'))
-                    debt_caps[sid]=sum((amount(dv.get(k)) for k in ('principal_due','interest_due','fees_due')),ZERO)
-                    financing_versions[fid].add(int(dv['schedule_version']))
-                    row.update(financing_id=fid,schedule_version=int(dv['schedule_version']),
-                               debt_due_date=dv['due_date'],debt_gross_due=b.fmt(debt_caps[sid]),
-                               debt_balance_verified=False)
-                    debt_rows[sid].append(row)
+                debt_caps[sid]=Decimal(item['total_remaining'])
+                row.update(financing_id=item['financing_id'],schedule_version=item['schedule_version'],
+                           debt_due_date=item['due_date'],debt_gross_due=item['total_due'],
+                           debt_paid=item['total_paid'],debt_net_due=item['total_remaining'],
+                           debt_balance_verified=False)
+                debt_rows[sid].append(row)
         rows.append(row)
     for did,group in due_rows.items():
         if sum((Decimal(x['amount']) for x in group),ZERO)>Decimal(dues[did]['open']):
             for x in group:x.update(eligible=False,issue='invoice_due_overplanned')
     for sid,group in debt_rows.items():
-        if len(financing_versions[group[0]['financing_id']])!=1:
-            for x in group:x.update(eligible=False,issue='multiple_debt_schedule_versions')
-        elif sum((Decimal(x['amount']) for x in group),ZERO)>debt_caps[sid]:
-            for x in group:x.update(eligible=False,issue='debt_gross_due_overplanned')
+        if sum((Decimal(x['amount']) for x in group),ZERO)>debt_caps[sid]:
+            for x in group:x.update(eligible=False,issue='debt_net_due_overplanned')
+    for item in debt['schedules']:
+        group=debt_rows.get(item['schedule_id'],[])
+        planned=entered(Decimal(x['amount']) for x in group if x['eligible'])
+        item['explicit_linked_plan']=b.fmt(planned)
+        item['remaining_not_explicitly_linked']=b.fmt(Decimal(item['total_remaining'])-(planned or ZERO)) if item['net_documentary_usable'] else None
     for item in items:
         group=due_rows.get(item['due_id'],[]) if item['due_id'] else []
         planned=entered(Decimal(x['amount']) for x in group if x['eligible'])
@@ -219,11 +213,11 @@ def source(state,cid,body):
         year_id=year['id'],scope=body.scope,cutoff_period_id=body.cutoff_period_id,cutoff=cutoff.isoformat(),
         currency='MAD',months=[ab.brief(p) for _,_,p in future],flows=rows,open_items=items,
         commercial_aging=commercial_aging(items,cutoff),
-        opening_review=opening_review.review(records,cid,year['id'],cutoff.isoformat()),
+        opening_review=opening_review.review(records,cid,year['id'],cutoff.isoformat()),debt_review=debt,
         skipped=dict(skipped),commercial_exclusions=exclusions,
         debt_documentary_reference_count=sum(bool(x['debt_schedule_id']) and x['eligible'] for x in rows),
         cash_balance_certified=False,production_authorized=False,
-        note='Plan de flux natif futur uniquement. Les echeances ouvertes au cutoff sont un comparatif, jamais des flux ajoutes. Les liens dette verifient le montant brut documentaire, pas le restant apres remboursement. Les virements internes sont exclus du total societe. Aucun solde bancaire ni completude certifie.')
+        note='Plan de flux natif futur uniquement. Les echeances ouvertes au cutoff sont un comparatif, jamais des flux ajoutes. Les liens dette sont plafonnes au reste documentaire net des remboursements effectifs approuves, sans certification du capital restant du. Les virements internes sont exclus du total societe. Aucun solde bancaire ni completude certifie.')
     result['digest']=sb.digest(result)
     return result
 

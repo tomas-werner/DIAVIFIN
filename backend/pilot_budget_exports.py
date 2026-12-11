@@ -50,7 +50,9 @@ CASH={
     'OpeningBookLinks':fields('account_id line_id'),
     'OpeningIssues':fields('issue',integer='count'),
     'CashDaily':fields('period_id',money='planned_incoming_entered planned_outgoing_entered incoming outgoing net_cash_flow opening_cash closing_cash funding_gap_to_minimum',integer='eligible_flow_count blocked_flow_count',boolean='coverage_usable',dates='date'),
-    'CashFlows':fields('flow_id period_id label direction flow_class status party_id invoice_due_id debt_schedule_id issue financing_id',money='amount debt_gross_due',integer='schedule_version',boolean='eligible internal_transfer debt_balance_verified',dates='date debt_due_date'),
+    'DebtSchedules':fields('schedule_id financing_id reference lender status issues',money='principal_due interest_due fees_due total_due principal_paid interest_paid fees_paid total_paid principal_remaining interest_remaining fees_remaining total_remaining explicit_linked_plan remaining_not_explicitly_linked',integer='schedule_version allocation_count not_deducted_count',boolean='overdue net_documentary_usable',dates='due_date'),
+    'DebtPayments':fields('allocation_id schedule_id payment_id status issues',money='principal_paid interest_paid fees_paid',boolean='deducted',dates='cleared_on'),
+    'CashFlows':fields('flow_id period_id label direction flow_class status party_id invoice_due_id debt_schedule_id issue financing_id',money='amount debt_gross_due debt_paid debt_net_due',integer='schedule_version',boolean='eligible internal_transfer debt_balance_verified',dates='date debt_due_date'),
     'OpenItems':fields('invoice_id number party_id party direction due_id aging_bucket',money='open explicit_linked_plan remaining_not_explicitly_linked',integer='days_overdue',dates='due_date'),
     'AgingBuckets':fields('direction bucket',money='open explicit_linked_plan remaining_not_explicitly_linked',integer='item_count'),
     'AgingTotals':fields('direction',money='open explicit_linked_plan remaining_not_explicitly_linked overdue unknown_due'),
@@ -76,13 +78,13 @@ AUX_NOTE=('Grand livre de la periode et balance auxiliaire a la date de coupure,
     'separes. Ne pas additionner detail, balance, comparatif et controles. Aucune certification de couverture, '
     'aucun lettrage execute et aucune validation metier supplementaire.')
 BUDGET_REL=['Periods.period_id 1:N BudgetDetail.period_id','BudgetDetail.detail_id 1:N ActualLinks.detail_id','Periods.period_id 1:N MonthlySummary.period_id','Periods.period_id 1:N Exclusions.period_id']
-CASH_REL=['Periods.period_id 1:N CashMonthly.period_id','Periods.period_id 1:N CashDaily.period_id','Periods.period_id 1:N CashFlows.period_id']
+CASH_REL=['Periods.period_id 1:N CashMonthly.period_id','Periods.period_id 1:N CashDaily.period_id','Periods.period_id 1:N CashFlows.period_id','DebtSchedules.schedule_id 1:N DebtPayments.schedule_id']
 BUDGET_NOTE=('Detail signe debit moins credit ; produits en signe economique dans la synthese. '
     'Ecarts sur paires comparables uniquement, positif defavorable. Ne pas additionner detail, '
     'synthese et totaux, ni Horizon et YTD. ActualLinks contient la provenance sans montants. '
     'Couverture non certifiee.')
 CASH_NOTE=('Flux futurs en MAD. Encours TTC : comparatif, jamais des flux a ajouter. '
-    'Ne retenir que les flux eligibles ; virements internes exclus. Restant dette non certifie. '
+    'Ne retenir que les flux eligibles ; virements internes exclus. Les echeances nettes documentaires ne constituent pas un capital restant du certifie. DebtSchedules et DebtPayments ne sont pas des flux a ajouter. '
     'Solde initial et couverture mensuelle declaratifs, meme en cas de reprise explicite du diagnostic comptable. OpeningReview compare les releves exacts et les soldes comptables partiels ; OpeningBookLinks trace les lignes sans montant. Ne pas additionner le diagnostic au plan. Soldes non additifs entre mois. '
     'Besoin mensuel aux bornes mensuelles et besoin quotidien aux fins de jour, sans ordre intrajournalier. Ne jamais additionner CashDaily, CashMonthly, CashFlows et CashTotals : ils decrivent les memes flux a des grains distincts. Les tables AgingBuckets et AgingTotals sont des syntheses des OpenItems, non additives entre elles et jamais des flux a ajouter.')
 IMPORT_NOTE=('CSV UTF-8 BOM, separateur point-virgule, decimales avec point. Importer via Power Query, '
@@ -174,6 +176,9 @@ def cash_dataset(wid,src,report):
         for lid in r.get('book_line_ids',[]):links.add((r['account_id'],lid))
     tables['OpeningBookLinks']=[dict(account_id=aid,line_id=lid) for aid,lid in sorted(links)]
     tables['OpeningIssues']=[dict(issue=k,count=v) for k,v in sorted(review['issues'].items())]
+    debt=src['debt_review']
+    tables['DebtSchedules']=[pick(dict(r,issues='; '.join(r['issues'])),CASH['DebtSchedules']) for r in debt['schedules']]
+    tables['DebtPayments']=[pick(dict(r,issues='; '.join(r['issues'])),CASH['DebtPayments']) for r in debt['payments']]
     tables['CashDaily']=[pick(r,CASH['CashDaily']) for r in report['days']]
     for flow in src['flows']:
         row=pick(flow,CASH['CashFlows']);row['flow_id']=flow['id'];tables['CashFlows'].append(row)

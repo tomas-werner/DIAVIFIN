@@ -221,6 +221,38 @@ class CashTests(unittest.TestCase):
         self.assertEqual(calc(src)['months'][0]['blocked_flow_count'],1)
         with self.assertRaises(HTTPException):calc(src,source_digest='b'*64)
         with self.assertRaises(HTTPException):calc(src,coverage=[dict(period_id='apr',confirmed=True,reason='Reviewed')])
+    def test_debt_net_components_and_payment_capacity(self):
+        state,q=fixture();rows=state['rows']
+        rows['treasury.financing']=[row('loan',dict(reference='L1',currency_code='MAD'),year='')]
+        rows['treasury.debt_schedule']=[row('schedule',dict(financing_id='loan',schedule_version=1,due_date='2026-05-10',principal_due='90',interest_due='10',fees_due='5'))]
+        rows['treasury.bank_account']=[row('bank',dict(currency_code='MAD'),year='')]
+        rows['treasury.payment']=[row('debt-pay',dict(party_id='cust',period_id='mar',bank_account_id='bank',payment_date='2026-03-10',cleared_on='2026-03-10',direction='outgoing',method='transfer',amount='33',currency_code='MAD',payment_state='cleared'))]
+        rows['treasury.debt_payment']=[row('alloc',dict(schedule_id='schedule',payment_id='debt-pay',principal_paid='30',interest_paid='2',fees_paid='1'))]
+        rows['planning.cash_flow_plan'].append(row('repay',dict(scenario_id='s',period_id='may',expected_date='2026-05-10',direction='outgoing',flow_class='financing',label='Debt',amount='72',currency_code='MAD',fx_rate_to_base='1',debt_schedule_id='schedule'),status='draft'))
+        src=m.source(state,'co',q);due=src['debt_review']['schedules'][0]
+        self.assertEqual(D(due['principal_remaining']),D(60))
+        self.assertEqual(D(due['interest_remaining']),D(8))
+        self.assertEqual(D(due['fees_remaining']),D(4))
+        self.assertEqual(D(due['total_remaining']),D(72))
+        self.assertTrue(src['debt_review']['payments'][0]['deducted'])
+        self.assertEqual(D(due['remaining_not_explicitly_linked']),D(0))
+        flow=next(x for x in src['flows'] if x['id']=='repay')
+        self.assertEqual(D(flow['debt_net_due']),D(72))
+        self.assertTrue(flow['eligible'])
+        self.assertFalse(src['debt_review']['debt_balance_certified'])
+        rows['planning.cash_flow_plan'][-1]['values']['amount']='73'
+        self.assertEqual(next(x for x in m.source(state,'co',q)['flows'] if x['id']=='repay')['issue'],'debt_net_due_overplanned')
+        rows['treasury.payment'][0]['values']['cleared_on']='2026-04-01'
+        due=m.source(state,'co',q)['debt_review']['schedules'][0]
+        self.assertEqual(D(due['total_remaining']),D(105))
+        rows['treasury.payment'][0]['values']['cleared_on']='2026-03-10'
+        rows['treasury.debt_payment'][0]['values']['principal_paid']='34'
+        due=m.source(state,'co',q)['debt_review']['schedules'][0]
+        self.assertIsNone(due['total_remaining'])
+        self.assertFalse(due['net_documentary_usable'])
+        rows['treasury.debt_payment'][0]['values']['principal_paid']='30'
+        rows['treasury.debt_schedule'].append(row('other-version',dict(financing_id='loan',schedule_version=2,due_date='2026-05-10',principal_due='90',interest_due='10',fees_due='5')))
+        self.assertTrue(all(not x['net_documentary_usable'] for x in m.source(state,'co',q)['debt_review']['schedules']))
     def test_debt_reference_not_balance_certificate(self):
         state,q=fixture()
         state['rows']['treasury.financing']=[row('loan',dict(currency_code='MAD'),year='')]

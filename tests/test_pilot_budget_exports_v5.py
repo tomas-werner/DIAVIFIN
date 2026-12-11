@@ -64,6 +64,8 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(sum(Decimal(x['incoming']) for x in daily),Decimal(r['metrics']['total_incoming']))
             self.assertEqual(m['schema']['CashDaily']['date'],'date')
             self.assertIn('OpeningReview.csv',z.namelist())
+            self.assertIn('DebtSchedules.csv',z.namelist())
+            self.assertIn('DebtPayments.csv',z.namelist())
             self.assertIn('OpeningBookLinks.csv',z.namelist())
             self.assertIn('OpeningIssues.csv',z.namelist())
             self.assertEqual(d['tables']['CashTotals'][0]['opening_basis'],'manual')
