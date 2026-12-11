@@ -74,6 +74,7 @@ def main():
         base=url+'/accounting-ledger';current=lambda:a.get(url).raise_for_status().json()
         led=a.get(base).raise_for_status().json();ac={x['code']:x['id'] for x in led['accounts']};jc={x['code']:x['id'] for x in led['journals']}
         req=dict(revision=current()['revision'],year_id='fy',period_id='period',journal_id=jc['OD'],accounting_date='2026-02-12',piece_date='2026-02-10',entry_number='000012',piece_reference='000004',label='Synthetic analytic entry',lines=[dict(account_id=ac['5141'],label='Synthetic debit',debit='20.01',credit='0',auxiliary_code='000003',cheque_number='000001',project_id='project',cost_center_id='child',establishment_id='branch'),dict(account_id=ac['7111'],label='Synthetic credit',debit='0',credit='20.01')])
+        initial=current()
         second=e.post(base+'/entries',headers=H,json=req).raise_for_status().json()['id']
         for who,action in ((e,'submit'),(a,'review'),(a,'approve')):
             who.post(base+'/entries/'+second+'/action',headers=H,json=dict(revision=current()['revision'],action=action)).raise_for_status()
@@ -81,6 +82,29 @@ def main():
         p=j.prepare(s,wid,rev);assert p['report']['candidate_entries']==2 and p['report']['candidate_lines']==5,p['report']
         assert Decimal(p['report']['total_debit'])==Decimal('1220.01')==Decimal(p['report']['total_credit'])
         assert s==before and not p['report']['approvals_transferred']
+        # Source-only revision comparison never assigns target identities.
+        hist=j.compare_source_revisions(initial['state'],initial['revision'],s,rev,wid)
+        added=[x for x in hist['changes'] if x['change']=='added']
+        assert len(added)==3 and {x['form'] for x in added}=={j.ENTRY,j.LINE}
+        assert hist['previous_row_count']+3==hist['current_row_count']
+        assert all(not hist[k] for k in ('source_history_authenticated','intermediate_revisions_verified',
+            'master_data_equivalence_verified','target_mapping_verified','history_persisted',
+            'write_authorized','production_authorized'))
+        same=j.compare_source_revisions(s,rev,copy.deepcopy(s),rev+1,wid)
+        assert all(x['change']=='unchanged' and not x['requires_review'] for x in same['changes'])
+        reject(j.compare_source_revisions,s,rev,s,rev,wid)
+        reject(j.compare_source_revisions,s,rev,s,rev-1,wid)
+        # A synthetic later snapshot missing rows must preserve the prior IDs,
+        # not propose deletion, even though its revision is not authenticated.
+        absent=j.compare_source_revisions(s,rev,initial['state'],rev+1,wid)
+        assert len([x for x in absent['changes'] if x['change']=='absent_preserve'])==3
+        assert all(x['previous'] and x['current'] is None for x in absent['changes'] if x['change']=='absent_preserve')
+        excluded=copy.deepcopy(s)
+        next(x for x in excluded['rows'][j.LINE] if x['values']['entry_id']==second)['values']['source_document_id']='unmapped'
+        h=j.compare_source_revisions(s,rev,excluded,rev+1,wid)
+        assert len([x for x in h['changes'] if x['previous'] and x['current'] and
+            x['previous']['eligibility']=='candidate_draft' and x['current']['eligibility']=='preserved_or_not_eligible'])==3
+        assert s==before
         # Whole entry must be preserved if a nonrepresentable field is present.
         for field,value in (('source_document_id','missing'),('foreign_amount','10'),('foreign_currency_code','EUR'),('unknown','value'),('value_date','2026-02-31'),('payment_reference',123)):
             bad=copy.deepcopy(s);l=next(x for x in bad['rows'][j.LINE] if x['values']['entry_id']==second);l['values'][field]=value
@@ -94,6 +118,12 @@ def main():
             who.post(base+'/entries/'+rev_id+'/action',headers=H,json=dict(revision=current()['revision'],action=action)).raise_for_status()
         new=current();rp=j.prepare(new['state'],wid,new['revision'])['report'];assert rp['counts']=={'candidate_draft':1,'reversal_pair_preserve':2},rp
         assert rp['preserved_bridge_lines']==4
+        h=j.compare_source_revisions(s,rev,new['state'],new['revision'],wid)
+        old_second=next(x for x in h['changes'] if x['source_id']==second)
+        assert old_second['previous']['eligibility']=='candidate_draft'
+        assert old_second['current']['eligibility']=='preserved_or_not_eligible' and old_second['requires_review']
+        new_reversal=next(x for x in h['changes'] if x['source_id']==rev_id)
+        assert new_reversal['change']=='added' and new_reversal['current']['eligibility']=='preserved_or_not_eligible'
         def exercise(engine):
             extend_fixture(engine)
             with engine.begin() as conn:

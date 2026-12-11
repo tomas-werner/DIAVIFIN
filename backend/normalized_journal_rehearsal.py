@@ -94,6 +94,82 @@ def prepare(state,workspace,revision):
             'report':{'bridge_entries':plan['entry_count'],'bridge_lines':plan['line_count'],'candidate_entries':len(candidates),'candidate_lines':n_lines,'preserved_bridge_entries':plan['entry_count']-len(candidates),'preserved_bridge_lines':excluded_lines,'counts':dict(sorted(reasons.items())), 'total_debit':str(totals['debit']),'total_credit':str(totals['credit']), 'source_metadata_preserved_in_pilot':True,'approvals_transferred':False,'production_authorized':False,'bank_reconciliation':bank_report}}
 
 
+def _source_revision_inventory(state,workspace,revision):
+    """Fingerprint source journal rows, including rows excluded from SQL replay.
+
+    Source identifiers are not SQL identifiers. Only the exact source record is
+    hashed; identical row digests do not certify its referenced master data.
+    """
+    if not isinstance(workspace,str) or not 1<=len(workspace)<=128 or '\\x00' in workspace:
+        raise ValueError('Invalid history workspace')
+    if type(revision) is not int or not 0<=revision<=2147483647:
+        raise ValueError('Invalid history revision')
+    companies=[r for r in state['rows'].get('core.company',[]) if not r.get('deleted')]
+    if len(companies)!=1:
+        raise ValueError('History requires exactly one source company')
+    company=companies[0]['id']
+    plan=prepare(state,workspace,revision)
+    eligible={ENTRY:{eid for eid,_,_ in plan['candidates']},
+              LINE:{lid for _,_,lines in plan['candidates'] for lid,_ in lines}}
+    forms={r['id']:form for form,rows in state['rows'].items() for r in rows}
+    records={}
+    for form in (ENTRY,LINE):
+        for row in state['rows'].get(form,[]):
+            if row.get('company')!=company:
+                raise ValueError('History source company mismatch')
+            sid=row['id']
+            status='candidate_draft' if sid in eligible[form] else (
+                'archived_source' if row.get('deleted') else 'preserved_or_not_eligible')
+            records[sid]=dict(form=form,row_sha256=b.state_digest(row),eligibility=status,
+                parent_source_id=row['values'].get('entry_id') if form==LINE else None)
+    if any(not ids.issubset(records) for ids in eligible.values()):
+        raise ValueError('Incomplete journal history inventory')
+    return dict(company_source_id=company,revision=revision,source_sha256=plan['source_sha256'],
+        records=records,forms=forms)
+
+
+def compare_source_revisions(previous_state,previous_revision,current_state,current_revision,workspace):
+    """Read-only diagnostic of two explicit source snapshots, never a migration.
+
+    No assumption of continuous revision history, authenticated provenance,
+    stable target identities, unchanged master data, or transferable approvals.
+    Absent rows and eligibility losses must be preserved, not deleted.
+    """
+    if type(previous_revision) is not int or type(current_revision) is not int or current_revision<=previous_revision:
+        raise ValueError('History revisions must strictly increase')
+    old=_source_revision_inventory(previous_state,workspace,previous_revision)
+    new=_source_revision_inventory(current_state,workspace,current_revision)
+    if old['company_source_id']!=new['company_source_id']:
+        raise ValueError('Cross-company history forbidden')
+    before,after=old['records'],new['records']
+    counts=Counter();transitions=Counter();changes=[]
+    for sid in sorted(set(before)|set(after)):
+        a,brow=before.get(sid),after.get(sid)
+        if sid in old['forms'] and sid in new['forms'] and old['forms'][sid]!=new['forms'][sid]:
+            raise ValueError('Source identity reused across forms')
+        kind='added' if a is None else 'absent_preserve' if brow is None else (
+            'unchanged' if a['row_sha256']==brow['row_sha256'] else 'changed_preserve')
+        previous_eligibility=a['eligibility'] if a else 'absent'
+        current_eligibility=brow['eligibility'] if brow else 'absent'
+        form=(a or brow)['form']
+        counts[form,kind]+=1
+        transitions[form,previous_eligibility,current_eligibility]+=1
+        changes.append(dict(source_id=sid,form=form,change=kind,
+            previous=a,current=brow,
+            parent_changed=bool(a and brow and a['parent_source_id']!=brow['parent_source_id']),
+            requires_review=(kind!='unchanged' or previous_eligibility!=current_eligibility)))
+    return dict(workspace_id=workspace,company_source_id=old['company_source_id'],
+        previous_revision=previous_revision,current_revision=current_revision,
+        previous_source_sha256=old['source_sha256'],current_source_sha256=new['source_sha256'],
+        previous_row_count=len(before),current_row_count=len(after),
+        changes=changes,counts=[dict(form=form,change=kind,count=n) for (form,kind),n in sorted(counts.items())],
+        eligibility_transitions=[dict(form=form,previous=a,current=b,count=n)
+            for (form,a,b),n in sorted(transitions.items())],
+        source_history_authenticated=False,intermediate_revisions_verified=False,
+        master_data_equivalence_verified=False,target_mapping_verified=False,
+        history_persisted=False,write_authorized=False,production_authorized=False)
+
+
 def _bank_plan(state,workspace,revision,combined,candidates):
     """Conservative all-or-nothing active bank allocations within one dossier.
 
