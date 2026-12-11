@@ -43,6 +43,29 @@ class MarketDesignTests(unittest.TestCase):
         self.assertFalse(d['approval_authorized'])
         self.assertFalse(d['source_completeness_verified'])
 
+    def test_documentary_comparison(self):
+        src,data=inputs()
+        evidence=src['contracts'][0]['documentary_evidence']
+        evidence.update(net_invoiced_ht='400000',invoiced_ttc='500000',
+                        credit_ttc='20000',payment_allocated_ttc='250000',
+                        credit_allocated_ttc='10000',open_invoice_ttc='240000')
+        d=self.calculate(src,data)['documentary_comparison']
+        self.assertEqual(d['certified_gross_ttc'],'600000.00')
+        self.assertEqual(d['net_visible_invoice_ttc'],'480000')
+        self.assertEqual(d['certified_minus_visible_invoice_ht'],'100000.00')
+        self.assertEqual(d['certified_minus_visible_invoice_ttc'],'120000.00')
+        self.assertTrue(d['visible_invoice_settlement_equation'])
+        self.assertFalse(d['certificate_invoice_links_verified'])
+        self.assertFalse(d['actual_cash_balance_verified'])
+        evidence['open_invoice_ttc']='240001'
+        with self.assertRaises(HTTPException):self.calculate(src,data)
+        evidence['open_invoice_ttc']=None
+        self.assertIsNone(self.calculate(src,data)['documentary_comparison']['visible_invoice_settlement_equation'])
+        evidence['credit_ttc']=None
+        self.assertIsNone(self.calculate(src,data)['documentary_comparison']['net_visible_invoice_ttc'])
+        evidence['eligible_credit_count']=0
+        self.assertEqual(self.calculate(src,data)['documentary_comparison']['net_visible_invoice_ttc'],'500000')
+
     def test_scope_and_revision(self):
         src,data=inputs();snap=m.Snapshot.model_validate(data)
         with self.assertRaises(HTTPException):m.preview(src,'other',snap,src['digest'])

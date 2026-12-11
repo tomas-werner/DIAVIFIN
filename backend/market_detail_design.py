@@ -70,6 +70,50 @@ class Snapshot(b.StrictBody):
     certificates:list[Certificate]=Field(max_length=100)
     advances:list[Advance]=Field(max_length=100)
 
+def documentary_comparison(report,document):
+    """Compare visible amounts only, without implying invoice/certificate links.
+    Missing evidence is unknown, never zero. Signed differences are diagnostic.
+    """
+    from decimal import Decimal
+    raw={k:document.get(k) for k in (
+        'net_invoiced_ht','invoiced_ttc','credit_ttc','payment_allocated_ttc',
+        'credit_allocated_ttc','open_invoice_ttc')}
+    def number(v):
+        if v is None:return None
+        x=Decimal(v)
+        if not x.is_finite():raise ValueError('Nonfinite documentary amount')
+        return x
+    def fmt(v):return None if v is None else format(v,'f')
+    def difference(a,b):
+        x,y=number(a),number(b)
+        return fmt(x-y) if x is not None and y is not None else None
+    ht=number(report['cumulative_certified_ht'])
+    tax=number(report['cumulative_tax'])
+    gross=ht+tax
+    ordinary,credit=number(raw['invoiced_ttc']),number(raw['credit_ttc'])
+    if credit is None and document.get('eligible_credit_count')==0 and type(document.get('eligible_credit_count')) is int:
+        credit=Decimal(0)
+    net=ordinary-credit if ordinary is not None and credit is not None else None
+    settled=number(raw['payment_allocated_ttc'])
+    offset=number(raw['credit_allocated_ttc'])
+    opened=number(raw['open_invoice_ttc'])
+    equation=(ordinary==settled+offset+opened) if None not in (ordinary,settled,offset,opened) else None
+    if equation is False:raise ValueError('Documentary invoice settlement equation mismatch')
+    return dict(**raw,certified_ht=fmt(ht),certified_tax=fmt(tax),certified_gross_ttc=fmt(gross),
+        certified_net_to_pay=report['cumulative_net_to_pay'],
+        retention_outstanding=report['retention_outstanding'],
+        advance_outstanding=report['advance_outstanding'],
+        net_visible_invoice_ttc=fmt(net),
+        certified_minus_visible_invoice_ht=difference(ht,raw['net_invoiced_ht']),
+        certified_minus_visible_invoice_ttc=difference(gross,net),
+        visible_invoice_settlement_equation=equation,
+        certificate_invoice_links_verified=False,actual_cash_balance_verified=False,
+        coverage_certified=False,amounts_not_additive=True,
+        note='Ecarts indicatifs entre historique simule et pieces visibles, sans equivalence de perimetre prouvee. '
+        'Le TTC brut facture moins les avoirs emis est distinct des avoirs affectes. '
+        'Les retenues et avances restent separees. Aucun reste fournisseur deduit des decomptes.')
+
+
 def preview(src,contract_id,snapshot,source_digest):
     if src['digest']!=source_digest:
         b.fail('Sources modifiées : actualiser la situation.',409)
@@ -99,13 +143,13 @@ def preview(src,contract_id,snapshot,source_digest):
         # No private values or source payload in the error message.
         b.fail('Historique de simulation incohérent : '+str(exc)[:180])
     document=ct.get('documentary_evidence') or {}
+    try:comparison=documentary_comparison(report,document)
+    except (ValueError,TypeError,ArithmeticError):b.fail('Comparatif documentaire incoherent.',503)
     result=dict(engine='diavifin.market-detail.design.v1',source_digest=src['digest'],
                 revision=src['revision'],contract_id=contract_id,
                 contract_reference=ct['reference'],snapshot_reference=data['reference'],
                 snapshot_digest=sb.digest(data),cutoff=src['cutoff'],report=report,
-                documentary_comparison={k:document.get(k) for k in (
-                    'net_invoiced_ht','invoiced_ttc','credit_ttc','payment_allocated_ttc',
-                    'credit_allocated_ttc','open_invoice_ttc')},
+                documentary_comparison=comparison,
                 simulation_only=True,document_content_verified=False,
                 source_completeness_verified=False,invoice_reconciliation_verified=False,
                 approval_authorized=False,posting_authorized=False,production_authorized=False,
