@@ -4,10 +4,11 @@ No inference from names, payment allocations or historical Sage balances.
 A cutoff is an accounting date, not a due date; diagnostic only, no matching or aging.
 """
 from collections import Counter,defaultdict
+from decimal import Decimal
 import json
 from typing import Annotated
 from fastapi import APIRouter,Depends,Request,Response
-from pydantic import Field,StrictInt,StrictStr
+from pydantic import Field,StrictInt,StrictStr,StrictBool
 from . import collaboration as c,accounting_ledger as l,budget_builder as b
 from . import account_code_policy as ap,party_account_links as pl
 from . import statement_builder as sb
@@ -22,6 +23,8 @@ class Selection(b.StrictBody):
     year_id:b.ID
     start_date:Annotated[StrictStr,Field(pattern=r'^\d{4}-\d{2}-\d{2}$')]
     end_date:Annotated[StrictStr,Field(pattern=r'^\d{4}-\d{2}-\d{2}$')]
+
+    include_commercial_comparison:StrictBool=False
 
 def amounts(v):
     od,oc,de,cr=v
@@ -119,6 +122,80 @@ def source_match_inventory(items):
         note='Inventaire source uniquement : identifiants SQL, droits, reprise des anciens codes, '
         'periode d effet ouverte et residuels a verifier dans le moteur normalise. '
         'Montants bruts, aucun reste du calcule et aucune demande de lettrage creee.')
+
+
+def commercial_comparison(records,cid,cutoff,balance,accounts,parties):
+    """Diagnostic, not certified reconciliation. Compare only primary accounts.
+
+    Commercial amounts include all recorded years up to the cutoff. The book
+    uses the selected year and its opening balances. Neither is presumed complete.
+    """
+    from .pilot_cash_forecast import open_items
+    items,exclusions=open_items(records,cid,cutoff)
+    roles={'incoming':('customer','3421',1),'outgoing':('supplier','4411',-1)}
+    codes=Counter(l.val(p,'code') for p in parties.values() if l.text(l.val(p,'code'),120))
+    def primary(pid,direction):
+        p=parties.get(pid)
+        if p is None:return None
+        role,prefix,_=roles[direction];a=accounts.get(l.sid(l.val(p,'account_id')))
+        if (a is None or not l.truth(l.val(a,'active')) or not l.sid(l.val(a,'code')).startswith(prefix)
+                or l.val(a,'auxiliary_type') not in (None,'',role) or not l.truth(l.val(p,'is_'+role))
+                or l.val(p,'currency_code') not in (None,'','MAD')
+                or not l.text(l.val(p,'code'),120) or codes[l.val(p,'code')]!=1):
+            return None
+        return a
+    groups=defaultdict(lambda:[l.ZERO,l.ZERO,l.ZERO,0])
+    for item in items:
+        pid=item['party_id'];direction=item['direction']
+        if not isinstance(pid,str) or not pid or direction not in roles:
+            b.fail('Identite commerciale non reconciliee.',503)
+        amount=Decimal(item['open']);due=l.iso(item['due_date']) if item['due_date'] else None
+        if amount<=l.ZERO or item['due_date'] and due is None:b.fail('Echeance commerciale invalide.',503)
+        v=groups[pid,direction];v[0]+=amount;v[3]+=1
+        if due is None:v[2]+=amount
+        elif due<cutoff:v[1]+=amount
+    mapped={};other=[]
+    for row in balance:
+        pid=row['party_id'];matched=None
+        if pid is not None and row['reason'] is None:
+            for direction in roles:
+                a=primary(pid,direction)
+                if a is not None and a['id']==row['account_id']:
+                    matched=(pid,direction);break
+        if matched is None:
+            other.append(dict(account_id=row['account_id'],account_code=row['account_code'],
+                party_id=pid,party_code=row['party_code'],reason=row['reason'] or 'not_primary_trade_account',
+                closing_net=row['closing_net']))
+            continue
+        if matched in mapped:b.fail('Solde auxiliaire principal duplique.',503)
+        mapped[matched]=row
+    output=[]
+    for pid,direction in sorted(set(groups)|set(mapped)):
+        key=(pid,direction);g=groups[key];a=primary(pid,direction);p=parties.get(pid)
+        book=mapped.get(key);role,_,sign=roles[direction]
+        book_amount=sign*Decimal(book['closing_net']) if book is not None else None
+        gap=book_amount-g[0] if book_amount is not None and g[3] else None
+        status=('primary_account_unresolved' if a is None else 'no_controlled_book_movement' if book is None
+            else 'book_only' if not g[3] else 'amounts_equal_review' if gap==l.ZERO else 'difference_review')
+        output.append(dict(party_id=pid,party_code=l.val(p,'code') if p else None,
+            party_name=l.val(p,'legal_name') if p else None,direction=direction,party_type=role,
+            account_id=a['id'] if a else None,account_code=l.val(a,'code') if a else None,
+            commercial_open=l.fmt(g[0]) if g[3] else None,commercial_overdue=l.fmt(g[1]) if g[3] else None,
+            unknown_due=l.fmt(g[2]) if g[3] else None,open_item_count=g[3],
+            book_balance_normal_sign=l.fmt(book_amount),difference=l.fmt(gap),status=status))
+    if (sum(x['open_item_count'] for x in output)!=len(items) or len(mapped)+len(other)!=len(balance) or
+        sum((Decimal(x['commercial_open']) for x in output if x['commercial_open'] is not None),l.ZERO)
+          !=sum((Decimal(x['open']) for x in items),l.ZERO)):
+        b.fail('Comparatif auxiliaire non conserve.',503)
+    return dict(as_of=cutoff.isoformat(),currency='MAD',rows=output,other_book_balances=other,
+        commercial_exclusions=exclusions,open_item_count=len(items),primary_book_balance_count=len(mapped),
+        other_book_balance_count=len(other),included_amounts_conserved=True,
+        historical_openings_certified=False,unallocated_credits_and_payments_netted=False,
+        ledger_reconciled=False,coverage_certified=False,write_authorized=False,production_authorized=False,
+        note='Comparatif indicatif des factures ouvertes TTC tous exercices enregistres et du solde comptable '
+        'du compte principal dans l exercice choisi (avec ouverture). Avances et autres comptes restent separes. '
+        'Absence de mouvement ou de facture ouverte ne vaut pas zero certifie. Aucun rapprochement de pieces, '
+        'aucune compensation des avoirs ou reglements non affectes et aucune certification de couverture.')
 
 
 def report(records,cid,body):
@@ -228,6 +305,7 @@ def report(records,cid,body):
         balance=balance,lines=detail,reconciliation=reconciliation,issues=dict(issues),
         matching_review=matching_review(matching_groups,missing_code,invalid_code),
         matching_preflight=source_match_inventory(preflight),
+        commercial_comparison=commercial_comparison(records,cid,end,balance,accounts,parties) if body.include_commercial_comparison else None,
         excluded=dict(excluded),source_line_count=source_count,opening_entry_count=opening_count,
         coverage_certified=False,production_authorized=False,
         note='Perimetre des ecritures controlees approuvees uniquement. Ouverture = a-nouveaux et mouvements anterieurs dans le meme exercice. Les soldes d avance et de dette restent separes par compte. Les codes de lettrage sont des references, pas une preuve de reglement. Pas de balance agee ni certification de couverture.')

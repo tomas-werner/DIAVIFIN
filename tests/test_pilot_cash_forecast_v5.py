@@ -79,6 +79,28 @@ class CashTests(unittest.TestCase):
         bad=copy.deepcopy(items);bad[0]['remaining_not_explicitly_linked']='0'
         with self.assertRaises(HTTPException):m.commercial_aging(bad,day)
         self.assertFalse(m.commercial_aging([],day)['commercial_coverage_certified'])
+    def test_commercial_to_primary_book_comparison(self):
+        from datetime import date
+        from backend import auxiliary_ledger as aux
+        state,q=fixture();p=state['rows']['operations.party'][0];p['values']['account_id']='client'
+        accounts={'client':row('client',dict(code='3421000000',active=True,auxiliary_type='customer'),year=''),
+                  'advance':row('advance',dict(code='4421000000',active=True),year='')}
+        parties={'cust':p};records=c.record_map(state)
+        balance=[dict(account_id='client',account_code='3421000000',party_id='cust',party_code='0000000001',reason=None,closing_net='1150.0000'),
+            dict(account_id='advance',account_code='4421000000',party_id='cust',party_code='0000000001',reason=None,closing_net='-50.0000')]
+        r=aux.commercial_comparison(records,'co',date(2026,4,30),balance,accounts,parties)
+        x=r['rows'][0]
+        self.assertEqual((D(x['commercial_open']),D(x['commercial_overdue']),D(x['difference'])),(D(1200),D(1200),D(-50)))
+        self.assertEqual(x['status'],'difference_review')
+        self.assertEqual(D(r['other_book_balances'][0]['closing_net']),D(-50))
+        self.assertFalse(r['ledger_reconciled'] or r['unallocated_credits_and_payments_netted'] or r['write_authorized'])
+        balance[0]['closing_net']='1200.0000'
+        self.assertEqual(aux.commercial_comparison(records,'co',date(2026,4,30),balance,accounts,parties)['rows'][0]['status'],'amounts_equal_review')
+        no_book=aux.commercial_comparison(records,'co',date(2026,4,30),balance[1:],accounts,parties)['rows'][0]
+        self.assertIsNone(no_book['book_balance_normal_sign']);self.assertIsNone(no_book['difference'])
+        self.assertEqual(no_book['status'],'no_controlled_book_movement')
+        self.assertEqual(aux.commercial_comparison(records,'co',date(2026,4,30),balance,{},parties)['rows'][0]['status'],'primary_account_unresolved')
+        with self.assertRaises(HTTPException):aux.commercial_comparison(records,'co',date(2026,4,30),balance+[dict(balance[0])],accounts,parties)
     def test_unknown_coverage_and_zero_only_confirmed(self):
         state,q=fixture();src=m.source(state,'co',q)
         r=calc(src,coverage=[dict(period_id='apr',confirmed=False,reason=''),dict(period_id='may',confirmed=True,reason='Reviewed')])
