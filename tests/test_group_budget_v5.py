@@ -113,9 +113,61 @@ def main():
         assert 'Matches' in w.sheetnames and 'NetGroupTotals' in w.sheetnames
         post(dict(exported,expected_digest='0'*64),status=409,path='/intercompany/export')
         assert [a.get(u).json()['revision'] for u in urls]==before
+        # Mount the staged routes only in this isolated test, after a real
+        # additive migration. The operational application does not mount them.
+        from backend import group_budget_schema as gs, group_budget_history as gh
+        from backend.group_budget_history_api import make_router
+        from sqlalchemy import delete, select
+        scope=sorted([dict(workspace_id=s['workspace_id'],company_id=next(x['company_id'] for x in data['tables']['Members'] if x['workspace_id']==s['workspace_id']),
+            budget_scenario_id=s['budget_scenario_id'],forecast_scenario_id=s['forecast_scenario_id'],
+            actual_through_period_id=s['actual_through_period_id'],budget_scope=s['budget_scope']) for s in sels],key=lambda x:x['workspace_id'])
+        post(dict(members=scope),status=404,path='/intercompany/history')
+        with c.engine().begin() as conn:
+            conn.exec_driver_sql('BEGIN IMMEDIATE')
+            candidate=gs.migrate_candidate(conn)
+        table=candidate.tables[gh.TABLE]
+        app.include_router(make_router(table))
+        hs=dict(members=scope)
+        assert post(hs,path='/intercompany/history').json()['head_version']==0
+        sv=dict(adjustment=matched,reference='Synthetic group V1',expected_version=0,preview_digest=adj['digest'])
+        post(sv,status=403,path='/intercompany/save')
+        post(sv,who=o,status=404,path='/intercompany/save')
+        post(dict(sv,preview_digest='0'*64),who=a,status=409,path='/intercompany/save')
+        # A family policy on just one member must prevent the whole save.
+        policy='/api/collab/admin/workspaces/'+sels[1]['workspace_id']+'/members/'+clients['admin'][0]+'/write-policy'
+        a.put(policy,headers=H,json=dict(restricted=True,families={'04':['create']},special=[])).raise_for_status()
+        post(sv,who=a,status=403,path='/intercompany/save')
+        a.put(policy,headers=H,json=dict(restricted=False,families={},special=[])).raise_for_status()
+        first=post(sv,who=a,path='/intercompany/save').json()
+        assert first['receipt']['version_no']==1 and first['scope']==scope
+        post(sv,who=a,status=409,path='/intercompany/save')
+        loaded=post(dict(hs,version_no=1),path='/intercompany/load').json()
+        assert loaded['report']==adj and loaded['assumptions']==matched
+        assert loaded['source_freshness_verified'] is False
+        changed=dict(matched,matches=[dict(pair,revenue_amount='50',expense_amount='50')])
+        report2=post(changed,path='/intercompany/report').json()
+        second=post(dict(sv,adjustment=changed,reference='Synthetic group V2',expected_version=1,preview_digest=report2['digest']),who=a,path='/intercompany/save').json()
+        assert second['receipt']['previous_digest']==first['receipt']['receipt_digest']
+        hist=post(hs,path='/intercompany/history')
+        assert hist.headers['cache-control']=='no-store' and hist.json()['head_version']==2
+        comp=post(dict(hs,base_version=1,target_version=2),path='/intercompany/compare').json()
+        net=next(x for x in comp['rows'] if x['table']=='NetGroupTotals' and x['category']=='charges' and x['horizon']=='full_horizon' and x['metric']=='budget_entered')
+        assert D(net['delta'])==D(25)
+        post(dict(hs,base_version=1,target_version=1),status=422,path='/intercompany/compare')
+        # One-company access is insufficient, including when a version is known.
+        a.put('/api/collab/admin/workspaces/'+sels[0]['workspace_id']+'/members',headers=H,json={'user_id':clients['outsider'][0],'role':'viewer'}).raise_for_status()
+        post(hs,who=o,status=404,path='/intercompany/history')
+        post(dict(hs,version_no=1),who=o,status=404,path='/intercompany/load')
+        # A missing head is detected by the independent audit journal.
+        with c.engine().begin() as conn:
+            conn.execute(delete(table).where(table.c.version_no==2))
+        post(hs,status=503,path='/intercompany/history')
+        post(dict(hs,version_no=1),status=503,path='/intercompany/load')
+        assert [a.get(u).json()['revision'] for u in urls]==before
         a.put('/api/collab/admin/workspaces/'+sels[1]['workspace_id']+'/members/'+clients['viewer'][0]+'/read-policy',
             headers=H,json={'mode':'filtered','approved_only':True,'forms':{'planning.budget_line':['amount']}}).raise_for_status()
         post(q,status=403)
+        post(hs,status=403,path='/intercompany/history')
         print('PASS group budget: aligned dates, partial coverage, comparable variances, exact exports, access and revision gates')
 
 
