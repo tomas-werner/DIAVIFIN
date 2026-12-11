@@ -75,6 +75,24 @@ def offline():
         if kind=='unknown_due':q['lines'][0].update(due_date=None,bucket='unknown_due');q['summary'][0]['bucket']='unknown_due'
         else:q['lines'][0].update(party_id=None,eligibility=kind,bucket='blocked');q['summary'][0].update(party_id=None,bucket='blocked')
         assert m.check_aging(AGING,q)==q
+    # Batch contract reuses the strict single-action parser and refuses mixed scope.
+    batch=lambda *ops:json.dumps({'operations':list(ops)})
+    second={**SAMPLE,'request_id':'v5match_second','amount':'1.00'}
+    assert m.parse_batch(batch(SAMPLE,second))==[SAMPLE,second]
+    reject(lambda:m.parse_batch(batch(SAMPLE)))
+    reject(lambda:m.parse_batch(batch(SAMPLE,SAMPLE)))
+    reject(lambda:m.parse_batch(batch(SAMPLE,{**second,'company_id':2})))
+    reject(lambda:m.parse_batch(batch(SAMPLE,{**second,'effective_on':'2028-02-19'})))
+    reject(lambda:m.parse_batch(batch(SAMPLE,unmatch)))
+    reject(lambda:m.parse_batch(batch(SAMPLE,{**second,'amount':'0.00'})))
+    reject(lambda:m.parse_batch(batch(*[{**SAMPLE,'request_id':f'v5match_{i}'} for i in range(11)])))
+    reject(lambda:m.parse_batch(batch(AGING,{**AGING,'company_id':2})))
+    reject(lambda:m.parse_batch(batch(unmatch,{**unmatch,'request_id':'v5match_undo2'})))
+    da={'action':'decide','company_id':1,'request_id':'v5match_first','decision':'approve','reason':'Review'}
+    db={**da,'request_id':'v5match_second'}
+    assert m.parse_batch(batch(da,db))==[da,db]
+    reject(lambda:m.parse_batch(batch(da,{**db,'decision':'reject'})))
+    reject(lambda:m.execute_batch(batch(SAMPLE,second),{}))
     # Independent integer-cent residual scenario; cancellation is dated, not deletion.
     allocs=[('2028-02-20',600000,None),('2028-02-25',300000,'2028-03-01')]
     def active(cut):return sum(v for start,v,end in allocs if start<=cut and (end is None or end>cut))
@@ -118,7 +136,7 @@ def postgres():
         ac=one(c,"INSERT INTO accounting.account(company_id,code,name,account_class,nature,auxiliary_type,validation_status) VALUES(%s,'3421','Customers','3','asset','customer','validated') RETURNING id",(co,))
         sp=one(c,"INSERT INTO accounting.account(company_id,code,name,account_class,nature,auxiliary_type,validation_status) VALUES(%s,'4411','Suppliers','4','liability','supplier','validated') RETURNING id",(co,))
         bank=one(c,"INSERT INTO accounting.account(company_id,code,name,account_class,nature,validation_status) VALUES(%s,'5141','Bank','5','asset','validated') RETURNING id",(co,))
-        for code,account,customer,supplier in [('C01',ac,True,False),('C02',ac,True,False),('S01',sp,False,True)]:
+        for code,account,customer,supplier in [('C01',ac,True,False),('C02',ac,True,False),('C03',ac,True,False),('S01',sp,False,True)]:
             one(c,"INSERT INTO operations.party(company_id,code,legal_name,is_customer,is_supplier,account_id,validation_status) VALUES(%s,%s,%s,%s,%s,%s,'validated') RETURNING id",(co,code,code,customer,supplier,account))
         def line(name,period,day,account,aux,debit,credit,due=None,legacy=None):
             entry=one(c,"INSERT INTO accounting.journal_entry(company_id,journal_id,period_id,entry_number,accounting_date,label,validation_status) VALUES(%s,%s,%s,%s,%s,%s,'validated') RETURNING id",(co,j,period,name,day,name))
@@ -134,6 +152,9 @@ def postgres():
         legacy=line('legacy',feb,'2028-02-22',ac,'C01',0,100,legacy='OLD')
         supcr=line('supplierinvoice',feb,'2028-02-01',sp,'S01',0,5000,'2028-03-01')
         supd=line('supplierpayment',feb,'2028-02-21',sp,'S01',2000,0)
+        bd1=line('batch_invoice1',feb,'2028-02-01',ac,'C03',6000,0,'2028-03-01')
+        bd2=line('batch_invoice2',feb,'2028-02-02',ac,'C03',4000,0,'2028-03-02')
+        bc=line('batch_payment',feb,'2028-02-20',ac,'C03',0,10000)
     def login(name):return psycopg.connect(**{**admin,'user':'v5match_'+name,'password':password})
     def env(name):return {'DIAVIFIN_DB_MODE':'sqlite','DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'1','DIAVIFIN_CLOUD4_DATABASE_URL':URL.create('postgresql+psycopg',username='v5match_'+name,password=password,host='127.0.0.1',port=port,database=db).render_as_string(hide_password=False)}
     def run(a,user='author'):return m.execute(json.dumps(a),env(user))
@@ -185,6 +206,40 @@ def postgres():
         denied(lambda:c.execute("DELETE FROM cloud4.match_decision WHERE company_id=%s",(co,)));c.rollback()
         assert one(c,'SELECT debit FROM accounting.journal_line WHERE id=%s',(d1,))==Decimal('10000.0000')
         assert one(c,'SELECT matching_code FROM accounting.journal_line WHERE id=%s',(d1,)) is None
+    # Atomic multi-invoice batch: invalid second submission rolls back first.
+    def batch_run(ops,user='author'):
+        return m.execute_batch(json.dumps({'operations':ops}),env(user))
+    def decision_obj(req,decision='approve'):
+        return dict(action='decide',company_id=co,request_id='v5match_'+req,decision=decision,reason='Synthetic batch review')
+    def inspect(req):
+        return run(dict(action='inspect',company_id=co,request_id='v5match_'+req))
+    a1=obj('batch1',d=bd1,c=bc,amt='6000.00')
+    a2=obj('batch2',d=bd2,c=bc,amt='4000.00')
+    denied(lambda:batch_run([a1,{**a2,'credit_line_id':wrong}]))
+    denied(lambda:inspect('batch1'))
+    result=batch_run([a1,a2])
+    assert result['operation_count']==2 and all(x['state']=='submitted' and not x['replayed'] for x in result['receipts'])
+    assert all(x['replayed'] for x in batch_run([a1,a2])['receipts'])
+    assert by('2028-02-25')[bc]['residual']=='10000.00'
+    denied(lambda:batch_run([decision_obj('batch1'),decision_obj('nonexistent')],'reviewer'))
+    assert inspect('batch1')['state']=='submitted'
+    assert by('2028-02-25')[bd1]['residual']=='6000.00'
+    assert all(x['state']=='approved' for x in batch_run([decision_obj('batch1'),decision_obj('batch2')],'reviewer')['receipts'])
+    assert all(by('2028-02-25')[i]['residual']=='0.00' for i in (bd1,bd2,bc))
+    def undo_obj(req,original):
+        return dict(action='unmatch',company_id=co,request_id='v5match_'+req,
+            original_request_id='v5match_'+original,effective_on='2028-03-01',reason='Synthetic batch undo')
+    assert all(x['state']=='submitted' for x in batch_run([undo_obj('batchundo1','batch1'),undo_obj('batchundo2','batch2')])['receipts'])
+    assert all(x['state']=='approved' for x in batch_run([decision_obj('batchundo1'),decision_obj('batchundo2')],'reviewer')['receipts'])
+    assert by('2028-02-29')[bc]['residual']=='0.00' and by('2028-03-01')[bc]['residual']=='10000.00'
+    # Two individually eligible pending requests exceed the same line together.
+    over1=obj('over1',d=bd1,c=bc,amt='4000.00',on='2028-03-01')
+    over2=obj('over2',d=bd1,c=bc,amt='3000.00',on='2028-03-01')
+    batch_run([over1,over2])
+    denied(lambda:batch_run([decision_obj('over1'),decision_obj('over2')],'reviewer'))
+    assert all(inspect(x)['state']=='submitted' for x in ('over1','over2'))
+    assert by('2028-03-01')[bd1]['residual']=='6000.00'
+    batch_run([decision_obj('over1','reject'),decision_obj('over2','reject')],'reviewer')
     # Closing the event period prevents approval, but retains the pending request for rejection.
     assert run(obj('close_pending',amt='1.00',on='2028-03-02'))['state']=='submitted'
     with login('director') as c:one(c,'SELECT cloud4.close_period(%s,%s,%s)',(co,mar,'Synthetic closure'))

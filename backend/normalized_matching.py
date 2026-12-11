@@ -1,6 +1,7 @@
 """Synthetic Cloud4 matching / unmatching and aging, no production or HTTP route."""
 import argparse
 from collections import defaultdict
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
@@ -64,6 +65,38 @@ def parse(raw):
     if a['action']=='unmatch' and a['request_id']==a['original_request_id']:raise ValueError('Distinct request required')
     if a['action']=='decide' and a['decision'] not in ('approve','reject'):raise ValueError('Invalid decision')
     return a
+
+
+MAX_BATCH=10
+MAX_BATCH_BYTES=16384
+BATCH_ACTIONS=frozenset(('match','unmatch','decide'))
+
+
+def parse_batch(raw):
+    """One company, homogeneous actions, ordered requests; never infer a match."""
+    if not isinstance(raw,str) or len(raw.encode('utf-8'))>MAX_BATCH_BYTES:
+        raise ValueError('Invalid batch size')
+    wrapper=json.loads(raw,object_pairs_hook=base.unique_object,parse_constant=base.bad_constant)
+    if not isinstance(wrapper,dict) or set(wrapper)!={'operations'}:
+        raise ValueError('Invalid batch fields')
+    items=wrapper['operations']
+    if not isinstance(items,list) or not 2<=len(items)<=MAX_BATCH:
+        raise ValueError('Batch requires 2 to 10 operations')
+    actions=[parse(json.dumps(a,ensure_ascii=False,allow_nan=False)) for a in items]
+    if actions[0]['action'] not in BATCH_ACTIONS or len({a['action'] for a in actions})!=1:
+        raise ValueError('Mixed or unsupported batch action')
+    if len({a['company_id'] for a in actions})!=1:
+        raise ValueError('Batch must be company scoped')
+    if len({a['request_id'] for a in actions})!=len(actions):
+        raise ValueError('Duplicate batch request')
+    if actions[0]['action']=='unmatch' and len({a['original_request_id'] for a in actions})!=len(actions):
+        raise ValueError('Duplicate original match')
+    if actions[0]['action']=='decide' and len({a['decision'] for a in actions})!=1:
+        raise ValueError('Mixed batch decisions')
+    dates=[a['effective_on'] for a in actions if 'effective_on' in a]
+    if dates!=sorted(dates):
+        raise ValueError('Batch effective dates must be ordered')
+    return actions
 
 
 def check_receipt(a,r):
@@ -150,8 +183,9 @@ def check_aging(a,r):
     return r
 
 
-def execute(raw,env=None):
-    a=parse(raw);target=base.target_url(env)
+@contextmanager
+def restricted_connection(env=None):
+    target=base.target_url(env)
     engine=create_engine(target,poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':5})
     try:
         with engine.begin() as conn:
@@ -159,16 +193,37 @@ def execute(raw,env=None):
             info=conn.execute(text("SELECT current_database(),current_setting('server_version_num')::int,session_user,current_user,pg_has_role(session_user,'diavifin_v5_matching_operator','MEMBER'),rolsuper,rolcreaterole,rolcreatedb,rolbypassrls,rolreplication FROM pg_roles WHERE rolname=session_user")).one()
             if info[0]!=target.database or info[1]<150000 or info[2]!=target.username or info[2]!=info[3] or not info[4] or any(info[5:]):raise ValueError('Restricted individual operator required')
             if conn.execute(text("SELECT to_regclass('public.pilot_records') IS NOT NULL")).scalar_one():raise ValueError('Pilot database forbidden')
-            r=conn.execute(text(SQL[a['action']]),{k:v for k,v in a.items() if k!='action'}).scalar_one()
-            return check_aging(a,r) if a['action']=='aging' else check_receipt(a,r)
+            yield conn
     finally:engine.dispose()
 
 
+def execute_one(conn,a):
+    r=conn.execute(text(SQL[a['action']]),{k:v for k,v in a.items() if k!='action'}).scalar_one()
+    return check_aging(a,r) if a['action']=='aging' else check_receipt(a,r)
+
+
+def execute(raw,env=None):
+    a=parse(raw)
+    with restricted_connection(env) as conn:
+        return execute_one(conn,a)
+
+
+def execute_batch(raw,env=None):
+    actions=parse_batch(raw)
+    # All requests/decisions share the same physical transaction and company
+    # lock. Any SQL or readback error rolls back every new operation in the lot.
+    # Existing idempotent requests remain unchanged; decisions are not retried.
+    with restricted_connection(env) as conn:
+        receipts=[execute_one(conn,a) for a in actions]
+    return dict(recipe_only=True,production_authorized=False,company_id=actions[0]['company_id'],
+        action=actions[0]['action'],operation_count=len(actions),receipts=receipts)
+
+
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);p.add_argument('--batch',action='store_true',help='Atomic homogeneous synthetic matching operations');a=p.parse_args()
     try:
-        if not a.input.is_file() or a.input.stat().st_size>4096:raise ValueError('Invalid recipe input')
-        load_project_env(ROOT/'.env');r=execute(a.input.read_text(encoding='utf-8'))
+        if not a.input.is_file() or a.input.stat().st_size>(MAX_BATCH_BYTES if a.batch else 4096):raise ValueError('Invalid recipe input')
+        load_project_env(ROOT/'.env');r=(execute_batch if a.batch else execute)(a.input.read_text(encoding='utf-8'))
         print(json.dumps({'recipe_only':True,'production_authorized':False,'result':r},ensure_ascii=False));return 0
     except Exception:
         print(json.dumps({'status':'blocked_or_failed','production_authorized':False,'instruction':'Inspect matching request before retry; no automatic retry'}));return 2
