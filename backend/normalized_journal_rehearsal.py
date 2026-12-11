@@ -344,14 +344,23 @@ def _seal_mapping_registry(conn,plan,company,entry_map,line_map):
         if pg or rows:
             commands.extend(('UPDATE '+table+' SET '+first+'='+first,
                 'DELETE FROM '+table,'INSERT INTO '+table+' SELECT * FROM '+table))
-        if pg:commands.append('TRUNCATE TABLE '+table)
+        if pg:
+            # PostgreSQL checks referencing foreign keys before firing TRUNCATE
+            # triggers. Include the dependent mapping table explicitly for the
+            # parent test, without CASCADE or any accounting table in the list.
+            targets=table+(','+LINE_MAP if table==ENTRY_MAP else '')
+            commands.append('TRUNCATE TABLE '+targets)
         for sql in commands:
             sp=conn.begin_nested()
             try:
                 conn.execute(text(sql))
             except DBAPIError as exc:
-                if 'Journal identity registry sealed' not in str(exc.orig):
-                    raise ValueError('Unexpected registry mutation error') from exc
+                state=getattr(exc.orig,'sqlstate',None) or getattr(exc.orig,'pgcode',None)
+                if 'Journal identity registry sealed' not in str(exc.orig) or (pg and state!='55000'):
+                    # Emit only operation, static table name and SQLSTATE.
+                    # Never log identifiers, business data or connection strings.
+                    raise ValueError('Unexpected registry mutation error: '+sql.split()[0]+
+                        ' '+table+' SQLSTATE='+str(state)) from exc
                 blocked+=1
             else:
                 raise ValueError('Sealed journal registry accepted mutation')
