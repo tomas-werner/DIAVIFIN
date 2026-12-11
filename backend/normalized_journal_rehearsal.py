@@ -320,7 +320,10 @@ def _seal_mapping_registry(conn,plan,company,entry_map,line_map):
     # Single sealed snapshot per isolated recipe. No append/reseal path,
     # and no trigger attached to the existing accounting or manifest tables.
     if pg:
-        conn.execute(text("CREATE FUNCTION "+MAP_GUARD+"() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $ BEGIN RAISE EXCEPTION 'Journal identity registry sealed' USING ERRCODE='55000'; END; $"))
+        # Use a SQL single-quoted function body with doubled interior quotes.
+        # Avoid transport-sensitive dollar quoting of this DDL statement.
+        conn.execute(text("CREATE FUNCTION "+MAP_GUARD+"() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS "
+            "'BEGIN RAISE EXCEPTION ''Journal identity registry sealed'' USING ERRCODE=''55000''; END;'"))
         conn.execute(text('REVOKE ALL ON FUNCTION '+MAP_GUARD+'() FROM PUBLIC'))
         for table in (ENTRY_MAP,LINE_MAP,MAP_SEAL):
             conn.execute(text('REVOKE ALL ON '+table+' FROM PUBLIC'))
