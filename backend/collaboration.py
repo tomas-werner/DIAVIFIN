@@ -642,6 +642,8 @@ def validate_record_scope(state, previous, records, company):
     from .market_draft_store import FORM as MARKET_DRAFT_FORM
     # Internal technical record; not exposed as a generic editable form.
     forms[MARKET_DRAFT_FORM]={'code':MARKET_DRAFT_FORM,'company':True}
+    from .budget_reconciliation_store import FORM as RECONCILIATION_FORM
+    forms[RECONCILIATION_FORM]={'code':RECONCILIATION_FORM,'company':True}
     for f in state['customForms']:
         if not isinstance(f,dict) or not isinstance(f.get('code'),str) or f['code'] in forms:raise HTTPException(422,'Définition de formulaire personnalisée invalide.')
         forms[f['code']]=f
@@ -656,7 +658,7 @@ def validate_record_scope(state, previous, records, company):
             raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
 
 
-def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None):
+def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None,server_budget_reconciliation_id=None):
     wid=old['id']
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
     verified_revisions=ensure_record_index(c,old)
@@ -691,6 +693,8 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     validate_import_center_receipts(previous_records,records,server_import_center_batch_id)
     from .market_draft_store import guard as market_draft_guard
     market_draft_guard(previous_records,records,server_market_draft_id)
+    from .budget_reconciliation_store import guard as budget_reconciliation_guard
+    budget_reconciliation_guard(previous_records,records,server_budget_reconciliation_id)
     from .entry_controls import validate_entry_controls
     validate_entry_controls(previous_records,records)
     from .reporting_controls import validate_reporting

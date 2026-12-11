@@ -154,7 +154,8 @@ jobs:
           DIAVIFIN_RECIPE_NO_DOTENV: '1'
 
   postgres-normalized-recipe:
-    runs-on: ubuntu-latest
+    # Stable LTS: Ubuntu 26.04 Microsoft APT repository returned HTTP 403.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
       postgres:

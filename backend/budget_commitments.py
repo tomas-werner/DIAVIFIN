@@ -14,7 +14,7 @@ from pydantic import Field, StrictBool, StrictInt, StrictStr
 from . import budget_builder as b, analytic_budget as a, collaboration as c
 from . import accounting_ledger as l, planning_controls as pc, statement_builder as sb
 from . import market_commitment_evidence as me, market_detail_design as md, market_draft_store as ds, market_documents as docs
-from . import budget_commitment_reconciliation as cr
+from . import budget_commitment_reconciliation as cr, budget_reconciliation_store as rs
 
 router=APIRouter(prefix='/api/collab', tags=['budget-commitments'])
 ENGINE='diavifin.budget-commitments.v5.design.v1'
@@ -54,6 +54,13 @@ class Reconcile(ReconcileSource):
     inventory_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
     envelopes:list[cr.Envelope]=Field(max_length=LIMIT)
     assignments:list[cr.Assignment]=Field(max_length=cr.MAX_LINES)
+
+class ReconcileSave(Reconcile):
+    expected_version:StrictInt=Field(ge=0,le=rs.MAX_VERSIONS)
+    preview_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+
+class ReconcileLoad(ReconcileSource):
+    version_no:StrictInt=Field(ge=1,le=rs.MAX_VERSIONS)
 
 class Estimate(b.StrictBody):
     contract_id:b.ID
@@ -274,10 +281,14 @@ def market_documents(wid:str,body:DraftSelection,request:Request,response:Respon
         return docs.inventory(conn,wid,user,role,c.record_map(state),src,body.contract_id)
 
 
-def reconciliation_inventory(state,cid,body):
+def reconciliation_context(state,cid,body):
     src=source(state,cid,body)
     if src['digest']!=body.source_digest:b.fail('Sources modifiees : actualiser.',409)
-    return cr.actual_inventory(c.record_map(state),src)
+    return src,cr.actual_inventory(c.record_map(state),src)
+
+
+def reconciliation_inventory(state,cid,body):
+    return reconciliation_context(state,cid,body)[1]
 
 
 @router.post('/workspaces/{wid}/budget-commitments/reconcile/source',dependencies=[Depends(c.write_guard)])
@@ -294,3 +305,41 @@ def reconcile_calculate(wid:str,body:Reconcile,request:Request,response:Response
         sp,_,state=b._space(conn,wid,user,request,body.revision)
         response.headers['Cache-Control']='no-store'
         return cr.calculate(reconciliation_inventory(state,sp['company_id'],body),body)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/reconcile/history',dependencies=[Depends(c.write_guard)])
+def reconcile_history(wid:str,body:ReconcileSource,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        src,inventory=reconciliation_context(state,sp['company_id'],body)
+        response.headers['Cache-Control']='no-store'
+        return rs.history(c.record_map(state),src,inventory)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/reconcile/load',dependencies=[Depends(c.write_guard)])
+def reconcile_load(wid:str,body:ReconcileLoad,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        src,inventory=reconciliation_context(state,sp['company_id'],body)
+        response.headers['Cache-Control']='no-store'
+        return rs.load(c.record_map(state),src,inventory,body.version_no)
+
+
+@router.post('/workspaces/{wid}/budget-commitments/reconcile/save',dependencies=[Depends(c.write_guard)])
+def reconcile_save(wid:str,body:ReconcileSave,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision)
+        if role not in ('editor','reviewer'):b.fail('Lecture seule.',403)
+        c.ensure_record_index(conn,sp)
+        src,inventory=reconciliation_context(state,sp['company_id'],body)
+        row,receipt=rs.create(state,src,inventory,body,user['id'],c.record_map(state))
+        result=c.commit_workspace(conn,sp,role,user,state,server_budget_reconciliation_id=row['id'])
+        current=source(result['state'],sp['company_id'],body.model_copy(update={'revision':result['revision']}))
+        current_inventory=cr.actual_inventory(c.record_map(result['state']),current)
+        if rs.comparison(current,current_inventory)!=rs.comparison(src,inventory):
+            b.fail('Les sources ont change pendant la sauvegarde : transaction annulee.',503)
+        response.headers['Cache-Control']='no-store'
+        return dict(receipt=receipt,revision=result['revision'],source_digest=current['digest'],
+                    inventory=current_inventory,production_authorized=False)

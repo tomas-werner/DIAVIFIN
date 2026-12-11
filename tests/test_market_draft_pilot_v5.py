@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
-from backend import collaboration as c, market_draft_store as ds
+from backend import collaboration as c, market_draft_store as ds, budget_reconciliation_store as rs
 from backend.server import app
 from backend.archive_key import init_key
 from tests.test_records import H,row
@@ -141,5 +141,52 @@ def main():
         a.post(url+'/vault/'+document+'/withdraw',headers=H,data={'reason':'Synthetic withdrawal'}).raise_for_status()
         assert len(post('/market-documents',q)['documents'])==1
         assert a.get(url).json()['revision']==q['revision']
-        print('PASS actual pilot API, immutable simulation versions, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
+        def recon_scope():
+            return {k:x for k,x in fresh().items() if k!='contract_id'}
+        rq=recon_scope()
+        inv=post('/reconcile/source',rq)
+        assert inv['actual_entered'] is None and inv['lines']==[]
+        body=dict(rq,inventory_digest=inv['digest'],
+                  envelopes=[dict(contract_id='market',committed_cost='100000.0001',reason='Synthetic envelope')],
+                  assignments=[])
+        calc=post('/reconcile/calculate',body)
+        assert calc['actual_entered'] is None and calc['remaining_commitments']=='100000.0001'
+        save=dict(body,expected_version=0,preview_digest=calc['digest'])
+        post('/reconcile/save',save,who=v,status=403)
+        post('/reconcile/history',rq,who=o,status=404)
+        post('/reconcile/save',dict(save,preview_digest='0'*64),status=409)
+        a.put(policy,headers=H,json=dict(restricted=True,families={'04':['create']},special=[])).raise_for_status()
+        post('/reconcile/save',save,status=403)
+        a.put(policy,headers=H,json=dict(restricted=True,families={'17':['create']},special=['vault_deposit'])).raise_for_status()
+        saved=post('/reconcile/save',save)
+        assert saved['receipt']['version_no']==1
+        post('/reconcile/save',save,status=409)
+        rq=recon_scope()
+        hist2=post('/reconcile/history',rq,who=v)
+        assert hist2['head_version']==1 and hist2['versions'][0]['comparison_current']
+        old_version=post('/reconcile/load',dict(rq,version_no=1),who=v)
+        assert old_version['hypotheses']['envelopes']==body['envelopes']
+        assert old_version['saved_inventory']==inv
+        assert old_version['saved_calculation']==calc
+        inv2=post('/reconcile/source',rq)
+        body2=dict(rq,inventory_digest=inv2['digest'],assignments=[],
+                   envelopes=[dict(contract_id='market',committed_cost='110000',reason='Revised hypothesis')])
+        calc2=post('/reconcile/calculate',body2)
+        post('/reconcile/save',dict(body2,expected_version=0,preview_digest=calc2['digest']),status=409)
+        post('/reconcile/save',dict(body2,expected_version=1,preview_digest=calc2['digest']))
+        rq=recon_scope()
+        assert post('/reconcile/history',rq)['head_version']==2
+        assert post('/reconcile/load',dict(rq,version_no=1))['saved_calculation']==calc
+        raw=a.get(url).json()
+        old=copy.deepcopy(raw['state'])
+        bad=copy.deepcopy(old);bad['rows'][rs.FORM][0]['values']['hypotheses']['envelopes'][0]['reason']='tampered'
+        assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==409
+        bad=copy.deepcopy(old);forged=copy.deepcopy(bad['rows'][rs.FORM][0]);forged['id']='forged-reconciliation';bad['rows'][rs.FORM].append(forged)
+        assert a.put(url,headers=H,json=dict(revision=raw['revision'],state=bad)).status_code==403
+        old['rows']['planning.budget_line'][0]['values']['amount']='140000'
+        a.put(url,headers=H,json=dict(revision=raw['revision'],state=old)).raise_for_status()
+        rq=recon_scope()
+        assert not any(x['comparison_current'] for x in post('/reconcile/history',rq)['versions'])
+        assert post('/reconcile/load',dict(rq,version_no=1))['saved_calculation']==calc
+        print('PASS actual pilot API, immutable simulations and reconciliations, encrypted documentary links, scope and visibility', 'PostgreSQL' if pg else 'SQLite')
 if __name__=='__main__':main()
