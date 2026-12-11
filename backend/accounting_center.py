@@ -13,6 +13,7 @@ WINDOWS = (
     ('journal','Journal et workflow','accounting-ledger','journal'),
     ('ledger','Grand livre','accounting-ledger','ledger'),
     ('balance','Balance générale','accounting-ledger','balance'),
+    ('auxiliary','Grand livre et balance auxiliaires','auxiliary-ledger',None),
     ('analytic','Comptabilité analytique','accounting-ledger','analytic'),
     ('reference','Référentiels comptables','accounting-reference',None),
     ('proposal','Propositions comptables','accounting-proposals',None),

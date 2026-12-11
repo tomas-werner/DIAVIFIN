@@ -1,0 +1,141 @@
+"""Read-only controlled auxiliary journal and balance by explicit party/account.
+
+No inference from names, payment allocations or historical Sage balances.
+A cutoff is an accounting date, not a due date; no aging or matching here.
+"""
+from collections import Counter,defaultdict
+import json
+from typing import Annotated
+from fastapi import APIRouter,Depends,Request,Response
+from pydantic import Field,StrictInt,StrictStr
+from . import collaboration as c,accounting_ledger as l,budget_builder as b
+from . import account_code_policy as ap,party_account_links as pl
+from . import statement_builder as sb
+
+router=APIRouter(prefix='/api/collab',tags=['auxiliary-ledger'])
+ENGINE='diavifin.auxiliary-ledger.v1'
+MAX_DETAIL=10000
+PREFIXES=tuple(prefix for prefix,_ in pl.ROLES.values())
+
+class Selection(b.StrictBody):
+    revision:StrictInt=Field(ge=0,le=2147483646)
+    year_id:b.ID
+    start_date:Annotated[StrictStr,Field(pattern=r'^\d{4}-\d{2}-\d{2}$')]
+    end_date:Annotated[StrictStr,Field(pattern=r'^\d{4}-\d{2}-\d{2}$')]
+
+def amounts(v):
+    od,oc,de,cr=v
+    op=od-oc;cl=op+de-cr
+    return {k:l.fmt(x) for k,x in zip(
+        ('opening_debit_gross','opening_credit_gross','opening_net','movement_debit',
+         'movement_credit','closing_net','closing_debit','closing_credit'),
+        (od,oc,op,de,cr,cl,max(cl,l.ZERO),max(-cl,l.ZERO)))}
+
+def report(records,cid,body):
+    co=l.row(l.COMPANY,records,cid,cid)
+    fy=l.row(l.FY,records,body.year_id,cid)
+    begin,end=l.iso(body.start_date),l.iso(body.end_date)
+    fstart,fend=l.iso(l.val(fy,'start_date')),l.iso(l.val(fy,'end_date'))
+    if l.val(co,'currency_code')!='MAD' or not all((begin,end,fstart,fend)) or not fstart<=begin<=end<=fend:
+        b.fail('Periode invalide ou devise hors MAD.')
+    accounts={rid:r for rid,(code,r) in records.items()
+              if code==l.ACCOUNT and l.active(r) and r.get('company')==cid}
+    parties={rid:r for rid,(code,r) in records.items()
+             if code==pl.PARTY and l.active(r) and r.get('company')==cid and r.get('year') in ('',None)}
+    bycode=defaultdict(list);allowed={}
+    extra=pl.links(records,cid);policy=ap.current(records,cid)
+    for pid,r in parties.items():
+        code=l.val(r,'code')
+        if l.text(code,120):bycode[code].append(pid)
+        main=l.val(r,'account_id')
+        allowed[pid]=({main} if isinstance(main,str) and main else set())|set(extra.get(pid,{}))
+    scope={aid for aid,a in accounts.items() if l.val(a,'auxiliary_type') in ('customer','supplier','other')
+           or l.sid(l.val(a,'code')).startswith(PREFIXES)}
+    scope.update(aid for ids in allowed.values() for aid in ids)
+    entries,lines=l.group(records)
+    relevant=[];excluded=Counter();opening_count=0
+    for e in entries.values():
+        if e.get('company')!=cid or e.get('year')!=body.year_id:continue
+        when=l.iso(l.val(e,'accounting_date'))
+        if not when:b.fail('Date comptable invalide.')
+        if when>end:continue
+        if e['status']!='approved':
+            excluded['unapproved_entries']+=1;continue
+        j,opening,_=l.validate_entry(records,e,lines[e['id']])
+        opening_count+=int(opening)
+        relevant.append((when,not opening,l.val(e,'entry_number'),e['id'],j,e,opening))
+    for code,r in records.values():
+        if code!=l.ENTRY or not l.active(r) or l.managed(r) or r.get('company')!=cid or r.get('year')!=body.year_id:continue
+        when=l.iso(l.val(r,'accounting_date'))
+        if not when or when<=end:excluded['legacy_entries']+=1
+    buckets=defaultdict(lambda:[l.ZERO]*4);controls=defaultdict(lambda:[l.ZERO]*4)
+    issues=Counter();detail=[];source_count=0
+    for when,_,__,eid,j,e,opening in sorted(relevant,key=lambda x:x[:4]):
+        prior=opening or when<begin
+        for line in sorted(lines[eid],key=lambda r:l.val(r,'line_number')):
+            aid=l.val(line,'account_id');a=accounts[aid];raw=l.val(line,'auxiliary_code')
+            if aid not in scope and raw in (None,''):continue
+            source_count+=1
+            if source_count>MAX_DETAIL:b.fail('Plus de 10 000 lignes auxiliaires : reduire le perimetre ou prevoir un export serveur par lots.',413)
+            aux=raw if isinstance(raw,str) else ''
+            pid='';reason=''
+            if raw in (None,''):reason='missing_auxiliary'
+            elif not l.text(raw,120):reason='invalid_auxiliary'
+            elif policy and not ap.exact(aux,policy['values']['party_length']):reason='invalid_auxiliary'
+            elif len(bycode.get(aux,[]))!=1:reason='ambiguous_auxiliary' if aux in bycode else 'unknown_auxiliary'
+            else:
+                candidate=bycode[aux][0];p=parties[candidate];role=l.val(a,'auxiliary_type')
+                if aid not in allowed[candidate]:reason='account_not_linked'
+                elif role in ('customer','supplier') and not l.truth(l.val(p,'is_'+role)):reason='party_role_mismatch'
+                else:pid=candidate
+            if reason:issues[reason]+=1
+            key=(aid,pid,reason,'' if pid else aux)
+            de,cr=l.amount(l.val(line,'debit')),l.amount(l.val(line,'credit'));idx=0 if prior else 2
+            for v in (buckets[key],controls[aid]):v[idx]+=de;v[idx+1]+=cr
+            if not prior:
+                net=buckets[key][0]-buckets[key][1]+buckets[key][2]-buckets[key][3]
+                detail.append(dict(line_id=line['id'],entry_id=eid,date=str(when),journal=l.val(j,'code'),
+                    entry_number=l.val(e,'entry_number'),piece=l.val(e,'piece_reference'),account_id=aid,
+                    account_code=l.val(a,'code'),party_id=pid or None,party_code=aux,reason=reason or None,
+                    label=l.val(line,'label'),matching_code=l.val(line,'matching_code') or '',
+                    debit=l.fmt(de),credit=l.fmt(cr),running_net=l.fmt(net)))
+    balance=[];allocated=defaultdict(lambda:[l.ZERO]*4);unassigned=defaultdict(lambda:[l.ZERO]*4)
+    for (aid,pid,reason,raw),v in sorted(buckets.items()):
+        p=parties.get(pid);a=accounts[aid]
+        balance.append(dict(account_id=aid,account_code=l.val(a,'code'),account_name=l.val(a,'name'),
+            party_id=pid or None,party_code=l.val(p,'code') if p else raw,party_name=l.val(p,'legal_name') if p else None,
+            reason=reason or None,**amounts(v)))
+        target=allocated if pid else unassigned
+        for i,x in enumerate(v):target[aid][i]+=x
+    reconciliation=[]
+    for aid,v in sorted(controls.items()):
+        check=[v[i]-allocated[aid][i]-unassigned[aid][i] for i in range(4)]
+        if any(check):b.fail('Ecart de conservation des lignes auxiliaires.',503)
+        reconciliation.append(dict(account_id=aid,account_code=l.val(accounts[aid],'code'),
+            general=amounts(v),allocated=amounts(allocated[aid]),unassigned=amounts(unassigned[aid]),
+            conserved=True))
+    return dict(engine=ENGINE,company_id=cid,revision=body.revision,year_id=body.year_id,
+        start_date=body.start_date,end_date=body.end_date,currency='MAD',policy_active=policy is not None,
+        balance=balance,lines=detail,reconciliation=reconciliation,issues=dict(issues),
+        excluded=dict(excluded),source_line_count=source_count,opening_entry_count=opening_count,
+        coverage_certified=False,production_authorized=False,
+        note='Perimetre des ecritures controlees approuvees uniquement. Ouverture = a-nouveaux et mouvements anterieurs dans le meme exercice. Les soldes d avance et de dette restent separes par compte. Les codes de lettrage sont des references, pas une preuve de reglement. Pas de balance agee ni certification de couverture.')
+
+@router.get('/workspaces/{wid}/auxiliary-ledger')
+def options(wid:str,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role=c.indexed_read(conn,wid,user);rec=c.record_map(json.loads(sp['state']))
+        years=[dict(id=r['id'],label=l.val(r,'label'),start_date=l.val(r,'start_date'),end_date=l.val(r,'end_date'))
+               for code,r in rec.values() if code==l.FY and l.active(r) and r.get('company')==sp['company_id']]
+        response.headers['Cache-Control']='no-store'
+        return dict(revision=sp['revision'],label=sp['label'],role=role,years=sorted(years,key=lambda r:r['start_date'] or '',reverse=True))
+
+@router.post('/workspaces/{wid}/auxiliary-ledger/report',dependencies=[Depends(c.write_guard)])
+def preview(wid:str,body:Selection,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        d=report(c.record_map(state),sp['company_id'],body)
+        d['workspace_id']=wid;d['digest']=sb.digest(d)
+        response.headers['Cache-Control']='no-store'
+        return d

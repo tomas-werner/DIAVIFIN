@@ -711,6 +711,14 @@ from backend.account_code_policy import router as account_code_policy_router
 app.include_router(account_code_policy_router)
 from backend.party_account_links import router as party_account_links_router
 app.include_router(party_account_links_router)
+from backend.auxiliary_ledger import router as auxiliary_ledger_router
+app.include_router(auxiliary_ledger_router)
+
+@app.get('/workspace/{workspace_id}/auxiliary-ledger',include_in_schema=False)
+def auxiliary_ledger_page(workspace_id:str,user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:c.indexed_read(conn,workspace_id,user)
+    return FileResponse(ROOT/'frontend'/'auxiliary_ledger.html',media_type='text/html; charset=utf-8',headers={'Cache-Control':'no-store'})
 
 @app.get('/workspace/{workspace_id}/party-account-links',include_in_schema=False)
 def party_account_links_page(workspace_id:str,user=Depends(require_user)):

@@ -411,6 +411,42 @@ def main():
         assert ap.inspect(rec,'co2',10,10)['compatible']
         st=copy.deepcopy(raw['state']);st['rows'][pl.FORM][0]['values']['account_code']='3411000001'
         try_state(st,409,who=a)
+        # Native journal API in this independent synthetic company.
+        raw=a.get(u2).json();st=copy.deepcopy(raw['state'])
+        st['rows']['core.fiscal_year']=[row('fy2',dict(label='2026',start_date='2026-01-01',end_date='2026-12-31'),'co2')]
+        st['rows']['core.period']=[row('p2',dict(fiscal_year_id='fy2',label='2026',period_type='year',start_date='2026-01-01',end_date='2026-12-31'),'co2','fy2')]
+        st['rows']['accounting.journal']=[row('od2',dict(code='OD',name='Operations diverses',journal_type='general'),'co2'),
+            row('an2',dict(code='AN',name='Ouverture',journal_type='opening'),'co2')]
+        st['rows']['accounting.account'].append(row('bank2',dict(code='5141000000',name='Bank',account_class='5',nature='asset',active=True),'co2'))
+        try_state(st,200)
+        ledger=u2+'/accounting-ledger'
+        def post_entry(number,date,journal,items,approve=True):
+            body=dict(revision=a.get(u2).json()['revision'],year_id='fy2',period_id='p2',journal_id=journal,
+                accounting_date=date,piece_reference=number,entry_number=number,label='Synthetic entry',
+                lines=[dict(account_id=aid,label='Synthetic',debit=de,credit=cr,auxiliary_code=aux) for aid,de,cr,aux in items])
+            r=e.post(ledger+'/entries',headers=H,json=body);r.raise_for_status()
+            eid=r.json()['id']
+            if approve:
+                for who,act in ((e,'submit'),(a,'review'),(a,'approve')):
+                    who.post(ledger+'/entries/'+eid+'/action',headers=H,json=dict(revision=a.get(u2).json()['revision'],action=act)).raise_for_status()
+            return eid
+        post_entry('AN2','2026-01-01','an2',[('bank2','100','0',''),('collective','0','100','0000000001')])
+        post_entry('OD2','2026-02-01','od2',[('legacy','50','0',''),('collective','0','50','0000000001')])
+        post_entry('OD3','2026-03-01','od2',[('advance','30','0','0000000001'),('bank2','0','30','')])
+        post_entry('OD4','2026-03-02','od2',[('collective','40','0','0000000001'),('bank2','0','40','')])
+        post_entry('OD5','2026-03-03','od2',[('legacy','20','0',''),('collective','0','20','0000000001')],False)
+        reporturl=u2+'/auxiliary-ledger'
+        req=dict(revision=a.get(u2).json()['revision'],year_id='fy2',start_date='2026-03-01',end_date='2026-03-31')
+        assert o.get(reporturl).status_code==404 and o.post(reporturl+'/report',headers=H,json=req).status_code==404
+        r=v.post(reporturl+'/report',headers=H,json=req);r.raise_for_status();report=r.json()
+        balances={x['account_id']:x for x in report['balance']}
+        assert balances['collective']['opening_net']=='-150.0000'
+        assert balances['collective']['closing_net']=='-110.0000'
+        assert balances['advance']['closing_net']=='30.0000'
+        assert len(report['lines'])==2 and report['excluded']['unapproved_entries']==1
+        assert not report['issues'] and all(x['conserved'] for x in report['reconciliation'])
+        assert not report['coverage_certified'] and report['source_line_count']==4
+        assert v.post(reporturl+'/report',headers=H,json=dict(req,revision=req['revision']-1)).status_code==409
         assert a.get(u2+'/account-code-policy').json()['policy']==saved
         assert a.get(url+'/account-code-policy').json()['policy'] is None
         print('PASS actual pilot API, exports, atomic budget approval, historical receipt, independent revision and scoped account code policy', 'PostgreSQL' if pg else 'SQLite')

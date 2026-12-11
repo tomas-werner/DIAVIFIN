@@ -47,7 +47,7 @@ def main():
     check('exact balance gaps',all(Decimal(x)==0 for x in d['balance']['gaps'].values()) and d['balance']['status']=='balanced_partial')
     check('per period',d['periods'][0]['counts']==d['counts']);check('scope not certified',not any(d[k] for k in ('ledger_completeness_confirmed','normalized_v5_connected','physical_postgresql_verified','production_authorized')))
     check('data minimization','SECRET-' not in response.text and 'Facture fictive' not in response.text and 'state' not in d)
-    paths={r.path for r in app.routes};check('registered windows',len(d['windows'])==12 and all('/workspace/{workspace_id}/'+w['path'] in paths for w in d['windows']))
+    paths={r.path for r in app.routes};check('registered windows',len(d['windows'])==13 and any(w['path']=='auxiliary-ledger' for w in d['windows']) and all('/workspace/{workspace_id}/'+w['path'] in paths for w in d['windows']))
     check('viewer access',v.get(api).json()['role']=='viewer');check('no new write endpoint',e.post(api,headers=H,json={}).status_code==405)
     prev=e.get(api,params={'year_id':'fy-prev'}).json();check('year isolation',prev['counts']==dict.fromkeys(d['counts'],0) and prev['legacy_excluded_count']==0 and prev['balance']['status']=='no_approved_entries')
     check('closed period',prev['periods'][0]['closed'] is True);check('invalid year',e.get(api,params={'year_id':'foreign'}).status_code==422)
