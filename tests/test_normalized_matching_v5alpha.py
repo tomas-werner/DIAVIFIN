@@ -52,6 +52,18 @@ def offline():
     reject(lambda:m.check_receipt(SAMPLE,{**reviewed,'reviewer_id':11}));reject(lambda:m.check_receipt(SAMPLE,{**reviewed,'replayed':False}))
     assert m.parse(json.dumps(AGING))==AGING
     r=report();assert m.check_aging(AGING,r)==r
+    exposure=m.cash_exposure(AGING,r)
+    assert exposure['source_residuals_conserved'] and not exposure['cash_flows_generated']
+    assert exposure['dated_maturities']==[dict(direction='incoming',due_date='2028-02-15',category='overdue',residual_amount='4000.00',line_count=1)]
+    assert next(x for x in exposure['summary'] if x['party_type']=='customer' and x['category']=='opposite_side')['residual_credit']=='1000.00'
+    assert not exposure['production_authorized'] and not exposure['payment_dates_predicted']
+    for due,category in [('2028-03-31','due_today'),('2028-04-01','future_due')]:
+        q=deepcopy(r);q['lines'][0].update(due_date=due,bucket='not_due');q['summary'][0]['bucket']='not_due'
+        assert m.cash_exposure(AGING,q)['dated_maturities'][0]['category']==category
+    q=deepcopy(r);q['lines'][0].update(due_date=None,bucket='unknown_due');q['summary'][0]['bucket']='unknown_due';q['coverage_complete']=False
+    assert m.cash_exposure(AGING,q)['dated_maturities']==[]
+    q=deepcopy(r);q['summary'][0]['residual_debit']='3999.99'
+    reject(lambda:m.cash_exposure(AGING,q))
     for k,v in [('company_id',2),('fiscal_year_id',2),('as_of','2028-03-30'),('currency','EUR'),('recipe_only',False),('coverage_complete',False),('summary',[]),('book_balance',[]),('fiscal_year_start','2028-04-01')]:
         reject(lambda:m.check_aging(AGING,{**r,k:v}))
     for k,v in [('line_id',20),('party_id',8),('party_id',None),('auxiliary_code',None),('account_id',4),('account_code','4411'),('accounting_date','2028-04-01'),('debit','9999.99'),('credit','0.01'),('allocated','5999.99'),('residual','4000.01'),('bucket','1_30'),('eligibility','legacy_matching'),('due_date',None)]:
@@ -213,6 +225,9 @@ def postgres():
     assert undo('undo1',winner)['state']=='submitted';assert by('2028-03-01')[d1]['residual']=='0.00'
     decision('undo1');assert by('2028-03-01')[d1]['residual']=='4000.00';assert by('2028-02-28')[d1]['residual']=='0.00'
     denied(lambda:undo('undo2',winner));denied(lambda:undo('undo_unmatch','undo1'))
+    exposure=m.execute(json.dumps(dict(action='aging',company_id=co,fiscal_year_id=fy,as_of='2028-03-31')),env('reviewer'),include_cash_exposure=True)
+    assert exposure['cash_exposure']['source_residuals_conserved'] and not exposure['cash_exposure']['cash_flows_generated']
+    assert any(x['direction']=='outgoing' and x['residual_amount']=='3000.00' for x in exposure['cash_exposure']['dated_maturities'])
     r=aging('2028-03-31');assert not r['coverage_complete'];a={l['line_id']:l for l in r['lines']};assert a[missing]['eligibility']=='missing_or_unvalidated_party' and a[legacy]['eligibility']=='legacy_matching'
     with login('author') as c:
         denied(lambda:one(c,'SELECT count(*) FROM cloud4.match_request'));c.rollback()

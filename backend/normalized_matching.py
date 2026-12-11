@@ -183,6 +183,65 @@ def check_aging(a,r):
     return r
 
 
+def cash_exposure(a,report):
+    """Dated gross trade exposures from a checked normalized aging report.
+
+    A known due date is a contractual/accounting maturity, not a forecast
+    payment date. Keep overdue, due today and future maturities distinct.
+    Never net advances, unknown dates or blocked items with dated exposures.
+    """
+    if a.get('action')!='aging':raise ValueError('Aging request required')
+    check_aging(a,report)
+    cutoff=iso(a['as_of'])
+    categories=('overdue','due_today','future_due','unknown_due','opposite_side','blocked','settled')
+    totals={(p,k):[0,0,0] for p in ('customer','supplier') for k in categories}
+    schedule=defaultdict(lambda:[0,0])
+    lines=[]
+    def money(v):
+        return str(v//100)+'.'+str(v%100).zfill(2)
+    for row in report['lines']:
+        debit,credit,residual=(cents(row[k]) for k in ('debit','credit','residual'))
+        party=row['party_type'];bucket=row['bucket']
+        direction='incoming' if party=='customer' else 'outgoing'
+        if bucket in ('blocked','settled','opposite_side','unknown_due'):
+            kind=bucket
+        else:
+            due=iso(row['due_date'])
+            kind='overdue' if due<cutoff else 'due_today' if due==cutoff else 'future_due'
+            v=schedule[direction,row['due_date'],kind]
+            v[0]+=residual;v[1]+=1
+        v=totals[party,kind];v[0 if debit else 1]+=residual;v[2]+=1
+        lines.append(dict(line_id=row['line_id'],account_id=row['account_id'],
+            party_id=row['party_id'],party_type=party,due_date=row['due_date'],
+            residual_debit=money(residual if debit else 0),
+            residual_credit=money(residual if credit else 0),category=kind,
+            dated_exposure=kind in ('overdue','due_today','future_due'),
+            eligibility=row['eligibility']))
+    summary=[dict(party_type=p,category=k,residual_debit=money(v[0]),
+        residual_credit=money(v[1]),line_count=v[2]) for (p,k),v in totals.items()]
+    dates=[dict(direction=d,due_date=day,category=k,residual_amount=money(v[0]),
+        line_count=v[1]) for (d,day,k),v in sorted(schedule.items())]
+    dated=('overdue','due_today','future_due')
+    for p,d,side in (('customer','incoming',0),('supplier','outgoing',1)):
+        if (sum(v[0] for (direction,_,_),v in schedule.items() if direction==d)!=
+            sum(totals[p,k][side] for k in dated)
+            or any(totals[p,k][1-side] for k in dated)
+            or sum(v[1] for (direction,_,_),v in schedule.items() if direction==d)!=
+                sum(totals[p,k][2] for k in dated)):
+            raise ValueError('Dated exposure conservation failed')
+    if sum(v[2] for v in totals.values())!=len(report['lines']) or any(
+            sum(v[i] for v in totals.values())!=sum(cents(r['residual']) for r in report['lines']
+                if cents(r['debit' if i==0 else 'credit'])>0) for i in (0,1)):
+        raise ValueError('Gross exposure conservation failed')
+    return dict(scope='normalized_trade_maturities_recipe',company_id=a['company_id'],
+        fiscal_year_id=a['fiscal_year_id'],as_of=a['as_of'],currency='MAD',
+        source_aging_coverage_complete=report['coverage_complete'],lines=lines,
+        summary=summary,dated_maturities=dates,source_residuals_conserved=True,
+        source_book_balance_reconciled=True,commercial_coverage_certified=False,
+        payment_dates_predicted=False,cash_flows_generated=False,
+        advances_netted=False,recipe_only=True,production_authorized=False)
+
+
 @contextmanager
 def restricted_connection(env=None):
     target=base.target_url(env)
@@ -202,10 +261,12 @@ def execute_one(conn,a):
     return check_aging(a,r) if a['action']=='aging' else check_receipt(a,r)
 
 
-def execute(raw,env=None):
+def execute(raw,env=None,*,include_cash_exposure=False):
     a=parse(raw)
+    if include_cash_exposure and a['action']!='aging':raise ValueError('Cash exposure requires aging')
     with restricted_connection(env) as conn:
-        return execute_one(conn,a)
+        r=execute_one(conn,a)
+        return dict(aging=r,cash_exposure=cash_exposure(a,r)) if include_cash_exposure else r
 
 
 def verify_decision_transition(before,after,decisions):
@@ -293,12 +354,13 @@ def execute_batch(raw,env=None,*,verify_aging=False):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);p.add_argument('--batch',action='store_true',help='Atomic homogeneous synthetic matching operations');p.add_argument('--verify-aging',action='store_true',help='Check allocation transitions on a homogeneous decision batch with one effective date');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);p.add_argument('--batch',action='store_true',help='Atomic homogeneous synthetic matching operations');p.add_argument('--verify-aging',action='store_true',help='Check allocation transitions on a homogeneous decision batch with one effective date');p.add_argument('--cash-exposure',action='store_true',help='Add dated maturities to an aging report without creating cash flows');a=p.parse_args()
+    if a.cash_exposure and a.batch:p.error('--cash-exposure requires a single aging request')
     if a.verify_aging and not a.batch:p.error('--verify-aging requires --batch')
     try:
         if not a.input.is_file() or a.input.stat().st_size>(MAX_BATCH_BYTES if a.batch else 4096):raise ValueError('Invalid recipe input')
         load_project_env(ROOT/'.env');raw=a.input.read_text(encoding='utf-8')
-        r=execute_batch(raw,verify_aging=a.verify_aging) if a.batch else execute(raw)
+        r=execute_batch(raw,verify_aging=a.verify_aging) if a.batch else execute(raw,include_cash_exposure=a.cash_exposure)
         print(json.dumps({'recipe_only':True,'production_authorized':False,'result':r},ensure_ascii=False));return 0
     except Exception:
         print(json.dumps({'status':'blocked_or_failed','production_authorized':False,'instruction':'Inspect matching request before retry; no automatic retry'}));return 2
