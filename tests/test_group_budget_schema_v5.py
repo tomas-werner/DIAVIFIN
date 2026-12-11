@@ -25,6 +25,7 @@ from backend.restore_copy import verify
 from backend.archive_key import init_key
 from backend.encrypted_backup import provision
 from backend.pg_recipe_url import recipe_url
+from backend.schema_guard import bootstrap
 from tests.test_pilot_transfer_rc14 import sqlite_target
 
 def refuse(fn,kind=ValueError):
@@ -73,6 +74,25 @@ def permission_check(engine,table):
                 finally:sp.rollback()
         finally:tx.rollback()
 
+def reopen(engine):
+    # Drop pooled connections before re-reading the on-disk candidate. This
+    # is a restart/reconnect preflight, not activation of backend.server.
+    engine.dispose()
+    with engine.connect() as conn:
+        if conn.dialect.name=='postgresql':
+            with conn.begin():
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                return s.verify_existing_candidate(conn)
+        conn.exec_driver_sql('PRAGMA query_only=ON')
+        try:
+            conn.exec_driver_sql('BEGIN')
+            return s.verify_existing_candidate(conn)
+        finally:
+            conn.rollback()
+            conn.exec_driver_sql('PRAGMA query_only=OFF')
+            conn.rollback()
+
+
 def main(postgres=False):
     with tempfile.TemporaryDirectory() as td:
         root=Path(td);scratch=root/'scratch';repo=root/'repo'
@@ -111,6 +131,12 @@ def main(postgres=False):
                     assert two['previous_digest']==one['receipt_digest']
                     assert h.verify_audit(conn,table,scope)==2
                     refuse(lambda:h.append_audited(conn,table,assumptions,r2,'stale',0,r2['digest'],'actor'),HTTPException)
+                # A legacy restart cannot silently adopt the candidate.
+                refuse(lambda:bootstrap(engine,c.meta),RuntimeError)
+                with engine.connect() as conn:
+                    refuse(lambda:s.verify_existing_candidate(conn))
+                assert reopen(engine)==dict(tables_verified=20,group_budget_versions_verified=2,
+                    production_authorized=False,operational_activation=False)
                 if postgres:permission_check(engine,table)
                 snap=scratch/'snapshot.sqlite3';archive=repo/'snapshot.dfb';restored=scratch/'restored.sqlite3'
                 with engine.connect() as conn:
@@ -125,6 +151,14 @@ def main(postgres=False):
                     assert copy_into(src,target,metadata=candidate)['tables']==result['tables']
                     refuse(lambda:copy_into(src,target,metadata=candidate))
                 parity(restored,scratch/'copy.sqlite3',metadata=candidate)
+                assert reopen(target)['group_budget_versions_verified']==2
+                # The actual copied candidate must refuse legacy bootstrap,
+                # including when the history table is missing but markers remain.
+                refuse(lambda:bootstrap(target,c.meta),RuntimeError)
+                with target.begin() as conn:
+                    conn.exec_driver_sql('DROP TABLE pilot_group_budget_snapshots')
+                refuse(lambda:bootstrap(target,c.meta),RuntimeError)
+                refuse(lambda:reopen(target))
                 with engine.connect() as conn:
                     assert fingerprint(conn,table)==original
                     assert conn.execute(select(c.sessions.c.digest)).scalar_one()=='f'*64
@@ -140,7 +174,16 @@ def main(postgres=False):
                             conn.execute(sql);refuse(lambda:verify(conn))
                         finally:conn.rollback()
                     assert verify(conn)['group_budget_versions_verified']==2
-                print('PASS candidate 19-to-20 migration, audited history, encrypted roundtrip, missing/altered receipt rejection; dialect='+engine.dialect.name)
+                # A deleted head is not a valid restart, even though its table
+                # and the remaining row still match the physical schema.
+                with engine.begin() as conn:
+                    saved=dict(conn.execute(select(table).where(table.c.version_no==2)).mappings().one())
+                    conn.execute(delete(table).where(table.c.version_no==2))
+                try:refuse(lambda:reopen(engine))
+                finally:
+                    with engine.begin() as conn:conn.execute(insert(table).values(**saved))
+                assert reopen(engine)['group_budget_versions_verified']==2
+                print('PASS candidate 19-to-20 migration, read-only restart preflight, legacy startup refusal, encrypted roundtrip and missing/altered receipt rejection; dialect='+engine.dialect.name)
             finally:
                 if target is not None:target.dispose()
                 if engine is not None:engine.dispose()

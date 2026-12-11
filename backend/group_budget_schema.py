@@ -61,3 +61,48 @@ def migrate_candidate(conn):
     if fingerprint(conn,candidate.tables[h.TABLE])[0]!=0:
         raise ValueError('Candidate history is not empty')
     return candidate
+
+
+def verify_existing_candidate(conn):
+    """Read-only preflight of a pre-existing, isolated 20-table candidate.
+
+    The caller must supply a stable read snapshot. Never create missing
+    tables or alter grants, and never register the runtime metadata.
+    """
+    import os
+    import re
+    from sqlalchemy import select, text
+    from .pilot_transfer import exact_schema
+    if not conn.in_transaction():
+        raise ValueError('Read transaction required')
+    if conn.dialect.name=='postgresql':
+        u=conn.engine.url
+        if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1'
+                or u.host not in ('127.0.0.1','localhost','::1')
+                or not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}',u.database or '')):
+            raise ValueError('Disposable local PostgreSQL required')
+        db,version,encoding,readonly,isolation,namespace=conn.execute(text(
+            "SELECT current_database(),current_setting('server_version_num')::int,"
+            "current_setting('server_encoding'),current_setting('transaction_read_only'),"
+            "current_setting('transaction_isolation'),current_schema()")).one()
+        if (db!=u.database or not 160000<=version<170000 or encoding!='UTF8'
+                or readonly!='on' or isolation not in ('repeatable read','serializable')
+                or namespace!='public'):
+            raise ValueError('Read-only PostgreSQL 16 snapshot required')
+    elif conn.dialect.name=='sqlite':
+        if (not conn.connection.driver_connection.in_transaction
+                or not conn.exec_driver_sql('PRAGMA foreign_keys').scalar_one()
+                or not conn.exec_driver_sql('PRAGMA query_only').scalar_one()):
+            raise ValueError('Explicit read-only SQLite snapshot required')
+    else:
+        raise ValueError('Unsupported dialect')
+    candidate=candidate_metadata()
+    exact_schema(conn,metadata=candidate)
+    table=candidate.tables[h.TABLE]
+    markers=conn.execute(select(c.actions.c.target,c.actions.c.actor_id).where(
+        c.actions.c.action==h.AUDIT_ACTION)).mappings().all()
+    with conn.execute(select(table).order_by(table.c.scope_key,table.c.version_no)
+            .execution_options(stream_results=True,max_row_buffer=1)).mappings() as rows:
+        count=h.verify_inventory(rows,markers)
+    return dict(tables_verified=20,group_budget_versions_verified=count,
+                production_authorized=False,operational_activation=False)

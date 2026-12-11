@@ -150,6 +150,13 @@ def bootstrap(engine,metadata):
         if 'pilot_workflow_policies' not in present and 'pilot_admin_events' in present:
             if conn.execute(text("SELECT count(*) FROM pilot_admin_events WHERE action='workflow_policy_set'")).scalar_one():
                 raise RuntimeError('Workflow policy table missing; restore verified backup.')
+        # Do not let the 19-table runtime open a migrated group history,
+        # or a database from which that history has disappeared. The candidate
+        # must be verified and opened explicitly; legacy bootstrap cannot repair it.
+        if 'pilot_group_budget_snapshots' not in metadata.tables:
+            if 'pilot_group_budget_snapshots' in present or ('pilot_admin_events' in present and conn.execute(text(
+                    "SELECT count(*) FROM pilot_admin_events WHERE action='group_budget_snapshot_created'")).scalar_one()):
+                raise RuntimeError('Group budget history requires an explicit verified candidate; no legacy bootstrap.')
         # SQLite retains backward-compatible additive bootstrap for earlier pilots.
         check_schema(conn,metadata,allow_missing_tables=True)
         metadata.create_all(conn)
