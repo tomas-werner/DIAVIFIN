@@ -1,0 +1,33 @@
+"""Offline form inventory regression; no production authorization."""
+import json
+import sys
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+from tools import v5_form_readiness as m
+
+
+def main():
+    r=m.build();s=r['summary']
+    assert (s['forms'],s['fields'],s['families'])==(115,1645,20)
+    assert (s['declared_relation_fields'],s['relation_fields_without_static_fk'])==(308,1)
+    assert s['polymorphic_reference_review']==1
+    assert (s['historical_missing_forms'],s['historical_missing_fields'],s['historical_metadata_divergences'])==(8,52,2)
+    assert s['historical_explicit_service_forms']==25
+    assert s['dedicated_windows']==42
+    assert s['declared_window_routes']<=s['dedicated_windows']
+    assert s['pilot_grid_create_forms']<=6 and s['pilot_grid_edit_forms']<=6
+    assert not r['production_authorized'] and not r['physical_postgresql_verified'] and not r['runtime_verified']
+    assert s['runtime_verified_forms']==0
+    forms={x['form_code']:x for x in r['forms']}
+    review=next(x for x in forms['workflow.review_event']['fields'] if x['field_key']=='record_id')
+    assert review['relation_state']=='polymorphic_reference_review' and not review['foreign_keys']
+    assert 'verify_reference_integrity_and_scope' in forms['workflow.review_event']['remaining_checks']
+    assert all(not x['runtime_verified'] and 'runtime_recipe' in x['remaining_checks'] for x in forms.values())
+    assert all(not x['runtime_verified'] for f in forms.values() for x in f['fields'])
+    assert sum(x['fields'] for x in r['families'])==1645
+    assert sum(x['forms'] for x in r['families'])==115
+    assert json.dumps(r,sort_keys=True)==json.dumps(m.build(),sort_keys=True)
+    print('PASS 115 forms / 1645 fields, static foreign keys and scope, explicit navigation, bounded historical contracts; no runtime certification')
+
+
+if __name__=='__main__':main()

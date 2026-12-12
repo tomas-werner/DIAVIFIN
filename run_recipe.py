@@ -59,6 +59,7 @@ PY.extend(['test_v5_rc02_audit.py','test_v5_financial_view.py'])
 UI.append('smoke_v5_financial_view.py')
 # RC02.2: field-level normalized form contract and evidence import.
 PY.append('test_v5_form_contract.py')
+PY.append('test_v5_form_readiness.py')
 # RC02.3--RC06.5: cumulative neutral tests must actually run in CI.
 # Physical variants remain separately gated by the PostgreSQL orchestrator.
 V5_PY=[
