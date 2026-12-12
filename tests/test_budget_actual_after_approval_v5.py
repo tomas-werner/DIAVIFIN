@@ -23,7 +23,7 @@ FEB = RAW + ('\n6121000000\t150227\tBQ\tS002\tSynthetic purchase\t\t20\t\t80\n'
              '5141000000\t150227\tBQ\tS002\tSynthetic payment\t\t\t20\t920').encode('ascii')
 
 
-def main(browser_check=None):
+def main(browser_check=None, incremental_check=False):
     with tempfile.TemporaryDirectory() as td:
         pg=os.getenv('DIAVIFIN_TEST_DATABASE_URL')
         if pg:
@@ -31,7 +31,7 @@ def main(browser_check=None):
             from backend.pg_recipe_url import recipe_url
             u=recipe_url(pg)
             if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1' or
-                u.host!='127.0.0.1' or u.database!='diavifin_test_actual_allocation'):
+                u.host!='127.0.0.1' or u.database!=('diavifin_test_sage_incremental' if incremental_check else 'diavifin_test_actual_allocation')):
                 raise RuntimeError('Dedicated disposable loopback PostgreSQL database required.')
             probe=create_engine(u)
             try:
@@ -144,8 +144,26 @@ def main(browser_check=None):
         # Re-exported cumulative file: old source proof and complete groups.
         before=current();dr=delta()
         check('increment_unchanged_two_new_one',dr['counts']==dict(unchanged=2,changed=0,removed=0,late=0,new=1))
-        check('increment_exact_new_amount',dr['new_debit']=='20.0000' and dr['new_credit']=='20.0000' and dr['additive_candidate'] and not dr['can_commit'])
+        check('increment_exact_new_amount',dr['new_debit']=='20.0000' and dr['new_credit']=='20.0000' and dr['additive_candidate'] and dr['can_commit'])
         check('increment_preview_read_only',current()==before and delta()==dr)
+        if incremental_check:
+            def commit_delta(digest,who=e,revision=None,confirm=True):
+                return who.post(url+'/sage-intake/incremental-commit',headers=H,files={'previous':('old.txt',RAW,'text/plain'),'current':('new.txt',FEB,'text/plain')},data=dict(parent_batch_id=imp['batch_id'],period_id='ytd',revision=rev() if revision is None else revision,preview_digest=digest,encoding='utf8',opening_code='RAN',confirm_groups=str(confirm).lower(),confirm_coverage='true',confirm_opening='true'))
+            check('increment_wrong_digest_atomic',commit_delta('0'*64).status_code==409 and current()==before)
+            check('increment_viewer_cannot_commit',commit_delta(dr['digest'],who=v).status_code==403 and current()==before)
+            check('increment_requires_attestation',commit_delta(dr['digest'],confirm=False).status_code==422 and current()==before)
+            saved_delta=commit_delta(dr['digest']);saved_delta.raise_for_status();out=saved_delta.json()
+            check('increment_only_new_drafts',out['journal_entries']==1 and out['journal_lines']==2 and out['inherited_entries']==2 and not out['official_posting'])
+            newstate=current();entries=newstate['state']['rows']['accounting.journal_entry'];new_entry=next(x for x in entries if x['values']['piece_reference']=='S002')
+            check('increment_monthly_period',new_entry['values']['period_id']=='feb' and new_entry['status']=='draft')
+            check('increment_previous_entries_frozen',all(x in entries for x in before['state']['rows']['accounting.journal_entry']))
+            check('increment_budget_frozen',frozen()==original and receipt()==proof)
+            check('increment_replay_refused',commit_delta(dr['digest'],revision=before['revision']).status_code==409 and current()==newstate)
+            check('increment_cumulative_receipt',v.get(url+'/sage-intake/receipts/'+out['batch_id']).json()['matches_original'])
+            approve(new_entry['id']);check('increment_posted_only_after_approval',any(x['actual']=='20.0000' for x in report(period='feb')['rows'] if x['actual'] is not None) or any(Decimal(x['actual'])==20 for x in report(period='feb')['rows'] if x['actual'] is not None))
+            print('PASS incremental commit: draft, immutable history, replay refusal, approved actual')
+            c._engine.dispose();c._engine=None
+            return
         if browser_check is not None:
             browser_check(e,v,url,wid,imp,dr)
             check('increment_browser_read_only',current()==before)

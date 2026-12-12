@@ -1,14 +1,12 @@
-"""Read-only delta and analytical allocation proposals.
-
-No new source receipt, posting, approval or persistent allocation is created.
-The existing Sage and accounting write guards are intentionally unchanged.
+"""Controlled cumulative Sage preview and draft-only incremental intake.
+Analytical allocation proposals remain read-only in this module.
 """
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from decimal import Decimal
 from hashlib import sha256
 import json
 import re
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile, Request
 from fastapi.responses import Response
 from pydantic import Field
 from . import collaboration as c, accounting_ledger as l, sage_intake as s
@@ -53,7 +51,7 @@ def valid_source_groups(rows):
 
 
 def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
-                    period_id, encoding, opening_code, confirmed_groups=False):
+                    period_id, encoding, opening_code, confirmed_groups=False, *, internal=False):
     rec = c.record_map(state)
     batch = l.row('imports.batch', rec, parent_id, company)
     m = s.receipt(batch)
@@ -84,8 +82,9 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
     old, new = groups(old_rows), groups(new_rows)
     # Match the sealed receipt to the exact original grouping and verify that
     # none of its entries has been retired or lost. No inference from amounts.
-    manifest = {(x['date'], x['journal'], x['piece']): x for x in m['journal_manifest']}
-    if len(manifest) != len(m['journal_manifest']) or set(manifest) != set(old):
+    combined = s.cumulative_manifest(m)
+    manifest = {(x['date'], x['journal'], x['piece']): x for x in combined}
+    if len(manifest) != len(combined) or set(manifest) != set(old):
         l.fail('Couverture des groupes du recu initial divergente.')
     for k, item in manifest.items():
         e = l.row(l.ENTRY, rec, item['entry_id'], company, batch['year'])
@@ -101,6 +100,8 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
     late = {k for k in added if k[0] <= m['period_end']}
     forward = added - late
     blockers = []
+    if any(code=='imports.batch' and not r.get('deleted') and (receipt:=s.receipt(r)) and receipt.get('incremental_parent_id')==parent_id for code,r in rec.values()):
+        blockers.append('PARENT_ALREADY_EXTENDED')
     if changed: blockers.append('CHANGED_GROUPS')
     if removed: blockers.append('REMOVED_GROUPS')
     if late: blockers.append('LATE_GROUPS')
@@ -124,11 +125,17 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
         if not isinstance(dt, str) or m['period_start'] <= dt <= new_summary['period_end']:
             overlapping.append(e['id'])
     if overlapping: blockers.append('UNRECONCILED_EXISTING_ENTRIES')
-    closed = []
+    closed = []; period_by_group={}
+    from calendar import monthrange
     for k in sorted(forward):
         day = s.iso(k[0]); periods = [p for code, p in rec.values() if code == l.PERIOD and l.active(p) and p.get('company') == company and p.get('year') == batch['year'] and l.val(p,'period_type') == 'month' and s.iso(l.val(p,'start_date')) <= day <= s.iso(l.val(p,'end_date'))]
         if len(periods) != 1 or any(l.truth(l.val(p,'closed')) for code,p in rec.values() if code == l.PERIOD and l.active(p) and p.get('company') == company and p.get('year') == batch['year'] and s.iso(l.val(p,'start_date')) <= day <= s.iso(l.val(p,'end_date'))):
             closed.append(k)
+        else:
+            p=periods[0];start=s.iso(l.val(p,'start_date'));end=s.iso(l.val(p,'end_date'))
+            if start.day!=1 or end.year!=start.year or end.month!=start.month or end.day!=monthrange(start.year,start.month)[1]:
+                closed.append(k)
+            else:period_by_group[k]=p['id']
     if closed: blockers.append('PERIOD_UNAVAILABLE')
     if not forward: blockers.append('NO_NEW_GROUPS')
     def items(keys, source):
@@ -146,8 +153,10 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
                new_credit=s.dec(sum(x['credit'] for k in forward for x in new[k])),
                overlapping_entry_ids=sorted(overlapping), blockers=blockers,
                additive_candidate=not blockers, group_identity_certified=False,
-               can_commit=False, production_authorized=False)
+               can_commit=not blockers, production_authorized=False)
     out['digest'] = digest(out)
+    if internal:
+        return out, new_summary, balances, distribution, old, new, manifest, forward, period_by_group
     return out
 
 
@@ -164,6 +173,64 @@ def incremental_preview(wid:str, response:Response, previous:UploadFile=File(...
         out=compare_exports(json.loads(space['state']),revision,space['company_id'],parent_batch_id,old,new,period_id,encoding,opening_code,confirm_groups)
         response.headers['Cache-Control']='no-store'
         return out
+
+
+
+def remap_inherited(old,new,manifest):
+    """Match exact economic tuples including multiplicity; never by amount alone."""
+    def key(r):
+        return tuple(r[k] for k in ('account_code','label','matching_code','debit','credit'))
+    out=[]
+    for group,item in sorted(manifest.items()):
+        prior={r['source_line']:r for r in old[group]}
+        queues=defaultdict(deque)
+        for r in new[group]:queues[key(r)].append(r['source_line'])
+        positions=[]
+        for n in item['source_lines']:
+            q=queues[key(prior[n])]
+            if not q:l.fail('Correspondance des lignes héritées impossible.',409)
+            positions.append(q.popleft())
+        if any(queues.values()):l.fail('Correspondance des lignes héritées incomplète.',409)
+        out.append({**item,'source_lines':positions})
+    return out
+
+
+@router.post('/workspaces/{wid}/sage-intake/incremental-commit', dependencies=[Depends(c.write_guard)])
+def incremental_commit(wid:str, request:Request, response:Response,
+                       previous:UploadFile=File(...), current:UploadFile=File(...),
+                       parent_batch_id:str=Form(...,max_length=128), period_id:str=Form(...,max_length=128),
+                       revision:int=Form(...,ge=0), preview_digest:str=Form(...,min_length=64,max_length=64),
+                       encoding:str=Form('cp850'), opening_code:str=Form('RAN'),
+                       confirm_groups:bool=Form(False), confirm_coverage:bool=Form(False),
+                       confirm_opening:bool=Form(False), user=Depends(c.require_user)):
+    if not (confirm_groups and confirm_coverage and confirm_opening):
+        l.fail('Confirmer les groupes, la couverture et les reports à nouveau.')
+    old_raw=previous.file.read(s.MAX_BYTES+1);new_raw=current.file.read(s.MAX_BYTES+1)
+    if len(old_raw)>s.MAX_BYTES or len(new_raw)>s.MAX_BYTES:l.fail('Fichier trop volumineux.',413)
+    with c.engine().begin() as conn:
+        space,role=c.lock_workspace(conn,wid,user)
+        c.lock_accounts(conn,user['id']);c.live_session(conn,request,user)
+        s.permissions(conn,wid,user,role)
+        if revision!=space['revision']:l.fail('Révision modifiée : refaire la comparaison.',409)
+        c.ensure_record_index(conn,space)
+        state=json.loads(space['state'])
+        report,summary,balances,distribution,old,new,manifest,forward,periods=compare_exports(
+            state,revision,space['company_id'],parent_batch_id,old_raw,new_raw,
+            period_id,encoding,opening_code,confirm_groups,internal=True)
+        if report['digest']!=preview_digest:l.fail('Comparaison modifiée : refaire la prévisualisation.',409)
+        if not report['can_commit']:l.fail('Import incrémental bloqué : '+', '.join(report['blockers']),409)
+        inherited=remap_inherited(old,new,manifest)
+        sid,bid=s.make_rows(state,summary,balances,False,True)
+        entries=dist.materialize(state,summary,distribution,{k:new[k] for k in forward},bid,period_by_group=periods)
+        batch=c.record_map(state)[bid][1];m=s.receipt(batch)
+        m.update(incremental_parent_id=parent_batch_id,inherited_manifest=inherited,journal_manifest=entries)
+        batch['values']['mapping']=c.dumps(m)
+        result=c.commit_workspace(conn,space,role,user,state,server_sage_batch_id=bid,
+            ledger_operation=(frozenset(x['entry_id'] for x in entries),'sage_import'))
+        response.headers['Cache-Control']='no-store'
+        return dict(batch_id=bid,snapshot_id=sid,revision=result['revision'],parent_batch_id=parent_batch_id,
+            inherited_entries=len(inherited),journal_entries=len(entries),journal_lines=sum(len(x['line_ids']) for x in entries),
+            status='draft',official_posting=False,production_authorized=False)
 
 
 class Split(l.StrictModel):

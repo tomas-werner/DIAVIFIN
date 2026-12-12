@@ -103,7 +103,7 @@ def plan(state, summary, balance, source):
     return {'eligible':bool(groups) and not issues, 'issues':issues,'entries':len(groups),'lines':len(source),'missing_journals':sorted(missing),'journal_types':missing,'recovery_batch_id':recovery,'provisional_classes':provisional_classes}, groups
 
 
-def materialize(state, summary, distribution, groups, batch_id):
+def materialize(state, summary, distribution, groups, batch_id, *, period_by_group=None):
     from .sage_intake import active, new_row, dec
     cid=active(state,'core.company')[0]['id']; y=summary['year_id']; p=summary['period_id']
     journals={r['values']['code']:r['id'] for r in active(state,ledger.JOURNAL) if isinstance(r['values'].get('code'),str)}
@@ -118,7 +118,8 @@ def materialize(state, summary, distribution, groups, batch_id):
     accounts={r['values']['code']:r['id'] for r in active(state,ledger.ACCOUNT) if isinstance(r['values'].get('code'),str)}
     rec=c.record_map(state); manifests=[]
     for i,((day,j,piece),lines) in enumerate(sorted(groups.items()),1):
-        body=ledger.EntryInput(revision=summary['workspace_revision'],year_id=y,period_id=p,journal_id=journals[j],accounting_date=day,
+        entry_period=p if period_by_group is None else period_by_group[(day,j,piece)]
+        body=ledger.EntryInput(revision=summary['workspace_revision'],year_id=y,period_id=entry_period,journal_id=journals[j],accounting_date=day,
             piece_reference=piece,entry_number=f'SAGE-{summary["sha256"][:16]}-{i:05d}',label=lines[0]['label'],
             lines=[ledger.EntryLine(account_id=accounts[x['account_code']],label=x['label'],debit=dec(x['debit']),credit=dec(x['credit']),matching_code=x['matching_code']) for x in lines])
         entry=ledger.build_entry(state,rec,cid,body);entry['values']['source_type']='import'
@@ -126,4 +127,5 @@ def materialize(state, summary, distribution, groups, batch_id):
         children=state['rows'][ledger.LINE][-len(lines):]
         for row in children:row['values']['source_type']='import'
         manifests.append({'entry_id':entry['id'],'line_ids':[r['id'] for r in children],'source_lines':[x['source_line'] for x in lines],'date':day,'journal':j,'piece':piece,'integrity_sha256':journal_digest(entry,children)})
+        if period_by_group is not None:manifests[-1]['period_id']=entry_period
     return manifests

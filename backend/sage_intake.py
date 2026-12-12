@@ -133,44 +133,134 @@ def receipt(row):
         return m if isinstance(m,dict) and m.get('engine')==MARKER else None
     except (ValueError,TypeError,KeyError):return None
 
-def verify_journal_receipts(records):
-    """Verify the links across batch, journal and lines (including retired drafts).
-    Original balance receipts are not altered; journal lifecycle may advance.
+def cumulative_manifest(m):
+    """The owned manifest never changes. Inherited groups point to earlier entries,
+    with their source positions in this cumulative export (not the older file).
     """
+    own=m.get('journal_manifest',[])
+    inherited=m.get('inherited_manifest',[])
+    if not isinstance(own,list) or not isinstance(inherited,list):
+        fail('Manifestes Sage invalides.')
+    items=inherited+own
+    keys=[(x['date'],x['journal'],x['piece']) for x in items]
+    ids=[x['entry_id'] for x in items]
+    if len(keys)!=len(set(keys)) or len(ids)!=len(set(ids)):
+        fail('Groupes Sage cumulatifs dupliqués.')
+    return items
+
+
+def verify_journal_receipts(records):
+    """Verify ownership once and reconcile every cumulative receipt to the journal.
+    Inherited entries retain their original batch, period and integrity digest.
+    """
+    try:
+        _verify_journal_receipts(records)
+    except (KeyError,TypeError,ValueError,AttributeError,ArithmeticError):
+        fail('Manifeste ou relations du journal Sage incohérents.')
+
+
+def _verify_journal_receipts(records):
     from .accounting_ledger import ENTRY, LINE, managed
     from .sage_distribution import journal_digest
     children=defaultdict(list)
     for lid,(code,line) in records.items():
-        if code==LINE and isinstance(line['values'].get('entry_id'),str):children[line['values']['entry_id']].append((lid,line))
+        if code==LINE and isinstance(line['values'].get('entry_id'),str):
+            children[line['values']['entry_id']].append((lid,line))
     marked=set()
+    successors=set()
     for bid,(code,batch) in records.items():
         m=receipt(batch) if code=='imports.batch' else None
-        if not m or 'journal_manifest' not in m:continue
-        if batch.get('deleted') or not isinstance(m['journal_manifest'],list) or not m['journal_manifest']:fail('Reçu de journal Sage incohérent.')
-        seen=[]; amounts=defaultdict(lambda:[Decimal(0)]*4)
-        if m.get('parent_batch_id'):
-            p=records.get(m['parent_batch_id']);prior=receipt(p[1]) if p and p[0]=='imports.batch' else None
-            if not prior or prior.get('journal_manifest') or any(prior.get(k)!=m.get(k) for k in ('snapshot_id','sha256','lines_manifest','period_id')):fail('Reprise Sage sans reçu de balance initiale correspondant.')
-        for item in m['journal_manifest']:
+        if not m:continue
+        parent_id=m.get('incremental_parent_id')
+        if ('incremental_parent_id' in m or 'inherited_manifest' in m) and (not parent_id or not m.get('journal_manifest')):
+            fail('Reçu incrémental incomplet.')
+        if 'journal_manifest' not in m:continue
+        if batch.get('deleted') or not isinstance(m['journal_manifest'],list) or not m['journal_manifest']:
+            fail('Reçu de journal Sage incohérent.')
+        combined=cumulative_manifest(m)
+        if parent_id:
+            if parent_id in successors or m.get('parent_batch_id'):
+                fail('Chaîne Sage incrémentale non linéaire.')
+            successors.add(parent_id)
+            pair=records.get(parent_id)
+            prior=receipt(pair[1]) if pair and pair[0]=='imports.batch' and not pair[1].get('deleted') else None
+            if (not prior or not prior.get('journal_manifest') or pair[1]['company']!=batch['company'] or pair[1]['year']!=batch['year']
+                or any(prior.get(k)!=m.get(k) for k in ('period_start','currency','encoding','opening_code'))
+                or not iso(prior['period_end'])<iso(m['period_end'])):
+                fail('Parent ou couverture du reçu incrémental incohérents.')
+            old={x['entry_id']:x for x in cumulative_manifest(prior)}
+            inherited=m['inherited_manifest']
+            if {x['entry_id'] for x in inherited}!=set(old):
+                fail('Inventaire des groupes hérités incohérent.')
+            for item in inherited:
+                original=old[item['entry_id']]
+                if ({k:v for k,v in item.items() if k!='source_lines'}!={k:v for k,v in original.items() if k!='source_lines'}
+                    or len(item['source_lines'])!=len(original['source_lines'])):
+                    fail('Identité ou empreinte du groupe hérité modifiée.')
+        elif m.get('parent_batch_id'):
+            p=records.get(m['parent_batch_id'])
+            prior=receipt(p[1]) if p and p[0]=='imports.batch' else None
+            if not prior or prior.get('journal_manifest') or any(prior.get(k)!=m.get(k) for k in ('snapshot_id','sha256','lines_manifest','period_id')):
+                fail('Reprise Sage sans reçu de balance initiale correspondant.')
+        own={x['entry_id'] for x in m['journal_manifest']}
+        seen=[];amounts=defaultdict(lambda:[Decimal(0)]*4)
+        account_positions=defaultdict(list)
+        for item in combined:
             eid=item['entry_id'];pair=records.get(eid)
-            if not pair or pair[0]!=ENTRY or eid in marked:fail('Écriture Sage absente ou dupliquée dans les reçus.')
+            owned=eid in own
+            if not pair or pair[0]!=ENTRY or (owned and eid in marked):
+                fail('Écriture Sage absente ou dupliquée dans les reçus.')
             e=pair[1];v=e['values'];ids=item['line_ids'];src=item['source_lines'];ls=children[eid]
-            if (not managed(e) or e['company']!=batch['company'] or e['year']!=batch['year'] or v.get('source_type')!='import' or v.get('period_id')!=m['period_id'] or v.get('piece_reference')!=item['piece'] or v.get('accounting_date')!=item['date'] or e.get('sage_source')!={'batch_id':bid,'sha256':m['sha256'],'source_lines':src} or len(ids)!=len(src) or len(ids)!=len(set(ids)) or set(ids)!={lid for lid,_ in ls}):fail('Relations du journal Sage incohérentes.')
-            if any(not managed(line) or line['company']!=e['company'] or line['year']!=e['year'] or line['values'].get('source_type')!='import' or line['status']!=e['status'] or bool(line.get('deleted'))!=bool(e.get('deleted')) for _,line in ls):fail('Lignes Sage hors contexte ou statut incohérent.')
+            if (not managed(e) or e['company']!=batch['company'] or e['year']!=batch['year']
+                or v.get('source_type')!='import' or v.get('piece_reference')!=item['piece'] or v.get('accounting_date')!=item['date']
+                or not isinstance(ids,list) or not isinstance(src,list) or any(type(n) is not int or n<1 for n in src)
+                or len(ids)!=len(src) or len(ids)!=len(set(ids)) or set(ids)!={lid for lid,_ in ls}):
+                fail('Relations du journal Sage incohérentes.')
+            if owned:
+                if e.get('sage_source')!={'batch_id':bid,'sha256':m['sha256'],'source_lines':src}:
+                    fail('Provenance du groupe Sage incohérente.')
+                if parent_id:
+                    period=records.get(item.get('period_id'))
+                    if (not period or period[0]!='core.period' or period[1].get('deleted') or period[1].get('company')!=batch['company']
+                        or period[1].get('year')!=batch['year'] or period[1]['values'].get('period_type')!='month'
+                        or v.get('period_id')!=item['period_id'] or not iso(prior['period_end'])<iso(item['date'])<=iso(m['period_end'])
+                        or not iso(period[1]['values']['start_date'])<=iso(item['date'])<=iso(period[1]['values']['end_date'])):
+                        fail('Période mensuelle du groupe incrémental incohérente.')
+                elif v.get('period_id')!=m['period_id']:
+                    fail('Période du journal Sage incohérente.')
+                marked.add(eid)
+            # Inherited group provenance is verified in its owning receipt.
+            if any(not managed(line) or line['company']!=e['company'] or line['year']!=e['year']
+                or line['values'].get('source_type')!='import' or line['status']!=e['status']
+                or bool(line.get('deleted'))!=bool(e.get('deleted')) for _,line in ls):
+                fail('Lignes Sage hors contexte ou statut incohérent.')
             journal=records.get(v['journal_id']);opening=item['journal'].upper()==m['opening_code']
-            if (not journal or journal[0]!='accounting.journal' or journal[1]['company']!=e['company'] or journal[1]['values'].get('code')!=item['journal'] or journal_digest(e,[line for _,line in ls])!=item.get('integrity_sha256')):fail('Empreinte ou journal source Sage incohérent.')
-            for _,line in ls:
-                a=line['values']['account_id'];n=amounts[a];i=0 if opening else 2
-                n[i]+=Decimal(line['values']['debit']);n[i+1]+=Decimal(line['values']['credit'])
-            seen.extend(src);marked.add(eid)
+            if (not journal or journal[0]!='accounting.journal' or journal[1]['company']!=e['company']
+                or journal[1]['values'].get('code')!=item['journal'] or journal_digest(e,[line for _,line in ls])!=item.get('integrity_sha256')):
+                fail('Empreinte ou journal source Sage incohérent.')
+            by_id=dict(ls)
+            for lid,n in zip(ids,src):
+                line=by_id[lid];aid=line['values']['account_id'];tot=amounts[aid];i=0 if opening else 2
+                tot[i]+=Decimal(line['values']['debit']);tot[i+1]+=Decimal(line['values']['credit'])
+                account_positions[aid].append(n)
+            seen.extend(src)
         expected=[n for x in m['lines_manifest'] for n in x['source_lines']]
-        if len(seen)!=len(set(seen)) or sorted(seen)!=sorted(expected):fail('Couverture des lignes source Sage incohérente.')
-        if set(amounts)!={x['account_id'] for x in m['lines_manifest']}:fail('Comptes de la balance et du journal Sage divergents.')
+        if len(seen)!=len(set(seen)) or sorted(seen)!=sorted(expected):
+            fail('Couverture des lignes source Sage incohérente.')
+        if set(amounts)!={x['account_id'] for x in m['lines_manifest']}:
+            fail('Comptes de la balance et du journal Sage divergents.')
+        if parent_id and (len(m['lines_manifest'])!=len(amounts) or len(seen)!=m['lines']):
+            fail('Inventaire de la balance cumulative incohérent.')
         for x in m['lines_manifest']:
-            od,oc,md,mc=amounts[x['account_id']];net=od-oc;ending=net+md-mc
+            aid=x['account_id']
+            if parent_id and sorted(account_positions[aid])!=sorted(x['source_lines']):
+                fail('Affectation des positions source aux comptes incohérente.')
+            od,oc,md,mc=amounts[aid];net=od-oc;ending=net+md-mc
             actual=(max(net,0),max(-net,0),md,mc,max(ending,0),max(-ending,0))
-            if actual!=tuple(Decimal(x[k]) for k in FIELDS):fail('Montants du journal Sage et de la balance source divergents.')
-    if marked!={rid for rid,(code,row) in records.items() if 'sage_source' in row}:fail('Provenance Sage sans reçu lié.')
+            if actual!=tuple(Decimal(x[k]) for k in FIELDS):
+                fail('Montants du journal Sage et de la balance source divergents.')
+    if marked!={rid for rid,(code,row) in records.items() if 'sage_source' in row}:
+        fail('Provenance Sage sans reçu lié.')
 
 
 def validate_receipts(previous,records,server_batch_id=None):
@@ -252,7 +342,7 @@ def options(wid:str,user=Depends(c.require_user)):
         history=[]
         for r in active(state,'imports.batch'):
             m=receipt(r)
-            if m:history.append({'id':r['id'],'snapshot_id':m['snapshot_id'],'sha256':m['sha256'],'lines':m['lines'],'period_end':m['period_end'],'first_date':m['first_date'],'last_date':m['last_date'],'journal_entries':len(m.get('journal_manifest',[])),'parent_batch_id':m.get('parent_batch_id')})
+            if m:history.append({'id':r['id'],'snapshot_id':m['snapshot_id'],'sha256':m['sha256'],'lines':m['lines'],'period_end':m['period_end'],'first_date':m['first_date'],'last_date':m['last_date'],'journal_entries':len(cumulative_manifest(m)),'new_journal_entries':len(m.get('journal_manifest',[])),'parent_batch_id':m.get('parent_batch_id'),'incremental_parent_id':m.get('incremental_parent_id')})
         return {'label':space['label'],'revision':space['revision'],'role':role,'periods':periods,'receipts':history}
 
 @router.post('/workspaces/{wid}/sage-intake/preview',dependencies=[Depends(c.write_guard)])
@@ -329,7 +419,7 @@ def get_receipt(wid:str,rid:str,user=Depends(c.require_user)):
             # A normally closed period is not necessarily altered, but cannot be verified by this open-period intake.
             changes.append({'record_id':m['period_id'],'reason':'period_context_unavailable_or_closed'})
         journal=[]
-        for entry in m.get('journal_manifest',[]):
+        for entry in cumulative_manifest(m):
             pair=records.get(entry['entry_id']);e=pair[1] if pair else None
             if not e or e.get('deleted'):changes.append({'record_id':entry['entry_id'],'reason':'journal_retired_or_absent'})
             journal.append({**entry,'status':e['status'] if e else 'absent','retired':bool(e and e.get('deleted'))})
