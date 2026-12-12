@@ -277,6 +277,48 @@ def main(browser_check=None, incremental_check=False):
         inv=request(v,'/analytic-budget/allocation-inventory',dict(revision=rev(),period_id='jan'))
         check('allocation_inventory_includes_cancelled_history',len(inv['receipts'])==2 and sum(z['cancelled'] for z in inv['receipts'])==1 and sum(z['status']=='approved' for z in inv['receipts'])==1)
 
+        # Separate, immutable withdrawal receipt; no modification to the source allocation.
+        from backend.actual_allocation_store import WITHDRAWAL_FORM
+        def withdraw(target,who=e,status=200,**changes):
+            body=dict(revision=rev(),record_id=target['id'],receipt_digest=target['receipt_digest'],reason='Synthetic allocation correction')
+            body.update(changes)
+            return request(who,'/analytic-budget/allocation-withdrawal-save',body,status)
+        old_allocation=saved2
+        before=current()
+        withdraw(old_allocation,who=v,status=403)
+        withdraw(old_allocation,who=o,status=404)
+        withdraw(old_allocation,status=409,receipt_digest='0'*64)
+        withdraw(old_allocation,status=409,revision=rev()-1)
+        withdraw(old_allocation,status=422,reason='  ')
+        check('withdrawal_invalid_requests_atomic',current()==before)
+        wd=withdraw(old_allocation)['receipt']
+        check('withdrawal_draft_keeps_approved_overlay',wd['status']=='draft' and overlay()['approved_receipts']==[old_allocation['id']] and load(old_allocation)==old_allocation)
+        before=current()
+        withdraw(old_allocation,status=409);store(status=409)
+        forged=copy.deepcopy(before);forged['state']['rows'][WITHDRAWAL_FORM][0]['values']['reason']='forged'
+        res=a.put(url,headers=H,json={'revision':forged['revision'],'state':forged['state']})
+        check('withdrawal_generic_edit_and_duplicate_refused',res.status_code==403 and current()==before)
+        wd=action(wd,'submit')['receipt'];wd=action(wd,'review',r)['receipt']
+        action(wd,'approve',r,status=403);action(wd,'approve',e,status=403)
+        check('withdrawal_review_keeps_overlay',overlay()['approved_receipts']==[old_allocation['id']])
+        wd=action(wd,'approve',d)['receipt']
+        dropped=overlay()
+        check('withdrawal_three_actors',wd['status']=='approved' and len({x['actor_id'] for x in wd['timeline']})==3)
+        check('withdrawal_excludes_only_analytic_overlay',dropped['approved_receipts']==[] and dropped['withdrawn_receipts']==[old_allocation['id']] and dropped['report']['rows']==report()['rows'])
+        check('withdrawal_preserves_all_original_sources',load(old_allocation)==old_allocation and journal_snapshot()==frozen_sources and receipt()==proof)
+        action(wd,'cancel',status=409)
+        # Re-allocate the same source, now exclusively to the second cost centre.
+        q=dict(with_splits(split('60','center2')),revision=rev())
+        p=ap(q)
+        saved2=store(dict(q,preview_digest=p['digest']))['receipt']
+        saved2=action(saved2,'submit')['receipt'];saved2=action(saved2,'review',r)['receipt'];saved2=action(saved2,'approve',d)['receipt']
+        rep=overlay();rows={x['cost_center_id']:x for x in rep['report']['rows']}
+        check('replacement_only_active_receipt',rep['approved_receipts']==[saved2['id']] and rep['withdrawn_receipts']==[old_allocation['id']] and rep['assigned_source_lines']==1)
+        check('replacement_exact_amounts_no_double_count',Decimal(rows['center']['proposed_actual'])==Decimal('120.01') and Decimal(rows['center2']['proposed_actual'])==Decimal('60') and rep['report']['before_debit']==rep['report']['after_debit']=='180.01')
+        inv=request(v,'/analytic-budget/allocation-inventory',dict(revision=rev(),period_id='jan'))
+        check('withdrawal_visible_in_inventory',any(x['id']==old_allocation['id'] and x['withdrawn'] for x in inv['receipts']) and inv['withdrawals'][0]==wd)
+        check('replacement_preserves_budget_journal',journal_snapshot()==frozen_sources and receipt()==proof)
+
         check('explicit_zero_distinct_from_absent',amount(selected(report(period='feb')),'budget')==0 and selected(report(period='feb'))['actual'] is None)
         # A later cumulative Sage file cannot be appended over an already covered period.
         res=source('preview');res.raise_for_status();dup=res.json()
@@ -315,6 +357,17 @@ def main(browser_check=None, incremental_check=False):
         approve(reversal['id'])
         overlay(status=409)
         check('allocation_stale_after_reversal_refused',load(saved2)==saved2 and receipt()==proof and amount(selected(report()),'actual')==Decimal('120.01'))
+        # The stale receipt can itself be withdrawn without reallocating a reversed line.
+        stale_wd=withdraw(saved2)['receipt']
+        stale_wd=action(stale_wd,'submit')['receipt'];stale_wd=action(stale_wd,'review',r)['receipt'];stale_wd=action(stale_wd,'approve',d)['receipt']
+        fixed=overlay()
+        check('stale_overlay_recovered_by_approved_withdrawal',fixed['approved_receipts']==[] and set(fixed['withdrawn_receipts'])=={old_allocation['id'],saved2['id']} and fixed['report']['rows']==report()['rows'])
+        ap(dict(aq,revision=rev()),status=422)
+        check('reversed_source_cannot_be_reallocated',receipt()==proof)
+        with c.engine().begin() as conn:
+            conn.execute(delete(c.record_events).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==stale_wd['id'],c.record_events.c.action=='create'))
+        overlay(status=503)
+        check('withdrawal_missing_audit_event_refused',True)
         with c.engine().begin() as conn:
             conn.execute(delete(c.record_events).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==saved2['id'],c.record_events.c.action=='create'))
         load(saved2,status=503)

@@ -644,8 +644,8 @@ def validate_record_scope(state, previous, records, company):
     forms[MARKET_DRAFT_FORM]={'code':MARKET_DRAFT_FORM,'company':True}
     from .budget_reconciliation_store import FORM as RECONCILIATION_FORM
     forms[RECONCILIATION_FORM]={'code':RECONCILIATION_FORM,'company':True}
-    from .actual_allocation_store import FORM as ACTUAL_ALLOCATION_FORM
-    forms[ACTUAL_ALLOCATION_FORM]={'code':ACTUAL_ALLOCATION_FORM,'company':True}
+    from .actual_allocation_store import FORMS as ACTUAL_ALLOCATION_FORMS
+    for form in ACTUAL_ALLOCATION_FORMS:forms[form]={'code':form,'company':True}
     from .project_forecast_store import FORM as FORECAST_FORM
     forms[FORECAST_FORM]={'code':FORECAST_FORM,'company':True}
     from .cash_forecast_store import FORM as CASH_FORECAST_FORM
