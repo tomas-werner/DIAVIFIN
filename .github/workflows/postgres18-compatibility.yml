@@ -7,6 +7,10 @@ on:
       - '.github/workflows/postgres18-compatibility.yml'
       - 'tools/recipe_postgres_rc301.py'
       - 'tools/cloud8_recipe.py'
+      - 'tests/test_reception_v4rc14.py'
+      - 'tests/test_postgres_orchestrator_rc301.py'
+      - 'tests/test_cloud8_recipe.py'
+      - '.github/workflows/final-reception.yml'
 permissions:
   contents: read
 jobs:

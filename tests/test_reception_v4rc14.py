@@ -28,8 +28,15 @@ listed=set(JS+PY+UI+PRIVATE_PY+PRIVATE_UI+['smoke_shared_browser.py'])|public_al
 actual={p.name for p in (Path(__file__).resolve().parents[1]/'tests').glob('test_*') if p.is_file()}
 assert public_alternatives<=actual, 'Missing public recipe test'
 assert 'test_patrimoine_v5rc01.py' in PY, 'Missing full-release historical-register test'
-postgres_only={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py','test_market_postgres_rc073.py','test_market_source_postgres_rc073.py','test_market_draft_store_postgres_v5.py'}
+postgres_only={'test_business_relations_postgres_rc262.py','test_cloud6_postgres.py','test_cloud_postgres_rc325a.py','test_integrity_concurrency_rc261.py','test_sage_security_rc25.py','test_market_postgres_rc073.py','test_market_source_postgres_rc073.py','test_market_draft_store_postgres_v5.py','test_normalized_budget_lock_concurrency_v5.py'}
 assert ('python','tests/test_market_source_postgres_rc073.py') in PROFILES['cloud-journal'][1]
+# Physical-only budget tests must remain scheduled, not merely exempted from local inventory.
+budget_steps=PROFILES['budget-unified'][1]
+lock_step=('psql','database/RC_V5_normalized_budget_lock_rehearsal.sql')
+race_step=('python','tests/test_normalized_budget_lock_concurrency_v5.py')
+assert budget_steps.count(lock_step)==budget_steps.count(race_step)==1
+assert budget_steps.index(lock_step)<budget_steps.index(race_step)
+assert 'test_normalized_budget_lock_concurrency_v5.py' not in listed
 assert 'python tests/test_market_postgres_rc073.py' in (Path(__file__).resolve().parents[1]/'.github/workflows/recipe.yml').read_text(encoding='utf-8')
 assert 'python tests/test_market_draft_store_postgres_v5.py' in (Path(__file__).resolve().parents[1]/'.github/workflows/recipe.yml').read_text(encoding='utf-8')
 assert set(V5_UNITTEST)<=set(PY)
