@@ -366,6 +366,40 @@ def main(browser_check=None, incremental_check=False):
                 check('allocation_projection_immutable',current()==before)
             finally:target.dispose()
 
+        normalized_url=os.getenv('DIAVIFIN_ALLOCATION_NORMALIZED_TEST_URL')
+        if normalized_url:
+            from sqlalchemy import create_engine, text
+            from sqlalchemy.engine import make_url
+            from backend import unified_projection, unified_read, normalized_allocation_links as links
+            target_url=make_url(normalized_url)
+            assert pg and target_url.drivername=='postgresql+psycopg' and target_url.host=='127.0.0.1' and target_url.database=='diavifin_test_allocation_normalized' and not target_url.query
+            result=unified_projection.apply_synthetic(before['state'],wid,before['revision'],target_url)
+            link_proof=result['report']['allocation_link_readback']
+            check('allocation_normalized_links_verified',link_proof['status']=='verified_candidate' and link_proof['active_receipts']==1 and link_proof['links_verified']==1 and link_proof['active_debit']=='60.00' and link_proof['active_credit']=='0.00' and not link_proof['production_authorized'])
+            target=create_engine(target_url,hide_parameters=True)
+            try:
+                with target.begin() as conn:
+                    conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                    readback=unified_read.read_verified(conn,before['state'],wid,before['revision'],journal_limit=2)
+                    check('allocation_normalized_postcommit_readback',readback['evidence']['allocation_links']==link_proof and not readback['official_posting'])
+                with target.begin() as conn:
+                    company=conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'),dict(w=wid)).scalar_one()
+                    savepoint=conn.begin_nested()
+                    try:
+                        conn.execute(text("DELETE FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_id='center2'"),dict(w=wid))
+                        missing=links.verify(conn,before['state'],wid,before['revision'],company,'co')
+                        check('allocation_normalized_missing_axis_blocked',missing['status']=='blocked_mapping' and missing['links_verified']==0)
+                    finally:savepoint.rollback()
+                    savepoint=conn.begin_nested()
+                    try:
+                        conn.execute(text("UPDATE pilot_bridge.source_map SET row_sha256=:bad WHERE workspace_id=:w AND source_id='center2'"),dict(w=wid,bad='0'*64))
+                        try:links.verify(conn,before['state'],wid,before['revision'],company,'co');raise AssertionError('Invalid reference proof accepted')
+                        except ValueError as exc:assert 'reference proof mismatch' in str(exc)
+                    finally:savepoint.rollback()
+                    check('allocation_normalized_mapping_integrity',links.verify(conn,before['state'],wid,before['revision'],company,'co')==link_proof)
+                    check('allocation_normalized_no_official_posting',conn.execute(text('SELECT count(*) FROM accounting.journal_entry')).scalar_one()==0)
+            finally:target.dispose()
+            check('allocation_normalized_source_unchanged',current()==before)
 
         check('explicit_zero_distinct_from_absent',amount(selected(report(period='feb')),'budget')==0 and selected(report(period='feb'))['actual'] is None)
         # A later cumulative Sage file cannot be appended over an already covered period.

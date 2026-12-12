@@ -121,6 +121,8 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
         report['analytic_readback']=analytic.verify(conn,p['analytic'],ids,company)
         report['budget_readback']=budget.verify(conn,p['budget'],ids,company,wid,revision)
         report['migration_readback']=migration.verify(conn,p,ids,company,organization=org)
+        from . import normalized_allocation_links
+        report['allocation_link_readback']=normalized_allocation_links.verify(conn,state,wid,revision,company,cid)
         expected_e={x['source_entry_id'] for x in p['ledger']['entries']}
         for link in p['links']:
             actual=conn.execute(text('SELECT target_table,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w AND source_revision=:r AND source_id=:s'),{'w':wid,'r':revision,'s':link['source_id']}).one()

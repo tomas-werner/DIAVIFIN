@@ -174,7 +174,7 @@ jobs:
 
   postgres-actual-allocation-recipe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -205,11 +205,25 @@ jobs:
         run: |
           createdb diavifin_test_allocation_projection
           psql -X -v ON_ERROR_STOP=1 -d diavifin_test_allocation_projection -f database/migrations/027_allocation_evidence_projection_TEST.sql
+      - name: Prepare separate normalized mapping target
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: diavifin_test
+          PGPASSWORD: synthetic-ci-only
+          PGDATABASE: diavifin_test_allocation_normalized
+        run: |
+          createdb "$PGDATABASE"
+          bash database/recipe_normalized.sh
+          for migration in 019_ledger_bridge_RC26 020_integrity_RC261 021_business_relations_RC262 022_legacy_normalization_RC311 023_journal_analytic_RC321D 024_budget_grain_RC321E; do
+            psql -X -v ON_ERROR_STOP=1 -f "database/migrations/$migration.sql"
+          done
       - name: Test post-approval actuals and analytical allocation on PostgreSQL
         run: python tests/test_budget_actual_after_approval_v5.py
         env:
           DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_actual_allocation
           DIAVIFIN_ALLOCATION_PROJECTION_TEST_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_allocation_projection
+          DIAVIFIN_ALLOCATION_NORMALIZED_TEST_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_allocation_normalized
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
           DIAVIFIN_RECIPE_NO_DOTENV: '1'
 

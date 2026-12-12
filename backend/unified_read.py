@@ -59,6 +59,11 @@ def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal
     evidence['budget'] = budget.verify(conn, plan['budget'], ids, company, workspace, revision)
     evidence['migration_readback'] = migration.verify(conn, plan, ids, company)
     evidence['reference_rows_verified'] = evidence['migration_readback']['reference_rows_verified']
+    from . import normalized_allocation_links
+    allocation_links=normalized_allocation_links.verify(conn,state,workspace,revision,company,plan['legacy']['company_links']['company_source_id'])
+    if marker.get('allocation_link_readback')!=allocation_links:
+        raise ValueError('Analytical mapping readback differs from manifest')
+    evidence['allocation_links']=allocation_links
     if conn.execute(text('SELECT count(*) FROM accounting.journal_entry WHERE company_id=:c'), {'c': company}).scalar_one():
         raise ValueError('Ecriture officielle inattendue dans la copie.')
     # Read from verified SQL in the same transaction. Reverse-map dimension IDs
