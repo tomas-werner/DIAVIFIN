@@ -50,6 +50,87 @@ def seed(engine,wid):
         t.execute(text("INSERT INTO ledger_projection.binding(workspace_id,source_company_id,company_id) VALUES(:wid,'co',:cid)"),dict(wid=wid,cid=cid));return cid
 
 
+
+def postgres_reader_isolation(engine, wid, cid, sc, rev, digest, plan):
+    """Authenticate distinct readers on the disposable PostgreSQL recipe only."""
+    import secrets
+    from psycopg import sql
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.pool import NullPool
+
+    assert os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST') == '1'
+    assert engine.url.database.startswith('diavifin_test_')
+    other = 'RC26-RLS-' + uuid.uuid4().hex
+    other_cid = seed(engine, other)
+    assert other_cid != cid
+    # Deliberately duplicate source identifiers across two distinct companies.
+    with engine.begin() as conn:
+        assert publish(conn, other, sc, rev, digest, plan)['status'] == 'published'
+    roles = [('df_rc26_' + secrets.token_hex(8), secrets.token_urlsafe(32), w, c)
+             for w, c in ((wid, cid), (other, other_cid), (None, None))]
+    with engine.begin() as conn:
+        with conn.connection.driver_connection.cursor() as cur:
+            for role, password, w, c in roles:
+                cur.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(role), sql.Literal(password)))
+                cur.execute(sql.SQL('GRANT diavifin_ledger_projection_reader TO {}').format(sql.Identifier(role)))
+                if w is not None:
+                    cur.execute('INSERT INTO ledger_projection.reader_scope(role_name,workspace_id,company_id) VALUES (%s,%s,%s)', (role, w, c))
+    try:
+        for role, password, w, c in roles:
+            reader = create_engine(engine.url.set(username=role, password=password),
+                                   poolclass=NullPool, hide_parameters=True)
+            try:
+                denied_w, denied_c = (other, other_cid) if w == wid else (wid, cid)
+                with reader.begin() as conn:
+                    assert tuple(conn.execute(text('SELECT session_user,current_user')).one()) == (role, role)
+                    def verify_visible():
+                        expected = set() if w is None else {(w, c)}
+                        for table in ('reader_scope', 'snapshot', 'entry', 'line', 'seal'):
+                            rows = conn.execute(text('SELECT DISTINCT workspace_id,company_id FROM ledger_projection.' + table)).all()
+                            assert {tuple(row) for row in rows} == expected, table
+                    verify_visible()
+                    if w is not None:
+                        assert bridge.check_reader(conn, w) == c
+                        out = read_snapshot(conn, w, rev, digest, c, 0, 100, plan=plan)
+                        assert out['reconciliation']['line_rows_verified'] == plan['line_count']
+                        assert len(out['items']) == plan['line_count'] and not out['official_posting']
+                    try:
+                        bridge.check_reader(conn, denied_w)
+                    except ValueError:
+                        pass
+                    else:
+                        raise AssertionError('Unauthorized workspace accepted')
+                    try:
+                        read_snapshot(conn, denied_w, rev, digest, denied_c, 0, 100, plan=plan)
+                    except HTTPException as exc:
+                        assert exc.status_code == 409
+                    else:
+                        raise AssertionError('Cross-company snapshot exposed')
+                    conn.execute(text("SELECT set_config('app.company_id',:c,true)"), {'c': str(denied_c)})
+                    conn.execute(text('SET LOCAL ROLE diavifin_ledger_projection_reader'))
+                    assert conn.execute(text('SELECT session_user')).scalar_one() == role
+                    verify_visible()
+                for stmt in ('SELECT * FROM ledger_projection.binding',
+                             'UPDATE ledger_projection.reader_scope SET workspace_id=workspace_id',
+                             'UPDATE ledger_projection.snapshot SET revision=revision'):
+                    try:
+                        with reader.begin() as conn:
+                            conn.execute(text(stmt))
+                    except DBAPIError as exc:
+                        assert getattr(exc.orig, 'sqlstate', None) == '42501'
+                    else:
+                        raise AssertionError('Unexpected reader privilege')
+            finally:
+                reader.dispose()
+    finally:
+        with engine.begin() as conn:
+            with conn.connection.driver_connection.cursor() as cur:
+                for role, _, w, c in roles:
+                    if w is not None:
+                        cur.execute('DELETE FROM ledger_projection.reader_scope WHERE role_name=%s AND workspace_id=%s AND company_id=%s', (role, w, c))
+                    cur.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(role)))
+    print('PASS RC26 real PostgreSQL: isolated readers, unmapped login, exact readback, SET ROLE/GUC isolation and read-only permissions.')
+
 def main():
     pg='--postgres' in sys.argv
     if pg:
@@ -156,6 +237,7 @@ def main():
         assert a.get(url+'/ledger-projection').status_code==503
         grant(a,adm,ids['editor']);assert e.get(url+'/ledger-projection').status_code==403
         if pg:
+            postgres_reader_isolation(engine, wid, target, sc, rev2, dg2, p2)
             # Actual deferred triggers reject incomplete snapshots and forbid post-commit append.
             from sqlalchemy.exc import DBAPIError
             try:
