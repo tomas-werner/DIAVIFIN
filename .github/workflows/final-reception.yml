@@ -3,31 +3,19 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Final reception must follow changes to the executable contract, not just
+    # a short list of selected files. Freeze main during candidate reception.
     paths:
       - '.github/workflows/final-reception.yml'
-      - 'tools/final_reception.py'
-      - 'tools/recipe_postgres_rc301.py'
-      - 'database/recipe_v5_actual_allocation.sh'
-      # Re-run full reception when its acceptance contract or evidence tooling changes.
+      - 'backend/**'
+      - 'frontend/**'
+      - 'database/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'integrations/**'
+      - 'build.py'
       - 'run_recipe.py'
-      - 'tools/cloud8_recipe.py'
-      - 'tools/reception_v3.py'
-      - 'tools/package_release.py'
-      - 'tools/prepare_public_recipe.py'
-      - 'tools/verify_release.py'
-      - 'tools/v5_preflight.py'
-      - 'tools/v5_checklist.py'
-      - 'tests/test_v5_preflight.py'
-      - 'tests/test_final_reception_v4rc20.py'
-      - 'tests/test_reception_v4rc14.py'
-      - 'backend/group_budget_schema.py'
-      - 'tests/test_group_budget_schema_v5.py'
-      - 'tests/test_group_budget_v5.py'
-      - 'backend/pg_recipe_url.py'
-      - 'backend/pilot_reconciliation.py'
-      - 'tests/test_pilot_transfer_rc14.py'
-      - 'tests/test_pilot_reconciliation_rc316.py'
-      - 'database/recipe_pilot_transfer_rc14.sh'
+
 permissions:
   contents: read
 jobs:
