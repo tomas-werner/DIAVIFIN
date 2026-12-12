@@ -1,6 +1,6 @@
 """Isolated additive schema, audited receipts and portable encrypted restore.
 
-SQLite default; --postgres requires a fresh local disposable PostgreSQL 16
+SQLite default; --postgres requires a fresh local disposable PostgreSQL 16 or 18
 database explicitly supplied by the isolated recipe. Never a runtime DSN.
 """
 import os
@@ -81,6 +81,11 @@ def reopen(engine):
 
 
 def main(postgres=False):
+    # The version check must stay explicit: no implicit acceptance of untested majors.
+    for version in (160000,160012,169999,180000,180007,189999):
+        assert s.supported_recipe_version(version),version
+    for version in (150999,159999,170000,179999,190000,200000,True,None,'180007',180007.0):
+        assert not s.supported_recipe_version(version),version
     with tempfile.TemporaryDirectory() as td:
         root=Path(td);scratch=root/'scratch';repo=root/'repo'
         scratch.mkdir(mode=0o700);repo.mkdir(mode=0o700)

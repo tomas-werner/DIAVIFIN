@@ -11,6 +11,9 @@ on:
       - 'tests/test_postgres_orchestrator_rc301.py'
       - 'tests/test_cloud8_recipe.py'
       - '.github/workflows/final-reception.yml'
+      - 'backend/group_budget_schema.py'
+      - 'tests/test_group_budget_schema_v5.py'
+      - 'tests/test_group_budget_v5.py'
 permissions:
   contents: read
 jobs:

@@ -129,6 +129,7 @@ def main(postgres=False):
     with tempfile.TemporaryDirectory() as td:
         if postgres:
             from backend.pg_recipe_url import recipe_url
+            from backend.group_budget_schema import supported_recipe_version
             from sqlalchemy import create_engine, inspect, text
             if os.environ.get('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1':
                 raise ValueError('Explicit isolated PostgreSQL recipe required')
@@ -140,8 +141,8 @@ def main(postgres=False):
             try:
                 with probe.connect() as conn:
                     name,version,encoding=conn.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding')")).one()
-                    if (name!=u.database or not 160000<=version<170000 or encoding!='UTF8' or inspect(conn).get_table_names(schema='public')):
-                        raise ValueError('Fresh PostgreSQL 16 recipe required')
+                    if (name!=u.database or not supported_recipe_version(version) or encoding!='UTF8' or inspect(conn).get_table_names(schema='public')):
+                        raise ValueError('Fresh PostgreSQL 16 or 18 recipe required')
             finally:probe.dispose()
             os.environ['DIAVIFIN_DATABASE_URL']=pg
         else:

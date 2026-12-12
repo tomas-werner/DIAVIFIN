@@ -20,6 +20,9 @@ on:
       - 'tests/test_v5_preflight.py'
       - 'tests/test_final_reception_v4rc20.py'
       - 'tests/test_reception_v4rc14.py'
+      - 'backend/group_budget_schema.py'
+      - 'tests/test_group_budget_schema_v5.py'
+      - 'tests/test_group_budget_v5.py'
 permissions:
   contents: read
 jobs:

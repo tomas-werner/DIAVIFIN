@@ -2,6 +2,11 @@
 from sqlalchemy import MetaData
 from . import collaboration as c, group_budget_history as h
 
+def supported_recipe_version(version):
+    """Explicit compatibility allowlist; not authorization for a database."""
+    return type(version) is int and version // 10000 in (16, 18)
+
+
 def candidate_metadata():
     from . import document_vault, financial_server
     if len(c.meta.tables)!=19:raise ValueError('Unexpected legacy contract')
@@ -39,7 +44,7 @@ def migrate_candidate(conn):
             raise ValueError('Disposable local PostgreSQL required')
         db,version,encoding,owner=conn.execute(text(
             "SELECT current_database(),current_setting('server_version_num')::int,current_setting('server_encoding'),current_user=session_user")).one()
-        if db!=u.database or not 160000<=version<170000 or encoding!='UTF8' or not owner:
+        if db!=u.database or not supported_recipe_version(version) or encoding!='UTF8' or not owner:
             raise ValueError('Unexpected test database identity')
         conn.execute(text('SET LOCAL search_path TO public, pg_catalog'))
         if not conn.execute(text('SELECT pg_try_advisory_xact_lock(19704321,20)')).scalar_one():
@@ -85,10 +90,10 @@ def verify_existing_candidate(conn):
             "SELECT current_database(),current_setting('server_version_num')::int,"
             "current_setting('server_encoding'),current_setting('transaction_read_only'),"
             "current_setting('transaction_isolation'),current_schema()")).one()
-        if (db!=u.database or not 160000<=version<170000 or encoding!='UTF8'
+        if (db!=u.database or not supported_recipe_version(version) or encoding!='UTF8'
                 or readonly!='on' or isolation not in ('repeatable read','serializable')
                 or namespace!='public'):
-            raise ValueError('Read-only PostgreSQL 16 snapshot required')
+            raise ValueError('Read-only PostgreSQL 16 or 18 snapshot required')
     elif conn.dialect.name=='sqlite':
         if (not conn.connection.driver_connection.in_transaction
                 or not conn.exec_driver_sql('PRAGMA foreign_keys').scalar_one()
