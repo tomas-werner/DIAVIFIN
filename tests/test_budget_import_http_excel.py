@@ -1,0 +1,173 @@
+"""Synthetic offline workbook, HTTP contract and transaction boundary tests."""
+from copy import deepcopy
+from io import BytesIO
+from pathlib import Path
+from decimal import Decimal
+from types import SimpleNamespace, ModuleType
+import sys
+from zipfile import ZipFile
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import pytest
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from backend import normalized_budget_api_recipe as a, budget_excel_recipe as x
+
+S={'company_id':1,'scenario_id':2,'version':10}
+H='c'*64
+B=a.Binding(1,2,'v5_approval_'+'1'*16,'2'*48,54321)
+HEAD={'x-test-user':'synthetic','x-test-csrf':'synthetic'}
+ENV={'DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'1','DIAVIFIN_RECIPE_NO_DOTENV':'1'}
+
+def lines(months=range(1,13),kind='budget'):
+    return [{'period':f'2027-{m:02d}-01','account_code':str(6111000000+i),'project_code':'P','cost_center_code':'C',
+             'plan_type':kind,'amount':'0.00' if i==0 else '-5.25' if i==1 else f'{100+i}.12','justification':None}
+            for m in months for i in range(44)]
+
+def result(n=528):
+    return {'version':10+n,'inserted_count':n,'line_count':n,'fingerprint':H,'status':'draft','production_authorized':False}
+
+def workbook(rows=None,mutate=None):
+    w=Workbook();s=w.active;s.title='Budget';s.append(x.HEADERS)
+    for r in lines() if rows is None else rows:s.append([r.get(k) for k in x.HEADERS])
+    if mutate:mutate(w,s)
+    f=BytesIO();w.save(f);w.close();return f.getvalue()
+
+def client(override=None):
+    seen=[]
+    def auth(x_test_user:str=Header(default='')):
+        if x_test_user!='synthetic':raise HTTPException(401,'Authentication required')
+        return 'trusted-user'
+    def guard(x_test_csrf:str=Header(default='')):
+        if x_test_csrf!='synthetic':raise HTTPException(403,'Request forbidden')
+    def resolve(user,c,s):
+        assert user=='trusted-user'
+        return B if (c,s)==(1,2) else None
+    def service(binding,kind,body):
+        assert binding==B and kind=='append';seen.append(body.model_dump())
+        if isinstance(override,Exception):raise override
+        return deepcopy(override if override is not None else result(len(body.rows)))
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service))
+    return TestClient(app),seen
+
+PATH='/api/recipe/normalized-budget/append'
+
+@pytest.mark.parametrize('months,kind,n',[(range(1,13),'budget',528),(range(10,13),'forecast',132)])
+def test_exact_workbook_and_http(months,kind,n):
+    expected=lines(months,kind);body=x.prepare(workbook(expected),**S)
+    assert body=={**S,'rows':expected} and len(body['rows'])==n
+    assert sum(Decimal(r['amount']) for r in body['rows'])==sum(Decimal(r['amount']) for r in expected)
+    c,calls=client();r=c.post(PATH,json=body,headers=HEAD)
+    assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+    assert r.json()=={'company_id':1,'scenario_id':2,'recipe_only':True,'result':result(n)} and calls==[body]
+    assert B.login not in r.text and B.password not in r.text
+
+@pytest.mark.parametrize('field,value',[('account_code',6111000000),('account_code','61110000'),('account_code','5141000000'),('account_code',' 6111000000'),('amount',None),('amount',0),('amount','0'),('amount','-0.00'),('amount','1.001'),('amount','1,25'),('amount','1e2'),('amount','10000000000000000.00'),('period','2027-13-01'),('period','2027-02-02'),('plan_type','actual'),('project_code',' '),('cost_center_code',' C '),('justification',True)])
+def test_bad_row_rejected_in_both_channels(field,value):
+    row={**lines()[:1][0],field:value}
+    with pytest.raises(x.WorkbookRefused):x.prepare(workbook([row]),**S)
+    c,calls=client();r=c.post(PATH,json={**S,'rows':[row]},headers=HEAD)
+    assert r.status_code==422 and not calls and r.json()=={'detail':'Invalid recipe input'}
+
+@pytest.mark.parametrize('mutate',[
+    lambda w,s:setattr(s['F2'],'value','=1+2'),
+    lambda w,s:setattr(s['B1'],'value','account'),
+    lambda w,s:w.create_sheet('Extra'),
+    lambda w,s:s.merge_cells('A2:B2'),
+    lambda w,s:setattr(s.row_dimensions[2],'hidden',True),
+    lambda w,s:setattr(s.column_dimensions['F'],'hidden',True),
+    lambda w,s:setattr(s['B2'],'hyperlink','https://example.invalid'),
+    lambda w,s:setattr(s,'title','Incorrect'),
+    lambda w,s:setattr(s['H2'],'value','Extra'),
+    lambda w,s:s.insert_rows(2),
+])
+def test_unsupported_workbook(mutate):
+    with pytest.raises(x.WorkbookRefused):x.prepare(workbook(lines()[:1],mutate),**S)
+
+@pytest.mark.parametrize('raw',[b'',b'not workbook',b'x'*(x.MAX_FILE+1)])
+def test_bad_archive(raw):
+    with pytest.raises(x.WorkbookRefused):x.prepare(raw,**S)
+
+def test_macro_external_and_path_entries():
+    source=workbook(lines()[:1])
+    for name,payload in [('xl/vbaProject.bin',b'macro'),('../bad.xml',b'<x/>'),('xl/externalLinks/externalLink1.xml',b'<x/>'),('extra.xml',b'<!DOCTYPE x [<!ENTITY x SYSTEM "file:///etc/passwd">]><x>&x;</x>')]:
+        out=BytesIO()
+        with ZipFile(BytesIO(source)) as src, ZipFile(out,'w') as dst:
+            for i in src.infolist():dst.writestr(i.filename,src.read(i))
+            dst.writestr(name,payload)
+        with pytest.raises(x.WorkbookRefused):x.prepare(out.getvalue(),**S)
+
+@pytest.mark.parametrize('change',[{'rows':[]},{'rows':lines()[:1]*2},{'rows':lines()*3},{'version':True},{'company_id':'1'},{'password':'no-secret-echo'}])
+def test_invalid_batch(change):
+    c,calls=client();r=c.post(PATH,json={**S,'rows':lines()[:1],**change},headers=HEAD)
+    assert r.status_code==422 and not calls and 'no-secret-echo' not in r.text
+
+def test_duplicate_workbook():
+    with pytest.raises(x.WorkbookRefused):x.prepare(workbook(lines()[:1]*2),**S)
+
+def test_no_missing_amount_or_implicit_zero():
+    row=lines()[:1][0];row.pop('amount')
+    with pytest.raises(x.WorkbookRefused):x.prepare(workbook([row]),**S)
+    assert x.prepare(workbook([{**row,'amount':'0.00'}]),**S)['rows'][0]['amount']=='0.00'
+
+@pytest.mark.parametrize('headers,status',[({},403),({'x-test-csrf':'synthetic'},401),({'x-test-user':'synthetic'},403)])
+def test_guard(headers,status):
+    c,calls=client();r=c.post(PATH,json={**S,'rows':lines()[:1]},headers=headers)
+    assert r.status_code==status and not calls
+
+def test_scope():
+    c,calls=client();r=c.post(PATH,json={**S,'company_id':3,'rows':lines()[:1]},headers=HEAD)
+    assert r.status_code==403 and not calls
+
+@pytest.mark.parametrize('change',[{'inserted_count':2},{'line_count':0},{'version':10},{'version':True},{'fingerprint':'bad'},{'status':'validated'},{'production_authorized':True},{'extra':0}])
+def test_untrustworthy_sql_response(change):
+    c,calls=client({**result(1),**change});r=c.post(PATH,json={**S,'rows':lines()[:1]},headers=HEAD)
+    assert r.status_code==503 and len(calls)==1
+
+@pytest.mark.parametrize('status',[403,409,422,503])
+def test_redacted_sql_failure(status):
+    c,calls=client(a.RecipeFailure(status));r=c.post(PATH,json={**S,'rows':lines()[:1]},headers=HEAD)
+    assert r.status_code==status and len(calls)==1 and B.password not in r.text
+
+# Driver simulation checks that validation runs before commit, not actual SQL behavior.
+class DriverError(Exception):
+    def __init__(self,state):self.sqlstate=state
+class Cursor:
+    def __init__(self,rows):self.rows=rows
+    def fetchone(self):return self.rows[0] if self.rows else None
+    def fetchall(self):return self.rows
+class Jsonb:
+    def __init__(self,obj):self.obj=obj
+class Conn:
+    def __init__(self,out,err=None):self.out=out;self.err=err;self.queries=[];self.committed=False;self.rolled_back=False
+    def __enter__(self):return self
+    def __exit__(self,typ,value,trace):self.committed=typ is None;self.rolled_back=typ is not None
+    def execute(self,q,args=None):
+        self.queries.append((q,args))
+        if q.startswith('SET LOCAL'):return Cursor([])
+        if 'FROM pg_roles WHERE rolname=session_user' in q:return Cursor([(a.DB,B.login,B.login,True,True,True)])
+        if 'pg_has_role(session_user,oid' in q:return Cursor([(a.GROUP,)])
+        if 'FROM pg_database WHERE datname=current_database()' in q:return Cursor([(True,)])
+        if q=='SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)':
+            if self.err:raise self.err
+            return Cursor([(self.out,)])
+        raise AssertionError('Unexpected query')
+
+def driver(monkeypatch,conn):
+    calls=[]
+    def connect(**kw):calls.append(kw);return conn
+    pg=ModuleType('psycopg');pg.connect=connect;pg.Error=DriverError
+    types=ModuleType('psycopg.types');js=ModuleType('psycopg.types.json');js.Jsonb=Jsonb
+    for k,v in [('psycopg',pg),('psycopg.types',types),('psycopg.types.json',js)]:monkeypatch.setitem(sys.modules,k,v)
+    return calls
+
+def test_driver_parameterization_and_commit(monkeypatch):
+    con=Conn(result(1));calls=driver(monkeypatch,con);body=a.AppendDraft(**S,rows=lines()[:1]);assert a.execute(B,'append',body,env=ENV)==result(1)
+    assert con.committed and not con.rolled_back and calls[0]['host']==calls[0]['hostaddr']=='127.0.0.1' and calls[0]['dbname']==a.DB
+    q,args=con.queries[-1];assert q.endswith('append_draft(%s,%s,%s,%s)') and args[:3]==(1,2,10) and args[3].obj==lines()[:1]
+
+@pytest.mark.parametrize('out,err,status',[({**result(1),'version':10},None,503),(result(1),DriverError('PBA01'),409),(result(1),DriverError('42501'),403)])
+def test_driver_rollback(monkeypatch,out,err,status):
+    con=Conn(out,err);driver(monkeypatch,con)
+    with pytest.raises(a.RecipeFailure) as ex:a.execute(B,'append',a.AppendDraft(**S,rows=lines()[:1]),env=ENV)
+    assert ex.value.status==status and con.rolled_back and not con.committed

@@ -512,6 +512,46 @@ def draft_import_service():
     def snap():
         with connect() as admin:
             return budget_snapshot(admin,co)
+    # Build a real synthetic XLSX and use the exact same HTTP adapter as the
+    # JSON import, with individual PostgreSQL logins. No real data or host auth.
+    from io import BytesIO
+    from fastapi import FastAPI, Header, HTTPException
+    from fastapi.testclient import TestClient
+    from openpyxl import Workbook
+    from backend import normalized_budget_api_recipe as api, budget_excel_recipe as excel
+    named={'analyst':analyst,'reviewer':reviewer,'director':director}
+    token_by_name={name:secrets.token_hex(16) for name in named}
+    name_by_token={token:name for name,token in token_by_name.items()}
+    def auth(x_recipe_auth:str=Header(default='')):
+        if x_recipe_auth not in name_by_token:raise HTTPException(401,'Authentication required')
+        return name_by_token[x_recipe_auth]
+    def guard(x_recipe_csrf:str=Header(default='')):
+        if x_recipe_csrf!='synthetic-only':raise HTTPException(403,'Request forbidden')
+    def resolve(name,company_id,scenario_id):
+        if company_id!=co or scenario_id not in (sc,forecast):return None
+        login,pw,_=named[name]
+        return api.Binding(co,scenario_id,login,pw,int(os.environ['PGPORT']))
+    app=FastAPI();app.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve))
+    def workbook_body(sid,ver,items):
+        wb=Workbook();ws=wb.active;ws.title=excel.SHEET;ws.append(excel.HEADERS)
+        for item in items:ws.append([item[k] for k in excel.HEADERS])
+        raw=BytesIO();wb.save(raw);wb.close()
+        body=excel.prepare(raw.getvalue(),co,sid,ver)
+        assert body['rows']==items
+        return body
+    def http_batch(name,sid,ver,items,expected=200):
+        body=workbook_body(sid,ver,items)
+        with TestClient(app) as client:
+            r=client.post('/api/recipe/normalized-budget/append',json=body,
+                          headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
+            assert r.status_code==expected,(expected,r.status_code)
+            for login,pw,_ in named.values():assert pw not in r.text and login not in r.text
+            if expected==200:
+                assert r.headers.get('Cache-Control')=='no-store'
+                data=r.json();assert data['recipe_only'] is True and data['company_id']==co and data['scenario_id']==sid
+                assert data['result']['production_authorized'] is False
+                return data['result']
+
     all_rows=rows(range(1,13),'budget')
     ver=version(sc)
     before=snap()
@@ -526,7 +566,9 @@ def draft_import_service():
     ):
         batch(a,sc,ver,payload,expected)
         assert snap()==before
-    done=batch(analyst,sc,ver,all_rows)
+    http_batch('reviewer',sc,ver,all_rows[:1],403)
+    assert snap()==before
+    done=http_batch('analyst',sc,ver,all_rows)
     p=preview(analyst,sc)
     assert done['inserted_count']==done['line_count']==p['line_count']==528
     assert done['fingerprint']==p['fingerprint'] and done['version']==p['version']
@@ -536,7 +578,7 @@ def draft_import_service():
     batch(analyst,sc,p['version'],all_rows[:1],'PBA01')
     assert snap()==before
     frows=rows(range(10,13),'forecast')
-    donef=batch(analyst,forecast,version(forecast),frows)
+    donef=http_batch('analyst',forecast,version(forecast),frows)
     pf=preview(analyst,forecast)
     assert donef['inserted_count']==donef['line_count']==pf['line_count']==132
     assert sum(Decimal(x['amount']) for x in pf['dossier']['lines'])==sum(Decimal(x['amount']) for x in frows)
@@ -544,12 +586,12 @@ def draft_import_service():
     decision(reviewer,sc,'review',preview(reviewer,sc))
     assert decision(director,sc,'approve',preview(director,sc))['status']=='validated'
     before=snap()
-    batch(analyst,sc,version(sc),all_rows[:1],'PBA01')
+    http_batch('analyst',sc,version(sc),all_rows[:1],409)
     assert snap()==before
     with connect() as admin:
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE company_id=%s AND source_type='import' AND created_by=%s AND deleted_at IS NULL",(co,analyst[2]))==660
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE (company_id,scenario_id)=(%s,%s) AND validation_status='draft' AND deleted_at IS NULL",(co,forecast))==132
-    print('PASS append-only budget import: 528 budget + 132 forecast, exact decimals, scoped codes, duplicate rollback and approved lock',flush=True)
+    print('PASS Excel/FastAPI/PostgreSQL budget import: 528 budget + 132 forecast, exact decimals, scoped codes, duplicate rollback and approved lock',flush=True)
 
 
 def main():

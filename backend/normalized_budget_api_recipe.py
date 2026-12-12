@@ -7,7 +7,10 @@ import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.routing import APIRoute
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DB = 'diavifin_test_rc301_budget_unified'
 GROUP = 'diavifin_v5_budget_recipe_operator'
@@ -29,6 +32,55 @@ class Decision(Selection):
 
 class Receipt(Selection):
     cycle: Version
+
+# The SQL accepts numeric(20,4); the import contract is MAD cents only.
+Code = Annotated[str, Field(strict=True, min_length=1, max_length=512)]
+Period = Annotated[str, Field(strict=True, pattern=r'^[0-9]{4}-[0-9]{2}-01$')]
+Account = Annotated[str, Field(strict=True, pattern=r'^[67][0-9]{9}$')]
+Amount = Annotated[str, Field(strict=True, pattern=r'^-?(0|[1-9][0-9]{0,15})[.][0-9]{2}$')]
+
+class DraftLine(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    period: Period
+    account_code: Account
+    project_code: Code | None
+    cost_center_code: Code | None
+    plan_type: Literal['budget','forecast']
+    amount: Amount
+    justification: Annotated[str, Field(strict=True, max_length=8000)] | None
+
+    @field_validator('period')
+    @classmethod
+    def real_month(cls,value):
+        date.fromisoformat(value)
+        return value
+
+    @field_validator('amount')
+    @classmethod
+    def no_negative_zero(cls,value):
+        if value=='-0.00': raise ValueError('Use 0.00 for zero')
+        return value
+
+    @field_validator('project_code','cost_center_code')
+    @classmethod
+    def explicit_code(cls,value):
+        if value is not None and (not value.strip() or value!=value.strip()):
+            raise ValueError('Unambiguous reference code required')
+        return value
+
+    def grain(self):
+        return (self.period,self.account_code,self.project_code,self.cost_center_code,self.plan_type)
+
+class AppendDraft(Selection):
+    version: Version
+    rows: Annotated[list[DraftLine], Field(min_length=1,max_length=1200)]
+
+    @field_validator('rows')
+    @classmethod
+    def no_duplicate_grain(cls,rows):
+        if len({r.grain() for r in rows})!=len(rows):
+            raise ValueError('Duplicate budget grain')
+        return rows
 
 @dataclass(frozen=True)
 class Binding:
@@ -124,6 +176,13 @@ def check_result(kind, body, result):
         require(result['submitted_fingerprint'] == body.fingerprint)
         if body.action != 'review':
             require(result['version'] > body.version)
+    elif kind == 'append':
+        require(isinstance(body,AppendDraft))
+        require(set(result)=={'inserted_count','line_count','version','fingerprint','status','production_authorized'})
+        require(is_int(result['inserted_count'],1200) and result['inserted_count']==len(body.rows))
+        require(is_int(result['line_count'],2000) and result['line_count']>=result['inserted_count'])
+        require(is_int(result['version']) and result['version']>body.version)
+        require(result['status']=='draft' and is_hash(result['fingerprint']))
     elif kind == 'receipt':
         require(set(result) == {'cycle','state','fingerprint','line_count','events','dossier','production_authorized'})
         check_dossier(result['dossier'],result['line_count'])
@@ -170,6 +229,11 @@ def execute(binding, kind, body, *, env=None):
                       (body.company_id,body.scenario_id,getattr(body,'version',None),getattr(body,'action',None),getattr(body,'fingerprint',None))),
         'receipt':('SELECT budget_v5_recipe.receipt(%s,%s,%s)',(body.company_id,body.scenario_id,getattr(body,'cycle',None))),
     }
+    if kind=='append':
+        require(isinstance(body,AppendDraft))
+        from psycopg.types.json import Jsonb
+        queries['append']=('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)',
+                           (body.company_id,body.scenario_id,body.version,Jsonb([r.model_dump() for r in body.rows])))
     require(kind in queries)
     try:
         with psycopg.connect(host='127.0.0.1',hostaddr='127.0.0.1',port=binding.port,dbname=DB,
@@ -203,10 +267,21 @@ def execute(binding, kind, body, *, env=None):
     except Exception:
         raise RecipeFailure() from None
 
+class PrivateValidationRoute(APIRoute):
+    """Do not echo rejected field values or giant invalid batches in errors."""
+    def get_route_handler(self):
+        handler=super().get_route_handler()
+        async def route(request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                return JSONResponse(status_code=422,content={'detail':'Invalid recipe input'},headers={'Cache-Control':'no-store'})
+        return route
+
 def create_router(*, authenticate, write_guard, resolve_binding, service=execute):
     """Unregistered by default. Host must supply trusted auth and scope binding."""
     require(all(callable(x) for x in (authenticate,write_guard,resolve_binding,service)))
-    router=APIRouter(prefix='/api/recipe/normalized-budget',dependencies=[Depends(write_guard)])
+    router=APIRouter(prefix='/api/recipe/normalized-budget',dependencies=[Depends(write_guard)],route_class=PrivateValidationRoute)
 
     def run(kind,body,response,user):
         try:
@@ -231,5 +306,9 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
     @router.post('/receipt')
     def receipt(body:Receipt,response:Response,user=Depends(authenticate)):
         return run('receipt',body,response,user)
+
+    @router.post('/append')
+    def append(body:AppendDraft,response:Response,user=Depends(authenticate)):
+        return run('append',body,response,user)
 
     return router
