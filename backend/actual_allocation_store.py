@@ -24,6 +24,10 @@ MAX_BYTES=512*1024
 FIELDS={'engine','author_id','source_revision','selection','assignments','source_splits','preview_digest','receipt_digest'}
 router=APIRouter(prefix='/api/collab',tags=['actual-allocation-store'])
 
+class Options(budget.Request):
+    offset:StrictInt=Field(default=0,ge=0,le=100000)
+
+
 class Save(a.Allocation):
     preview_digest:str=Field(pattern='^[a-f0-9]{64}$')
 
@@ -223,6 +227,56 @@ def info(row,timeline):
     if v['engine']==WITHDRAWAL_ENGINE:
         return dict(id=row['id'],status=row['status'],cancelled=bool(row.get('deleted')),receipt_digest=v['receipt_digest'],target_id=v['target_id'],target_digest=v['target_digest'],period_id=v['period_id'],reason=v['reason'],timeline=timeline,official_ledger_modified=False,production_authorized=False)
     return dict(id=row['id'],status=row['status'],cancelled=bool(row.get('deleted')),receipt_digest=v['receipt_digest'],selection=v['selection'],assignments=v['assignments'],source_splits=v['source_splits'],timeline=timeline,official_ledger_modified=False,production_authorized=False)
+
+
+@router.post('/workspaces/{wid}/analytic-budget/allocation-options',dependencies=[Depends(c.write_guard)])
+def creation_options(wid:str,body:Options,request:Request,response:Response,user=Depends(c.require_user)):
+    """Read-only candidates for the selected approved monthly report."""
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision);cid=sp['company_id']
+        permission(conn,wid,user,role,'create')
+        month(state,cid,body.period_id,open_required=True)
+        if body.budget_scope!='approved':l.fail('Budget approuve requis.')
+        c.ensure_record_index(conn,sp)
+        rec=c.record_map(state);_,retired=checked_withdrawals(conn,wid,rec)
+        reserved=set();rows=inventory(rec)
+        for row,v in rows:
+            history(conn,wid,row)
+            if not row.get('deleted') and row['id'] not in retired:
+                reserved.update(x['line_id'] for x in v['assignments'])
+        baseline=budget.report(state,cid,body)
+        a.s.verify_journal_receipts(rec)
+        es,_=l.group(rec)
+        reversed_ids={e.get('ledger_reversal_of') for e in es.values()}
+        eligible=[]
+        for item in baseline['rows']:
+            if item['project_id'] and item['cost_center_id']:continue
+            for lid in item['actual_line_ids']:
+                if lid in reserved:continue
+                source=l.row(l.LINE,rec,lid,cid);v=source['values'];eid=v['entry_id'];e=es.get(eid)
+                if not e or e['status']!='approved' or not e.get('sage_source') or e.get('ledger_reversal_of') or eid in reversed_ids:continue
+                eligible.append(dict(id=lid,entry_id=eid,account_code=item['account_code'],account_name=item['account_name'],
+                    label=v['label'],date=e['values']['accounting_date'],piece=e['values']['piece_reference'],
+                    project_id=item['project_id'],cost_center_id=item['cost_center_id'],
+                    debit=format(l.amount(v['debit']),'.2f'),credit=format(l.amount(v['credit']),'.2f')))
+        eligible.sort(key=lambda x:(x['date'],x['piece'],x['account_code'],x['id']))
+        def axes(field,form):
+            result=[]
+            for rid,(code,row) in rec.items():
+                if code!=form or row.get('company')!=cid or not l.active(row):continue
+                try:l.line_axes(rec,{field:rid},cid,new_assignment=True)
+                except HTTPException as exc:
+                    if exc.status_code!=422:raise
+                    continue
+                result.append(dict(id=rid,code=l.val(row,'code'),name=l.val(row,'name')))
+            if len(result)>5000:l.fail('Referentiel analytique trop volumineux.',413)
+            return sorted(result,key=lambda x:(x['code'],x['id']))
+        end=body.offset+200
+        response.headers['Cache-Control']='no-store'
+        return dict(revision=body.revision,period_id=body.period_id,scenario_id=body.scenario_id,plan_type=body.plan_type,
+            source_lines=eligible[body.offset:end],total=len(eligible),offset=body.offset,next_offset=end if end<len(eligible) else None,
+            projects=axes('project_id','core.project'),cost_centers=axes('cost_center_id','core.cost_center'),
+            remaining_receipts=max(0,MAX_RECEIPTS-len(rows)),production_authorized=False)
 
 
 @router.post('/workspaces/{wid}/analytic-budget/allocation-save',dependencies=[Depends(c.write_guard)])

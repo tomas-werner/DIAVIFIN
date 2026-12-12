@@ -205,6 +205,14 @@ def main(browser_check=None, incremental_check=False):
         aq=dict(revision=rev(),scenario_id='sc',period_id='jan',budget_scope='approved',plan_type='budget',assignments=[dict(line_id=lid,splits=[split()])])
         def ap(body=aq,who=e,status=200):return request(who,'/analytic-budget/allocation-preview',body,status)
         def with_splits(*splits):return dict(aq,assignments=[dict(line_id=lid,splits=list(splits))])
+        def allocation_options(who=e,status=200,**changes):
+            q={k:v for k,v in aq.items() if k!='assignments'}
+            q.update(revision=rev());q.update(changes)
+            return request(who,'/analytic-budget/allocation-options',q,status)
+        options=allocation_options()
+        check('allocation_options_eligible_only',options['total']==1 and [x['id'] for x in options['source_lines']]==[lid] and options['source_lines'][0]['debit']=='60.00' and {x['id'] for x in options['cost_centers']}=={'center','center2'})
+        allocation_options(v,status=403);allocation_options(o,status=404);allocation_options(status=409,revision=rev()-1)
+        check('allocation_options_pagination',allocation_options(offset=200)['source_lines']==[] and current()==raw)
         p=ap();target=next(x for x in p['rows'] if x['project_id']=='project' and x['cost_center_id']=='center')
         check('allocation_exact_projection',target['budget']=='100.01' and target['proposed_actual']=='180.01' and target['proposed_delta']=='80.00')
         check('allocation_debit_credit_conserved',p['before_debit']==p['after_debit']=='180.01' and p['before_credit']==p['after_credit']=='0.00' and p['amounts_conserved'])
@@ -245,6 +253,7 @@ def main(browser_check=None, incremental_check=False):
         saved=store(q)['receipt'];check('allocation_draft_persistent',saved['status']=='draft' and len(saved['timeline'])==1 and load(saved)==saved)
         action(saved,'submit',status=403);checks.append('allocation_explicit_submit_permission_required')
         a.put(acl,headers=H,json={'restricted':False}).raise_for_status()
+        check('allocation_options_draft_reserved',allocation_options()['total']==0)
         check('draft_excluded_from_approved_overlay',overlay()['assigned_source_lines']==0 and overlay()['report']['rows']==report()['rows'])
         before=current();store(status=409);check('allocation_duplicate_source_refused',current()==before)
         forged=copy.deepcopy(before);forged['state']['rows'][allocation_form][0]['values']['author_id']='forged'
@@ -310,6 +319,7 @@ def main(browser_check=None, incremental_check=False):
         check('withdrawal_excludes_only_analytic_overlay',dropped['approved_receipts']==[] and dropped['withdrawn_receipts']==[old_allocation['id']] and dropped['report']['rows']==report()['rows'])
         check('withdrawal_preserves_all_original_sources',load(old_allocation)==old_allocation and journal_snapshot()==frozen_sources and receipt()==proof)
         action(wd,'cancel',status=409)
+        check('allocation_options_released_after_withdrawal',[x['id'] for x in allocation_options()['source_lines']]==[lid])
         # Re-allocate the same source, now exclusively to the second cost centre.
         q=dict(with_splits(split('60','center2')),revision=rev())
         p=ap(q)
