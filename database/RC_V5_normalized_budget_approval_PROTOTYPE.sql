@@ -163,8 +163,31 @@ LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
  SELECT encode(sha256(convert_to(p_material::text,'UTF8')),'hex')
 $$;
 
--- Caller-visible summary, not the underlying financial details or private
--- identities. Read-only in business terms, uses locks for stable preview.
+-- Project the dossier from the exact fingerprinted material, not current
+-- references after approval. Keep internal audit and identity fields private.
+CREATE FUNCTION budget_v5_recipe.dossier(p_material jsonb) RETURNS jsonb
+LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object(
+ 'code',p_material->'scenario'->>'code', 'label',p_material->'scenario'->>'label',
+ 'revision',(p_material->'scenario'->>'revision')::integer,
+ 'start_date',p_material->'scenario'->>'start_date','end_date',p_material->'scenario'->>'end_date',
+ 'currency_code','MAD','coverage_certified',false,
+ 'lines',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+  'line_id',l->>'id','period',p->>'start_date',
+  'account_code',a->>'code','account_name',a->>'name',
+  'project_code',j->>'code','project_name',j->>'name',
+  'cost_center_code',c->>'code','cost_center_name',c->>'name',
+  'plan_type',l->>'plan_type','amount',round((l->>'amount')::numeric,2)::text,
+  'justification',l->>'justification') ORDER BY (l->>'id')::bigint)
+ FROM jsonb_array_elements(p_material->'lines') l
+ JOIN jsonb_array_elements(p_material->'periods') p ON p->>'id'=l->>'period_id'
+ JOIN jsonb_array_elements(p_material->'accounts') a ON a->>'id'=l->>'account_id'
+ LEFT JOIN jsonb_array_elements(p_material->'projects') j ON j->>'id'=l->>'project_id'
+ LEFT JOIN jsonb_array_elements(p_material->'centers') c ON c->>'id'=l->>'cost_center_id'), '[]'::jsonb))
+$$;
+
+-- Authorized financial detail, not private internal audit fields.
+-- Read-only in business terms, uses locks for stable preview.
 CREATE FUNCTION budget_v5_recipe.preview(p_company bigint,p_scenario bigint) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $$
 DECLARE s planning.scenario%ROWTYPE; c budget_v5_recipe.cycle%ROWTYPE; m jsonb;
@@ -176,7 +199,7 @@ BEGIN
  SELECT * INTO c FROM budget_v5_recipe.cycle WHERE (company_id,scenario_id)=(p_company,p_scenario) ORDER BY cycle_no DESC LIMIT 1;
  m:=budget_v5_recipe.material(p_company,p_scenario);
  RETURN jsonb_build_object('version',s.row_version,'status',s.validation_status,'line_count',jsonb_array_length(m->'lines'),
- 'fingerprint',budget_v5_recipe.fingerprint(m),'cycle',c.cycle_no,'cycle_state',c.state,'submitted_fingerprint',c.fingerprint,'production_authorized',false);
+ 'fingerprint',budget_v5_recipe.fingerprint(m),'cycle',c.cycle_no,'cycle_state',c.state,'submitted_fingerprint',c.fingerprint,'dossier',budget_v5_recipe.dossier(m),'production_authorized',false);
 END $$;
 
 CREATE FUNCTION budget_v5_recipe.transition(p_company bigint,p_scenario bigint,p_version integer,p_action text,p_fingerprint text) RETURNS jsonb
@@ -259,7 +282,7 @@ BEGIN
  ORDER BY CASE e.action WHEN 'submit' THEN 1 WHEN 'review' THEN 2 ELSE 3 END)
  INTO evidence FROM budget_v5_recipe.event e WHERE (e.company_id,e.scenario_id,e.cycle_no)=(p_company,p_scenario,p_cycle);
  RETURN jsonb_build_object('cycle',c.cycle_no,'state',c.state,'fingerprint',c.fingerprint,
- 'line_count',jsonb_array_length(c.snapshot->'lines'),'events',evidence,'production_authorized',false);
+ 'line_count',jsonb_array_length(c.snapshot->'lines'),'events',evidence,'dossier',budget_v5_recipe.dossier(c.snapshot),'production_authorized',false);
 END $$;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;

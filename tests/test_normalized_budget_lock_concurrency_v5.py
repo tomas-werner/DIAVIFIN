@@ -400,6 +400,9 @@ def approval_http_service():
         call('analyst','preview',{**selection,'role':'director'},422)
         p=preview('analyst')
         assert p['status']=='draft' and p['line_count']==1
+        dossier=p['dossier']
+        assert dossier['coverage_certified'] is False and dossier['currency_code']=='MAD'
+        assert [(x['account_code'],x['period'],x['amount']) for x in dossier['lines']]==[('6111000000','2028-01-01','200.00')]
         transition('director','submit',p,403)
         transition('analyst','submit',p,409,'0'*64)
         transition('analyst','submit',p)
@@ -416,6 +419,8 @@ def approval_http_service():
         transition('director','return',changed,fingerprint=changed['submitted_fingerprint'])
         history=call('analyst','receipt',{**selection,'cycle':1})
         assert history['state']=='returned'
+        assert history['dossier']==dossier
+        assert changed['dossier']['lines'][0]['account_name']=='HTTP changed reference'
         assert [x['action'] for x in history['events']]==['submit','review','return']
         transition('analyst','submit',preview('analyst'))
         transition('reviewer','review',preview('reviewer'))
@@ -428,6 +433,7 @@ def approval_http_service():
         assert transition('director','approve',preview('director'))['status']=='validated'
         proof=call('analyst','receipt',{**selection,'cycle':2})
         assert proof['state']=='approved' and proof['fingerprint']==p['fingerprint']
+        assert proof['dossier']==p['dossier'] and proof['dossier']!=history['dossier']
         assert [x['actor_id'] for x in proof['events']]==[str(actors[x][2]) for x in ('analyst','reviewer','director')]
         assert call('analyst','receipt',{**selection,'cycle':1})==history
         transition('director','approve',p,409)

@@ -1,6 +1,7 @@
 """Opt-in FastAPI adapter for the disposable normalized budget recipe only."""
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
+from calendar import monthrange
 import os
 import re
 from typing import Annotated, Literal
@@ -66,10 +67,50 @@ def check_environment(env):
         'DATABASE_URL','DIAVIFIN_DATABASE_URL','DIAVIFIN_RESTORE_DATABASE_URL','DIAVIFIN_NORMALIZED_DATABASE_URL')))
     require(not any(env.get(k) for k in ('PGSERVICE','PGSERVICEFILE','PGOPTIONS')))
 
+def check_dossier(dossier, line_count):
+    """Strict display contract; never derive missing amounts or round floats."""
+    require(isinstance(dossier, dict) and set(dossier) == {
+        'code','label','revision','start_date','end_date','currency_code','coverage_certified','lines'})
+    require(dossier['currency_code']=='MAD' and dossier['coverage_certified'] is False)
+    def txt(v,limit):
+        return isinstance(v,str) and 0<len(v.strip()) and len(v)<=limit
+    def as_date(v):
+        require(isinstance(v,str) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',v) is not None)
+        try: return date.fromisoformat(v)
+        except ValueError: raise RecipeFailure() from None
+    require(txt(dossier['code'],512) and txt(dossier['label'],2000) and is_int(dossier['revision']))
+    start,end=as_date(dossier['start_date']),as_date(dossier['end_date'])
+    require(start.day==1 and end.day==monthrange(end.year,end.month)[1] and 0<=(end.year-start.year)*12+end.month-start.month<12)
+    lines=dossier['lines']
+    require(isinstance(lines,list) and len(lines)==line_count and is_int(line_count,2000))
+    ids=set(); grains=set(); references={}
+    for row in lines:
+        require(isinstance(row,dict) and set(row)=={'line_id','period','account_code','account_name',
+            'project_code','project_name','cost_center_code','cost_center_name','plan_type','amount','justification'})
+        ident=row['line_id']; code=row['account_code']; amount=row['amount']; period=as_date(row['period'])
+        require(isinstance(ident,str) and re.fullmatch(r'[1-9][0-9]{0,18}',ident) is not None and int(ident)<2**63 and ident not in ids)
+        require(start<=period<=end and period.day==1)
+        require(isinstance(code,str) and re.fullmatch(r'[67][0-9]{9}',code) is not None and txt(row['account_name'],2000))
+        require(row['plan_type'] in ('budget','forecast'))
+        require(isinstance(amount,str) and re.fullmatch(r'-?(0|[1-9][0-9]{0,29})\.[0-9]{2}',amount) is not None and amount!='-0.00')
+        for prefix in ('project','cost_center'):
+            c,n=row[prefix+'_code'],row[prefix+'_name']
+            require((c is None and n is None) or (txt(c,512) and txt(n,2000)))
+        require(row['justification'] is None or (isinstance(row['justification'],str) and len(row['justification'])<=8000))
+        for prefix in ('account','project','cost_center'):
+            c,n=row[prefix+'_code'],row[prefix+'_name']
+            if c is not None:
+                require(references.setdefault((prefix,c),n)==n)
+        grain=(period,code,row['project_code'],row['cost_center_code'],row['plan_type'])
+        require(grain not in grains)
+        ids.add(ident); grains.add(grain)
+    return dossier
+
 def check_result(kind, body, result):
     require(isinstance(result, dict) and result.get('production_authorized') is False)
     if kind == 'preview':
-        require(set(result) == {'version','status','line_count','fingerprint','cycle','cycle_state','submitted_fingerprint','production_authorized'})
+        require(set(result) == {'version','status','line_count','fingerprint','cycle','cycle_state','submitted_fingerprint','dossier','production_authorized'})
+        check_dossier(result['dossier'],result['line_count'])
         require(is_int(result['version']) and is_int(result['line_count'], 2000) and is_hash(result['fingerprint']))
         status, state, cycle, old = (result[k] for k in ('status','cycle_state','cycle','submitted_fingerprint'))
         if cycle is None:
@@ -84,7 +125,8 @@ def check_result(kind, body, result):
         if body.action != 'review':
             require(result['version'] > body.version)
     elif kind == 'receipt':
-        require(set(result) == {'cycle','state','fingerprint','line_count','events','production_authorized'})
+        require(set(result) == {'cycle','state','fingerprint','line_count','events','dossier','production_authorized'})
+        check_dossier(result['dossier'],result['line_count'])
         require(type(result['cycle']) is int and result['cycle'] == body.cycle and is_hash(result['fingerprint']) and is_int(result['line_count'],2000))
         state, events = result['state'],result['events']
         require(isinstance(events,list) and 1 <= len(events) <= 3)
