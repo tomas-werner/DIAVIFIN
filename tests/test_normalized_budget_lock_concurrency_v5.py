@@ -109,6 +109,91 @@ def race(isolation, ids, approval_first):
         assert actual == (final_status,final_status,200), actual
 
 
+
+def expect_rejection(conn, statement, params, expected):
+    # A nested transaction is a savepoint. Only the expected SQLSTATE passes.
+    try:
+        with conn.transaction():
+            conn.execute(statement, params)
+    except psycopg.Error as exc:
+        if exc.sqlstate != expected:
+            raise AssertionError('Unexpected rejection: '+str(exc.sqlstate)) from exc
+    else:
+        raise AssertionError('Forbidden statement unexpectedly succeeded')
+
+
+def budget_snapshot(conn, company):
+    return (
+        conn.execute('SELECT to_jsonb(s) FROM planning.scenario s WHERE company_id=%s ORDER BY id',(company,)).fetchall(),
+        conn.execute('SELECT to_jsonb(b) FROM planning.budget_line b WHERE company_id=%s ORDER BY id',(company,)).fetchall(),
+        scalar(conn,"SELECT count(*) FROM audit.change_log WHERE company_id=%s AND schema_name='planning'",(company,))
+    )
+
+
+def batch_atomicity():
+    with connect() as conn:
+        conn.execute("SET LOCAL statement_timeout='30s'")
+        conn.execute("SET LOCAL lock_timeout='5s'")
+        sc,bl=fixture(conn,'atomic')
+        co=scalar(conn,'SELECT company_id FROM planning.scenario WHERE id=%s',(sc,))
+        conn.execute("UPDATE planning.scenario SET validation_status='validated' WHERE id=%s",(sc,))
+        rev=scalar(conn,"INSERT INTO planning.scenario(company_id,code,label,scenario_type,revision,start_date,end_date) SELECT company_id,code,'New draft','base',revision+1,start_date,end_date FROM planning.scenario WHERE id=%s RETURNING id",(sc,))
+        rl=scalar(conn,"INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code) SELECT company_id,%s,period_id,account_id,project_id,cost_center_id,'budget',250,currency_code FROM planning.budget_line WHERE id=%s RETURNING id",(rev,bl))
+        # Positive control: normal draft edits work before testing the rejection boundary.
+        conn.execute('UPDATE planning.budget_line SET amount=275 WHERE id=%s',(rl,))
+        assert scalar(conn,'SELECT amount FROM planning.budget_line WHERE id=%s',(rl,))==275
+        before=budget_snapshot(conn,co)
+        for statement,params in (
+            ('UPDATE planning.budget_line SET amount=999 WHERE id IN (%s,%s)',(rl,bl)),
+            ('DELETE FROM planning.budget_line WHERE id IN (%s,%s)',(rl,bl)),
+            ("""INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code)
+                SELECT b.company_id,v.scenario_id,b.period_id,b.account_id,b.project_id,b.cost_center_id,'forecast',25,b.currency_code
+                FROM planning.budget_line b CROSS JOIN (VALUES (%s),(%s)) v(scenario_id) WHERE b.id=%s""",(rev,sc,bl)),
+            ("UPDATE planning.scenario SET deleted_at=now() WHERE id IN (%s,%s)",(rev,sc)),
+            ("INSERT INTO planning.scenario(company_id,code,label,scenario_type,revision,start_date,end_date,validation_status) SELECT company_id,code,'Direct validated','base',3,start_date,end_date,'validated' FROM planning.scenario WHERE id=%s",(sc,)),
+        ):
+            expect_rejection(conn,statement,params,'PBL01')
+            assert budget_snapshot(conn,co)==before, 'Rejected statement changed rows or audit history'
+        conn.execute("""INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code)
+            SELECT company_id,%s,period_id,account_id,project_id,cost_center_id,'forecast',25,currency_code FROM planning.budget_line WHERE id=%s""",(rev,bl))
+        assert scalar(conn,'SELECT count(*) FROM planning.budget_line WHERE scenario_id=%s',(rev,))==2
+        assert scalar(conn,'SELECT amount FROM planning.budget_line WHERE id=%s',(bl,))==200
+        print('PASS atomic budget batch rejection, no partial row/audit changes, independent draft revision',flush=True)
+        return sc,bl
+
+
+def direct_access_boundary(ids):
+    # An actual unprivileged login, not a superuser using SET ROLE.
+    # This proves the deny-by-default boundary only, not a usable service role.
+    import secrets
+    from psycopg import sql
+    role='v5_budget_probe_'+secrets.token_hex(8)
+    password=secrets.token_hex(24)
+    sc,bl=ids
+    with connect() as admin:
+        admin.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(role),sql.Literal(password)))
+        admin.execute(sql.SQL('GRANT CONNECT ON DATABASE {} TO {}').format(sql.Identifier(DB),sql.Identifier(role)))
+        admin.execute(sql.SQL('GRANT USAGE ON SCHEMA planning TO {}').format(sql.Identifier(role)))
+        co=scalar(admin,'SELECT company_id FROM planning.scenario WHERE id=%s',(sc,))
+        before=budget_snapshot(admin,co)
+    with psycopg.connect(host='127.0.0.1',port=int(os.environ['PGPORT']),dbname=DB,user=role,password=password,connect_timeout=5) as conn:
+        conn.execute("SET LOCAL statement_timeout='10s'")
+        assert conn.execute('SELECT current_user,session_user').fetchone()==(role,role)
+        assert scalar(conn,"SELECT NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication) FROM pg_roles WHERE rolname=current_user")
+        for statement,params in (
+            ('SELECT amount FROM planning.budget_line WHERE id=%s',(bl,)),
+            ('UPDATE planning.budget_line SET amount=999 WHERE id=%s',(bl,)),
+            ('DELETE FROM planning.budget_line WHERE id=%s',(bl,)),
+            ("UPDATE planning.scenario SET validation_status='draft' WHERE id=%s",(sc,)),
+            ('ALTER TABLE planning.budget_line DISABLE TRIGGER recipe_v5_lock_line',None),
+        ):
+            expect_rejection(conn,statement,params,'42501')
+    with connect() as admin:
+        assert budget_snapshot(admin,co)==before
+    # The orchestrator deletes its own disposable cluster, including this login.
+    print('PASS real non-owner login denied direct budget reads, writes and trigger alteration',flush=True)
+
+
 def main():
     if not __debug__:
         raise RuntimeError('Assertions required')
@@ -125,6 +210,8 @@ def main():
         for first in (True,False):
             race(level,fixtures[level,first],first)
             print('PASS physical two-session budget race:',level,'approval-first' if first else 'edit-first',flush=True)
+    ids=batch_atomicity()
+    direct_access_boundary(ids)
     # No cleanup of other databases or real data. The orchestrator removes
     # its own entire disposable cluster after the final physical readback.
     print('PASS 6 physical contention cases; production_authorized=false')
