@@ -2,12 +2,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import os
+import sys
 import re
 import time
 import psycopg
 
 DB = 'diavifin_test_rc301_budget_unified'
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
 INSTALLER = ROOT / 'database/RC_V5_normalized_budget_lock_PROTOTYPE.sql'
 
 
@@ -324,6 +326,118 @@ def approval_service():
     print('PASS budget approval SQL: distinct actors, stale reference rejection, return and resubmit, revoked access, immutable budget and historical receipt',flush=True)
 
 
+
+def approval_http_service():
+    """Real disposable PostgreSQL connections behind isolated ASGI test routes."""
+    import secrets
+    from psycopg import sql
+    from fastapi import FastAPI, Header, HTTPException
+    from fastapi.testclient import TestClient
+    from backend import normalized_budget_api_recipe as api
+
+    def actor(admin, org, co, roles):
+        login='v5_approval_'+secrets.token_hex(8)
+        password=secrets.token_hex(24)
+        uid=scalar(admin,"INSERT INTO core.app_user(external_subject,email,display_name) VALUES (%s,%s,'Synthetic actor') RETURNING id",(login,login+'@example.invalid'))
+        for role in roles:
+            admin.execute('INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES (%s,%s,%s)',(org,uid,role))
+            admin.execute('INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES (%s,%s,%s,%s)',(org,co,uid,role))
+        admin.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login),sql.Literal(password)))
+        admin.execute(sql.SQL('GRANT diavifin_v5_budget_recipe_operator TO {}').format(sql.Identifier(login)))
+        admin.execute('INSERT INTO budget_v5_recipe.login_scope(login_name,user_id) VALUES (%s,%s)',(login,uid))
+        return login,password,uid
+
+    with connect() as admin:
+        sc,bl=fixture(admin,'approval-http')
+        admin.execute("UPDATE planning.scenario SET end_date='2028-01-31' WHERE id=%s",(sc,))
+        admin.execute("UPDATE planning.budget_line SET validation_status='draft' WHERE id=%s",(bl,))
+        co,org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(sc,)).fetchone()
+        ac=scalar(admin,'SELECT account_id FROM planning.budget_line WHERE id=%s',(bl,))
+        other_sc,_=fixture(admin,'approval-http-other')
+        other_co,other_org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(other_sc,)).fetchone()
+        actors={'analyst':actor(admin,org,co,('analyst','reviewer')),
+                'reviewer':actor(admin,org,co,('reviewer','director')),
+                'director':actor(admin,org,co,('director',)),
+                'outside':actor(admin,other_org,other_co,('director',))}
+    subjects={secrets.token_hex(16):name for name in actors}
+    headers={name:{'x-recipe-auth':token,'x-recipe-csrf':'synthetic-only'} for token,name in subjects.items()}
+    selection={'company_id':co,'scenario_id':sc}
+    def authenticate(x_recipe_auth:str=Header(default='')):
+        if x_recipe_auth not in subjects:
+            raise HTTPException(401,'Authentication required')
+        return subjects[x_recipe_auth]
+    def guard(x_recipe_csrf:str=Header(default='')):
+        if x_recipe_csrf!='synthetic-only':
+            raise HTTPException(403,'Request forbidden')
+    def bind(user,company_id,scenario_id):
+        expected=(other_co,other_sc) if user=='outside' else (co,sc)
+        if (company_id,scenario_id)!=expected:
+            return None
+        login,pw,_=actors[user]
+        return api.Binding(company_id,scenario_id,login,pw,int(os.environ['PGPORT']))
+    app=FastAPI()
+    app.include_router(api.create_router(authenticate=authenticate,write_guard=guard,resolve_binding=bind))
+    with TestClient(app) as client:
+        def call(name,kind,body,expected=200):
+            r=client.post('/api/recipe/normalized-budget/'+kind,json=body,headers=headers[name])
+            assert r.status_code==expected,(kind,r.status_code)
+            for login,pw,_ in actors.values():
+                assert pw not in r.text and login not in r.text
+            if expected==200:
+                assert r.headers.get('Cache-Control')=='no-store'
+                result=r.json()
+                assert result['recipe_only'] is True and result['company_id']==co and result['scenario_id']==sc
+                assert result['result']['production_authorized'] is False
+                return result['result']
+        def preview(name):
+            return call(name,'preview',selection)
+        def transition(name,action,p,expected=200,fingerprint=None):
+            return call(name,'transition',{**selection,'version':p['version'],'action':action,
+                         'fingerprint':p['fingerprint'] if fingerprint is None else fingerprint},expected)
+        assert client.post('/api/recipe/normalized-budget/preview',json=selection,headers={'x-recipe-csrf':'synthetic-only'}).status_code==401
+        assert client.post('/api/recipe/normalized-budget/preview',json=selection,headers={'x-recipe-auth':headers['analyst']['x-recipe-auth']}).status_code==403
+        call('outside','preview',selection,403)
+        call('analyst','preview',{**selection,'role':'director'},422)
+        p=preview('analyst')
+        assert p['status']=='draft' and p['line_count']==1
+        transition('director','submit',p,403)
+        transition('analyst','submit',p,409,'0'*64)
+        transition('analyst','submit',p)
+        p=preview('analyst')
+        transition('analyst','review',p,403)
+        transition('director','approve',p,409)
+        transition('reviewer','review',p)
+        p=preview('director')
+        transition('reviewer','approve',p,403)
+        with connect() as admin:
+            admin.execute("UPDATE accounting.account SET name='HTTP changed reference' WHERE id=%s",(ac,))
+        changed=preview('director')
+        transition('director','approve',p,409)
+        transition('director','return',changed,fingerprint=changed['submitted_fingerprint'])
+        history=call('analyst','receipt',{**selection,'cycle':1})
+        assert history['state']=='returned'
+        assert [x['action'] for x in history['events']]==['submit','review','return']
+        transition('analyst','submit',preview('analyst'))
+        transition('reviewer','review',preview('reviewer'))
+        p=preview('director')
+        with connect() as admin:
+            admin.execute("UPDATE core.organization_member SET active=false WHERE organization_id=%s AND user_id=%s AND role_code='director'",(org,actors['director'][2]))
+        transition('director','approve',p,403)
+        with connect() as admin:
+            admin.execute("UPDATE core.organization_member SET active=true WHERE organization_id=%s AND user_id=%s AND role_code='director'",(org,actors['director'][2]))
+        assert transition('director','approve',preview('director'))['status']=='validated'
+        proof=call('analyst','receipt',{**selection,'cycle':2})
+        assert proof['state']=='approved' and proof['fingerprint']==p['fingerprint']
+        assert [x['actor_id'] for x in proof['events']]==[str(actors[x][2]) for x in ('analyst','reviewer','director')]
+        assert call('analyst','receipt',{**selection,'cycle':1})==history
+        transition('director','approve',p,409)
+        with connect() as admin:
+            assert admin.execute('SELECT s.validation_status::text,b.validation_status::text,b.amount FROM planning.scenario s JOIN planning.budget_line b ON (b.company_id,b.scenario_id)=(s.company_id,s.id) WHERE s.id=%s AND b.id=%s',(sc,bl)).fetchone()==('validated','validated',200)
+            admin.execute("UPDATE accounting.account SET name='HTTP later reference' WHERE id=%s",(ac,))
+        assert call('analyst','receipt',{**selection,'cycle':2})==proof
+    print('PASS FastAPI normalized budget: real separate SQL logins, denied scope, stale reference, revocation, approval and durable receipt',flush=True)
+
+
 def main():
     if not __debug__:
         raise RuntimeError('Assertions required')
@@ -343,6 +457,7 @@ def main():
     ids=batch_atomicity()
     direct_access_boundary(ids)
     approval_service()
+    approval_http_service()
     # No cleanup of other databases or real data. The orchestrator removes
     # its own entire disposable cluster after the final physical readback.
     print('PASS 6 physical contention cases; production_authorized=false')

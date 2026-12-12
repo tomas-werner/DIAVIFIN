@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/postgres18-compatibility.yml'
       - 'tools/recipe_postgres_rc301.py'
+      - 'backend/normalized_budget_api_recipe.py'
+      - 'database/RC_V5_normalized_budget_approval_PROTOTYPE.sql'
+      - 'database/RC_V5_normalized_budget_lock_PROTOTYPE.sql'
+      - 'database/RC_V5_normalized_budget_lock_rehearsal.sql'
+      - 'tests/test_normalized_budget_lock_concurrency_v5.py'
       - 'tools/cloud8_recipe.py'
       - 'tests/test_reception_v4rc14.py'
       - 'tests/test_postgres_orchestrator_rc301.py'

@@ -1,0 +1,193 @@
+"""Opt-in FastAPI adapter for the disposable normalized budget recipe only."""
+from dataclasses import dataclass, field
+from datetime import datetime
+import os
+import re
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+DB = 'diavifin_test_rc301_budget_unified'
+GROUP = 'diavifin_v5_budget_recipe_operator'
+Hash = Annotated[str, Field(strict=True, pattern=r'^[0-9a-f]{64}$')]
+Ident = Annotated[int, Field(strict=True, ge=1, lt=10**18)]
+Version = Annotated[int, Field(strict=True, ge=1, le=2147483647)]
+ACTIONS = {'submit': ('submitted', 'submitted'), 'review': ('submitted', 'reviewed'),
+           'approve': ('validated', 'approved'), 'return': ('draft', 'returned')}
+
+class Selection(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    company_id: Ident
+    scenario_id: Ident
+
+class Decision(Selection):
+    version: Version
+    action: Literal['submit', 'review', 'approve', 'return']
+    fingerprint: Hash
+
+class Receipt(Selection):
+    cycle: Version
+
+@dataclass(frozen=True)
+class Binding:
+    """Trusted server-side binding, never created from request credentials."""
+    company_id: int
+    scenario_id: int
+    login: str
+    password: str = field(repr=False)
+    port: int = 0
+
+class RecipeFailure(Exception):
+    def __init__(self, status=503):
+        super().__init__('Budget recipe unavailable or request refused')
+        self.status = status
+
+def require(ok):
+    if not ok:
+        raise RecipeFailure()
+
+def is_int(x, high=2147483647):
+    return type(x) is int and 1 <= x <= high
+
+def is_hash(x):
+    return isinstance(x, str) and re.fullmatch(r'[0-9a-f]{64}', x) is not None
+
+def check_binding(binding, body):
+    if not isinstance(binding, Binding) or (binding.company_id, binding.scenario_id) != (body.company_id, body.scenario_id):
+        raise RecipeFailure(403)
+    require(isinstance(binding.login, str) and re.fullmatch(r'v5_approval_[0-9a-f]{16}', binding.login) is not None)
+    require(isinstance(binding.password, str) and re.fullmatch(r'[0-9a-f]{48}', binding.password) is not None)
+    require(type(binding.port) is int and 1024 <= binding.port <= 65535)
+
+def check_environment(env):
+    require(env.get('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST') == '1' and env.get('DIAVIFIN_RECIPE_NO_DOTENV') == '1')
+    require(not any(env.get(k) and not env[k].startswith('sqlite:') for k in (
+        'DATABASE_URL','DIAVIFIN_DATABASE_URL','DIAVIFIN_RESTORE_DATABASE_URL','DIAVIFIN_NORMALIZED_DATABASE_URL')))
+    require(not any(env.get(k) for k in ('PGSERVICE','PGSERVICEFILE','PGOPTIONS')))
+
+def check_result(kind, body, result):
+    require(isinstance(result, dict) and result.get('production_authorized') is False)
+    if kind == 'preview':
+        require(set(result) == {'version','status','line_count','fingerprint','cycle','cycle_state','submitted_fingerprint','production_authorized'})
+        require(is_int(result['version']) and is_int(result['line_count'], 2000) and is_hash(result['fingerprint']))
+        status, state, cycle, old = (result[k] for k in ('status','cycle_state','cycle','submitted_fingerprint'))
+        if cycle is None:
+            require(status == 'draft' and state is None and old is None)
+        else:
+            require(is_int(cycle) and is_hash(old) and (status,state) in set(ACTIONS.values()))
+    elif kind == 'transition':
+        require(set(result) == {'version','status','cycle','cycle_state','submitted_fingerprint','production_authorized'})
+        require(is_int(result['version']) and result['version'] >= body.version and is_int(result['cycle']))
+        require((result['status'],result['cycle_state']) == ACTIONS[body.action])
+        require(result['submitted_fingerprint'] == body.fingerprint)
+        if body.action != 'review':
+            require(result['version'] > body.version)
+    elif kind == 'receipt':
+        require(set(result) == {'cycle','state','fingerprint','line_count','events','production_authorized'})
+        require(type(result['cycle']) is int and result['cycle'] == body.cycle and is_hash(result['fingerprint']) and is_int(result['line_count'],2000))
+        state, events = result['state'],result['events']
+        require(isinstance(events,list) and 1 <= len(events) <= 3)
+        previous = None; actors = []; actions = []
+        for event in events:
+            require(isinstance(event,dict) and set(event) == {'action','actor_id','event_at'})
+            a = event['actor_id']; ts = event['event_at']
+            require(isinstance(a,str) and re.fullmatch(r'[1-9][0-9]{0,18}',a) is not None and int(a) < 2**63)
+            require(isinstance(ts,str) and len(ts) <= 64)
+            try:
+                current = datetime.fromisoformat(ts.replace('Z','+00:00'))
+            except ValueError:
+                raise RecipeFailure() from None
+            require(current.tzinfo is not None and (previous is None or previous <= current))
+            previous=current; actors.append(a); actions.append(event['action'])
+        allowed={'submitted': [['submit']], 'reviewed': [['submit','review']],
+                 'approved': [['submit','review','approve']], 'returned': [['submit','return'],['submit','review','return']]}
+        require(isinstance(state,str) and actions in allowed.get(state, []))
+        require(all(a!=actors[0] for a in actors[1:]))
+        if state=='approved':
+            require(len(set(actors))==3)
+    else:
+        raise RecipeFailure()
+    return result
+
+def sql_status(code):
+    return {'42501':403,'P0002':404,'PBA01':409,'PBL01':409,'40001':409,'40P01':409,
+            '23514':422,'22023':422,'55P03':503,'57014':503}.get(code,503)
+
+def execute(binding, kind, body, *, env=None):
+    """Use the actual individual login. No shared privileged pool or SET ROLE."""
+    check_binding(binding,body)
+    check_environment(os.environ if env is None else env)
+    try:
+        import psycopg
+    except ImportError:
+        raise RecipeFailure() from None
+    queries={
+        'preview':('SELECT budget_v5_recipe.preview(%s,%s)', (body.company_id,body.scenario_id)),
+        'transition':('SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',
+                      (body.company_id,body.scenario_id,getattr(body,'version',None),getattr(body,'action',None),getattr(body,'fingerprint',None))),
+        'receipt':('SELECT budget_v5_recipe.receipt(%s,%s,%s)',(body.company_id,body.scenario_id,getattr(body,'cycle',None))),
+    }
+    require(kind in queries)
+    try:
+        with psycopg.connect(host='127.0.0.1',hostaddr='127.0.0.1',port=binding.port,dbname=DB,
+                user=binding.login,password=binding.password,sslmode='disable',options='',connect_timeout=5) as conn:
+            conn.execute("SET LOCAL statement_timeout='15s'")
+            conn.execute("SET LOCAL lock_timeout='5s'")
+            conn.execute("SET LOCAL search_path=pg_catalog")
+            conn.execute("SET LOCAL TimeZone='UTC'")
+            identity=conn.execute("""SELECT current_database(),session_user,current_user,
+                inet_server_addr()='127.0.0.1'::inet,current_setting('server_version_num')::int>=150000,
+                rolcanlogin AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
+                FROM pg_roles WHERE rolname=session_user""").fetchone()
+            require(identity==(DB,binding.login,binding.login,True,True,True))
+            parents=conn.execute("SELECT rolname FROM pg_roles WHERE rolname<>session_user AND pg_has_role(session_user,oid,'MEMBER') ORDER BY rolname").fetchall()
+            require(parents==[(GROUP,)])
+            # Inspect catalog metadata, not inaccessible business schemas.
+            require(conn.execute("""SELECT NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='public' AND left(c.relname,6)='pilot_')
+                AND EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='pilot_bridge' AND c.relname='projection_manifest' AND c.relkind='r')
+                AND NOT pg_has_role(session_user,datdba,'MEMBER')
+                FROM pg_database WHERE datname=current_database()""").fetchone()==(True,))
+            row=conn.execute(*queries[kind]).fetchone()
+            require(row is not None and len(row)==1)
+            result=check_result(kind,body,row[0])
+        return result
+    except psycopg.Error as exc:
+        raise RecipeFailure(sql_status(exc.sqlstate)) from None
+    except RecipeFailure:
+        raise
+    except Exception:
+        raise RecipeFailure() from None
+
+def create_router(*, authenticate, write_guard, resolve_binding, service=execute):
+    """Unregistered by default. Host must supply trusted auth and scope binding."""
+    require(all(callable(x) for x in (authenticate,write_guard,resolve_binding,service)))
+    router=APIRouter(prefix='/api/recipe/normalized-budget',dependencies=[Depends(write_guard)])
+
+    def run(kind,body,response,user):
+        try:
+            binding=resolve_binding(user,body.company_id,body.scenario_id)
+            check_binding(binding,body)
+            result=check_result(kind,body,service(binding,kind,body))
+        except RecipeFailure as exc:
+            raise HTTPException(exc.status,'Recette budgetaire indisponible ou operation refusee.') from None
+        except Exception:
+            raise HTTPException(503,'Recette budgetaire indisponible.') from None
+        response.headers['Cache-Control']='no-store'
+        return {'company_id':body.company_id,'scenario_id':body.scenario_id,'recipe_only':True,'result':result}
+
+    @router.post('/preview')
+    def preview(body:Selection,response:Response,user=Depends(authenticate)):
+        return run('preview',body,response,user)
+
+    @router.post('/transition')
+    def transition(body:Decision,response:Response,user=Depends(authenticate)):
+        return run('transition',body,response,user)
+
+    @router.post('/receipt')
+    def receipt(body:Receipt,response:Response,user=Depends(authenticate)):
+        return run('receipt',body,response,user)
+
+    return router
