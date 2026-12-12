@@ -180,11 +180,17 @@ PROFILES = {
 }
 
 
+def runner_major(runner):
+    if runner in ('docker','native'):return 16
+    if runner=='native18':return 18
+    raise ValueError('Unknown PostgreSQL recipe runner')
+
+
 def expected_steps(profiles, runner='docker'):
     """Exact steps of a successful isolated recipe, shared by evidence gates."""
     if runner=='docker':
         result=['compose-version','start-isolated-postgres','confirm-server-identity']
-    elif runner=='native':
+    elif runner in ('native','native18'):
         result=['native-postgres-version','init-isolated-postgres','start-isolated-postgres','create-isolated-admin-db','confirm-server-identity']
     else:raise ValueError('Unknown PostgreSQL recipe runner')
     for name in profiles:
@@ -199,7 +205,11 @@ def expected_steps(profiles, runner='docker'):
 def steps_complete(report, profiles):
     steps = report.get('steps')
     runner=report.get('runner','docker')
-    if runner not in ('docker','native'):return False
+    try:major=runner_major(runner)
+    except ValueError:return False
+    if report.get('postgresql_major',16)!=major:return False
+    version=report.get('server_version_num')
+    if (major==18 or version is not None) and (type(version) is not int or not major*10000<=version<(major+1)*10000):return False
     return (isinstance(steps, list)
             and all(isinstance(s, dict) and s.get('status') == 'passed'
                     and type(s.get('returncode')) is int and s['returncode'] == 0
@@ -247,13 +257,13 @@ def readiness(checks):
     return all(checks['programs'].values()) and all(checks['modules'].values()) and checks['local_docker_socket']
 
 
-def catalog_ok(report):
+def catalog_ok(report, major=16):
     # Lower bounds match the previously inventoried normalized contract; do not
     # mistake counts for completeness. Index candidates are informational.
     zeros = ('unvalidated_constraints', 'unvalidated_domain_constraints', 'disabled_triggers', 'invalid_indexes', 'rls_missing', 'sage_views_missing_protection', 'pilot_tables_in_normalized')
     try:
         return (report['database_is_disposable'] is True and report['production_authorized'] is False
-                and 160000 <= report['server_version_num'] < 170000 and report['encoding'] == 'UTF8'
+                and major in (16,18) and major*10000 <= report['server_version_num'] < (major+1)*10000 and report['encoding'] == 'UTF8'
                 and report['schemas'] == 19 and report['tables'] >= 147 and report['foreign_keys'] >= 720
                 and report['rls_expected'] == 12 and report['sage_views_expected'] == 6
                 and all(report[x] == 0 for x in zeros))
@@ -362,9 +372,13 @@ def execute(report, profiles, timeout):
 def execute_profiles(report,profiles,timeout,base,port,password,td):
     admin = env_for(base, 'admin', port, password, td)
     psql = ['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At']
-    # Authentication with unique per-run credentials and explicit identity.
-    if not task(report, 'confirm-server-identity', psql + ['-c', "SELECT current_database()||'|'||current_user||'|'||current_setting('server_version_num')||'|'||current_setting('server_encoding')"], admin, 20,
-                lambda s: bool(re.fullmatch(r'diavifin_test_rc301_admin\|diavifin_test\|16[0-9]{4}\|UTF8', s.strip()))):
+    # Authentication with unique per-run credentials and exact server major.
+    major=runner_major(report['runner'])
+    def check_identity(stdout):
+        match=re.fullmatch(r'diavifin_test_rc301_admin\|diavifin_test\|([0-9]{6})\|UTF8',stdout.strip())
+        if not match or not major*10000<=int(match[1])<(major+1)*10000:return False
+        report['server_version_num']=int(match[1]);return True
+    if not task(report, 'confirm-server-identity', psql + ['-c', "SELECT current_database()||'|'||current_user||'|'||current_setting('server_version_num')||'|'||current_setting('server_encoding')"], admin, 20, check_identity):
         return
     report['postgresql_connected'] = True
     for profile in profiles:
@@ -381,7 +395,7 @@ def execute_profiles(report,profiles,timeout,base,port,password,td):
                 def check_catalog(stdout):
                     data = json.loads(stdout.strip())
                     report['catalog'] = data
-                    return catalog_ok(data)
+                    return catalog_ok(data,major)
                 passed = task(report, profile + ':runtime-catalog', psql + ['-f', 'database/RC301_catalog_audit.sql'], env, timeout, check_catalog)
             else:
                 actual = psql + ['-f', cmd[1]] if cmd[0] == 'psql' else [sys.executable if cmd[0] == 'python' else cmd[0], *cmd[1:]]
@@ -430,9 +444,17 @@ def execute_profiles(report,profiles,timeout,base,port,password,td):
 # cluster owned by this process. No system cluster or external DSN is used.
 NATIVE_BIN=Path('/usr/lib/postgresql/16/bin')
 
-def native_prerequisites():
+
+def native_bin(major):
+    if major==16:return NATIVE_BIN
+    if major==18:return Path('/usr/lib/postgresql/18/bin')
+    raise ValueError('Unsupported native PostgreSQL major')
+
+
+def native_prerequisites(major=16):
+    bin_dir=native_bin(major)
     programs={x:bool(shutil.which(x)) for x in ('bash','node')}
-    programs.update({x:(NATIVE_BIN/x).is_file() and os.access(NATIVE_BIN/x,os.X_OK)
+    programs.update({x:(bin_dir/x).is_file() and os.access(bin_dir/x,os.X_OK)
                      for x in ('initdb','pg_ctl','postgres','psql')})
     modules={x:importlib.util.find_spec(x) is not None for x in ('psycopg','sqlalchemy','fastapi','httpx','openpyxl')}
     return {'programs':programs,'modules':modules,
@@ -443,7 +465,7 @@ def native_ready(checks):
 
 def cleanup_native(report,root,base):
     start=time.monotonic();entry={'step':'stop-and-remove-own-native-cluster','status':'failed','returncode':1}
-    ctl=str(NATIVE_BIN/'pg_ctl');data=root/'data'
+    ctl=str(native_bin(runner_major(report['runner']))/'pg_ctl');data=root/'data'
     try:
         # pg_ctl status 3 means no server running for this data directory.
         # If identity/status is uncertain, retain the private directory rather
@@ -468,14 +490,15 @@ def cleanup_native(report,root,base):
 
 def execute_native(report,profiles,timeout):
     base=clean_environment(os.environ)
-    base['PATH']=str(NATIVE_BIN)+os.pathsep+base.get('PATH','/usr/bin:/bin')
+    major=runner_major(report['runner']);bin_dir=native_bin(major)
+    base['PATH']=str(bin_dir)+os.pathsep+base.get('PATH','/usr/bin:/bin')
     port=free_loopback_port();password=secrets.token_hex(24)
     report['loopback_port']=port
-    ctl=str(NATIVE_BIN/'pg_ctl');initdb=str(NATIVE_BIN/'initdb')
+    ctl=str(bin_dir/'pg_ctl');initdb=str(bin_dir/'initdb')
     if not task(report,'native-postgres-version',[ctl,'--version'],base,15,
-                lambda s:bool(re.search(r'\b16(?:\.\d+)+(?:\s|$)',s))):
+                lambda s:bool(re.search(r'\b'+str(major)+r'(?:\.\d+)+(?:\s|$)',s))):
         return
-    root=Path(tempfile.mkdtemp(prefix='diavifin-pg16-'))
+    root=Path(tempfile.mkdtemp(prefix='diavifin-pg'+str(major)+'-'))
     data=root/'data';socket_dir=root/'socket';pw=root/'password'
     report['postgresql_attempted']=True
     try:
@@ -505,15 +528,15 @@ def execute_native(report,profiles,timeout):
 
 
 def run(profiles, do_execute=False, timeout=600, *, runner='docker'):
-    if runner not in ('docker','native'):raise ValueError('Unknown runner')
+    major=runner_major(runner)
     if not profiles or len(set(profiles)) != len(profiles) or not set(profiles) <= set(PROFILES):
         raise ValueError('Unknown or repeated profile')
     if do_execute and not __debug__:
         raise RuntimeError('Run without Python optimization: test assertions are required')
     report = {'version': VERSION, 'build': RELEASE, 'scope': 'synthetic_disposable_postgresql',
               'created_utc': datetime.now(timezone.utc).isoformat(), 'profiles_requested': list(profiles),
-              'profiles_passed': [], 'steps': [], 'runner':runner,
-              'prerequisites': prerequisites() if runner=='docker' else native_prerequisites(),
+              'profiles_passed': [], 'steps': [], 'runner':runner, 'postgresql_major':major,
+              'prerequisites': prerequisites() if runner=='docker' else native_prerequisites(major),
               'postgresql_attempted': False, 'postgresql_connected': False, 'cleanup_passed': None,
               'production_authorized': False, 'production_cutover': False}
     if not do_execute:
@@ -530,7 +553,7 @@ def run(profiles, do_execute=False, timeout=600, *, runner='docker'):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--execute', action='store_true', help='Create and remove an isolated synthetic local cluster')
-    p.add_argument('--runner',choices=('docker','native'),default='docker')
+    p.add_argument('--runner',choices=('docker','native','native18'),default='docker')
     p.add_argument('--profile', action='append', choices=tuple(PROFILES), help='Repeat for a subset; default all')
     p.add_argument('--timeout', type=int, default=600, help='Per test/script, seconds (60..1800)')
     p.add_argument('--report', type=Path, help='New JSON file only; never overwrite')

@@ -39,6 +39,17 @@ def main():
         r['runner']='native'
         r['steps']=[dict(step=s,status='passed',returncode=0) for s in expected_steps(r['profiles_requested'],'native')]
     assert shard.aggregate(native,COMMIT)['all_profiles_passed']
+    pg18=deepcopy(native)
+    for r in pg18:r.update(runner='native18',postgresql_major=18,server_version_num=180007)
+    assert shard.aggregate(pg18,COMMIT,major=18)['all_profiles_passed']
+    assert not shard.aggregate(pg18,COMMIT)['all_profiles_passed']
+    assert not shard.aggregate(native,COMMIT,major=18)['all_profiles_passed']
+    mixed=deepcopy(pg18);mixed[0]=native[0]
+    assert not shard.aggregate(mixed,COMMIT,major=18)['all_profiles_passed']
+    wrong_major=deepcopy(pg18);wrong_major[0]['server_version_num']=160005
+    assert not shard.aggregate(wrong_major,COMMIT,major=18)['all_profiles_passed']
+    missing=deepcopy(pg18);del missing[0]['server_version_num']
+    assert not shard.aggregate(missing,COMMIT,major=18)['all_profiles_passed']
     wrong=deepcopy(native);wrong[0]['runner']='docker'
     assert not shard.aggregate(wrong,COMMIT)['all_profiles_passed']
     wrong=deepcopy(native);wrong[0]['runner']='unknown'

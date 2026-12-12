@@ -41,6 +41,9 @@ assert execution_stage(e)=='cloud4_sql_missing'
 GOOD = {'database_is_disposable':True,'server_version_num':160005,'encoding':'UTF8','schemas':19,'tables':147,'foreign_keys':720,'rls_expected':12,'sage_views_expected':6,'production_authorized':False,'fk_without_complete_btree_prefix':525}
 GOOD.update({k:0 for k in ('unvalidated_constraints','unvalidated_domain_constraints','disabled_triggers','invalid_indexes','rls_missing','sage_views_missing_protection','pilot_tables_in_normalized')})
 assert r.catalog_ok(GOOD)
+assert r.catalog_ok({**GOOD,'server_version_num':180007},18)
+assert not r.catalog_ok(GOOD,18) and not r.catalog_ok({**GOOD,'server_version_num':180007})
+assert r.runner_major('native18')==18 and r.native_bin(18)==Path('/usr/lib/postgresql/18/bin')
 assert ('psql','database/RC321_reconciliation_audit.sql') in r.PROFILES['unified'][1]
 assert ('python','tests/test_cloud_projection_rc325a.py','--postgres') in r.PROFILES['cloud-projection'][1]
 assert ('psql','database/migrations/025_cloud4_transaction_recipe.sql') in r.PROFILES['cloud-journal'][1]
@@ -181,3 +184,24 @@ assert report['status']=='incomplete_or_failed' and not report['cleanup_passed']
 import shutil
 shutil.rmtree(fake.root) # mock only: no real server
 print('PASS native runner: isolated cluster lifecycle, proof contract, startup failure and cleanup failure.')
+
+# Simulated PostgreSQL 18 binary and SQL identity; exercise real orchestration contract.
+class Fake18(FakeNative):
+    def __call__(self,cmd,env,timeout):
+        result=super().__call__(cmd,env,timeout)
+        if Path(cmd[0]).name=='pg_ctl' and '--version' in cmd:
+            assert cmd[0]=='/usr/lib/postgresql/18/bin/pg_ctl'
+            result.stdout='pg_ctl (PostgreSQL) 18.7\n'
+        if cmd[0]=='psql' and '-c' in cmd and 'server_version_num' in cmd[-1]:
+            result.stdout=result.stdout.replace('|160005|','|180007|')
+        if cmd[0]=='psql' and cmd[-1].endswith('RC301_catalog_audit.sql'):
+            result.stdout=json.dumps({**GOOD,'server_version_num':180007})
+        return result
+
+with patch.object(r,'native_prerequisites',return_value=NATIVE),patch.object(r,'free_loopback_port',return_value=55439),patch.object(r,'launch',side_effect=Fake18()),contextlib.redirect_stdout(io.StringIO()):
+    pg18=r.run(['normalized'],True,runner='native18')
+assert pg18['status']=='passed' and pg18['postgresql_major']==18 and pg18['server_version_num']==180007
+assert r.steps_complete(pg18,['normalized'])
+assert not r.steps_complete(dict(pg18,server_version_num=160005),['normalized'])
+assert not r.steps_complete(dict(pg18,runner='native'),['normalized'])
+print('PASS simulated PostgreSQL 18 identity and major-specific evidence gates; physical execution is separate.')

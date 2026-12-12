@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend.release import RELEASE, RECIPE_VERSION
-from tools.recipe_postgres_rc301 import PROFILES, run, steps_complete
+from tools.recipe_postgres_rc301 import PROFILES, run, steps_complete, runner_major
 
 SHARD_COUNT = 7
 
@@ -35,11 +35,14 @@ def validate_commit(commit):
     return commit
 
 
-def check_report(report, index, commit):
+def check_report(report, index, commit, *, major=16):
     """Require actual execution flags, exact profile list and physical readback."""
     expected = shards()[index]
-    if not isinstance(report, dict):
+    if not isinstance(report, dict) or major not in (16,18):
         return False
+    try:
+        if runner_major(report.get('runner','docker'))!=major:return False
+    except ValueError:return False
     return (report.get('version') == RECIPE_VERSION and report.get('build') == RELEASE
             and report.get('source_commit') == commit and report.get('shard_index') == index
             and report.get('shard_count') == SHARD_COUNT
@@ -55,7 +58,8 @@ def check_report(report, index, commit):
             and steps_complete(report, expected))
 
 
-def aggregate(reports, commit):
+def aggregate(reports, commit, *, major=16):
+    if major not in (16,18):raise ValueError('Unsupported PostgreSQL major')
     commit = validate_commit(commit)
     by_index = {}
     malformed = 0
@@ -72,7 +76,7 @@ def aggregate(reports, commit):
             status = 'missing'
         elif len(candidates) != 1:
             status = 'duplicate'
-        elif not check_report(candidates[0], index, commit):
+        elif not check_report(candidates[0], index, commit, major=major):
             status = 'invalid_or_incomplete'
         else:
             status = 'verified_report'
@@ -80,7 +84,7 @@ def aggregate(reports, commit):
         results.append({'index': index, 'status': status, 'profiles': profiles})
     complete = not malformed and len(verified) == len(PROFILES) and all(r['status'] == 'verified_report' for r in results)
     return {'build': RELEASE, 'version': RECIPE_VERSION, 'source_commit': commit,
-            'scope': 'consolidated_synthetic_recipe_reports', 'profiles_expected': len(PROFILES),
+            'scope': 'consolidated_synthetic_recipe_reports', 'postgresql_major':major, 'profiles_expected': len(PROFILES),
             'profiles_verified': [p for p in PROFILES if p in verified], 'shards': results,
             'malformed_reports': malformed, 'status': 'complete_reports' if complete else 'blocked_or_incomplete',
             'all_profiles_passed': complete, 'production_authorized': False, 'production_cutover': False,
@@ -118,8 +122,9 @@ def main():
     run_parser.add_argument('--report', type=Path, required=True)
     run_parser.add_argument('--timeout', type=int, default=600)
     run_parser.add_argument('--execute', action='store_true')
-    run_parser.add_argument('--runner', choices=('docker','native'),default='docker')
+    run_parser.add_argument('--runner', choices=('docker','native','native18'),default='docker')
     merge = sub.add_parser('merge')
+    merge.add_argument('--postgres-major', type=int, choices=(16,18), default=16)
     merge.add_argument('--reports', type=Path, required=True)
     merge.add_argument('--commit', required=True)
     merge.add_argument('--report', type=Path, required=True)
@@ -139,9 +144,9 @@ def main():
                 raise ValueError('Invalid timeout')
             report = run(shards()[args.shard], args.execute, args.timeout,runner=args.runner)
             report.update(shard_index=args.shard, shard_count=SHARD_COUNT, source_commit=commit)
-            success = report['status'] == 'plan_only' or check_report(report, args.shard, commit)
+            success = report['status'] == 'plan_only' or check_report(report, args.shard, commit, major=runner_major(args.runner))
         else:
-            report = aggregate(read_reports(args.reports), commit)
+            report = aggregate(read_reports(args.reports), commit, major=args.postgres_major)
             success = report['all_profiles_passed']
         write_report(args.report, report)
         print(report['status'], '| production_authorized=false')

@@ -299,6 +299,7 @@ REQUIRED.update({'database/recipe_v5_actual_allocation.sh',
                  'database/migrations/028_normalized_allocation_candidates_TEST.sql',
                  'tests/test_budget_actual_after_approval_v5.py'})
 REQUIRED.update({'database/RC_V5_normalized_budget_lock_PROTOTYPE.sql', 'database/RC_V5_normalized_budget_lock_rehearsal.sql', 'tests/test_normalized_budget_lock_concurrency_v5.py'})
+REQUIRED.update({'.github/workflows/postgres18-compatibility.yml', 'docs/V5.0_POSTGRES18_COMPATIBILITY.md'})
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):
