@@ -172,6 +172,65 @@ def main():
         ap(who=o,status=404);checks.append('allocation_outsider_refused')
         check('allocation_all_refusals_read_only',current()==raw and amount(selected(report()),'actual')==Decimal('120.01') and receipt()==proof)
 
+        # Dedicated server-owned allocation register: draft, submit, distinct
+        # review and approval. The native journal and Sage evidence stay frozen.
+        from backend.actual_allocation_store import FORM as allocation_form
+        from sqlalchemy import select
+        def journal_snapshot():
+            rows=current()['state']['rows']
+            return copy.deepcopy({k:rows[k] for k in ('accounting.journal_entry','accounting.journal_line','imports.batch','planning.scenario','planning.budget_line')})
+        frozen_sources=journal_snapshot()
+        def save_body():
+            q=dict(with_splits(split('25'),split('35','center2')),revision=rev())
+            p=ap(q)
+            return dict(q,preview_digest=p['digest'])
+        def store(q=None,who=e,status=200):return request(who,'/analytic-budget/allocation-save',q if q is not None else save_body(),status)
+        def action(rec,act,who=e,status=200,revision=None):
+            return request(who,'/analytic-budget/allocation-action',dict(revision=rev() if revision is None else revision,record_id=rec['id'],receipt_digest=rec['receipt_digest'],action=act),status)
+        def load(rec,who=v,status=200):return request(who,'/analytic-budget/allocation-receipt',dict(revision=rev(),record_id=rec['id']),status)
+        def overlay(who=v,typ='budget',status=200):return request(who,'/analytic-budget/allocation-report',dict(revision=rev(),scenario_id='sc',period_id='jan',budget_scope='approved',plan_type=typ),status)
+        q=save_body();before=current()
+        store(dict(q,preview_digest='0'*64),status=409);store(q,who=v,status=403);store(q,who=o,status=404)
+        check('allocation_store_invalid_refusals_atomic',current()==before)
+        acl=adm+'/members/'+clients['editor'][0]+'/write-policy'
+        a.put(acl,headers=H,json={'restricted':True,'families':{'17':['create']},'special':[]}).raise_for_status()
+        before=current();store(q,status=403);check('allocation_requires_import_authority',current()==before)
+        a.put(acl,headers=H,json={'restricted':True,'families':{'17':['create']},'special':['imports']}).raise_for_status()
+        saved=store(q)['receipt'];check('allocation_draft_persistent',saved['status']=='draft' and len(saved['timeline'])==1 and load(saved)==saved)
+        action(saved,'submit',status=403);checks.append('allocation_explicit_submit_permission_required')
+        a.put(acl,headers=H,json={'restricted':False}).raise_for_status()
+        check('draft_excluded_from_approved_overlay',overlay()['assigned_source_lines']==0 and overlay()['report']['rows']==report()['rows'])
+        before=current();store(status=409);check('allocation_duplicate_source_refused',current()==before)
+        forged=copy.deepcopy(before);forged['state']['rows'][allocation_form][0]['values']['author_id']='forged'
+        res=a.put(url,headers=H,json={'revision':forged['revision'],'state':forged['state']})
+        check('generic_allocation_edit_refused',res.status_code==403 and current()==before)
+        forged=copy.deepcopy(before);forged['state']['rows'][allocation_form][0]['status']='submitted'
+        res=a.put(url,headers=H,json={'revision':forged['revision'],'state':forged['state']})
+        check('generic_allocation_transition_refused',res.status_code==403 and current()==before)
+        action(saved,'review',r,status=409);action(saved,'submit',r,status=403);action(saved,'submit',e,status=409,revision=rev()-1)
+        check('allocation_transition_refusals_atomic',current()==before)
+        saved=action(saved,'submit')['receipt'];check('allocation_submitted',saved['status']=='submitted')
+        saved=action(saved,'review',r)['receipt'];check('allocation_reviewed',saved['status']=='reviewed')
+        action(saved,'approve',r,status=403);action(saved,'approve',e,status=403)
+        saved=action(saved,'return',d)['receipt'];check('allocation_returned_without_edit',saved['status']=='draft' and saved['timeline'][-1]['action']=='draft')
+        saved=action(saved,'cancel')['receipt'];check('allocation_cancel_preserves_receipt',saved['cancelled'] and load(saved)==saved and overlay()['assigned_source_lines']==0)
+        saved2=store()['receipt'];check('cancelled_assignment_can_be_reprepared',saved2['id']!=saved['id'])
+        saved2=action(saved2,'submit')['receipt'];saved2=action(saved2,'review',r)['receipt'];saved2=action(saved2,'approve',d)['receipt']
+        check('allocation_distinct_three_actors',saved2['status']=='approved' and [x['action'] for x in saved2['timeline']]==['create','submitted','reviewed','approved'] and len({x['actor_id'] for x in saved2['timeline']})==3)
+        rep=overlay();rows={x['cost_center_id']:x for x in rep['report']['rows']}
+        check('approved_overlay_reconciles_exactly',rep['approved_receipts']==[saved2['id']] and rep['assigned_source_lines']==1 and rows['center']['proposed_actual']=='145.01' and rows['center2']['proposed_actual']=='35.00' and rep['report']['before_debit']==rep['report']['after_debit']=='180.01')
+        check('approved_allocation_shared_across_plan_types',overlay(typ='forecast')['approved_receipts']==[saved2['id']])
+        check('original_journal_and_budget_unchanged',journal_snapshot()==frozen_sources and receipt()==proof and amount(selected(report()),'actual')==Decimal('120.01'))
+        before=current();store(status=409);action(saved2,'cancel',status=409);load(saved2,who=o,status=404);overlay(o,status=404)
+        check('approved_allocation_immutable_and_scoped',current()==before)
+        with c.engine().connect() as conn:
+            evs=list(conn.execute(select(c.record_events.c.action).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==saved2['id']).order_by(c.record_events.c.revision)).scalars())
+            check('native_sql_event_history',evs==['create','submitted','reviewed','approved'])
+        c._engine.dispose();c._engine=None
+        check('allocation_survives_engine_reconnect',load(saved2)==saved2 and overlay()==rep and journal_snapshot()==frozen_sources)
+        inv=request(v,'/analytic-budget/allocation-inventory',dict(revision=rev(),period_id='jan'))
+        check('allocation_inventory_includes_cancelled_history',len(inv['receipts'])==2 and sum(z['cancelled'] for z in inv['receipts'])==1 and sum(z['status']=='approved' for z in inv['receipts'])==1)
+
         check('explicit_zero_distinct_from_absent',amount(selected(report(period='feb')),'budget')==0 and selected(report(period='feb'))['actual'] is None)
         # A later cumulative Sage file cannot be appended over an already covered period.
         res=source('preview');res.raise_for_status();dup=res.json()
@@ -188,7 +247,29 @@ def main():
         check('closed_period_refuses_new_actual',res.status_code==422 and current()==before)
         check('increment_closed_period_blocked','PERIOD_UNAVAILABLE' in delta()['blockers'])
         check('historical_budget_after_close',receipt()==proof and frozen()==original)
-        print(json.dumps(dict(status='PASS',checks=len(checks),checks_detail=checks,example=dict(budget='100.01',allocated_actual='120.01',unallocated_actual='60.00',allocated_variance='20.00'),production_authorized=False,scope='synthetic local SQLite pilot only',limitations=['cumulative detailed Sage import rejects overlapping journals','Sage nine-column format has no analytic axes; protected source cannot be silently edited']),ensure_ascii=False))
+
+        # Actual SQLite backup and restoration into a new isolated DB: re-login,
+        # verify the allocation proof, then reject a missing early audit event.
+        from backend.backup import backup
+        from backend.restore_copy import restore_copy
+        from sqlalchemy import delete
+        root=Path(td);backup(root/'isolated.sqlite3',root/'allocation-backup.sqlite3')
+        restore_copy(root/'allocation-backup.sqlite3',root/'allocation-restored.sqlite3')
+        c._engine.dispose();c._engine=None;os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(root/'allocation-restored.sqlite3')
+        for name,(uid,client) in clients.items():
+            client.post('/api/collab/login',headers=H,json={'login':'postbudget-'+name,'password':pw}).raise_for_status()
+        check('allocation_receipt_restored_from_backup',load(saved2)==saved2 and overlay()['approved_receipts']==[saved2['id']] and receipt()==proof)
+        # A reversal must never cause the existing allocation to be silently
+        # re-applied to the new source. Native ledger remains authoritative.
+        reversal=request(e,'/accounting-ledger/entries/'+purchase['id']+'/reverse',dict(revision=rev(),year_id='fy',period_id='jan',journal_id='od',accounting_date='2027-01-25',entry_number='REV1',piece_reference='REV1',label='Synthetic correction'))
+        approve(reversal['id'])
+        overlay(status=409)
+        check('allocation_stale_after_reversal_refused',load(saved2)==saved2 and receipt()==proof and amount(selected(report()),'actual')==Decimal('120.01'))
+        with c.engine().begin() as conn:
+            conn.execute(delete(c.record_events).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==saved2['id'],c.record_events.c.action=='create'))
+        load(saved2,status=503)
+        check('allocation_missing_early_audit_event_refused',True)
+        print(json.dumps(dict(status='PASS',checks=len(checks),checks_detail=checks,example=dict(budget='100.01',allocated_actual='120.01',unallocated_actual='60.00',allocated_variance='20.00'),production_authorized=False,scope='synthetic local SQLite pilot only',limitations=['cumulative detailed Sage import rejects overlapping journals','approved analytical overlay is separate from native ledger; normalized SQL target not activated']),ensure_ascii=False))
         c._engine.dispose();c._engine=None
 
 if __name__=='__main__':main()

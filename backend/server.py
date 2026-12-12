@@ -674,6 +674,8 @@ from backend.analytic_budget import router as analytic_budget_router
 app.include_router(analytic_budget_router)
 from backend.actual_intake_preview import router as actual_intake_preview_router
 app.include_router(actual_intake_preview_router)
+from backend.actual_allocation_store import router as actual_allocation_store_router
+app.include_router(actual_allocation_store_router)
 
 @app.get("/workspace/{workspace_id}/analytic-budget",include_in_schema=False)
 def analytic_budget_page(workspace_id:str,user=Depends(require_user)):
