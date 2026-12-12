@@ -109,6 +109,7 @@ V5_UI=[
 # V5 budget additions must run from the extracted release, not only checkout.
 # unittest discovery provides the same import context as the targeted CI steps.
 V5_UNITTEST=[
+    'test_budget_monthly_workbook_v5.py',
  'test_budget_commitment_reconciliation_v5.py',
  'test_group_budget_history_v5.py',
  'test_budget_commitments_v5.py',
@@ -120,7 +121,7 @@ V5_UNITTEST=[
  'test_pilot_project_forecast_v5.py',
  'test_sage_reference_plans_v5.py',
 ]
-V5_PY.extend(V5_UNITTEST+['test_market_draft_pilot_v5.py','test_group_budget_v5.py','test_group_budget_schema_v5.py'])
+V5_PY.extend(V5_UNITTEST+['test_budget_monthly_import_v5.py','test_budget_actual_after_approval_v5.py','test_market_draft_pilot_v5.py','test_group_budget_v5.py','test_group_budget_schema_v5.py'])
 V5_BROWSER_TESTS=['test_market_editor_browser_v5.py','test_budget_approval_browser_v5.py','test_cost_price_forecast_browser_v5.py','test_group_budget_browser_v5.py']
 PY.extend(V5_PY)
 UI.extend(V5_UI+V5_BROWSER_TESTS)

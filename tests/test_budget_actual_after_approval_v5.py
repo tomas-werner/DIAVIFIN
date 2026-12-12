@@ -1,0 +1,194 @@
+"""Synthetic monthly import -> approved budget -> Sage and manual actuals.
+Local isolated pilot SQLite, no production or external connectors.
+"""
+import copy
+import json
+import os
+import sys
+import tempfile
+from decimal import Decimal
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from fastapi.testclient import TestClient
+from backend import collaboration as c
+from backend.server import app
+from tests.test_records import H,row
+
+# A coherent cumulative January Sage export with a separate purchase entry.
+RAW = ('1111000000\t010127\tRAN\tR001\tCapital\t\t\t1000\t-1000\n'
+       '5141000000\t010127\tRAN\tR001\tOpening bank\t\t1000\t\t1000\n'
+       '6121000000\t150127\tBQ\tS001\tSynthetic purchase\t\t60\t\t60\n'
+       '5141000000\t150127\tBQ\tS001\tSynthetic payment\t\t\t60\t940').encode('ascii')
+FEB = RAW + ('\n6121000000\t150227\tBQ\tS002\tSynthetic purchase\t\t20\t\t80\n'
+             '5141000000\t150227\tBQ\tS002\tSynthetic payment\t\t\t20\t920').encode('ascii')
+
+
+def main():
+    with tempfile.TemporaryDirectory() as td:
+        os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'isolated.sqlite3')
+        clients={};checks=[]
+        pw='Synthetic-postbudget-1!'
+        for name in ('admin','editor','reviewer','director','viewer','outside'):
+            uid=c.create_account('postbudget-'+name,name,pw,name=='admin')
+            client=TestClient(app)
+            client.post('/api/collab/login',headers=H,json={'login':'postbudget-'+name,'password':pw}).raise_for_status()
+            clients[name]=(uid,client)
+        a,e,r,d,v,o=[clients[n][1] for n in ('admin','editor','reviewer','director','viewer','outside')]
+        res=a.post('/api/collab/admin/workspaces',headers=H,json={'label':'Synthetic budget actual'});res.raise_for_status();wid=res.json()['id']
+        url='/api/collab/workspaces/'+wid;adm='/api/collab/admin/workspaces/'+wid
+        for name in ('editor','reviewer','director','viewer'):
+            role='reviewer' if name=='director' else name
+            a.put(adm+'/members',headers=H,json={'user_id':clients[name][0],'role':role}).raise_for_status()
+        def rr(id,values,year=''):return row(id,values,'co',year)
+        state=c.empty_state();state['rows']={
+            'core.company':[row('co',dict(code='SYN',legal_name='Synthetic',currency_code='MAD',country_code='MA',accounting_standard='CGNC'))],
+            'core.fiscal_year':[rr('fy',dict(label='2027',start_date='2027-01-01',end_date='2027-12-31'))],
+            'core.period':[rr('jan',dict(fiscal_year_id='fy',period_type='month',label='Jan',start_date='2027-01-01',end_date='2027-01-31'),'fy'),
+                           rr('feb',dict(fiscal_year_id='fy',period_type='month',label='Feb',start_date='2027-02-01',end_date='2027-02-28'),'fy'),
+                           rr('ytd',dict(fiscal_year_id='fy',period_type='custom',label='Cumulative',start_date='2027-01-01',end_date='2027-02-28'),'fy')],
+            'core.project':[rr('project',dict(code='P1',name='Synthetic project',start_date='2027-01-01',end_date='2027-12-31',status='planned'))],
+            'core.cost_center':[rr('center',dict(code='C01',name='Synthetic center',active=True)),rr('center2',dict(code='C02',name='Synthetic second center',active=True)),rr('inactive',dict(code='INACTIVE',name='Inactive center',active=False))],
+            'accounting.account':[rr('cost',dict(code='6121000000',name='Synthetic cost',account_class='6',nature='expense',active=True)),
+                                  rr('bank',dict(code='5141000000',name='Synthetic bank',account_class='5',nature='asset',active=True)),
+                                  rr('cap',dict(code='1111000000',name='Synthetic capital',account_class='1',nature='equity',active=True))],
+            'accounting.journal':[rr('bq',dict(code='BQ',name='Synthetic bank',journal_type='bank')),rr('od',dict(code='OD',name='Synthetic journal',journal_type='general'))],
+            'planning.scenario':[rr('sc',dict(code='B',label='Synthetic budget',revision=1,scenario_type='base',start_date='2027-01-01',end_date='2027-02-28'),'fy')]}
+        a.put(url,headers=H,json={'revision':0,'state':state}).raise_for_status()
+        a.put(adm+'/workflow-policy',headers=H,json=dict(expected_version=0,rules={'planning.scenario':dict(reviewers=[clients['reviewer'][0]],approvers=[clients['director'][0]],distinct=True)},reason='Synthetic distinct budget approval')).raise_for_status()
+        def current():return a.get(url).json()
+        def rev():return current()['revision']
+        def request(who,path,body,status=200,method='post'):
+            res=getattr(who,method)(url+path,headers=H,json=body)
+            assert res.status_code==status,(path,res.status_code,res.text[:1000])
+            return res.json()
+        def check(name,predicate):
+            assert predicate,name
+            checks.append(name)
+        def frozen():
+            rows=current()['state']['rows']
+            return copy.deepcopy({k:rows[k] for k in ('planning.scenario','planning.budget_line')})
+        def receipt():return request(v,'/budget-approval/receipt',dict(revision=rev(),scenario_id='sc'))
+        def report(who=v,period='jan',status=200):return request(who,'/analytic-budget/report',dict(revision=rev(),scenario_id='sc',period_id=period,budget_scope='approved',plan_type='budget'),status)
+        def selected(rep):return next(z for z in rep['rows'] if z['project_id']=='project' and z['cost_center_id']=='center')
+        def amount(row,key):return Decimal(row[key]) if row[key] is not None else None
+        def transition(who,action):
+            q=dict(revision=rev(),scenario_id='sc');p=request(who,'/budget-approval/preview',q)
+            return request(who,'/budget-approval/action',dict(q,digest=p['digest'],action=action))
+        q=dict(revision=rev(),scenario_id='sc',plan_type='budget',lines=[
+            dict(month=month,account_code='6121000000',project_code='P1',cost_center_code='C01',debit=cost,credit='0',justification='Synthetic budget')
+            for month,cost in [('2027-01','100.01'),('2027-02','0')]])
+        p=request(e,'/budget-builder/monthly-preview',q)
+        check('exact_monthly_preview',p['can_create'] and p['net_total']=='100.01')
+        saved=request(e,'/budget-builder/monthly-create-drafts',dict(q,digest=p['digest']))
+        check('two_native_budget_drafts',saved['created_count']==2 and saved['status']=='draft')
+        for who,action in ((e,'submit'),(r,'review'),(d,'approve')):transition(who,action)
+        original=frozen();proof=receipt()
+        check('three_distinct_budget_actors',len({x['actor_id'] for x in proof['timeline']})==3 and proof['historical_approval_recorded'])
+        check('no_realised_before_posting',selected(report())['actual'] is None)
+        # Approved budget cannot receive new monthly drafts or edited amounts.
+        request(e,'/budget-builder/monthly-preview',dict(q,revision=rev()),422)
+        bad=current();bad['state']['rows']['planning.budget_line'][0]['values']['amount']='999'
+        res=a.put(url,headers=H,json={'revision':bad['revision'],'state':bad['state']})
+        check('approved_budget_locked',res.status_code in (409,422) and frozen()==original)
+        def source(action,raw=RAW,period='jan',extra=None,who=e):
+            return who.post(url+'/sage-intake/'+action,headers=H,files={'file':('synthetic.txt',raw,'text/plain')},data={'period_id':period,'encoding':'utf8','opening_code':'RAN',**(extra or {})})
+        def import_args(p):
+            return dict(revision=p['summary']['workspace_revision'],preview_id=p['summary']['preview_id'],confirm_coverage='true',confirm_opening='true',detailed='true',confirm_groups='true',provisional='false')
+        res=source('preview');res.raise_for_status();p=res.json()
+        check('sage_after_budget_approved',p['distribution']['eligible'] and p['distribution']['entries']==2)
+        res=source('commit',extra=import_args(p),who=v)
+        check('viewer_cannot_import',res.status_code==403)
+        res=source('commit',extra=import_args(p));res.raise_for_status();imp=res.json()
+        check('sage_creates_drafts_only',imp['journal_entries']==2 and imp['journal_lines']==4 and selected(report())['actual'] is None)
+        # Read-only incremental comparison against the exact sealed original.
+        def delta(raw=FEB,previous=RAW,who=e,status=200,confirm=True,revision=None,period='ytd'):
+            res=who.post(url+'/sage-intake/incremental-preview',headers=H,
+                files={'previous':('old.txt',previous,'text/plain'),'current':('new.txt',raw,'text/plain')},
+                data=dict(parent_batch_id=imp['batch_id'],period_id=period,revision=rev() if revision is None else revision,encoding='utf8',opening_code='RAN',confirm_groups=str(confirm).lower()))
+            assert res.status_code==status,(res.status_code,res.text[:1000])
+            return res.json()
+        before=current();delta(status=422);check('increment_refuses_unposted_parent',current()==before)
+        # Original import provenance prohibits editing the imported lines even in draft.
+        raw=current();imported=raw['state']['rows']['accounting.journal_entry'];purchase=next(z for z in imported if z['values']['piece_reference']=='S001')
+        lines=[z for z in raw['state']['rows']['accounting.journal_line'] if z['values']['entry_id']==purchase['id']]
+        check('sage_axes_unassigned',all(not z['values'].get('project_id') and not z['values'].get('cost_center_id') for z in lines))
+        bad=copy.deepcopy(raw);line=next(z for z in bad['state']['rows']['accounting.journal_line'] if z['values']['entry_id']==purchase['id'] and z['values']['account_id']=='cost');line['values'].update(project_id='project',cost_center_id='center')
+        res=a.put(url,headers=H,json={'revision':bad['revision'],'state':bad['state']})
+        check('import_provenance_no_silent_edit',res.status_code in (403,409,422) and current()==raw)
+        def approve(eid):
+            for who,action in ((e,'submit'),(a,'review'),(a,'approve')):request(who,'/accounting-ledger/entries/'+eid+'/action',dict(revision=rev(),action=action))
+        for item in imported:approve(item['id'])
+        z=report();unassigned=next(x for x in z['rows'] if x['state']=='actual_only')
+        check('approved_sage_actual_separate',amount(unassigned,'actual')==60 and selected(z)['actual'] is None and not unassigned['project_id'])
+        check('sage_receipt_preserved',v.get(url+'/sage-intake/receipts/'+imp['batch_id']).json()['matches_original'])
+        check('budget_receipt_after_sage',receipt()==proof and frozen()==original)
+        # Re-exported cumulative file: old source proof and complete groups.
+        before=current();dr=delta()
+        check('increment_unchanged_two_new_one',dr['counts']==dict(unchanged=2,changed=0,removed=0,late=0,new=1))
+        check('increment_exact_new_amount',dr['new_debit']=='20.0000' and dr['new_credit']=='20.0000' and dr['additive_candidate'] and not dr['can_commit'])
+        check('increment_preview_read_only',current()==before and delta()==dr)
+        check('increment_group_attestation_required','GROUP_IDENTITY_NOT_ATTESTED' in delta(confirm=False)['blockers'])
+        delta(previous=RAW+b'\n',status=409);checks.append('increment_wrong_original_hash')
+        delta(revision=rev()-1,status=409);checks.append('increment_stale_revision')
+        delta(who=v,status=403);checks.append('increment_viewer_refused')
+        delta(who=o,status=404);checks.append('increment_outsider_refused')
+        check('increment_same_file_no_new','NO_NEW_GROUPS' in delta(raw=RAW,period='jan')['blockers'])
+        changed=FEB.replace(b'60\t\t60',b'61\t\t61').replace(b'\t60\t940',b'\t61\t939').replace(b'20\t\t80',b'20\t\t81').replace(b'\t20\t920',b'\t20\t919')
+        ch=delta(raw=changed);check('increment_changed_group_blocked',ch['counts']['changed']==1 and 'CHANGED_GROUPS' in ch['blockers'] and not ch['additive_candidate'])
+        removed=b'\n'.join(FEB.splitlines()[:2]+[FEB.splitlines()[-2].replace(b'20\t\t80',b'20\t\t20'),FEB.splitlines()[-1].replace(b'\t20\t920',b'\t20\t980')])
+        rm=delta(raw=removed);check('increment_removed_group_blocked',rm['counts']['removed']==1 and 'REMOVED_GROUPS' in rm['blockers'])
+        late=FEB.replace(b'150227',b'200127');lt=delta(raw=late);check('increment_late_group_blocked',lt['counts']['late']==1 and 'LATE_GROUPS' in lt['blockers'])
+        delta(raw=FEB.replace(b'920',b'921'),status=422);checks.append('increment_running_balance_refusal')
+        check('increment_all_refusals_read_only',current()==before)
+        def manual(value,number='MAN1',period='jan',date='2027-01-20',credit=None):
+            return dict(revision=rev(),year_id='fy',period_id=period,journal_id='od',accounting_date=date,entry_number=number,piece_reference=number,label='Synthetic independent operation',lines=[dict(account_id='cost',label='Cost',debit=value,credit='0',project_id='project',cost_center_id='center'),dict(account_id='bank',label='Bank',debit='0',credit=value if credit is None else credit)])
+        before=current();res=e.post(url+'/accounting-ledger/entries',headers=H,json=manual('120.01',credit='120'))
+        check('unbalanced_manual_rejected',res.status_code==422 and current()==before)
+        ent=request(e,'/accounting-ledger/entries',manual('120.01'))
+        check('manual_after_approval_draft_excluded',selected(report())['actual'] is None)
+        approve(ent['id']);z=report();line=selected(z)
+        check('overspend_allowed',amount(line,'budget')==Decimal('100.01') and amount(line,'actual')==Decimal('120.01') and amount(line,'delta')==20 and line['assessment']=='unfavorable')
+        check('unassigned_not_implicitly_allocated',amount(next(x for x in z['rows'] if x['state']=='actual_only'),'actual')==60)
+        check('budget_receipt_after_manual',receipt()==proof and frozen()==original)
+        check('increment_manual_overlap_blocked','UNRECONCILED_EXISTING_ENTRIES' in delta()['blockers'])
+        # Allocation overlays are read-only and use native report as baseline.
+        raw=current();source_line=next(x for x in raw['state']['rows']['accounting.journal_line'] if x['values']['entry_id']==purchase['id'] and x['values']['account_id']=='cost')
+        lid=source_line['id'];bank_lid=next(x['id'] for x in raw['state']['rows']['accounting.journal_line'] if x['values']['entry_id']==purchase['id'] and x['values']['account_id']=='bank')
+        def split(amount='60',center='center',project='project',credit='0',justification='Synthetic cost allocation'):
+            return dict(project_id=project,cost_center_id=center,debit=amount,credit=credit,justification=justification)
+        aq=dict(revision=rev(),scenario_id='sc',period_id='jan',budget_scope='approved',plan_type='budget',assignments=[dict(line_id=lid,splits=[split()])])
+        def ap(body=aq,who=e,status=200):return request(who,'/analytic-budget/allocation-preview',body,status)
+        def with_splits(*splits):return dict(aq,assignments=[dict(line_id=lid,splits=list(splits))])
+        p=ap();target=next(x for x in p['rows'] if x['project_id']=='project' and x['cost_center_id']=='center')
+        check('allocation_exact_projection',target['budget']=='100.01' and target['proposed_actual']=='180.01' and target['proposed_delta']=='80.00')
+        check('allocation_debit_credit_conserved',p['before_debit']==p['after_debit']=='180.01' and p['before_credit']==p['after_credit']=='0.00' and p['amounts_conserved'])
+        check('allocation_no_official_write',not p['persisted'] and not p['official_actual_modified'] and current()==raw and receipt()==proof)
+        p2=ap(with_splits(split('25'),split('35','center2')))
+        bycenter={x['cost_center_id']:x for x in p2['rows']};check('allocation_split_exact',bycenter['center']['proposed_actual']=='145.01' and bycenter['center2']['proposed_actual']=='35.00' and bycenter['center2']['budget'] is None)
+        for name,body in [('under',with_splits(split('59.99'))),('over',with_splits(split('60.01'))),('duplicate_axis',with_splits(split('30'),split('30'))),('wrong_side',with_splits(split('0',credit='60'))),('unknown_axis',with_splits(split(center='missing'))),('inactive_axis',with_splits(split(center='inactive'))),('precision',with_splits(split('60.001'))),('blank_proof',with_splits(split(justification='  '))),('duplicate_source',dict(aq,assignments=aq['assignments']*2)),('bank_line',dict(aq,assignments=[dict(line_id=bank_lid,splits=[split('0',credit='60')])])),('wrong_period',dict(aq,period_id='feb'))]:
+            ap(body,status=422);checks.append('allocation_reject_'+name)
+        ap(dict(aq,revision=rev()-1),status=409);checks.append('allocation_stale_revision')
+        ap(who=v,status=403);checks.append('allocation_viewer_refused')
+        ap(who=o,status=404);checks.append('allocation_outsider_refused')
+        check('allocation_all_refusals_read_only',current()==raw and amount(selected(report()),'actual')==Decimal('120.01') and receipt()==proof)
+
+        check('explicit_zero_distinct_from_absent',amount(selected(report(period='feb')),'budget')==0 and selected(report(period='feb'))['actual'] is None)
+        # A later cumulative Sage file cannot be appended over an already covered period.
+        res=source('preview');res.raise_for_status();dup=res.json()
+        check('same_sage_file_duplicate_blocked',not dup['distribution']['eligible'] and 'DUPLICATE_JOURNAL' in {x['code'] for x in dup['distribution']['issues']})
+        res=source('preview',FEB,'ytd');res.raise_for_status();overlap=res.json()
+        check('new_cumulative_file_overlap_blocked',overlap['summary']['eligible'] and not overlap['distribution']['eligible'] and 'OVERLAPPING_JOURNAL' in {x['code'] for x in overlap['distribution']['issues']})
+        before=current();res=source('commit',FEB,'ytd',import_args(overlap))
+        check('overlapping_import_atomic_refusal',res.status_code==422 and current()==before)
+        report(o,status=404);checks.append('outsider_no_comparison')
+        # Closing a distinct month blocks new accounting movements but not historic proof.
+        raw=current();st=raw['state'];next(x for x in st['rows']['core.period'] if x['id']=='feb')['values']['closed']=True
+        a.put(url,headers=H,json={'revision':raw['revision'],'state':st}).raise_for_status()
+        before=current();res=e.post(url+'/accounting-ledger/entries',headers=H,json=manual('1',number='MAN2',period='feb',date='2027-02-15'))
+        check('closed_period_refuses_new_actual',res.status_code==422 and current()==before)
+        check('increment_closed_period_blocked','PERIOD_UNAVAILABLE' in delta()['blockers'])
+        check('historical_budget_after_close',receipt()==proof and frozen()==original)
+        print(json.dumps(dict(status='PASS',checks=len(checks),checks_detail=checks,example=dict(budget='100.01',allocated_actual='120.01',unallocated_actual='60.00',allocated_variance='20.00'),production_authorized=False,scope='synthetic local SQLite pilot only',limitations=['cumulative detailed Sage import rejects overlapping journals','Sage nine-column format has no analytic axes; protected source cannot be silently edited']),ensure_ascii=False))
+        c._engine.dispose();c._engine=None
+
+if __name__=='__main__':main()

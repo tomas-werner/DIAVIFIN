@@ -335,3 +335,104 @@ def create_drafts(wid:str,body:Apply,request:Request,response:Response,user=Depe
         response.headers['Cache-Control']='no-store'
         return dict(revision=committed['revision'],created_count=len(ids),record_ids=ids,
                     status='draft',production_authorized=False)
+
+# Exact monthly import: no redistribution of an externally prepared budget.
+MONTHLY_ENGINE='diavifin.budget-monthly-import.v1'
+MONEY=Annotated[StrictStr,Field(pattern=r'^[0-9]{1,12}(\.[0-9]{1,2})?$',max_length=15)]
+
+
+class MonthlyLine(StrictBody):
+    month: Annotated[StrictStr,Field(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')]
+    account_code: Annotated[StrictStr,Field(pattern=r'^[67][0-9]{9}$')]
+    project_code: ID
+    cost_center_code: ID
+    debit: MONEY
+    credit: MONEY
+    justification: Annotated[StrictStr,Field(min_length=1,max_length=500)]
+
+
+class MonthlyBatch(Selection):
+    lines: Annotated[list[MonthlyLine],Field(min_length=1,max_length=MAX_LINES)]
+
+
+class MonthlyApply(MonthlyBatch):
+    digest: Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+
+
+def monthly_import(state,cid,body):
+    rec,co,scenario,year,periods=horizon(state,cid,body.scenario_id)
+    if scenario['status']!='draft' or pc.closed(year) or any(pc.closed(p) for _,_,p in periods):
+        fail('Scénario brouillon et périodes non clôturées requis.')
+    native,other=native_rows(rec,co,scenario,year,periods,body.plan_type)
+    by_month={str(a)[:7]:p['id'] for a,_,p in periods}
+    references={form:defaultdict(list) for form in (l.ACCOUNT,'core.project','core.cost_center')}
+    for form in references:
+        for r in ab.live(rec,form,cid):
+            code=l.val(r,'code')
+            if isinstance(code,str):references[form][code].append(r)
+    def resolve(form,code):
+        if not l.text(code,128) or code!=code.strip():fail('Code de référence exact requis.')
+        matches=references[form].get(code,[])
+        if len(matches)!=1:fail('Référence absente ou ambiguë dans la société.')
+        r=matches[0]
+        if l.val(r,'active') in (False,'false','0',0):fail('Référence inactive.')
+        return r['id']
+    out=[];source=[];conflicts=[];seen=set();debit_total=credit_total=Decimal(0)
+    for n,item in enumerate(body.lines,1):
+        pid=by_month.get(item.month)
+        if not pid:fail('Mois hors horizon du scénario.')
+        if not l.text(item.justification,500):fail('Justification explicite requise.')
+        aid=resolve(l.ACCOUNT,item.account_code)
+        project=resolve('core.project',item.project_code)
+        center=resolve('core.cost_center',item.cost_center_code)
+        axes=l.line_axes(rec,{'project_id':project,'cost_center_id':center},cid,new_assignment=True)
+        key,code=grain(rec,cid,aid,project,center)
+        if axes!={'project_id':project,'cost_center_id':center} or code!=item.account_code:
+            fail('Référentiel incohérent.')
+        k=(pid,*key)
+        if k in seen:fail('Grain mensuel en double dans le lot.')
+        seen.add(k)
+        debit=pc.amount(item.debit,'money');credit=pc.amount(item.credit,'money')
+        debit_total+=debit;credit_total+=credit
+        if k in native:conflicts.append(dict(line=n,kind='existing_monthly_line',record_id=native[k][0]['id']))
+        for r in other:
+            if (r['account_id'],r['project_id'] or '',r['cost_center_id'] or '')==key:
+                conflicts.append(dict(line=n,kind='non_monthly_source',record_id=r['id']))
+        source.append(item.model_dump())
+        out.append(dict(scenario_id=scenario['id'],period_id=pid,account_id=aid,
+                        project_id=project,cost_center_id=center,plan_type=body.plan_type,
+                        amount=fmt(debit-credit),currency_code='MAD',fx_rate_to_base='1',
+                        justification=item.justification))
+    result=dict(engine=MONTHLY_ENGINE,company_id=cid,year_id=year['id'],scenario_id=scenario['id'],
+                scenario_version=l.val(scenario,'revision'),revision=body.revision,plan_type=body.plan_type,
+                source=source,lines=out,line_count=len(out),conflicts=conflicts,can_create=not conflicts,
+                debit_total=fmt(debit_total),credit_total=fmt(credit_total),net_total=fmt(debit_total-credit_total),
+                workflow_status='draft',complete_budget_certified=False,production_authorized=False)
+    result['digest']=sb.digest(result)
+    return result
+
+
+@router.post('/workspaces/{wid}/budget-builder/monthly-preview',dependencies=[Depends(c.write_guard)])
+def monthly_preview(wid:str,body:MonthlyBatch,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,_,state=_space(conn,wid,user,request,body.revision)
+        response.headers['Cache-Control']='no-store'
+        return monthly_import(state,sp['company_id'],body)
+
+
+@router.post('/workspaces/{wid}/budget-builder/monthly-create-drafts',dependencies=[Depends(c.write_guard)])
+def monthly_create_drafts(wid:str,body:MonthlyApply,request:Request,response:Response,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        sp,role,state=_space(conn,wid,user,request,body.revision)
+        if role not in ('editor','reviewer'):fail('Lecture seule.',403)
+        result=monthly_import(state,sp['company_id'],body)
+        if not result['can_create'] or result['digest']!=body.digest:fail('Lot modifié ou conflit : actualiser.',409)
+        stamp=datetime.now(timezone.utc).isoformat();ids=[]
+        for values in result['lines']:
+            rid=str(uuid4());ids.append(rid)
+            state['rows'].setdefault(LINE,[]).append(dict(id=rid,company=sp['company_id'],year=result['year_id'],
+                status='draft',version=1,created=stamp,updated=stamp,values=values))
+        committed=c.commit_workspace(conn,sp,role,user,state)
+        response.headers['Cache-Control']='no-store'
+        return dict(revision=committed['revision'],created_count=len(ids),record_ids=ids,
+                    status='draft',complete_budget_certified=False,production_authorized=False)
