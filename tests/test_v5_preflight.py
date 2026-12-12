@@ -42,7 +42,31 @@ def main():
         plan=c.generate(d); ids=[t['id'] for ph in plan['phases'] for t in ph['tasks']]
         assert len(ids)==len(set(ids))==plan['tasks_total'] and all(t['status']=='remaining' for ph in plan['phases'] for t in ph['tasks'])
         assert not plan['production_authorized'] and plan['planned_recipes']['postgresql_profiles']==len(PROFILES)
-        assert len(PROFILES)==55 and {'group-budget-history','group-budget-api'}<=set(PROFILES)
+        # Preserve the accepted profile baseline; new profiles may extend it.
+        # The generated plan above must still match the exact current registry.
+        required_profiles = {
+            'normalized', 'legacy', 'unified',
+            'v4-migration', 'budget-unified', 'cloud-projection',
+            'cloud-journal', 'bridge', 'projection',
+            'commercial', 'pilot', 'pilot-repository',
+            'access-matrix', 'acl', 'team',
+            'transfer', 'proposals', 'workflow',
+            'workflow-cloud10', 'reporting', 'annual',
+            'etic-review', 'funding-table', 'annual-continuity',
+            'fiscal-reference', 'framework-readiness', 'chart',
+            'delegation', 'external-batches', 'partial-disposal',
+            'adjustment-review', 'adjustment-lock', 'year-end',
+            'year-end-loss', 'income-tax-review', 'tax-calendar',
+            'fiscal-risk-calendar', 'fiscal-risk-vat', 'fiscal-risk-is',
+            'fiscal-risk-ras', 'withholding-review', 'vat-declaration-review',
+            'vat-timing', 'financial-diagnostic', 'financial-scoring',
+            'direction-cockpit', 'group-scope', 'valuation-review',
+            'financial-quality', 'advanced-finance', 'vat-review',
+            'db-runtime', 'security-admin', 'group-budget-history',
+            'group-budget-api', 'v5-sage-incremental', 'v5-actual-allocation',
+        }
+        missing_profiles = required_profiles - set(PROFILES)
+        assert not missing_profiles, 'Missing PostgreSQL profiles: ' + ', '.join(sorted(missing_profiles))
         text=(d/'V5.0_CHECKLIST.html').read_text(encoding='utf-8')
         assert len(re.findall(r'data-id="V5-',text))==len(ids) and len(re.findall(r'data-proof="V5-',text))==len(ids)
         assert 'production_authorized:false' in text and 'Aucun GO automatique' in text
