@@ -2,7 +2,7 @@
 import os, sys, re, json, shutil, tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from fastapi.testclient import TestClient
 from backend import collaboration as c
 from backend.server import app
@@ -56,7 +56,12 @@ with tempfile.TemporaryDirectory() as tmp:
         assert saved[0]['layout']['widths']['name']==240 and saved[0]['layout']['pin']==2 and saved[0]['layout']['quality'] is True
         pg.locator('#gridLayoutReset').click();assert pg.locator('#recordResults thead th.grid-pinned').count()==0
         pg.locator('#recordSavedView').select_option('Vue synthétique');pg.locator('#recordLoadView').click();pg.wait_for_selector('#recordSummary:has-text("35 enregistrement(s)")')
+        # Deleting a saved view updates localStorage synchronously but refreshes
+        # the grid asynchronously. Observe the completed refresh, not its loading DOM.
         pg.locator('#recordSavedView').select_option('Vue synthétique');pg.locator('#recordDeleteView').click();pg.wait_for_function("gridViews('core.project').length===0")
+        expect(pg.locator('#recordSavedView')).to_be_visible(timeout=8000)
+        expect(pg.locator('#recordSavedView option[value="Vue synthétique"]')).to_have_count(0,timeout=8000)
+        expect(pg.locator('#recordResults thead th.grid-pinned')).to_have_count(2,timeout=8000)
         assert pg.locator('#recordResults thead th.grid-pinned').count()==2
         assert pg.evaluate("gridReadLayout('core.project').widths.name")==240
         assert not errors,errors
