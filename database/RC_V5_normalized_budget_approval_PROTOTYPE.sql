@@ -166,7 +166,7 @@ $$;
 -- Caller-visible summary, not the underlying financial details or private
 -- identities. Read-only in business terms, uses locks for stable preview.
 CREATE FUNCTION budget_v5_recipe.preview(p_company bigint,p_scenario bigint) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $$
 DECLARE s planning.scenario%ROWTYPE; c budget_v5_recipe.cycle%ROWTYPE; m jsonb;
 BEGIN
  PERFORM budget_v5_recipe.actor(p_company,ARRAY['analyst','reviewer','director']);
@@ -180,7 +180,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION budget_v5_recipe.transition(p_company bigint,p_scenario bigint,p_version integer,p_action text,p_fingerprint text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $$
 DECLARE who bigint; roles text[]; s planning.scenario%ROWTYPE; c budget_v5_recipe.cycle%ROWTYPE; m jsonb; f text; next_status core.record_status;
 BEGIN
  IF p_action IS NULL OR p_action NOT IN ('submit','review','approve','return') OR p_version IS NULL OR p_version<1
@@ -233,7 +233,7 @@ END $$;
 
 -- Return only a recorded cycle and its decisions, not a recalculation.
 CREATE FUNCTION budget_v5_recipe.receipt(p_company bigint,p_scenario bigint,p_cycle integer) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $$
 DECLARE c budget_v5_recipe.cycle%ROWTYPE; evidence jsonb; expected_actions text[];
 BEGIN
  PERFORM budget_v5_recipe.actor(p_company,ARRAY['analyst','reviewer','director']);
@@ -260,7 +260,7 @@ BEGIN
  INTO evidence FROM budget_v5_recipe.event e WHERE (e.company_id,e.scenario_id,e.cycle_no)=(p_company,p_scenario,p_cycle);
  RETURN jsonb_build_object('cycle',c.cycle_no,'state',c.state,'fingerprint',c.fingerprint,
  'line_count',jsonb_array_length(c.snapshot->'lines'),'events',evidence,'production_authorized',false);
-END $;
+END $$;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
