@@ -146,16 +146,49 @@ def target_values(conn,plan):
                     'actor_id':target_users[r['pilot_user_id']]} for r in plan['rows']]
 
 
+# Fixed table identifiers from the explicit normalized readback contract.
+REVIEW_TARGETS=frozenset(readback.TABLES)-{'core.company','core.company_group','workflow.review_event'}
+
+
+def verify_references(conn,company,values):
+    """Check company-scoped target and current actor membership independently.
+
+    This proves neither historical authorization nor approval replay.
+    """
+    for v in values:
+        if v['company_id']!=company:
+            raise ValueError('Review event company scope mismatch')
+        table=v['entity_schema']+'.'+v['entity_table']
+        if table not in REVIEW_TARGETS:
+            raise ValueError('Review target table not allowed')
+        if type(v['record_id']) is not int or v['record_id']<=0:
+            raise ValueError('Invalid review target identity')
+        if conn.execute(text('SELECT count(*) FROM '+table+' WHERE company_id=:c AND id=:id'),
+                        {'c':company,'id':v['record_id']}).scalar_one()!=1:
+            raise ValueError('Review target absent or outside company')
+        if type(v['actor_id']) is not int or v['actor_id']<=0:
+            raise ValueError('Invalid review actor identity')
+        if conn.execute(text("""SELECT count(DISTINCT u.id) FROM core.app_user u
+            JOIN core.company_access a ON a.user_id=u.id
+            JOIN core.company c ON c.id=a.company_id AND c.organization_id=a.organization_id
+            JOIN core.organization_member m ON m.organization_id=a.organization_id AND m.user_id=a.user_id AND m.role_code=a.role_code
+            WHERE u.id=:id AND u.active AND m.active AND c.id=:c"""),
+            {'c':company,'id':v['actor_id']}).scalar_one()!=1:
+            raise ValueError('Review actor absent or outside company')
+
+
 def verify(conn,company,expected):
     actual=conn.execute(text('SELECT id,'+','.join(COLS)+' FROM workflow.review_event WHERE company_id=:c'),{'c':company}).mappings().all()
     if len(actual)!=len(expected) or {r['id'] for r in actual}!=set(expected):raise ValueError('Review event cardinality mismatch')
     for r in actual:
         if any(not readback.equal(r[k],v) for k,v in expected[r['id']].items()):raise ValueError('Review event readback divergence')
+    verify_references(conn,company,actual)
     return {'rows_checked':len(actual),'fields_checked':len(actual)*len(COLS)}
 
 
 def _insert_synthetic(conn,company,values):
     if conn.execute(text('SELECT count(*) FROM workflow.review_event WHERE company_id=:c'),{'c':company}).scalar_one():raise ValueError('Review event target not empty')
+    verify_references(conn,company,values)
     expected={}
     for v in values:
         if set(v)!=set(COLS) or v['company_id']!=company or v['actor_id'] is None or v['comment'] is not None or (v['previous_status'],v['new_status']) not in TRANSITIONS:raise ValueError('Invalid review recipe contract')

@@ -48,12 +48,22 @@ def target_test(conn,plan):
     invoice=values[0]['record_id']
     status=lambda:conn.execute(text('SELECT validation_status FROM operations.invoice WHERE id=:id'),{'id':invoice}).scalar_one()
     assert status()=='draft'
+    rm.verify_references(conn,company,values)
+    for changes in (dict(entity_schema='pg_catalog',entity_table='pg_class'),
+                    dict(entity_schema='core',entity_table='company'),
+                    dict(entity_table='nonexistent'),dict(record_id=999999999),
+                    dict(actor_id=999999999),dict(company_id=company+1)):
+        reject(rm.verify_references,conn,company,[dict(values[0],**changes)])
     for sql in ("UPDATE core.app_user SET active=0 WHERE id=101", "DELETE FROM core.company_access", "UPDATE core.organization_member SET active=0", "UPDATE pilot_bridge.projection_manifest SET source_revision=source_revision+1", "UPDATE pilot_bridge.source_map SET row_sha256='wrong' WHERE target_table='operations.invoice'", "UPDATE operations.invoice SET validation_status='approved'"):
         with conn.begin_nested() as sp:
             conn.execute(text(sql));reject(rm.target_values,conn,plan);sp.rollback()
     expected=rm._insert_synthetic(conn,company,values)
     assert rm.verify(conn,company,expected)=={'rows_checked':1,'fields_checked':9}
     reject(rm._insert_synthetic,conn,company,values)
+    with conn.begin_nested() as sp:
+        conn.execute(text('UPDATE core.app_user SET active=0 WHERE id=101'))
+        reject(rm.verify,conn,company,expected)
+        sp.rollback()
     for sql in ("UPDATE workflow.review_event SET record_id=999", "UPDATE workflow.review_event SET entity_table='payment'", "UPDATE workflow.review_event SET actor_id=102", "UPDATE workflow.review_event SET previous_status='reviewed'", "UPDATE workflow.review_event SET new_status='approved'", "UPDATE workflow.review_event SET comment='Invented'", "UPDATE workflow.review_event SET occurred_at='2026-03-01T00:00:00+00:00'", "DELETE FROM workflow.review_event"):
         with conn.begin_nested() as sp:
             conn.execute(text(sql));reject(rm.verify,conn,company,expected);sp.rollback()
