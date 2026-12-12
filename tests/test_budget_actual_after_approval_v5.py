@@ -319,6 +319,25 @@ def main(browser_check=None, incremental_check=False):
         check('withdrawal_visible_in_inventory',any(x['id']==old_allocation['id'] and x['withdrawn'] for x in inv['receipts']) and inv['withdrawals'][0]==wd)
         check('replacement_preserves_budget_journal',journal_snapshot()==frozen_sources and receipt()==proof)
 
+        from backend import allocation_migration as am
+        preflight_path=url+'/allocation-migration-audit'
+        before=current()
+        def migration_audit(who=r,status=200):
+            res=who.get(preflight_path,headers=H)
+            assert res.status_code==status,(res.status_code,res.text[:1000])
+            return res.json()
+        m=migration_audit()
+        check('allocation_migration_audit_verified',m['receipt_count']==4 and m['allocation_count']==3 and m['withdrawal_count']==1 and m['active_approved_receipts']==1 and m['current_valid_receipts']==1 and m['history_verified'] and m['target_rows_written']==0 and not m['production_authorized'])
+        all_rows=before['state']['rows']
+        expected_events=sum(x['version'] for f in (allocation_form,WITHDRAWAL_FORM) for x in all_rows[f])
+        check('allocation_migration_audit_event_coverage',m['audit_events_verified']==expected_events and m['independent_revisions_verified']>0)
+        unmapped=am.prepare(before['state'],'co',before['revision'],mapped=set(),ledger_lines=set())
+        check('allocation_migration_missing_mapping_detected',unmapped['status']=='blocked_mapping' and unmapped['unmapped_active_receipts']==1)
+        mapped=am.prepare(before['state'],'co',before['revision'],mapped=set(c.record_map(before['state'])),ledger_lines={lid})
+        check('allocation_migration_complete_mapping_candidate',mapped['status']=='inventory_prepared' and mapped['unmapped_active_receipts']==0 and mapped['mapping_checked'] and not mapped['history_verified'])
+        migration_audit(v,status=403);migration_audit(o,status=404)
+        check('allocation_migration_audit_read_only',current()==before)
+
         check('explicit_zero_distinct_from_absent',amount(selected(report(period='feb')),'budget')==0 and selected(report(period='feb'))['actual'] is None)
         # A later cumulative Sage file cannot be appended over an already covered period.
         res=source('preview');res.raise_for_status();dup=res.json()
@@ -357,6 +376,7 @@ def main(browser_check=None, incremental_check=False):
         approve(reversal['id'])
         overlay(status=409)
         check('allocation_stale_after_reversal_refused',load(saved2)==saved2 and receipt()==proof and amount(selected(report()),'actual')==Decimal('120.01'))
+        check('allocation_migration_stale_blocker',migration_audit()['status']=='blocked_source' and migration_audit()['stale_active_receipts']==1)
         # The stale receipt can itself be withdrawn without reallocating a reversed line.
         stale_wd=withdraw(saved2)['receipt']
         stale_wd=action(stale_wd,'submit')['receipt'];stale_wd=action(stale_wd,'review',r)['receipt'];stale_wd=action(stale_wd,'approve',d)['receipt']
@@ -364,10 +384,12 @@ def main(browser_check=None, incremental_check=False):
         check('stale_overlay_recovered_by_approved_withdrawal',fixed['approved_receipts']==[] and set(fixed['withdrawn_receipts'])=={old_allocation['id'],saved2['id']} and fixed['report']['rows']==report()['rows'])
         ap(dict(aq,revision=rev()),status=422)
         check('reversed_source_cannot_be_reallocated',receipt()==proof)
+        m=migration_audit();check('allocation_migration_retired_history_preserved',m['receipt_count']==5 and m['active_approved_receipts']==0 and m['history_verified'])
         with c.engine().begin() as conn:
             conn.execute(delete(c.record_events).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==stale_wd['id'],c.record_events.c.action=='create'))
         overlay(status=503)
         check('withdrawal_missing_audit_event_refused',True)
+        migration_audit(status=503);checks.append('allocation_migration_incomplete_history_refused')
         with c.engine().begin() as conn:
             conn.execute(delete(c.record_events).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==saved2['id'],c.record_events.c.action=='create'))
         load(saved2,status=503)

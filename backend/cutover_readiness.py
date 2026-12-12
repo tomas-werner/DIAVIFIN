@@ -58,6 +58,7 @@ def inventory(state, workspace, revision):
             'import_history_projection': plan['import_history']['report'],
             'treasury_history_projection': plan['treasury_history']['report'],
             'analysis_history_projection': plan['analysis_history']['report'],
+            'allocation_migration_preflight': plan['report']['allocation_migration'],
             'omitted_nonempty_base_fields': gaps['base_nonempty_fields_not_projected'],
             'omitted_nonempty_base_occurrences': gaps['base_nonempty_field_occurrences'],
             'unmapped_journal_dimension_fields': gaps['journal_dimension_fields_not_projected'],

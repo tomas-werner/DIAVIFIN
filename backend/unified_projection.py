@@ -66,6 +66,8 @@ def prepare(state,wid,revision):
         if omitted.get(field,0)<count:raise ValueError('Couverture des liens marchés incohérente.')
         omitted[field]-=count
         if not omitted[field]:del omitted[field]
+    from . import allocation_migration
+    report['allocation_migration']=allocation_migration.prepare(state,cid,revision,mapped=projected,ledger_lines={x['source_line_id'] for x in lp['lines']})
     report['markets']=market_plan['report']
     report['mission_projection']=p['report']['mission_projection']
     report['analytic']=analytic_plan['report']
@@ -142,5 +144,21 @@ def diagnostic(wid:str,response:Response,user=Depends(c.require_user)):
         space,role=c.indexed_read(conn,wid,user)
         if role!='reviewer':raise HTTPException(403,'Diagnostic réservé au contrôleur.')
         if space['revision']!=rev or b.state_digest(json.loads(space['state']))!=digest:raise HTTPException(409,'Dossier modifié pendant le diagnostic. Actualiser.')
+    response.headers['Cache-Control']='no-store'
+    return result
+
+
+@router.get('/workspaces/{wid}/allocation-migration-audit')
+def allocation_audit(wid:str,response:Response,user=Depends(c.require_user)):
+    """Read-only preflight; approval history is checked in one source transaction."""
+    from . import allocation_migration
+    with c.engine().begin() as conn:
+        space,role=c.indexed_read(conn,wid,user)
+        if role!='reviewer':raise HTTPException(403,'Diagnostic reserve au controleur.')
+        state=json.loads(space['state'])
+        try:
+            result=allocation_migration.audit(conn,wid,state,space['company_id'],space['revision'])
+        except (ValueError,TypeError,KeyError,ArithmeticError) as exc:
+            raise HTTPException(503,'Preuves de migration analytique incoherentes.') from exc
     response.headers['Cache-Control']='no-store'
     return result
