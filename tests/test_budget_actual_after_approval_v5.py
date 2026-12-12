@@ -1,5 +1,5 @@
 """Synthetic monthly import -> approved budget -> Sage and manual actuals.
-Local isolated pilot SQLite, no production or external connectors.
+Isolated SQLite or explicitly selected empty loopback PostgreSQL test DB; no production data.
 """
 import copy
 import json
@@ -25,7 +25,26 @@ FEB = RAW + ('\n6121000000\t150227\tBQ\tS002\tSynthetic purchase\t\t20\t\t80\n'
 
 def main():
     with tempfile.TemporaryDirectory() as td:
-        os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'isolated.sqlite3')
+        pg=os.getenv('DIAVIFIN_TEST_DATABASE_URL')
+        if pg:
+            from sqlalchemy import create_engine, inspect
+            from backend.pg_recipe_url import recipe_url
+            u=recipe_url(pg)
+            if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1' or
+                u.host!='127.0.0.1' or u.database!='diavifin_test_actual_allocation'):
+                raise RuntimeError('Dedicated disposable loopback PostgreSQL database required.')
+            probe=create_engine(u)
+            try:
+                with probe.connect() as conn:
+                    if inspect(conn).get_table_names(schema='public'):
+                        raise RuntimeError('PostgreSQL test database must be empty.')
+            finally:
+                probe.dispose()
+        os.environ['DIAVIFIN_RECIPE_NO_DOTENV']='1'
+        os.environ['DIAVIFIN_DATABASE_URL']=pg or 'sqlite:///'+str(Path(td)/'isolated.sqlite3')
+        check_backend='postgresql' if pg else 'sqlite'
+        if c.engine().dialect.name!=check_backend:
+            raise RuntimeError('Unexpected database backend.')
         clients={};checks=[]
         pw='Synthetic-postbudget-1!'
         for name in ('admin','editor','reviewer','director','viewer','outside'):
@@ -248,17 +267,21 @@ def main():
         check('increment_closed_period_blocked','PERIOD_UNAVAILABLE' in delta()['blockers'])
         check('historical_budget_after_close',receipt()==proof and frozen()==original)
 
-        # Actual SQLite backup and restoration into a new isolated DB: re-login,
-        # verify the allocation proof, then reject a missing early audit event.
-        from backend.backup import backup
-        from backend.restore_copy import restore_copy
         from sqlalchemy import delete
-        root=Path(td);backup(root/'isolated.sqlite3',root/'allocation-backup.sqlite3')
-        restore_copy(root/'allocation-backup.sqlite3',root/'allocation-restored.sqlite3')
-        c._engine.dispose();c._engine=None;os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(root/'allocation-restored.sqlite3')
-        for name,(uid,client) in clients.items():
-            client.post('/api/collab/login',headers=H,json={'login':'postbudget-'+name,'password':pw}).raise_for_status()
-        check('allocation_receipt_restored_from_backup',load(saved2)==saved2 and overlay()['approved_receipts']==[saved2['id']] and receipt()==proof)
+        if not pg:
+            # Actual SQLite backup and restoration into a new isolated DB: re-login,
+            # verify the allocation proof, then reject a missing early audit event.
+            from backend.backup import backup
+            from backend.restore_copy import restore_copy
+            root=Path(td);backup(root/'isolated.sqlite3',root/'allocation-backup.sqlite3')
+            restore_copy(root/'allocation-backup.sqlite3',root/'allocation-restored.sqlite3')
+            c._engine.dispose();c._engine=None;os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(root/'allocation-restored.sqlite3')
+            for name,(uid,client) in clients.items():
+                client.post('/api/collab/login',headers=H,json={'login':'postbudget-'+name,'password':pw}).raise_for_status()
+            check('allocation_receipt_restored_from_backup',load(saved2)==saved2 and overlay()['approved_receipts']==[saved2['id']] and receipt()==proof)
+        else:
+            # PostgreSQL keeps its own storage; do not call SQLite backup tools.
+            check('allocation_postgresql_persistent_proof',load(saved2)==saved2 and overlay()['approved_receipts']==[saved2['id']] and receipt()==proof)
         # A reversal must never cause the existing allocation to be silently
         # re-applied to the new source. Native ledger remains authoritative.
         reversal=request(e,'/accounting-ledger/entries/'+purchase['id']+'/reverse',dict(revision=rev(),year_id='fy',period_id='jan',journal_id='od',accounting_date='2027-01-25',entry_number='REV1',piece_reference='REV1',label='Synthetic correction'))
@@ -269,7 +292,7 @@ def main():
             conn.execute(delete(c.record_events).where(c.record_events.c.workspace_id==wid,c.record_events.c.record_id==saved2['id'],c.record_events.c.action=='create'))
         load(saved2,status=503)
         check('allocation_missing_early_audit_event_refused',True)
-        print(json.dumps(dict(status='PASS',checks=len(checks),checks_detail=checks,example=dict(budget='100.01',allocated_actual='120.01',unallocated_actual='60.00',allocated_variance='20.00'),production_authorized=False,scope='synthetic local SQLite pilot only',limitations=['cumulative detailed Sage import rejects overlapping journals','approved analytical overlay is separate from native ledger; normalized SQL target not activated']),ensure_ascii=False))
+        print(json.dumps(dict(status='PASS',checks=len(checks),checks_detail=checks,example=dict(budget='100.01',allocated_actual='120.01',unallocated_actual='60.00',allocated_variance='20.00'),production_authorized=False,scope='synthetic isolated PostgreSQL pilot' if pg else 'synthetic local SQLite pilot',limitations=(['PostgreSQL native backup/restore not covered by this test'] if pg else [])+['cumulative detailed Sage import rejects overlapping journals','approved analytical overlay is separate from native ledger; normalized SQL target not activated']),ensure_ascii=False))
         c._engine.dispose();c._engine=None
 
 if __name__=='__main__':main()
