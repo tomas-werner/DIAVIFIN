@@ -1,11 +1,7 @@
 """Candidate 20-table metadata, isolated from the operational pilot."""
 from sqlalchemy import MetaData
+from .pg_recipe_url import supported_recipe_version
 from . import collaboration as c, group_budget_history as h
-
-def supported_recipe_version(version):
-    """Explicit compatibility allowlist; not authorization for a database."""
-    return type(version) is int and version // 10000 in (16, 18)
-
 
 def candidate_metadata():
     from . import document_vault, financial_server

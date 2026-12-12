@@ -2,6 +2,11 @@
 import re
 from sqlalchemy.engine import make_url
 
+def supported_recipe_version(version):
+    """Explicit compatibility allowlist; not authorization for a database."""
+    return type(version) is int and version // 10000 in (16, 18)
+
+
 def recipe_url(value):
     """No implicit runtime URL, multi-host, service, or search_path overrides."""
     try:

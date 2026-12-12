@@ -14,6 +14,11 @@ on:
       - 'backend/group_budget_schema.py'
       - 'tests/test_group_budget_schema_v5.py'
       - 'tests/test_group_budget_v5.py'
+      - 'backend/pg_recipe_url.py'
+      - 'backend/pilot_reconciliation.py'
+      - 'tests/test_pilot_transfer_rc14.py'
+      - 'tests/test_pilot_reconciliation_rc316.py'
+      - 'database/recipe_pilot_transfer_rc14.sh'
 permissions:
   contents: read
 jobs:

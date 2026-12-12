@@ -10,6 +10,7 @@ from backend import collaboration as c
 from backend.archive_key import init_key
 from backend.pilot_transfer import verified_source,copy_into
 from backend.pilot_reconciliation import reconcile,check
+from backend.pg_recipe_url import supported_recipe_version
 from backend.backup import backup
 from tests.test_records import row
 H={'X-DIAVIFIN-Request':'workspace'}
@@ -22,6 +23,10 @@ def reject(fn):
     raise AssertionError('Expected refusal')
 
 def main():
+    for version in (160000,160012,169999,180000,180007,189999):
+        assert supported_recipe_version(version)
+    for version in (159999,170000,179999,190000,None,True,'180007',180007.0):
+        assert not supported_recipe_version(version)
     with tempfile.TemporaryDirectory() as td:
         d=Path(td);source=d/'source.sqlite3';target=d/'candidate.sqlite3'
         os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(source)

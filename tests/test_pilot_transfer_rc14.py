@@ -16,6 +16,7 @@ from backend.restore_copy import verify
 from backend.pilot_transfer import plan,verified_source,copy_into,recipe_url,transfer
 from tests.test_records import row
 from backend.pilot_reconciliation import reconcile
+from backend.pg_recipe_url import supported_recipe_version
 
 H={'X-DIAVIFIN-Request':'workspace'};BASE='/api/collab';PW='Synthetic-transfer-1!'
 
@@ -124,8 +125,24 @@ def main():
         target=create_engine(u.set(username=role,password=pw),hide_parameters=True,pool_pre_ping=True)
         with target.begin() as conn:
             diag=inspect_runtime(conn,u.database);assert diag['recipe_runtime_ready'],diag
+            version=conn.execute(text("SELECT current_setting('server_version_num')::int")).scalar_one()
+            assert supported_recipe_version(version)
         parity=reconcile(source,target,u.database);assert parity['content_parity'] and parity['tables_matched']==19 and parity['target_dialect']=='postgresql'
-        print('PASS: independent read-only PostgreSQL post-transfer parity',flush=True)
+        # Same-count content drift must fail parity under the real runtime role.
+        with target.begin() as conn:
+            before_name=conn.execute(text("SELECT name FROM pilot_users WHERE id=:uid"),{'uid':editor}).scalar_one()
+            conn.execute(text("UPDATE pilot_users SET name='Synthetic parity divergence' WHERE id=:uid"),{'uid':editor})
+        try:
+            mismatch=reconcile(source,target,u.database)
+            assert not mismatch['content_parity'] and mismatch['tables_matched']==18
+            assert {row['table'] for row in mismatch['tables'] if not row['content_match']}=={'pilot_users'}
+            with target.connect() as conn:
+                assert conn.execute(text("SELECT name FROM pilot_users WHERE id=:uid"),{'uid':editor}).scalar_one()=='Synthetic parity divergence'
+        finally:
+            with target.begin() as conn:
+                conn.execute(text('UPDATE pilot_users SET name=:name WHERE id=:uid'),{'name':before_name,'uid':editor})
+        assert reconcile(source,target,u.database)['content_parity']
+        print('PASS: independent read-only PostgreSQL post-transfer parity, same-count drift and restored parity',flush=True)
         # Explicitly verify denial of schema mutation under real runtime login.
         from sqlalchemy.exc import DBAPIError
         with target.begin() as conn:

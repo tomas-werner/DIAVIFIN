@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from sqlalchemy import create_engine, inspect, text
 from .pilot_transfer import EXPECTED, exact_schema, fingerprint, recipe_url, verified_source, meta
+from .pg_recipe_url import supported_recipe_version
 
 
 def compare(src, dst):
@@ -48,7 +49,7 @@ def reconcile(source, target, expected_database=None):
                 dst.execute(text('SET LOCAL row_security = off'))
                 info = dst.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding'), current_user=session_user, current_setting('transaction_read_only'), current_schema()")).one()
                 if (not expected_database or not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', expected_database) or
-                    info[0] != expected_database or not 160000 <= info[1] < 170000 or
+                    info[0] != expected_database or not supported_recipe_version(info[1]) or
                     tuple(info[2:]) != ('UTF8', True, 'on', 'public')):
                     raise ValueError('Identite de recette incompatible')
                 if any(not x.startswith('pg_') for x in set(inspect(dst).get_schema_names())-{'public','information_schema'}):
