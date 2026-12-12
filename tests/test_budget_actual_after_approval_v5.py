@@ -275,6 +275,9 @@ def main(browser_check=None, incremental_check=False):
         c._engine.dispose();c._engine=None
         check('allocation_survives_engine_reconnect',load(saved2)==saved2 and overlay()==rep and journal_snapshot()==frozen_sources)
         inv=request(v,'/analytic-budget/allocation-inventory',dict(revision=rev(),period_id='jan'))
+        check('allocation_inventory_ui_permissions_viewer',inv['permitted_actions']==[] and inv['period_open'] and inv['actor_id']==clients['viewer'][0])
+        editor_inv=request(e,'/analytic-budget/allocation-inventory',dict(revision=rev(),period_id='jan'))
+        check('allocation_inventory_ui_permissions_editor',set(editor_inv['permitted_actions'])=={'create','submit','cancel'} and editor_inv['actor_id']==clients['editor'][0])
         check('allocation_inventory_includes_cancelled_history',len(inv['receipts'])==2 and sum(z['cancelled'] for z in inv['receipts'])==1 and sum(z['status']=='approved' for z in inv['receipts'])==1)
 
         # Separate, immutable withdrawal receipt; no modification to the source allocation.

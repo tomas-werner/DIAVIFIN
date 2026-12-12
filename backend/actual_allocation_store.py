@@ -320,8 +320,19 @@ def load(wid:str,body:Selection,request:Request,response:Response,user=Depends(c
 @router.post('/workspaces/{wid}/analytic-budget/allocation-inventory',dependencies=[Depends(c.write_guard)])
 def listing(wid:str,body:Period,request:Request,response:Response,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,_,state=b._space(conn,wid,user,request,body.revision);cid=sp['company_id'];c.ensure_record_index(conn,sp)
+        sp,role,state=b._space(conn,wid,user,request,body.revision);cid=sp['company_id'];c.ensure_record_index(conn,sp)
         month(state,cid,body.period_id,open_required=False);items=[]
+        permitted=[]
+        for action in ('create','submit','review','approve','return','cancel'):
+            try:permission(conn,wid,user,role,action)
+            except HTTPException as exc:
+                if exc.status_code!=403:raise
+            else:permitted.append(action)
+        try:month(state,cid,body.period_id,open_required=True)
+        except HTTPException as exc:
+            if exc.status_code!=422:raise
+            is_open=False
+        else:is_open=True
         rec=c.record_map(state);requests,retired=checked_withdrawals(conn,wid,rec)
         for row,v in inventory(rec):
             if v['selection']['period_id']!=body.period_id:continue
@@ -329,7 +340,7 @@ def listing(wid:str,body:Period,request:Request,response:Response,user=Depends(c
             history(conn,wid,row)
             items.append(dict(id=row['id'],status=row['status'],cancelled=bool(row.get('deleted')),receipt_digest=v['receipt_digest'],author_id=v['author_id'],assigned_source_lines=len(v['assignments']),created=row['created'],withdrawn=row['id'] in retired))
         response.headers['Cache-Control']='no-store'
-        return dict(revision=body.revision,period_id=body.period_id,receipts=sorted(items,key=lambda x:(x['created'],x['id'])),withdrawals=[info(r,history(conn,wid,r,WITHDRAWAL_FORM)) for r,v,_ in requests if r['company']==cid and v['period_id']==body.period_id],production_authorized=False)
+        return dict(revision=body.revision,period_id=body.period_id,actor_id=user['id'],permitted_actions=permitted,period_open=is_open,receipts=sorted(items,key=lambda x:(x['created'],x['id'])),withdrawals=[info(r,history(conn,wid,r,WITHDRAWAL_FORM)) for r,v,_ in requests if r['company']==cid and v['period_id']==body.period_id],production_authorized=False)
 
 
 @router.post('/workspaces/{wid}/analytic-budget/allocation-report',dependencies=[Depends(c.write_guard)])
