@@ -285,6 +285,90 @@ BEGIN
  'line_count',jsonb_array_length(c.snapshot->'lines'),'events',evidence,'dossier',budget_v5_recipe.dossier(c.snapshot),'production_authorized',false);
 END $$;
 
+-- Append-only draft import. Codes are resolved within the authorized company.
+-- Never use for an approved budget or replace rows from a previous import.
+-- Caller supplies complete explicit amounts in MAD; no implicit zero or FX.
+CREATE FUNCTION budget_v5_recipe.append_draft(p_company bigint,p_scenario bigint,p_version integer,p_rows jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; s planning.scenario%ROWTYPE; latest text; v jsonb; m jsonb;
+ per bigint; ac bigint; pr bigint; cc bigint; n integer; old_count integer; amount_value numeric; inserted_amount numeric;
+BEGIN
+ IF p_version IS NULL OR p_version<1 OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'Invalid draft import' USING ERRCODE='22023'; END IF;
+ n:=jsonb_array_length(p_rows);
+ IF n NOT BETWEEN 1 AND 1200 THEN RAISE EXCEPTION 'Invalid batch size' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario) FOR UPDATE;
+ SELECT state INTO latest FROM budget_v5_recipe.cycle
+ WHERE (company_id,scenario_id)=(p_company,p_scenario) ORDER BY cycle_no DESC LIMIT 1 FOR SHARE;
+ IF s.validation_status<>'draft' OR s.deleted_at IS NOT NULL OR s.row_version<>p_version
+ OR (latest IS NOT NULL AND latest<>'returned')
+ THEN RAISE EXCEPTION 'Draft locked or stale' USING ERRCODE='PBA01'; END IF;
+ SELECT count(*) INTO old_count FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL;
+ IF old_count+n>2000 THEN RAISE EXCEPTION 'Scenario line limit exceeded' USING ERRCODE='23514'; END IF;
+ IF old_count>0 THEN PERFORM budget_v5_recipe.material(p_company,p_scenario); END IF;
+ PERFORM set_config('app.user_id',who::text,true);
+ FOR v IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
+  IF jsonb_typeof(v) IS DISTINCT FROM 'object'
+  THEN RAISE EXCEPTION 'Invalid import row' USING ERRCODE='22023'; END IF;
+  IF NOT (v ?& ARRAY['period','account_code','project_code','cost_center_code','plan_type','amount','justification'])
+   OR (v-ARRAY['period','account_code','project_code','cost_center_code','plan_type','amount','justification'])<>'{}'::jsonb
+   OR jsonb_typeof(v->'period') IS DISTINCT FROM 'string' OR (v->>'period') !~ '^[0-9]{4}-[0-9]{2}-01$'
+   OR jsonb_typeof(v->'account_code') IS DISTINCT FROM 'string' OR (v->>'account_code') !~ '^[67][0-9]{9}$'
+   OR jsonb_typeof(v->'plan_type') IS DISTINCT FROM 'string' OR v->>'plan_type' NOT IN ('budget','forecast')
+   OR jsonb_typeof(v->'amount') IS DISTINCT FROM 'string' OR (v->>'amount') !~ '^-?(0|[1-9][0-9]{0,15})[.][0-9]{2}$' OR v->>'amount'='-0.00'
+   OR jsonb_typeof(v->'project_code') NOT IN ('null','string')
+   OR jsonb_typeof(v->'cost_center_code') NOT IN ('null','string')
+   OR jsonb_typeof(v->'justification') NOT IN ('null','string')
+   OR (v->>'project_code' IS NOT NULL AND (length(btrim(v->>'project_code'))=0 OR length(v->>'project_code')>512))
+   OR (v->>'cost_center_code' IS NOT NULL AND (length(btrim(v->>'cost_center_code'))=0 OR length(v->>'cost_center_code')>512))
+   OR length(v->>'justification')>8000
+  THEN RAISE EXCEPTION 'Invalid draft row format' USING ERRCODE='22023'; END IF;
+  pr:=NULL; cc:=NULL;
+  BEGIN
+   SELECT p.id INTO STRICT per FROM core.period p JOIN core.fiscal_year y ON (p.company_id,p.fiscal_year_id)=(y.company_id,y.id)
+   WHERE p.company_id=p_company AND p.period_type='month' AND NOT p.closed AND NOT y.closed
+   AND to_char(p.start_date,'YYYY-MM-DD')=v->>'period' AND p.start_date>=s.start_date AND p.end_date<=s.end_date
+   FOR SHARE OF p,y;
+   SELECT a.id INTO STRICT ac FROM accounting.account a WHERE a.company_id=p_company AND a.code=v->>'account_code'
+   AND a.active AND a.deleted_at IS NULL AND a.account_class=left(a.code,1)
+   AND NOT EXISTS(SELECT 1 FROM accounting.account ch WHERE ch.company_id=a.company_id AND ch.parent_id=a.id AND ch.deleted_at IS NULL)
+   FOR SHARE;
+   IF v->>'project_code' IS NOT NULL THEN
+    SELECT j.id INTO STRICT pr FROM core.project j WHERE j.company_id=p_company AND j.code=v->>'project_code'
+    AND j.deleted_at IS NULL AND j.status NOT IN ('closed','cancelled') FOR SHARE;
+   END IF;
+   IF v->>'cost_center_code' IS NOT NULL THEN
+    SELECT c.id INTO STRICT cc FROM core.cost_center c WHERE c.company_id=p_company AND c.code=v->>'cost_center_code'
+    AND c.active AND c.deleted_at IS NULL FOR SHARE;
+   END IF;
+  EXCEPTION WHEN no_data_found OR too_many_rows THEN
+   RAISE EXCEPTION 'Missing or ambiguous scoped budget reference' USING ERRCODE='23514';
+  END;
+  amount_value:=(v->>'amount')::numeric;
+  BEGIN
+   INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,
+   plan_type,amount,currency_code,fx_rate_to_base,justification,source_type,validation_status,created_by,updated_by)
+   VALUES(p_company,p_scenario,per,ac,pr,cc,v->>'plan_type',amount_value,'MAD',1,v->>'justification','import','draft',who,who)
+   RETURNING amount INTO inserted_amount;
+  EXCEPTION WHEN unique_violation THEN
+   RAISE EXCEPTION 'Duplicate budget grain; no row replaced' USING ERRCODE='PBA01';
+  END;
+  IF inserted_amount IS DISTINCT FROM amount_value THEN
+   RAISE EXCEPTION 'Budget amount changed during insert' USING ERRCODE='23514'; END IF;
+ END LOOP;
+ -- Validate the ENTIRE resulting draft (calendar, references, dimensions, mixed
+ -- scenario restrictions, amounts and state). Any failure rolls back the lot.
+ m:=budget_v5_recipe.material(p_company,p_scenario);
+ IF jsonb_array_length(m->'lines')<>old_count+n THEN
+  RAISE EXCEPTION 'Budget readback coverage failure' USING ERRCODE='23514'; END IF;
+ SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario);
+ RETURN jsonb_build_object('inserted_count',n,'line_count',old_count+n,'version',s.row_version,
+ 'fingerprint',budget_v5_recipe.fingerprint(m),'status','draft','production_authorized',false);
+END $$;
+
 REVOKE ALL ON ALL TABLES IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
-GRANT EXECUTE ON FUNCTION budget_v5_recipe.preview(bigint,bigint),budget_v5_recipe.transition(bigint,bigint,integer,text,text),budget_v5_recipe.receipt(bigint,bigint,integer) TO diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.preview(bigint,bigint),budget_v5_recipe.transition(bigint,bigint,integer,text,text),budget_v5_recipe.receipt(bigint,bigint,integer),budget_v5_recipe.append_draft(bigint,bigint,integer,jsonb) TO diavifin_v5_budget_recipe_operator;

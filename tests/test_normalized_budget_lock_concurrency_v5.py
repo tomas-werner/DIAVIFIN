@@ -444,6 +444,114 @@ def approval_http_service():
     print('PASS FastAPI normalized budget: real separate SQL logins, denied scope, stale reference, revocation, approval and durable receipt',flush=True)
 
 
+
+def draft_import_service():
+    """Import 528 + 132 synthetic monthly lines with the actual recipe logins."""
+    import secrets
+    from calendar import monthrange
+    from decimal import Decimal
+    from psycopg import sql
+    from psycopg.types.json import Jsonb
+    def actor(admin, org, co, roles):
+        login='v5_approval_'+secrets.token_hex(8)
+        password=secrets.token_hex(24)
+        uid=scalar(admin,"INSERT INTO core.app_user(external_subject,email,display_name) VALUES (%s,%s,'Synthetic actor') RETURNING id",(login,login+'@example.invalid'))
+        for role in roles:
+            admin.execute('INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES (%s,%s,%s)',(org,uid,role))
+            admin.execute('INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES (%s,%s,%s,%s)',(org,co,uid,role))
+        admin.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login),sql.Literal(password)))
+        admin.execute(sql.SQL('GRANT diavifin_v5_budget_recipe_operator TO {}').format(sql.Identifier(login)))
+        admin.execute('INSERT INTO budget_v5_recipe.login_scope(login_name,user_id) VALUES (%s,%s)',(login,uid))
+        return login,password,uid
+
+    with connect() as admin:
+        sc,bl=fixture(admin,'draft-import')
+        co,org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(sc,)).fetchone()
+        fy=scalar(admin,'SELECT id FROM core.fiscal_year WHERE company_id=%s',(co,))
+        admin.execute('DELETE FROM planning.budget_line WHERE id=%s',(bl,))
+        for month in range(2,13):
+            admin.execute("INSERT INTO core.period(company_id,fiscal_year_id,label,period_type,start_date,end_date) VALUES (%s,%s,%s,'month',%s,%s)",
+                          (co,fy,f'M{month:02d}',f'2028-{month:02d}-01',f'2028-{month:02d}-{monthrange(2028,month)[1]:02d}'))
+        for i in range(1,44):
+            admin.execute("INSERT INTO accounting.account(company_id,code,name,account_class,nature) VALUES (%s,%s,%s,'6','expense')",
+                          (co,str(6111000000+i),f'Synthetic account {i}'))
+        forecast=scalar(admin,"INSERT INTO planning.scenario(company_id,code,label,scenario_type,start_date,end_date) VALUES (%s,'F','Forecast','base','2028-10-01','2028-12-31') RETURNING id",(co,))
+        other_sc,_=fixture(admin,'draft-import-other')
+        other_co,other_org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(other_sc,)).fetchone()
+        admin.execute("INSERT INTO accounting.account(company_id,code,name,account_class,nature) VALUES (%s,'6111999999','Other company only','6','expense')",(other_co,))
+        analyst=actor(admin,org,co,('analyst',))
+        reviewer=actor(admin,org,co,('reviewer',))
+        director=actor(admin,org,co,('director',))
+        outsider=actor(admin,other_org,other_co,('analyst',))
+    def session(a):
+        return psycopg.connect(host='127.0.0.1',port=int(os.environ['PGPORT']),dbname=DB,user=a[0],password=a[1],connect_timeout=5)
+    def version(sid):
+        with connect() as admin:
+            return scalar(admin,'SELECT row_version FROM planning.scenario WHERE id=%s',(sid,))
+    def batch(a,sid,ver,rows,expected=None):
+        with session(a) as conn:
+            conn.execute("SET LOCAL statement_timeout='60s'")
+            stmt='SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)'
+            args=(co,sid,ver,Jsonb(rows))
+            if expected:
+                expect_rejection(conn,stmt,args,expected)
+                return
+            return scalar(conn,stmt,args)
+    def preview(a,sid):
+        with session(a) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,sid))
+    def decision(a,sid,act,p):
+        with session(a) as conn:
+            conn.execute("SET LOCAL statement_timeout='60s'")
+            return scalar(conn,'SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',(co,sid,p['version'],act,p['fingerprint']))
+    def rows(months,kind):
+        return [{'period':f'2028-{month:02d}-01','account_code':str(6111000000+i),
+                 'project_code':'P','cost_center_code':'CC','plan_type':kind,
+                 'amount':('0.00' if i==0 else '-5.25' if i==1 else f'{100+i}.12'),'justification':None}
+                for month in months for i in range(44)]
+    def snap():
+        with connect() as admin:
+            return budget_snapshot(admin,co)
+    all_rows=rows(range(1,13),'budget')
+    ver=version(sc)
+    before=snap()
+    for a,payload,expected in (
+        (reviewer,all_rows[:1],'42501'),
+        (outsider,all_rows[:1],'42501'),
+        (analyst,[all_rows[0],{**all_rows[1],'amount':100.12}],'22023'),
+        (analyst,[all_rows[0],{**all_rows[1],'account_code':'6111999999'}],'23514'),
+        (analyst,[all_rows[0],{**all_rows[1],'period':'2029-01-01'}],'23514'),
+        (analyst,[all_rows[0],{**all_rows[1],'project_code':'MISSING'}],'23514'),
+        (analyst,[all_rows[0],all_rows[0]],'PBA01'),
+    ):
+        batch(a,sc,ver,payload,expected)
+        assert snap()==before
+    done=batch(analyst,sc,ver,all_rows)
+    p=preview(analyst,sc)
+    assert done['inserted_count']==done['line_count']==p['line_count']==528
+    assert done['fingerprint']==p['fingerprint'] and done['version']==p['version']
+    assert sum(Decimal(x['amount']) for x in p['dossier']['lines'])==sum(Decimal(x['amount']) for x in all_rows)
+    before=snap()
+    batch(analyst,sc,ver,all_rows[:1],'PBA01')
+    batch(analyst,sc,p['version'],all_rows[:1],'PBA01')
+    assert snap()==before
+    frows=rows(range(10,13),'forecast')
+    donef=batch(analyst,forecast,version(forecast),frows)
+    pf=preview(analyst,forecast)
+    assert donef['inserted_count']==donef['line_count']==pf['line_count']==132
+    assert sum(Decimal(x['amount']) for x in pf['dossier']['lines'])==sum(Decimal(x['amount']) for x in frows)
+    decision(analyst,sc,'submit',p)
+    decision(reviewer,sc,'review',preview(reviewer,sc))
+    assert decision(director,sc,'approve',preview(director,sc))['status']=='validated'
+    before=snap()
+    batch(analyst,sc,version(sc),all_rows[:1],'PBA01')
+    assert snap()==before
+    with connect() as admin:
+        assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE company_id=%s AND source_type='import' AND created_by=%s AND deleted_at IS NULL",(co,analyst[2]))==660
+        assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE (company_id,scenario_id)=(%s,%s) AND validation_status='draft' AND deleted_at IS NULL",(co,forecast))==132
+    print('PASS append-only budget import: 528 budget + 132 forecast, exact decimals, scoped codes, duplicate rollback and approved lock',flush=True)
+
+
 def main():
     if not __debug__:
         raise RuntimeError('Assertions required')
@@ -464,6 +572,7 @@ def main():
     direct_access_boundary(ids)
     approval_service()
     approval_http_service()
+    draft_import_service()
     # No cleanup of other databases or real data. The orchestrator removes
     # its own entire disposable cluster after the final physical readback.
     print('PASS 6 physical contention cases; production_authorized=false')
