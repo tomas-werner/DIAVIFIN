@@ -48,7 +48,7 @@ jobs:
           done
           echo "::error::Required system packages could not be installed"
           exit 1
-      - run: python -m pip install -r backend/requirements.txt httpx playwright
+      - run: python -m pip install -r backend/requirements.txt httpx playwright 'pytest>=8.4,<9'
       - name: Test budget commitment simulation
         run: python -m unittest discover -s tests -p test_budget_commitments_v5.py
       - name: Test exact ledger commitment reconciliation

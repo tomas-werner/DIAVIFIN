@@ -5,7 +5,7 @@ from copy import deepcopy
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools.reception_v3 import local_coverage, DEFERRED_POSTGRES, VERSION, RELEASE
 from tools.recipe_postgres_rc301 import PROFILES, postgres_skip_check
-from run_recipe import PY, JS, UI, PRIVATE_PY, PRIVATE_UI, V5_PY, V5_UI, V5_UNITTEST, V5_BROWSER_TESTS, python_command
+from run_recipe import PY, JS, UI, PRIVATE_PY, PRIVATE_UI, V5_PY, V5_UI, V5_UNITTEST, V5_BROWSER_TESTS, V5_PYTEST, python_command
 names=list(DEFERRED_POSTGRES)
 assert set(names)<=set(PY) and all(profile in PROFILES for _,profile in DEFERRED_POSTGRES.values())
 report={'version':VERSION,'build':RELEASE,'scope':'isolated_local_recipe','production_authorized':False,'manifest_sha256':'a'*64,'passed':len(names),'total':len(names),'explicit_skip_count':len(names),'results':[{'script':n,'status':'passed','explicit_skips':[DEFERRED_POSTGRES[n][0]]} for n in names]}
@@ -39,6 +39,9 @@ assert budget_steps.index(lock_step)<budget_steps.index(race_step)
 assert 'test_normalized_budget_lock_concurrency_v5.py' not in listed
 assert 'python tests/test_market_postgres_rc073.py' in (Path(__file__).resolve().parents[1]/'.github/workflows/recipe.yml').read_text(encoding='utf-8')
 assert 'python tests/test_market_draft_store_postgres_v5.py' in (Path(__file__).resolve().parents[1]/'.github/workflows/recipe.yml').read_text(encoding='utf-8')
+assert set(V5_PYTEST)=={'test_budget_dossier_contract.py','test_budget_import_http_excel.py'}
+assert set(V5_PYTEST)<=set(PY) and set(V5_PYTEST)<=actual and not(set(V5_PYTEST)&set(V5_UNITTEST))
+for f in V5_PYTEST:assert python_command(f)[1:]==['-m','pytest','-q','-p','no:cacheprovider','tests/'+f]
 assert set(V5_UNITTEST)<=set(PY)
 for f in V5_UNITTEST:assert python_command(f)[1:]==['-m','unittest','discover','-s','tests','-p',f]
 assert set(V5_BROWSER_TESTS)<=set(UI) and set(V5_BROWSER_TESTS)<=actual
