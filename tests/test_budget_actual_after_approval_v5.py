@@ -165,8 +165,12 @@ def main(browser_check=None, incremental_check=False):
             c._engine.dispose();c._engine=None
             return
         if browser_check is not None:
-            browser_check(e,v,url,wid,imp,dr)
-            check('increment_browser_read_only',current()==before)
+            bid=browser_check(e,v,url,wid,imp,dr)
+            entries=current()['state']['rows']['accounting.journal_entry']
+            check('increment_browser_only_one_new_draft',len(entries)==len(before['state']['rows']['accounting.journal_entry'])+1 and any(x['values']['piece_reference']=='S002' and x['status']=='draft' for x in entries))
+            check('increment_browser_frozen_budget',frozen()==original and receipt()==proof)
+            check('increment_browser_old_entries_preserved',all(x in entries for x in before['state']['rows']['accounting.journal_entry']))
+            check('increment_browser_receipt',v.get(url+'/sage-intake/receipts/'+bid).json()['matches_original'])
             c._engine.dispose();c._engine=None
             return
         check('increment_group_attestation_required','GROUP_IDENTITY_NOT_ATTESTED' in delta(confirm=False)['blockers'])
