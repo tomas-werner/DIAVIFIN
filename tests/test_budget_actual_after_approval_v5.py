@@ -337,6 +337,35 @@ def main(browser_check=None, incremental_check=False):
         check('allocation_migration_complete_mapping_candidate',mapped['status']=='inventory_prepared' and mapped['unmapped_active_receipts']==0 and mapped['mapping_checked'] and not mapped['history_verified'])
         migration_audit(v,status=403);migration_audit(o,status=404)
         check('allocation_migration_audit_read_only',current()==before)
+        projection_url=os.getenv('DIAVIFIN_ALLOCATION_PROJECTION_TEST_URL')
+        if projection_url:
+            from backend import allocation_projection as projection
+            from sqlalchemy import text
+            from sqlalchemy.exc import DBAPIError
+            with c.engine().begin() as source_conn:
+                c.serialize_workspace(source_conn,wid)
+                bundle=projection.capture(source_conn,wid,before['state'],'co',before['revision'])
+                proof_projection=projection.rehearse(source_conn,wid,before['state'],'co',before['revision'],projection_url)
+            check('allocation_projection_exact_readback',proof_projection['exact_readback'] and proof_projection['post_commit_readback'] and proof_projection['receipt_count']==4 and proof_projection['active_debit']=='60.00' and proof_projection['active_credit']=='0.00' and not proof_projection['production_authorized'])
+            target=projection.target_engine(projection_url)
+            try:
+                with target.begin() as conn:
+                    projection.verify(conn,bundle)
+                try:
+                    with target.begin() as conn:
+                        conn.execute(text('UPDATE allocation_projection.receipt SET source_status=source_status'))
+                    raise AssertionError('Mutation accepted')
+                except DBAPIError:pass
+                try:
+                    with target.begin() as conn:
+                        conn.execute(text('TRUNCATE allocation_projection.event'))
+                    raise AssertionError('Truncate accepted')
+                except DBAPIError:pass
+                with target.begin() as conn:
+                    projection.verify(conn,bundle)
+                check('allocation_projection_immutable',current()==before)
+            finally:target.dispose()
+
 
         check('explicit_zero_distinct_from_absent',amount(selected(report(period='feb')),'budget')==0 and selected(report(period='feb'))['actual'] is None)
         # A later cumulative Sage file cannot be appended over an already covered period.

@@ -195,10 +195,21 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r backend/requirements-postgres.txt httpx
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare separate analytical evidence target
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: diavifin_test
+          PGPASSWORD: synthetic-ci-only
+        run: |
+          createdb diavifin_test_allocation_projection
+          psql -X -v ON_ERROR_STOP=1 -d diavifin_test_allocation_projection -f database/migrations/027_allocation_evidence_projection_TEST.sql
       - name: Test post-approval actuals and analytical allocation on PostgreSQL
         run: python tests/test_budget_actual_after_approval_v5.py
         env:
           DIAVIFIN_TEST_DATABASE_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_actual_allocation
+          DIAVIFIN_ALLOCATION_PROJECTION_TEST_URL: postgresql+psycopg://diavifin_test:synthetic-ci-only@127.0.0.1:5432/diavifin_test_allocation_projection
           DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST: '1'
           DIAVIFIN_RECIPE_NO_DOTENV: '1'
 
