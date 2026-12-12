@@ -218,6 +218,7 @@ jobs:
           for migration in 019_ledger_bridge_RC26 020_integrity_RC261 021_business_relations_RC262 022_legacy_normalization_RC311 023_journal_analytic_RC321D 024_budget_grain_RC321E; do
             psql -X -v ON_ERROR_STOP=1 -f "database/migrations/$migration.sql"
           done
+          psql -X -v ON_ERROR_STOP=1 -f database/migrations/028_normalized_allocation_candidates_TEST.sql
       - name: Test post-approval actuals and analytical allocation on PostgreSQL
         run: python tests/test_budget_actual_after_approval_v5.py
         env:

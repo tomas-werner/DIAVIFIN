@@ -17,7 +17,7 @@ REFS={'source_year_id':'core.fiscal_year','source_period_id':'core.period',
       'source_batch_id':'imports.batch'}
 
 
-def verify(conn,state,workspace,revision,company,source_company):
+def verify(conn,state,workspace,revision,company,source_company,*,collect=None):
     rec=c.record_map(state)
     inventory=migration.prepare(state,source_company,revision)
     if inventory['status']!='inventory_prepared':
@@ -87,6 +87,7 @@ def verify(conn,state,workspace,revision,company,source_company):
         line=by_line[lid]
         if (debit,credit)!=(Decimal(str(line['debit'])),Decimal(str(line['credit']))):
             raise ValueError('Analytical mapping amount mismatch')
+    if collect is not None and not missing:collect.extend(links)
     # Never present a partially linked report as ready; historical proof remains in pilot.
     return dict(status='blocked_mapping' if missing else 'verified_candidate',
                 active_receipts=len(active),links_verified=0 if missing else len(links),

@@ -399,6 +399,35 @@ def main(browser_check=None, incremental_check=False):
                     check('allocation_normalized_mapping_integrity',links.verify(conn,before['state'],wid,before['revision'],company,'co')==link_proof)
                     check('allocation_normalized_no_official_posting',conn.execute(text('SELECT count(*) FROM accounting.journal_entry')).scalar_one()==0)
             finally:target.dispose()
+            from backend import normalized_allocation_candidates as candidates
+            from sqlalchemy.exc import DBAPIError
+            from unittest.mock import patch
+            with c.engine().begin() as source_conn:
+                c.serialize_workspace(source_conn,wid)
+                # Prove the entire candidate publication rolls back on a failed readback.
+                with patch.object(candidates,'verify',side_effect=ValueError('Synthetic candidate rollback')):
+                    try:candidates.rehearse(source_conn,before['state'],wid,before['revision'],'co',target_url);raise AssertionError('Expected rollback')
+                    except ValueError as exc:assert 'Synthetic candidate rollback' in str(exc)
+                target=create_engine(target_url,hide_parameters=True)
+                try:
+                    with target.begin() as conn:
+                        check('allocation_candidate_atomic_rollback',all(conn.execute(text('SELECT count(*) FROM allocation_candidate.'+t)).scalar_one()==0 for t in candidates.TABLES))
+                finally:target.dispose()
+                candidate=candidates.rehearse(source_conn,before['state'],wid,before['revision'],'co',target_url)
+                check('allocation_candidate_exact_readback',candidate['receipt_count']==1 and candidate['line_count']==1 and candidate['active_debit']=='60.00' and candidate['active_credit']=='0.00' and candidate['post_commit_readback'] and candidate['validation_status']=='draft' and not candidate['approvals_transferred'])
+                try:candidates.rehearse(source_conn,before['state'],wid,before['revision'],'co',target_url);raise AssertionError('Duplicate publication accepted')
+                except DBAPIError:pass
+            target=create_engine(target_url,hide_parameters=True)
+            try:
+                for statement in ("UPDATE allocation_candidate.receipt SET validation_status='approved'","TRUNCATE allocation_candidate.line"):
+                    try:
+                        with target.begin() as conn:conn.execute(text(statement))
+                        raise AssertionError('Candidate mutation accepted')
+                    except DBAPIError:pass
+                with target.begin() as conn:
+                    check('allocation_candidate_draft_only',conn.execute(text("SELECT count(*) FROM allocation_candidate.receipt WHERE validation_status='draft'")).scalar_one()==1)
+                    check('allocation_candidate_no_official_posting',conn.execute(text('SELECT count(*) FROM accounting.journal_entry')).scalar_one()==0)
+            finally:target.dispose()
             check('allocation_normalized_source_unchanged',current()==before)
 
         check('explicit_zero_distinct_from_absent',amount(selected(report(period='feb')),'budget')==0 and selected(report(period='feb'))['actual'] is None)
