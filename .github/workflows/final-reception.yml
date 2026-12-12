@@ -8,6 +8,17 @@ on:
       - 'tools/final_reception.py'
       - 'tools/recipe_postgres_rc301.py'
       - 'database/recipe_v5_actual_allocation.sh'
+      # Re-run full reception when its acceptance contract or evidence tooling changes.
+      - 'run_recipe.py'
+      - 'tools/cloud8_recipe.py'
+      - 'tools/reception_v3.py'
+      - 'tools/package_release.py'
+      - 'tools/prepare_public_recipe.py'
+      - 'tools/verify_release.py'
+      - 'tools/v5_preflight.py'
+      - 'tools/v5_checklist.py'
+      - 'tests/test_v5_preflight.py'
+      - 'tests/test_final_reception_v4rc20.py'
 permissions:
   contents: read
 jobs:
