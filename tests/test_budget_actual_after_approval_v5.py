@@ -23,7 +23,7 @@ FEB = RAW + ('\n6121000000\t150227\tBQ\tS002\tSynthetic purchase\t\t20\t\t80\n'
              '5141000000\t150227\tBQ\tS002\tSynthetic payment\t\t\t20\t920').encode('ascii')
 
 
-def main():
+def main(browser_check=None):
     with tempfile.TemporaryDirectory() as td:
         pg=os.getenv('DIAVIFIN_TEST_DATABASE_URL')
         if pg:
@@ -146,6 +146,11 @@ def main():
         check('increment_unchanged_two_new_one',dr['counts']==dict(unchanged=2,changed=0,removed=0,late=0,new=1))
         check('increment_exact_new_amount',dr['new_debit']=='20.0000' and dr['new_credit']=='20.0000' and dr['additive_candidate'] and not dr['can_commit'])
         check('increment_preview_read_only',current()==before and delta()==dr)
+        if browser_check is not None:
+            browser_check(e,v,url,wid,imp,dr)
+            check('increment_browser_read_only',current()==before)
+            c._engine.dispose();c._engine=None
+            return
         check('increment_group_attestation_required','GROUP_IDENTITY_NOT_ATTESTED' in delta(confirm=False)['blockers'])
         delta(previous=RAW+b'\n',status=409);checks.append('increment_wrong_original_hash')
         delta(revision=rev()-1,status=409);checks.append('increment_stale_revision')
