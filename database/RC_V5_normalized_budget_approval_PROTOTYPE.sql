@@ -1,0 +1,267 @@
+-- Local disposable budget-unified recipe only. No Neon / production migration.
+-- Requires RC_V5_normalized_budget_lock_PROTOTYPE.sql installed in this cluster.
+-- The pilot register remains authoritative. No historic approvals are transferred.
+DO $guard$ BEGIN
+ IF current_database()<>'diavifin_test_rc301_budget_unified'
+ OR current_user<>'diavifin_test'
+ OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet
+ OR to_regclass('public.pilot_records') IS NOT NULL
+ OR to_regclass('pilot_bridge.projection_manifest') IS NULL
+ OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='planning.budget_line'::regclass
+               AND tgname='recipe_v5_lock_line' AND tgenabled='O')
+ THEN RAISE EXCEPTION 'Dedicated local budget recipe required'; END IF;
+END $guard$;
+
+CREATE SCHEMA budget_v5_recipe;
+REVOKE ALL ON SCHEMA budget_v5_recipe FROM PUBLIC;
+CREATE ROLE diavifin_v5_budget_recipe_operator NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT USAGE ON SCHEMA budget_v5_recipe TO diavifin_v5_budget_recipe_operator;
+
+CREATE TABLE budget_v5_recipe.login_scope (
+ login_name name PRIMARY KEY,
+ user_id bigint NOT NULL UNIQUE REFERENCES core.app_user(id)
+);
+CREATE TABLE budget_v5_recipe.cycle (
+ company_id bigint NOT NULL,
+ scenario_id bigint NOT NULL,
+ cycle_no integer NOT NULL CHECK(cycle_no>0),
+ snapshot jsonb NOT NULL,
+ fingerprint text NOT NULL CHECK(fingerprint ~ '^[0-9a-f]{64}$'),
+ state text NOT NULL CHECK(state IN ('submitted','reviewed','approved','returned')),
+ submitted_by bigint NOT NULL REFERENCES core.app_user(id),
+ reviewed_by bigint REFERENCES core.app_user(id),
+ approved_by bigint REFERENCES core.app_user(id),
+ PRIMARY KEY(company_id,scenario_id,cycle_no),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id),
+ CHECK(reviewed_by IS NULL OR reviewed_by<>submitted_by),
+ CHECK(approved_by IS NULL OR (reviewed_by IS NOT NULL AND approved_by<>reviewed_by AND approved_by<>submitted_by)),
+ CHECK((state='submitted' AND reviewed_by IS NULL AND approved_by IS NULL)
+ OR (state='reviewed' AND reviewed_by IS NOT NULL AND approved_by IS NULL)
+ OR (state='approved' AND reviewed_by IS NOT NULL AND approved_by IS NOT NULL)
+ OR (state='returned' AND approved_by IS NULL))
+);
+CREATE TABLE budget_v5_recipe.event (
+ company_id bigint NOT NULL,
+ scenario_id bigint NOT NULL,
+ cycle_no integer NOT NULL,
+ action text NOT NULL CHECK(action IN ('submit','review','approve','return')),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ event_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,cycle_no,action),
+ FOREIGN KEY(company_id,scenario_id,cycle_no) REFERENCES budget_v5_recipe.cycle(company_id,scenario_id,cycle_no)
+);
+
+CREATE FUNCTION budget_v5_recipe.actor(p_company bigint,p_roles text[]) RETURNS bigint
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE who bigint;
+BEGIN
+ SELECT u.id INTO who FROM budget_v5_recipe.login_scope s
+ JOIN core.app_user u ON u.id=s.user_id AND u.active
+ JOIN core.company c ON c.id=p_company AND c.active AND c.currency_code='MAD' AND c.accounting_standard='CGNC'
+ JOIN core.company_access a ON (a.organization_id,a.company_id,a.user_id)=(c.organization_id,c.id,u.id)
+ JOIN core.organization_member m ON (m.organization_id,m.user_id,m.role_code)=(a.organization_id,a.user_id,a.role_code)
+ WHERE s.login_name=session_user AND m.active AND a.role_code=ANY(p_roles)
+ ORDER BY a.role_code LIMIT 1 FOR SHARE OF s,u,c,a,m;
+ IF who IS NULL THEN RAISE EXCEPTION 'Budget scope denied' USING ERRCODE='42501'; END IF;
+ RETURN who;
+END $$;
+
+-- Snapshot of a restricted monthly operating budget/forecast (MAD, CGNC,
+-- accounts 6/7 on ten digits). Document-linked and mixed scenarios are blocked
+-- rather than silently omitting evidence. No accounting-status changes here.
+CREATE FUNCTION budget_v5_recipe.material(p_company bigint,p_scenario bigint) RETURNS jsonb
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE s planning.scenario%ROWTYPE; fy bigint; n integer; months integer; out_json jsonb;
+BEGIN
+ SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario) FOR UPDATE;
+ IF s.deleted_at IS NOT NULL OR s.source_document_id IS NOT NULL
+ OR s.validation_status NOT IN ('draft','submitted','validated')
+ OR NOT isfinite(s.start_date) OR NOT isfinite(s.end_date)
+ OR s.start_date<>date_trunc('month',s.start_date)::date
+ OR s.end_date<>(date_trunc('month',s.end_date)+interval '1 month - 1 day')::date
+ THEN RAISE EXCEPTION 'Unsupported budget scenario' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM core.fiscal_year y WHERE y.company_id=p_company
+ AND y.start_date<=s.end_date AND y.end_date>=s.start_date ORDER BY y.id FOR SHARE;
+ SELECT count(*),min(id) INTO n,fy FROM core.fiscal_year
+ WHERE company_id=p_company AND NOT closed AND start_date<=s.start_date AND end_date>=s.end_date;
+ IF n<>1 OR EXISTS(SELECT 1 FROM core.fiscal_year y WHERE y.company_id=p_company AND y.id<>fy
+    AND y.start_date<=s.end_date AND y.end_date>=s.start_date)
+ THEN RAISE EXCEPTION 'Budget fiscal scope invalid' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM core.period p WHERE p.company_id=p_company AND
+ ((p.period_type='month' AND p.start_date<=s.end_date AND p.end_date>=s.start_date) OR p.id=s.base_period_id)
+ ORDER BY p.id FOR SHARE;
+ IF s.base_period_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM core.period p
+ WHERE (p.company_id,p.id,p.fiscal_year_id)=(p_company,s.base_period_id,fy))
+ THEN RAISE EXCEPTION 'Invalid base period' USING ERRCODE='23514'; END IF;
+ SELECT count(*) INTO months FROM generate_series(s.start_date::timestamp,s.end_date::timestamp,interval '1 month');
+ IF months NOT BETWEEN 1 AND 12 OR (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.period_type='month'
+    AND p.start_date<=s.end_date AND p.end_date>=s.start_date)<>months
+ OR EXISTS(SELECT 1 FROM generate_series(s.start_date::timestamp,s.end_date::timestamp,interval '1 month') g(d)
+ WHERE (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.fiscal_year_id=fy AND p.period_type='month'
+ AND NOT p.closed AND p.start_date=g.d::date AND p.end_date=(g.d+interval '1 month - 1 day')::date)<>1)
+ OR EXISTS(SELECT 1 FROM core.period p WHERE p.company_id=p_company AND p.closed
+ AND p.start_date<=s.end_date AND p.end_date>=s.start_date)
+ THEN RAISE EXCEPTION 'Budget monthly calendar invalid' USING ERRCODE='23514'; END IF;
+
+ IF EXISTS(SELECT 1 FROM (
+  SELECT scenario_id,company_id,deleted_at FROM planning.assumption
+  UNION ALL SELECT scenario_id,company_id,deleted_at FROM planning.revenue_driver
+  UNION ALL SELECT scenario_id,company_id,deleted_at FROM planning.cost_driver
+  UNION ALL SELECT scenario_id,company_id,deleted_at FROM planning.working_capital_driver
+  UNION ALL SELECT scenario_id,company_id,deleted_at FROM planning.capex_plan
+  UNION ALL SELECT scenario_id,company_id,deleted_at FROM planning.financing_plan
+  UNION ALL SELECT scenario_id,company_id,deleted_at FROM planning.cash_flow_plan
+  UNION ALL SELECT scenario_id,company_id,deleted_at FROM planning.simulation_run
+ ) x WHERE (x.company_id,x.scenario_id)=(p_company,p_scenario) AND x.deleted_at IS NULL)
+ THEN RAISE EXCEPTION 'Mixed scenario not supported' USING ERRCODE='23514'; END IF;
+
+ PERFORM 1 FROM planning.budget_line b WHERE (b.company_id,b.scenario_id)=(p_company,p_scenario) ORDER BY b.id FOR UPDATE;
+ SELECT count(*) INTO n FROM planning.budget_line b WHERE (b.company_id,b.scenario_id)=(p_company,p_scenario) AND b.deleted_at IS NULL;
+ IF n NOT BETWEEN 1 AND 2000 THEN RAISE EXCEPTION 'Budget line count invalid' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM accounting.account a WHERE a.company_id=p_company AND a.id IN
+ (SELECT account_id FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL) ORDER BY a.id FOR SHARE;
+ PERFORM 1 FROM core.project p WHERE p.company_id=p_company AND p.id IN
+ (SELECT project_id FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL) ORDER BY p.id FOR SHARE;
+ PERFORM 1 FROM core.cost_center c WHERE c.company_id=p_company AND c.id IN
+ (SELECT cost_center_id FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL) ORDER BY c.id FOR SHARE;
+ IF EXISTS(SELECT 1 FROM planning.budget_line b
+ LEFT JOIN core.period p ON (p.company_id,p.id)=(b.company_id,b.period_id)
+ LEFT JOIN accounting.account a ON (a.company_id,a.id)=(b.company_id,b.account_id)
+ LEFT JOIN core.project j ON (j.company_id,j.id)=(b.company_id,b.project_id)
+ LEFT JOIN core.cost_center c ON (c.company_id,c.id)=(b.company_id,b.cost_center_id)
+ WHERE (b.company_id,b.scenario_id)=(p_company,p_scenario) AND b.deleted_at IS NULL AND
+ (b.validation_status<>s.validation_status OR b.currency_code<>'MAD' OR b.fx_rate_to_base<>1 OR b.amount<>round(b.amount,2)
+ OR b.source_document_id IS NOT NULL OR p.id IS NULL OR p.closed OR p.fiscal_year_id<>fy OR p.period_type<>'month'
+ OR p.start_date<s.start_date OR p.end_date>s.end_date
+ OR a.id IS NULL OR NOT a.active OR a.deleted_at IS NOT NULL OR a.code !~ '^[67][0-9]{9}$' OR a.account_class<>left(a.code,1)
+ OR EXISTS(SELECT 1 FROM accounting.account child WHERE child.company_id=a.company_id AND child.parent_id=a.id AND child.deleted_at IS NULL)
+ OR (b.project_id IS NOT NULL AND (j.id IS NULL OR j.deleted_at IS NOT NULL OR j.status IN ('closed','cancelled')))
+ OR (b.cost_center_id IS NOT NULL AND (c.id IS NULL OR c.deleted_at IS NOT NULL OR NOT c.active))
+ OR (j.cost_center_id IS NOT NULL AND b.cost_center_id IS DISTINCT FROM j.cost_center_id)))
+ THEN RAISE EXCEPTION 'Budget line or reference invalid' USING ERRCODE='23514'; END IF;
+
+ SELECT jsonb_build_object(
+ 'scenario',to_jsonb(s)-ARRAY['validation_status','row_version','updated_at','updated_by'],
+ 'company',(SELECT jsonb_build_object('id',id,'organization_id',organization_id,'currency_code',currency_code,'accounting_standard',accounting_standard,'active',active) FROM core.company WHERE id=p_company),
+ 'year',(SELECT to_jsonb(y) FROM core.fiscal_year y WHERE y.id=fy),
+ 'periods',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM core.period p WHERE p.company_id=p_company
+ AND ((p.period_type='month' AND p.start_date<=s.end_date AND p.end_date>=s.start_date) OR p.id=s.base_period_id)),
+ 'lines',(SELECT jsonb_agg(to_jsonb(b)-ARRAY['validation_status','row_version','updated_at','updated_by'] ORDER BY b.id)
+ FROM planning.budget_line b WHERE (b.company_id,b.scenario_id)=(p_company,p_scenario) AND b.deleted_at IS NULL),
+ 'accounts',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM accounting.account a WHERE a.company_id=p_company AND a.id IN
+ (SELECT account_id FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL)),
+ 'projects',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]'::jsonb) FROM core.project p WHERE p.company_id=p_company AND p.id IN
+ (SELECT project_id FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL)),
+ 'centers',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.id),'[]'::jsonb) FROM core.cost_center c WHERE c.company_id=p_company AND c.id IN
+ (SELECT cost_center_id FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL))
+ ) INTO out_json;
+ RETURN out_json;
+END $$;
+
+CREATE FUNCTION budget_v5_recipe.fingerprint(p_material jsonb) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
+ SELECT encode(sha256(convert_to(p_material::text,'UTF8')),'hex')
+$$;
+
+-- Caller-visible summary, not the underlying financial details or private
+-- identities. Read-only in business terms, uses locks for stable preview.
+CREATE FUNCTION budget_v5_recipe.preview(p_company bigint,p_scenario bigint) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $
+DECLARE s planning.scenario%ROWTYPE; c budget_v5_recipe.cycle%ROWTYPE; m jsonb;
+BEGIN
+ PERFORM budget_v5_recipe.actor(p_company,ARRAY['analyst','reviewer','director']);
+ PERFORM core.rc261_lock(p_company);
+ PERFORM budget_v5_recipe.actor(p_company,ARRAY['analyst','reviewer','director']);
+ SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario) FOR UPDATE;
+ SELECT * INTO c FROM budget_v5_recipe.cycle WHERE (company_id,scenario_id)=(p_company,p_scenario) ORDER BY cycle_no DESC LIMIT 1;
+ m:=budget_v5_recipe.material(p_company,p_scenario);
+ RETURN jsonb_build_object('version',s.row_version,'status',s.validation_status,'line_count',jsonb_array_length(m->'lines'),
+ 'fingerprint',budget_v5_recipe.fingerprint(m),'cycle',c.cycle_no,'cycle_state',c.state,'submitted_fingerprint',c.fingerprint,'production_authorized',false);
+END $$;
+
+CREATE FUNCTION budget_v5_recipe.transition(p_company bigint,p_scenario bigint,p_version integer,p_action text,p_fingerprint text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' AS $
+DECLARE who bigint; roles text[]; s planning.scenario%ROWTYPE; c budget_v5_recipe.cycle%ROWTYPE; m jsonb; f text; next_status core.record_status;
+BEGIN
+ IF p_action IS NULL OR p_action NOT IN ('submit','review','approve','return') OR p_version IS NULL OR p_version<1
+ OR p_fingerprint IS NULL OR p_fingerprint !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'Invalid transition request' USING ERRCODE='22023'; END IF;
+ roles:=CASE p_action WHEN 'submit' THEN ARRAY['analyst'] WHEN 'review' THEN ARRAY['reviewer'] WHEN 'approve' THEN ARRAY['director'] ELSE ARRAY['reviewer','director'] END;
+ who:=budget_v5_recipe.actor(p_company,roles);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,roles);
+ SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario) FOR UPDATE;
+ IF s.row_version<>p_version OR s.deleted_at IS NOT NULL THEN RAISE EXCEPTION 'Budget version changed' USING ERRCODE='PBA01'; END IF;
+ SELECT * INTO c FROM budget_v5_recipe.cycle WHERE (company_id,scenario_id)=(p_company,p_scenario) ORDER BY cycle_no DESC LIMIT 1 FOR UPDATE;
+ IF p_action='submit' THEN
+  IF s.validation_status<>'draft' OR (c.cycle_no IS NOT NULL AND c.state<>'returned') THEN RAISE EXCEPTION 'Invalid submission state' USING ERRCODE='PBA01'; END IF;
+  m:=budget_v5_recipe.material(p_company,p_scenario); f:=budget_v5_recipe.fingerprint(m);
+  IF f<>p_fingerprint THEN RAISE EXCEPTION 'Budget preview changed' USING ERRCODE='PBA01'; END IF;
+  INSERT INTO budget_v5_recipe.cycle(company_id,scenario_id,cycle_no,snapshot,fingerprint,state,submitted_by)
+  VALUES(p_company,p_scenario,coalesce(c.cycle_no,0)+1,m,f,'submitted',who) RETURNING * INTO c;
+  next_status:='submitted';
+ ELSE
+  IF s.validation_status<>'submitted' OR c.cycle_no IS NULL OR c.fingerprint<>p_fingerprint OR c.state NOT IN ('submitted','reviewed')
+  THEN RAISE EXCEPTION 'Invalid decision state or fingerprint' USING ERRCODE='PBA01'; END IF;
+  IF who=c.submitted_by OR (p_action='approve' AND who=c.reviewed_by) THEN RAISE EXCEPTION 'Independent budget actor required' USING ERRCODE='42501'; END IF;
+  IF p_action='return' THEN
+   IF NOT EXISTS(SELECT 1 FROM planning.budget_line b WHERE (b.company_id,b.scenario_id)=(p_company,p_scenario) AND b.deleted_at IS NULL)
+   OR EXISTS(SELECT 1 FROM planning.budget_line b WHERE (b.company_id,b.scenario_id)=(p_company,p_scenario) AND b.deleted_at IS NULL AND b.validation_status<>'submitted')
+   THEN RAISE EXCEPTION 'Inconsistent returned lines' USING ERRCODE='PBA01'; END IF;
+   UPDATE budget_v5_recipe.cycle SET state='returned' WHERE (company_id,scenario_id,cycle_no)=(p_company,p_scenario,c.cycle_no) RETURNING * INTO c;
+   next_status:='draft';
+  ELSE
+   m:=budget_v5_recipe.material(p_company,p_scenario);
+   IF m IS DISTINCT FROM c.snapshot OR budget_v5_recipe.fingerprint(m)<>c.fingerprint THEN RAISE EXCEPTION 'Submitted material changed; return required' USING ERRCODE='PBA01'; END IF;
+   IF p_action='review' AND c.state='submitted' THEN
+    UPDATE budget_v5_recipe.cycle SET state='reviewed',reviewed_by=who WHERE (company_id,scenario_id,cycle_no)=(p_company,p_scenario,c.cycle_no) RETURNING * INTO c;
+   ELSIF p_action='approve' AND c.state='reviewed' THEN
+    UPDATE budget_v5_recipe.cycle SET state='approved',approved_by=who WHERE (company_id,scenario_id,cycle_no)=(p_company,p_scenario,c.cycle_no) RETURNING * INTO c;
+    next_status:='validated';
+   ELSE RAISE EXCEPTION 'Independent review required' USING ERRCODE='PBA01'; END IF;
+  END IF;
+ END IF;
+ -- Audit attribution derived from the authenticated login, not a supplied ID.
+ IF next_status IS NOT NULL THEN
+  PERFORM set_config('app.user_id',who::text,true);
+  UPDATE planning.budget_line SET validation_status=next_status WHERE (company_id,scenario_id)=(p_company,p_scenario) AND deleted_at IS NULL;
+  UPDATE planning.scenario SET validation_status=next_status WHERE (company_id,id)=(p_company,p_scenario) RETURNING * INTO s;
+ END IF;
+ INSERT INTO budget_v5_recipe.event(company_id,scenario_id,cycle_no,action,actor_id)
+ VALUES(p_company,p_scenario,c.cycle_no,p_action,who);
+ RETURN jsonb_build_object('version',s.row_version,'status',s.validation_status,'cycle',c.cycle_no,'cycle_state',c.state,'submitted_fingerprint',c.fingerprint,'production_authorized',false);
+END $$;
+
+-- Return only a recorded cycle and its decisions, not a recalculation.
+CREATE FUNCTION budget_v5_recipe.receipt(p_company bigint,p_scenario bigint,p_cycle integer) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $
+DECLARE c budget_v5_recipe.cycle%ROWTYPE; evidence jsonb; expected_actions text[];
+BEGIN
+ PERFORM budget_v5_recipe.actor(p_company,ARRAY['analyst','reviewer','director']);
+ SELECT * INTO STRICT c FROM budget_v5_recipe.cycle
+ WHERE (company_id,scenario_id,cycle_no)=(p_company,p_scenario,p_cycle) FOR SHARE;
+ IF budget_v5_recipe.fingerprint(c.snapshot)<>c.fingerprint THEN
+  RAISE EXCEPTION 'Historical snapshot integrity failure' USING ERRCODE='PBA01';
+ END IF;
+ expected_actions:=CASE c.state WHEN 'submitted' THEN ARRAY['submit']
+ WHEN 'reviewed' THEN ARRAY['review','submit']
+ WHEN 'approved' THEN ARRAY['approve','review','submit']
+ ELSE CASE WHEN c.reviewed_by IS NULL THEN ARRAY['return','submit'] ELSE ARRAY['return','review','submit'] END END;
+ IF (SELECT array_agg(e.action ORDER BY e.action COLLATE "C") FROM budget_v5_recipe.event e
+ WHERE (e.company_id,e.scenario_id,e.cycle_no)=(p_company,p_scenario,p_cycle))
+ IS DISTINCT FROM expected_actions THEN RAISE EXCEPTION 'Historical action coverage failure' USING ERRCODE='PBA01'; END IF;
+ IF EXISTS(SELECT 1 FROM budget_v5_recipe.event e WHERE (e.company_id,e.scenario_id,e.cycle_no)=(p_company,p_scenario,p_cycle)
+ AND ((e.action='submit' AND e.actor_id IS DISTINCT FROM c.submitted_by)
+ OR (e.action='review' AND e.actor_id IS DISTINCT FROM c.reviewed_by)
+ OR (e.action='approve' AND e.actor_id IS DISTINCT FROM c.approved_by)
+ OR (e.action='return' AND e.actor_id=c.submitted_by)))
+ THEN RAISE EXCEPTION 'Historical actor integrity failure' USING ERRCODE='PBA01'; END IF;
+ SELECT jsonb_agg(jsonb_build_object('action',e.action,'actor_id',e.actor_id::text,'event_at',e.event_at)
+ ORDER BY CASE e.action WHEN 'submit' THEN 1 WHEN 'review' THEN 2 ELSE 3 END)
+ INTO evidence FROM budget_v5_recipe.event e WHERE (e.company_id,e.scenario_id,e.cycle_no)=(p_company,p_scenario,p_cycle);
+ RETURN jsonb_build_object('cycle',c.cycle_no,'state',c.state,'fingerprint',c.fingerprint,
+ 'line_count',jsonb_array_length(c.snapshot->'lines'),'events',evidence,'production_authorized',false);
+END $;
+
+REVOKE ALL ON ALL TABLES IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.preview(bigint,bigint),budget_v5_recipe.transition(bigint,bigint,integer,text,text),budget_v5_recipe.receipt(bigint,bigint,integer) TO diavifin_v5_budget_recipe_operator;

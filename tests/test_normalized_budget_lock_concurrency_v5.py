@@ -194,6 +194,136 @@ def direct_access_boundary(ids):
     print('PASS real non-owner login denied direct budget reads, writes and trigger alteration',flush=True)
 
 
+
+def approval_service():
+    """Exercise the restricted monthly budget service on the disposable cluster."""
+    import secrets
+    from psycopg import sql
+
+    def actor(admin, org, co, roles):
+        login='v5_approval_'+secrets.token_hex(8)
+        password=secrets.token_hex(24)
+        uid=scalar(admin,"INSERT INTO core.app_user(external_subject,email,display_name) VALUES (%s,%s,'Synthetic actor') RETURNING id",(login,login+'@example.invalid'))
+        for role in roles:
+            admin.execute('INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES (%s,%s,%s)',(org,uid,role))
+            admin.execute('INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES (%s,%s,%s,%s)',(org,co,uid,role))
+        admin.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login),sql.Literal(password)))
+        admin.execute(sql.SQL('GRANT diavifin_v5_budget_recipe_operator TO {}').format(sql.Identifier(login)))
+        admin.execute('INSERT INTO budget_v5_recipe.login_scope(login_name,user_id) VALUES (%s,%s)',(login,uid))
+        return login,password,uid
+
+    def session(a):
+        return psycopg.connect(host='127.0.0.1',port=int(os.environ['PGPORT']),dbname=DB,
+            user=a[0],password=a[1],connect_timeout=5)
+
+    def preview(a):
+        with session(a) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,sc))
+
+    def action(a,name,p,expected=None,*,fingerprint=None,version=None):
+        args=(co,sc,p['version'] if version is None else version,name,p['fingerprint'] if fingerprint is None else fingerprint)
+        with session(a) as conn:
+            conn.execute("SET LOCAL statement_timeout='15s'")
+            # User-controlled actor settings must never decide audit identity.
+            conn.execute("SELECT set_config('app.user_id',%s,true)",(str(director[2]),))
+            if expected:
+                expect_rejection(conn,'SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',args,expected)
+                return
+            return scalar(conn,'SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',args)
+
+    def receipt(a,cycle):
+        with session(a) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.receipt(%s,%s,%s)',(co,sc,cycle))
+
+    with connect() as admin:
+        admin.execute((ROOT/'database/RC_V5_normalized_budget_approval_PROTOTYPE.sql').read_text(encoding='utf-8'))
+        sc,bl=fixture(admin,'approval')
+        # A complete one-month scope, with all lines in draft.
+        admin.execute("UPDATE planning.scenario SET end_date='2028-01-31' WHERE id=%s",(sc,))
+        admin.execute("UPDATE planning.budget_line SET validation_status='draft' WHERE id=%s",(bl,))
+        co,org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(sc,)).fetchone()
+        ac=scalar(admin,'SELECT account_id FROM planning.budget_line WHERE id=%s',(bl,))
+        other_sc,_=fixture(admin,'approval-other')
+        other_co,other_org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(other_sc,)).fetchone()
+        analyst=actor(admin,org,co,('analyst','reviewer'))
+        reviewer=actor(admin,org,co,('reviewer','director'))
+        director=actor(admin,org,co,('director',))
+        outsider=actor(admin,other_org,other_co,('director',))
+    first=preview(analyst)
+    assert first['status']=='draft' and first['line_count']==1
+    # Another company cannot inspect or operate on this scenario.
+    with session(outsider) as conn:
+        conn.execute("SET LOCAL statement_timeout='15s'")
+        expect_rejection(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,sc),'42501')
+        expect_rejection(conn,'SELECT budget_v5_recipe.receipt(%s,%s,%s)',(co,sc,1),'42501')
+    action(outsider,'approve',first,'42501')
+    action(director,'submit',first,'42501')
+    action(analyst,'submit',first,'PBA01',fingerprint='0'*64)
+    action(analyst,'submit',first,'PBA01',version=first['version']+1)
+    sub=action(analyst,'submit',first)
+    assert sub['status']=='submitted' and sub['cycle_state']=='submitted' and sub['cycle']==1
+    p=preview(analyst)
+    assert p['fingerprint']==first['fingerprint']
+    action(analyst,'review',p,'42501') # analyst holds both roles, but cannot review own work
+    action(director,'approve',p,'PBA01')
+    reviewed=action(reviewer,'review',p)
+    assert reviewed['cycle_state']=='reviewed' and reviewed['status']=='submitted'
+    p=preview(director)
+    action(reviewer,'approve',p,'42501') # reviewer also holds director role
+    # Privileged fixture changes reference after control. Must be detected, not approved.
+    with connect() as admin:
+        admin.execute("UPDATE accounting.account SET name='Changed synthetic reference' WHERE id=%s",(ac,))
+    changed=preview(director)
+    assert changed['fingerprint']!=first['fingerprint'] and changed['submitted_fingerprint']==first['fingerprint']
+    action(director,'approve',p,'PBA01')
+    returned=action(director,'return',changed,fingerprint=changed['submitted_fingerprint'])
+    assert returned['status']=='draft' and returned['cycle_state']=='returned'
+    historical=receipt(analyst,1)
+    assert historical['state']=='returned' and historical['fingerprint']==first['fingerprint']
+    assert [x['action'] for x in historical['events']]==['submit','review','return']
+    # Resubmit and verify that approval proof covers new reference and a new cycle.
+    second=preview(analyst)
+    sub2=action(analyst,'submit',second)
+    assert sub2['cycle']==2
+    action(reviewer,'review',preview(reviewer))
+    p2=preview(director)
+    # Revocation in the actual member directory stops a still-authenticated login.
+    with connect() as admin:
+        admin.execute("UPDATE core.organization_member SET active=false WHERE organization_id=%s AND user_id=%s AND role_code='director'",(org,director[2]))
+    action(director,'approve',p2,'42501')
+    with connect() as admin:
+        admin.execute("UPDATE core.organization_member SET active=true WHERE organization_id=%s AND user_id=%s AND role_code='director'",(org,director[2]))
+    approved=action(director,'approve',preview(director))
+    assert approved['status']=='validated' and approved['cycle_state']=='approved'
+    proof=receipt(analyst,2)
+    assert proof['fingerprint']==second['fingerprint']
+    assert [x['actor_id'] for x in proof['events']]==[str(a[2]) for a in (analyst,reviewer,director)]
+    assert [x['action'] for x in proof['events']]==['submit','review','approve']
+    assert receipt(analyst,1)==historical
+    # No direct permission on receipts, scope mapping, business rows or helper functions.
+    with session(analyst) as conn:
+        conn.execute("SET LOCAL statement_timeout='15s'")
+        for stmt,params in (
+            ('SELECT * FROM budget_v5_recipe.cycle',None),
+            ('DELETE FROM budget_v5_recipe.event',None),
+            ('SELECT * FROM budget_v5_recipe.login_scope',None),
+            ('SELECT budget_v5_recipe.material(%s,%s)',(co,sc)),
+            ('UPDATE planning.budget_line SET amount=999 WHERE id=%s',(bl,)),
+        ):
+            expect_rejection(conn,stmt,params,'42501')
+    with connect() as admin:
+        before=budget_snapshot(admin,co)
+        assert admin.execute('SELECT s.validation_status::text,b.validation_status::text,b.amount FROM planning.scenario s JOIN planning.budget_line b ON (b.company_id,b.scenario_id)=(s.company_id,s.id) WHERE s.id=%s AND b.id=%s',(sc,bl)).fetchone()==('validated','validated',200)
+        expect_rejection(admin,'UPDATE planning.budget_line SET amount=999 WHERE id=%s',(bl,),'PBL01')
+        assert budget_snapshot(admin,co)==before
+        # The audit trigger attributes approval to the real director despite spoofed GUC.
+        assert scalar(admin,"SELECT count(*) FROM audit.change_log WHERE company_id=%s AND schema_name='planning' AND table_name='scenario' AND record_id=%s AND new_data->>'validation_status'='validated' AND actor_id=%s",(co,sc,director[2]))>=1
+        admin.execute("UPDATE accounting.account SET name='Post-approval reference change' WHERE id=%s",(ac,))
+    assert receipt(analyst,2)==proof
+    action(director,'approve',p2,'PBA01')
+    print('PASS budget approval SQL: distinct actors, stale reference rejection, return and resubmit, revoked access, immutable budget and historical receipt',flush=True)
+
+
 def main():
     if not __debug__:
         raise RuntimeError('Assertions required')
@@ -212,6 +342,7 @@ def main():
             print('PASS physical two-session budget race:',level,'approval-first' if first else 'edit-first',flush=True)
     ids=batch_atomicity()
     direct_access_boundary(ids)
+    approval_service()
     # No cleanup of other databases or real data. The orchestrator removes
     # its own entire disposable cluster after the final physical readback.
     print('PASS 6 physical contention cases; production_authorized=false')
