@@ -8,6 +8,7 @@ on:
       - 'tools/recipe_postgres_rc301.py'
       - 'backend/normalized_budget_api_recipe.py'
       - 'database/RC_V5_normalized_budget_approval_PROTOTYPE.sql'
+      - 'database/RC_V5_normalized_budget_actual_PROTOTYPE.sql'
       - 'database/RC_V5_normalized_budget_lock_PROTOTYPE.sql'
       - 'database/RC_V5_normalized_budget_lock_rehearsal.sql'
       - 'tests/test_normalized_budget_lock_concurrency_v5.py'

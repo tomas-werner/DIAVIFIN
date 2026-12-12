@@ -301,6 +301,7 @@ REQUIRED.update({'database/recipe_v5_actual_allocation.sh',
 REQUIRED.update({'database/RC_V5_normalized_budget_lock_PROTOTYPE.sql', 'database/RC_V5_normalized_budget_lock_rehearsal.sql', 'tests/test_normalized_budget_lock_concurrency_v5.py'})
 REQUIRED.update({'database/RC_V5_normalized_budget_approval_PROTOTYPE.sql', 'docs/V5.0_NORMALIZED_BUDGET_APPROVAL_PROTOTYPE.md'})
 REQUIRED.add('backend/normalized_budget_api_recipe.py')
+REQUIRED.add('database/RC_V5_normalized_budget_actual_PROTOTYPE.sql')
 REQUIRED.update({'backend/budget_excel_recipe.py','tests/test_budget_import_http_excel.py','tests/test_budget_dossier_contract.py'})
 REQUIRED.update({'.github/workflows/postgres18-compatibility.yml', 'docs/V5.0_POSTGRES18_COMPATIBILITY.md'})
 def safe_files(public_recipe=False):

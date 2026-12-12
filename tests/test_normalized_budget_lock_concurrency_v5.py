@@ -594,6 +594,129 @@ def draft_import_service():
     print('PASS Excel/FastAPI/PostgreSQL budget import: 528 budget + 132 forecast, exact decimals, scoped codes, duplicate rollback and approved lock',flush=True)
 
 
+
+def approved_budget_actual_service():
+    """Compare an immutable approved snapshot to newly posted synthetic entries."""
+    import secrets
+    from datetime import date
+    from decimal import Decimal
+    from psycopg import sql
+
+    def actor(admin, org, co, roles):
+        login='v5_approval_'+secrets.token_hex(8)
+        password=secrets.token_hex(24)
+        uid=scalar(admin,"INSERT INTO core.app_user(external_subject,email,display_name) VALUES (%s,%s,'Synthetic actor') RETURNING id",(login,login+'@example.invalid'))
+        for role in roles:
+            admin.execute('INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES (%s,%s,%s)',(org,uid,role))
+            admin.execute('INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES (%s,%s,%s,%s)',(org,co,uid,role))
+        admin.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(login),sql.Literal(password)))
+        admin.execute(sql.SQL('GRANT diavifin_v5_budget_recipe_operator TO {}').format(sql.Identifier(login)))
+        admin.execute('INSERT INTO budget_v5_recipe.login_scope(login_name,user_id) VALUES (%s,%s)',(login,uid))
+        return login,password,uid
+
+    month=date(2028,1,1)
+    with connect() as admin:
+        admin.execute((ROOT/'database/RC_V5_normalized_budget_actual_PROTOTYPE.sql').read_text(encoding='utf-8'))
+        sc,bl=fixture(admin,'approved-actual')
+        admin.execute("UPDATE planning.scenario SET end_date='2028-01-31' WHERE id=%s",(sc,))
+        admin.execute("UPDATE planning.budget_line SET validation_status='draft' WHERE id=%s",(bl,))
+        co,org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(sc,)).fetchone()
+        pid,ac,pr,cc=admin.execute('SELECT period_id,account_id,project_id,cost_center_id FROM planning.budget_line WHERE id=%s',(bl,)).fetchone()
+        admin.execute("UPDATE accounting.account SET validation_status='validated' WHERE id=%s",(ac,))
+        def account(code,nature):
+            return scalar(admin,"INSERT INTO accounting.account(company_id,code,name,account_class,nature,validation_status) VALUES (%s,%s,%s,%s,%s,'validated') RETURNING id",(co,code,code,code[0],nature))
+        revenue=account('7111000000','income')
+        zero=account('6122000000','expense')
+        missing=account('6133000000','expense')
+        extra=account('6144000000','expense')
+        bank=account('5141000000','asset')
+        for aid,amount in ((revenue,'-300.00'),(zero,'0.00'),(missing,'50.00')):
+            admin.execute("INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code,validation_status) VALUES (%s,%s,%s,%s,%s,%s,'budget',%s,'MAD','draft')",(co,sc,pid,aid,pr,cc,Decimal(amount)))
+        jid=scalar(admin,"INSERT INTO accounting.journal(company_id,code,name,journal_type,validation_status) VALUES (%s,'GEN','General','general','validated') RETURNING id",(co,))
+        other_sc,_=fixture(admin,'approved-actual-other')
+        other_co,other_org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(other_sc,)).fetchone()
+        analyst=actor(admin,org,co,('analyst',))
+        reviewer=actor(admin,org,co,('reviewer',))
+        director=actor(admin,org,co,('director',))
+        outsider=actor(admin,other_org,other_co,('analyst',))
+    def session(a):
+        return psycopg.connect(host='127.0.0.1',port=int(os.environ['PGPORT']),dbname=DB,user=a[0],password=a[1],connect_timeout=5)
+    def preview(a):
+        with session(a) as conn:return scalar(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,sc))
+    def decide(a,action):
+        p=preview(a)
+        with session(a) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',(co,sc,p['version'],action,p['fingerprint']))
+    def compare(a=analyst,cycle=1,m=month,kind='budget',expected=None):
+        with session(a) as conn:
+            conn.execute("SET LOCAL statement_timeout='30s'")
+            q='SELECT budget_v5_recipe.compare_month(%s,%s,%s,%s,%s)'
+            args=(co,sc,cycle,m,kind)
+            if expected:expect_rejection(conn,q,args,expected);return
+            return scalar(conn,q,args)
+    def receipt():
+        with session(analyst) as conn:return scalar(conn,'SELECT budget_v5_recipe.receipt(%s,%s,1)',(co,sc))
+    def post(admin,number,aid,amount,project=pr,center=cc):
+        eid=scalar(admin,"INSERT INTO accounting.journal_entry(company_id,journal_id,period_id,entry_number,accounting_date,label) VALUES (%s,%s,%s,%s,%s,'Synthetic posting') RETURNING id",(co,jid,pid,str(number),month))
+        amount=Decimal(amount)
+        db=max(amount,Decimal(0));cr=max(-amount,Decimal(0))
+        lid=scalar(admin,"INSERT INTO accounting.journal_line(company_id,entry_id,line_number,account_id,label,debit,credit,project_id,cost_center_id,validation_status) VALUES (%s,%s,1,%s,'Operating movement',%s,%s,%s,%s,'validated') RETURNING id",(co,eid,aid,db,cr,project,center))
+        admin.execute("INSERT INTO accounting.journal_line(company_id,entry_id,line_number,account_id,label,debit,credit,validation_status) VALUES (%s,%s,2,%s,'Counterpart',%s,%s,'validated')",(co,eid,bank,cr,db))
+        admin.execute("UPDATE accounting.journal_entry SET validation_status='validated',posting_state='posted' WHERE id=%s",(eid,))
+        return str(lid)
+    compare(expected='P0002')
+    decide(analyst,'submit')
+    compare(expected='PBA01')
+    decide(reviewer,'review')
+    assert decide(director,'approve')['status']=='validated'
+    approved=receipt()
+    with connect() as admin:before=budget_snapshot(admin,co)
+    empty=compare()
+    assert empty['counts']=={'comparable':0,'budget_only':4,'actual_only':0}
+    assert empty['comparable_totals']=={'budget':None,'actual':None,'delta':None}
+    assert all(r['actual'] is None and r['delta'] is None and r['state']=='budget_only' for r in empty['rows'])
+    assert empty['approved_fingerprint']==approved['fingerprint']
+    assert empty==compare(reviewer)==compare(director)
+    compare(outsider,expected='42501')
+    compare(cycle=0,expected='22023')
+    compare(m=date(2028,1,2),expected='22023')
+    compare(m=date(2028,2,1),expected='23514')
+    compare(kind='actual',expected='22023')
+    with connect() as admin:
+        l1=post(admin,1,ac,'250.00')
+        l2=post(admin,2,revenue,'-400.00')
+        l3=post(admin,3,zero,'30.00')
+        l4=post(admin,4,extra,'7.00')
+        l5=post(admin,5,ac,'11.00',None,None)
+    report=compare()
+    assert report['approved_fingerprint']==empty['approved_fingerprint']
+    assert report['ledger_fingerprint']!=empty['ledger_fingerprint'] and report['fingerprint']!=empty['fingerprint']
+    assert report['counts']=={'comparable':3,'budget_only':1,'actual_only':2},report['counts']
+    assert report['comparable_totals']=={'budget':'-100.00','actual':'-120.00','delta':'-20.00'}
+    assert report['posted_entries']==5 and report['production_authorized'] is False
+    assert report['actual_completeness_confirmed'] is False and report['source_workflow_certified'] is False
+    rows={(r['account_code'],r['project_code'],r['cost_center_code']):r for r in report['rows']}
+    def check(code,values,project='P',center='CC'):
+        r=rows[code,project,center]
+        assert all(r[k]==v for k,v in values.items()),(code,values,r)
+    check('6111000000',{'budget':'200.00','actual':'250.00','delta':'50.00','delta_pct':'25.00','assessment':'unfavorable','actual_line_ids':[l1]})
+    check('7111000000',{'budget':'-300.00','actual':'-400.00','delta':'-100.00','delta_pct':'-33.33','assessment':'favorable','actual_line_ids':[l2]})
+    check('6122000000',{'budget':'0.00','actual':'30.00','delta':'30.00','delta_pct':None,'actual_line_ids':[l3]})
+    check('6133000000',{'budget':'50.00','actual':None,'delta':None,'assessment':None,'state':'budget_only'})
+    check('6144000000',{'budget':None,'actual':'7.00','delta':None,'state':'actual_only','actual_line_ids':[l4]})
+    check('6111000000',{'budget':None,'actual':'11.00','state':'actual_only','actual_line_ids':[l5]},None,None)
+    assert report==compare()
+    with connect() as admin:
+        assert budget_snapshot(admin,co)==before
+        post(admin,6,ac,'20.00')
+    new=compare()
+    assert new['ledger_fingerprint']!=report['ledger_fingerprint']
+    assert new['approved_fingerprint']==approved['fingerprint'] and receipt()==approved
+    assert new['comparable_totals']=={'budget':'-100.00','actual':'-100.00','delta':'0.00'}
+    with connect() as admin:assert budget_snapshot(admin,co)==before
+    print('PASS approved budget versus physical posted ledger: signed CGNC amounts, zero/null distinction, exact analytic grain, independent fingerprints, scoped access, immutable approval',flush=True)
+
+
 def main():
     if not __debug__:
         raise RuntimeError('Assertions required')
@@ -615,6 +738,7 @@ def main():
     approval_service()
     approval_http_service()
     draft_import_service()
+    approved_budget_actual_service()
     # No cleanup of other databases or real data. The orchestrator removes
     # its own entire disposable cluster after the final physical readback.
     print('PASS 6 physical contention cases; production_authorized=false')
