@@ -173,6 +173,8 @@ PROFILES = {
     'security-admin': (True, (('python', 'tests/test_security_admin_v4rc19.py'),)),
     'group-budget-history': (True, (('python','tests/test_group_budget_schema_v5.py','--postgres'),)),
     'group-budget-api': (True, (('python','tests/test_group_budget_v5.py','--postgres'),)),
+    'v5-sage-incremental': (True, (('python','tests/test_sage_incremental_commit_v5.py'),)),
+    'v5-actual-allocation': (True, (('bash','database/recipe_v5_actual_allocation.sh'),)),
 }
 
 
@@ -211,7 +213,7 @@ def clean_environment(source):
 def env_for(base, profile, port, password, tempdir):
     if profile != 'admin' and profile not in PROFILES:
         raise ValueError('Unknown profile')
-    db = {'rc064-structure':'diavifin_test_normalized_cloud4','cloud-projection':'diavifin_test_normalized_cloud3','cloud-journal':'diavifin_test_normalized_cloud4','db-runtime':'diavifin_test_rc10_runtime','security-admin':'diavifin_test_rc19_security'}.get(profile,'diavifin_test_rc301_' + profile.replace('-', '_'))
+    db = {'rc064-structure':'diavifin_test_normalized_cloud4','cloud-projection':'diavifin_test_normalized_cloud3','cloud-journal':'diavifin_test_normalized_cloud4','db-runtime':'diavifin_test_rc10_runtime','security-admin':'diavifin_test_rc19_security','v5-sage-incremental':'diavifin_test_sage_incremental','v5-actual-allocation':'diavifin_test_actual_allocation'}.get(profile,'diavifin_test_rc301_' + profile.replace('-', '_'))
     if not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}', db):
         raise ValueError('Invalid generated database identifier')
     if not 1024 <= port <= 65535 or not re.fullmatch(r'[0-9a-f]{48}', password):
@@ -225,6 +227,10 @@ def env_for(base, profile, port, password, tempdir):
                DIAVIFIN_BACKUP_KEY_FILE=str(Path(tempdir) / 'backup.key'))
     if profile in PROFILES and PROFILES[profile][0]:
         env['DIAVIFIN_TEST_DATABASE_URL'] = f'postgresql+psycopg://{USER}:{password}@127.0.0.1:{port}/{db}'
+    if profile == 'v5-actual-allocation':
+        prefix=f'postgresql+psycopg://{USER}:{password}@127.0.0.1:{port}/'
+        env['DIAVIFIN_ALLOCATION_PROJECTION_TEST_URL']=prefix+'diavifin_test_allocation_projection'
+        env['DIAVIFIN_ALLOCATION_NORMALIZED_TEST_URL']=prefix+'diavifin_test_allocation_normalized'
     return env
 
 
@@ -406,6 +412,8 @@ def execute_profiles(report,profiles,timeout,base,port,password,td):
                 sql = 'SELECT count(*) FROM public.pilot_records'
             elif profile in ('group-budget-history','group-budget-api'):
                 sql = "SELECT count(*) FROM public.pilot_group_budget_snapshots s JOIN public.pilot_admin_events a ON a.action='group_budget_snapshot_created' AND a.target=s.scope_key||':'||s.version_no::text||':'||s.receipt_digest AND a.actor_id=s.actor_id WHERE (SELECT count(*) FROM public.pilot_group_budget_snapshots)=2 AND (SELECT count(*) FROM public.pilot_admin_events WHERE action='group_budget_snapshot_created')=2 AND (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE')=20"
+            elif profile in ('v5-sage-incremental','v5-actual-allocation'):
+                sql = 'SELECT count(*) FROM public.pilot_records'
             elif profile == 'security-admin':
                 sql = 'SELECT count(*) FROM public.pilot_admin_events'
             else:

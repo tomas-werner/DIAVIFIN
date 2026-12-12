@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/final-reception.yml'
       - 'tools/final_reception.py'
+      - 'tools/recipe_postgres_rc301.py'
+      - 'database/recipe_v5_actual_allocation.sh'
 permissions:
   contents: read
 jobs:

@@ -78,6 +78,13 @@ with tempfile.TemporaryDirectory() as td:
         if 'DIAVIFIN_TEST_DATABASE_URL' in generated:
             assert generated['DIAVIFIN_TEST_DATABASE_URL'].endswith('/'+generated['PGDATABASE'])
     assert r.env_for({},'external-batches',55439,'a'*48,td)['PGDATABASE'].endswith('_external_batches')
+    assert r.env_for({},'v5-sage-incremental',55439,'a'*48,td)['PGDATABASE']=='diavifin_test_sage_incremental'
+    alloc=r.env_for({},'v5-actual-allocation',55439,'a'*48,td)
+    assert alloc['PGDATABASE']=='diavifin_test_actual_allocation'
+    assert alloc['DIAVIFIN_ALLOCATION_PROJECTION_TEST_URL'].endswith('@127.0.0.1:55439/diavifin_test_allocation_projection')
+    assert alloc['DIAVIFIN_ALLOCATION_NORMALIZED_TEST_URL'].endswith('@127.0.0.1:55439/diavifin_test_allocation_normalized')
+    assert 'DIAVIFIN_ALLOCATION_PROJECTION_TEST_URL' not in env2
+    assert ('bash','database/recipe_v5_actual_allocation.sh') in r.PROFILES['v5-actual-allocation'][1]
     for name in ['production','../../x']:
         try:r.env_for({},name,55439,'a'*48,td);raise AssertionError('unsafe profile')
         except ValueError:pass
