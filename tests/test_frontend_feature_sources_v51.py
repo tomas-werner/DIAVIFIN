@@ -23,7 +23,7 @@ def rejected(fn, text):
 def main():
     frontend = ROOT / 'frontend'
     sources = read_sources(frontend)
-    assert len(sources) == 11 and len(set(FEATURE_SOURCES.values())) == 11
+    assert len(sources) == 27 and len(set(FEATURE_SOURCES.values())) == 27
     assert set(sources) == set(FEATURE_SOURCES)
     catalog = json.loads((frontend / 'catalog.json').read_text(encoding='utf-8'))
     assert len(catalog['forms']) == 115
@@ -58,7 +58,7 @@ def main():
                 pass  # Windows may disallow symlinks for this account.
             else:
                 rejected(lambda: read_sources(folder), 'Missing or linked')
-    print('PASS 11 feature sources, 115 forms, 1645 fields, neutral build, mirror drift and missing/linked rejection')
+    print('PASS 27 feature sources, 115 forms, 1645 fields, neutral build, mirror drift and missing/linked rejection')
 
 
 if __name__ == '__main__':
