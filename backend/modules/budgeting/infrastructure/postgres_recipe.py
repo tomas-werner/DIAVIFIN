@@ -1,0 +1,68 @@
+"""Guarded disposable PostgreSQL recipe. No production connection."""
+import os
+from datetime import date
+from ..application.recipe_contract import (
+    DB, GROUP, RecipeFailure, require, check_binding, check_environment,
+    MonthlyComparison, AppendDraft, check_result,
+)
+
+def sql_status(code):
+    return {'42501':403,'P0002':404,'PBA01':409,'PBL01':409,'40001':409,'40P01':409,
+            '23514':422,'22023':422,'55P03':503,'57014':503}.get(code,503)
+
+def execute(binding, kind, body, *, env=None):
+    """Use the actual individual login. No shared privileged pool or SET ROLE."""
+    check_binding(binding,body)
+    check_environment(os.environ if env is None else env)
+    try:
+        import psycopg
+    except ImportError:
+        raise RecipeFailure() from None
+    queries={
+        'preview':('SELECT budget_v5_recipe.preview(%s,%s)', (body.company_id,body.scenario_id)),
+        'transition':('SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',
+                      (body.company_id,body.scenario_id,getattr(body,'version',None),getattr(body,'action',None),getattr(body,'fingerprint',None))),
+        'receipt':('SELECT budget_v5_recipe.receipt(%s,%s,%s)',(body.company_id,body.scenario_id,getattr(body,'cycle',None))),
+    }
+    if kind=='comparison':
+        require(isinstance(body,MonthlyComparison))
+        queries['comparison']=('SELECT budget_v5_recipe.compare_month(%s,%s,%s,%s,%s)',
+            (body.company_id,body.scenario_id,body.cycle,date.fromisoformat(body.period),body.plan_type))
+    if kind=='append':
+        require(isinstance(body,AppendDraft))
+        from psycopg.types.json import Jsonb
+        queries['append']=('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)',
+                           (body.company_id,body.scenario_id,body.version,Jsonb([r.model_dump() for r in body.rows])))
+    require(kind in queries)
+    try:
+        with psycopg.connect(host='127.0.0.1',hostaddr='127.0.0.1',port=binding.port,dbname=DB,
+                user=binding.login,password=binding.password,sslmode='disable',options='',connect_timeout=5) as conn:
+            conn.execute("SET LOCAL statement_timeout='15s'")
+            conn.execute("SET LOCAL lock_timeout='5s'")
+            conn.execute("SET LOCAL search_path=pg_catalog")
+            conn.execute("SET LOCAL TimeZone='UTC'")
+            identity=conn.execute("""SELECT current_database(),session_user,current_user,
+                inet_server_addr()='127.0.0.1'::inet,current_setting('server_version_num')::int>=150000,
+                rolcanlogin AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
+                FROM pg_roles WHERE rolname=session_user""").fetchone()
+            require(identity==(DB,binding.login,binding.login,True,True,True))
+            parents=conn.execute("SELECT rolname FROM pg_roles WHERE rolname<>session_user AND pg_has_role(session_user,oid,'MEMBER') ORDER BY rolname").fetchall()
+            require(parents==[(GROUP,)])
+            # Inspect catalog metadata, not inaccessible business schemas.
+            require(conn.execute("""SELECT NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='public' AND left(c.relname,6)='pilot_')
+                AND EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='pilot_bridge' AND c.relname='projection_manifest' AND c.relkind='r')
+                AND NOT pg_has_role(session_user,datdba,'MEMBER')
+                FROM pg_database WHERE datname=current_database()""").fetchone()==(True,))
+            row=conn.execute(*queries[kind]).fetchone()
+            require(row is not None and len(row)==1)
+            result=check_result(kind,body,row[0])
+        return result
+    except psycopg.Error as exc:
+        raise RecipeFailure(sql_status(exc.sqlstate)) from None
+    except RecipeFailure:
+        raise
+    except Exception:
+        raise RecipeFailure() from None
+

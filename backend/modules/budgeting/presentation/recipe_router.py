@@ -1,0 +1,80 @@
+"""Opt-in FastAPI routes. Never mounted automatically."""
+from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.routing import APIRoute
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from ..application.recipe_contract import (
+    DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
+    Code, Period, Account, Amount, MonthlyComparison, ComparisonExport, DraftLine,
+    AppendDraft, Binding, RecipeFailure, require, is_int, is_hash,
+    check_binding, check_environment, check_dossier, check_comparison, check_result,
+)
+from ..infrastructure.postgres_recipe import execute, sql_status
+
+class PrivateValidationRoute(APIRoute):
+    """Do not echo rejected field values or giant invalid batches in errors."""
+    def get_route_handler(self):
+        handler=super().get_route_handler()
+        async def route(request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                return JSONResponse(status_code=422,content={'detail':'Invalid recipe input'},headers={'Cache-Control':'no-store'})
+        return route
+
+def create_router(*, authenticate, write_guard, resolve_binding, service=execute):
+    """Unregistered by default. Host must supply trusted auth and scope binding."""
+    require(all(callable(x) for x in (authenticate,write_guard,resolve_binding,service)))
+    router=APIRouter(prefix='/api/recipe/normalized-budget',dependencies=[Depends(write_guard)],route_class=PrivateValidationRoute)
+
+    def run(kind,body,response,user):
+        try:
+            binding=resolve_binding(user,body.company_id,body.scenario_id)
+            check_binding(binding,body)
+            result=check_result(kind,body,service(binding,kind,body))
+        except RecipeFailure as exc:
+            raise HTTPException(exc.status,'Recette budgetaire indisponible ou operation refusee.') from None
+        except Exception:
+            raise HTTPException(503,'Recette budgetaire indisponible.') from None
+        response.headers['Cache-Control']='no-store'
+        return {'company_id':body.company_id,'scenario_id':body.scenario_id,'recipe_only':True,'result':result}
+
+    @router.post('/preview')
+    def preview(body:Selection,response:Response,user=Depends(authenticate)):
+        return run('preview',body,response,user)
+
+    @router.post('/transition')
+    def transition(body:Decision,response:Response,user=Depends(authenticate)):
+        return run('transition',body,response,user)
+
+    @router.post('/receipt')
+    def receipt(body:Receipt,response:Response,user=Depends(authenticate)):
+        return run('receipt',body,response,user)
+
+    @router.post('/comparison')
+    def comparison(body:MonthlyComparison,response:Response,user=Depends(authenticate)):
+        return run('comparison',body,response,user)
+
+    @router.post('/comparison/export')
+    def comparison_export(body:ComparisonExport,response:Response,user=Depends(authenticate)):
+        from ..infrastructure.report_export import ExportValueError, export_comparison
+
+        current=MonthlyComparison(**body.model_dump(exclude={'file_format','expected_fingerprint'}))
+        result=run('comparison',current,response,user)['result']
+        if result['fingerprint']!=body.expected_fingerprint:
+            raise HTTPException(409,'Rapport modifié : rechargez le rapprochement avant export.',
+                                headers={'Cache-Control':'no-store'})
+        try:
+            media,data=export_comparison(result,body.file_format)
+        except ExportValueError as exc:
+            raise HTTPException(422,str(exc),headers={'Cache-Control':'no-store'}) from None
+        suffix='xlsx' if body.file_format=='xlsx' else 'zip'
+        return Response(data,media_type=media,headers={
+            'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+            'Content-Disposition':f'attachment; filename="diavifin-rapprochement.{suffix}"'})
+
+    @router.post('/append')
+    def append(body:AppendDraft,response:Response,user=Depends(authenticate)):
+        return run('append',body,response,user)
+
+    return router
