@@ -18,7 +18,7 @@ from .server import app  # register every pilot table, including vault and proof
 from .collaboration import meta
 from .schema_guard import check_schema
 from .restore_copy import restore_copy
-from .pg_recipe_url import recipe_url
+from .pg_recipe_url import recipe_url, supported_recipe_version
 
 EXPECTED = 19
 BATCH_ROWS = 64
@@ -132,18 +132,56 @@ def plan(path):
                 'production_authorized':False}
 
 
-def copy_into(src, target, expected_database=None, *, metadata=None):
+def verify_preinstalled_empty(dst, metadata):
+    """Lock and inspect an existing offline recipe; no schema or ACL changes."""
+    exact_schema(dst,metadata=metadata)
+    names=', '.join('public."'+t.name+'"' for t in metadata.sorted_tables)
+    dst.execute(text('LOCK TABLE '+names+' IN ACCESS EXCLUSIVE MODE'))
+    exact_schema(dst,metadata=metadata)
+    unsafe=dst.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND (
+                c.relkind NOT IN ('r','i','I') OR c.relrowsecurity OR c.relforcerowsecurity
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger g WHERE g.tgrelid=c.oid AND NOT g.tgisinternal)
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid=c.oid AND NOT k.convalidated)
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indexrelid=c.oid AND (NOT i.indisvalid OR NOT i.indisready))
+            )
+        ) OR EXISTS (
+            SELECT 1 FROM pg_catalog.pg_proc p
+            JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='public'
+        )
+    """)).scalar_one()
+    if unsafe:
+        raise ValueError('Comportement SQL supplementaire dans la cible preinstallee.')
+    for table in metadata.sorted_tables:
+        if dst.execute(select(next(iter(table.c))).limit(1)).first() is not None:
+            raise ValueError('La cible preinstallee doit etre integralement vide.')
+
+
+def copy_into(src, target, expected_database=None, *, metadata=None, preinstalled_empty=False):
     """Internal testable core. Target must be a new, exclusively reserved DB.
     SQLite target is only a local algorithm test; CLI refuses SQLite targets.
     """
     metadata=meta if metadata is None else metadata
     exact_schema(src,metadata=metadata)
     with target.begin() as dst:
+        if preinstalled_empty and (dst.dialect.name!='postgresql' or len(metadata.tables)!=EXPECTED):
+            raise ValueError('Le mode preinstalle exige le registre PostgreSQL historique de 19 tables.')
         if dst.dialect.name == 'postgresql':
+            if preinstalled_empty:
+                dst.execute(text('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'))
+                dst.execute(text('SET LOCAL row_security = off'))
+                if target.url.host not in {'localhost','127.0.0.1','::1'}:
+                    if ('-pooler' in target.url.host.lower() or target.url.query.get('sslmode')!='verify-full'
+                            or not dst.connection.driver_connection.pgconn.ssl_in_use):
+                        raise ValueError('Connexion directe TLS verifiee requise.')
             if not expected_database or not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}',expected_database):
                 raise ValueError('Cible PostgreSQL de recette requise.')
             info = dst.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding'), current_user = session_user")).one()
-            if info[0]!=expected_database or info[1]<140000 or info[2]!='UTF8' or not info[3]:
+            if info[0]!=expected_database or info[1]<140000 or info[2]!='UTF8' or not info[3] or (preinstalled_empty and not supported_recipe_version(info[1])):
                 raise ValueError('Identite, version ou encodage PostgreSQL incompatible.')
             dst.execute(text('SET LOCAL search_path TO public, pg_catalog'))
             dst.execute(text("SET LOCAL lock_timeout = '5s'"))
@@ -153,7 +191,7 @@ def copy_into(src, target, expected_database=None, *, metadata=None):
             schemas = set(inspect(dst).get_schema_names()) - {'public','information_schema','pg_catalog'}
             if any(not s.startswith('pg_') for s in schemas):
                 raise ValueError('La cible contient des schemas non pilotes.')
-            if dst.execute(text("SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public') + (SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') + (SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')")).scalar_one():
+            if not preinstalled_empty and dst.execute(text("SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public') + (SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') + (SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')")).scalar_one():
                 raise ValueError('Le schema public de la cible doit etre vide.')
         elif dst.dialect.name == 'sqlite':
             # Explicit BEGIN: SQLite legacy driver otherwise auto-commits DDL.
@@ -162,11 +200,14 @@ def copy_into(src, target, expected_database=None, *, metadata=None):
                 raise ValueError('Controle des cles etrangeres requis.')
         else:
             raise ValueError('Dialecte non pris en charge.')
-        inspector=inspect(dst)
-        if inspector.get_table_names() or inspector.get_view_names():
-            raise ValueError('La cible doit etre vide ; aucune fusion ou ecrasement.')
-        metadata.create_all(dst)
-        exact_schema(dst,metadata=metadata)
+        if preinstalled_empty:
+            verify_preinstalled_empty(dst,metadata)
+        else:
+            inspector=inspect(dst)
+            if inspector.get_table_names() or inspector.get_view_names():
+                raise ValueError('La cible doit etre vide ; aucune fusion ou ecrasement.')
+            metadata.create_all(dst)
+            exact_schema(dst,metadata=metadata)
         copied={}
         for table in metadata.sorted_tables:
             expected=fingerprint(src,table,insert_into=dst)
@@ -185,7 +226,7 @@ def copy_into(src, target, expected_database=None, *, metadata=None):
             'readback_match':True,'target_dialect':target.dialect.name,'production_authorized':False}
 
 
-def transfer(path, target_url):
+def transfer(path, target_url, *, preinstalled_empty=False):
     if os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1':
         raise ValueError('Accord explicite de recette synthetique requis.')
     u=recipe_url(target_url)
@@ -193,7 +234,8 @@ def transfer(path, target_url):
     engine=create_engine(u, pool_pre_ping=True, hide_parameters=True, connect_args={'connect_timeout':5})
     try:
         with verified_source(path) as (src, report):
-            result=copy_into(src,engine,u.database)
+            result=copy_into(src,engine,u.database,preinstalled_empty=preinstalled_empty)
+            result['preinstalled_empty_target']=preinstalled_empty
             result['sessions_revoked_in_candidate']=report['revoked_sessions']
             result['source_integrity']=report
             return result
@@ -205,9 +247,12 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description='RC14 : transfert verifie du pilote, source synthetique et cible jetable uniquement')
     p.add_argument('--source',required=True,type=Path)
     p.add_argument('--apply-synthetic',action='store_true',help='Copier dans une base de recette vide (aucune activation)')
+    p.add_argument('--preinstalled-empty',action='store_true',help='Registre de recette deja installe, vide et arrete; aucune DDL')
     a=p.parse_args()
+    if a.preinstalled_empty and not a.apply_synthetic:
+        p.error('--preinstalled-empty exige --apply-synthetic')
     try:
-        r=transfer(a.source,os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL','')) if a.apply_synthetic else plan(a.source)
+        r=transfer(a.source,os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL',''),preinstalled_empty=a.preinstalled_empty) if a.apply_synthetic else plan(a.source)
         print(json.dumps(r,indent=2,ensure_ascii=False))
     except Exception as e:
         # Do not log SQLAlchemy exception strings, DSNs, SQL values or source rows.

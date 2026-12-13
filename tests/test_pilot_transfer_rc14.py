@@ -109,8 +109,33 @@ def main():
     # Optional real PostgreSQL test: same source, independent empty target.
     pg=os.getenv('DIAVIFIN_TEST_DATABASE_URL')
     if pg:
-        actual=transfer(source,pg);assert actual['tables']==report['tables'] and actual['target_dialect']=='postgresql'
-        refuse(lambda:transfer(source,pg))
+        prepared=create_engine(recipe_url(pg),hide_parameters=True)
+        try:
+            with prepared.begin() as con:
+                assert not inspect(con).get_table_names(schema='public')
+                c.meta.create_all(con)
+                before=con.execute(text("SELECT oid FROM pg_class WHERE oid='public.pilot_users'::regclass")).scalar_one()
+            refuse(lambda:transfer(source,pg))
+            with verified_source(source) as (src,_):
+                @event.listens_for(prepared,'before_cursor_execute')
+                def inject_failure(conn,cursor,statement,parameters,context,executemany):
+                    if statement.startswith('INSERT INTO pilot_record_events'):
+                        raise RuntimeError('Synthetic interrupted preinstalled copy')
+                try:
+                    refuse(lambda:copy_into(src,prepared,recipe_url(pg).database,preinstalled_empty=True),RuntimeError)
+                finally:
+                    event.remove(prepared,'before_cursor_execute',inject_failure)
+            with prepared.connect() as con:
+                assert len(inspect(con).get_table_names(schema='public'))==19
+                assert all(con.execute(select(t).limit(1)).first() is None for t in c.meta.sorted_tables)
+            actual=transfer(source,pg,preinstalled_empty=True)
+            assert actual['tables']==report['tables'] and actual['target_dialect']=='postgresql' and actual['preinstalled_empty_target']
+            with prepared.connect() as con:
+                assert before==con.execute(text("SELECT oid FROM pg_class WHERE oid='public.pilot_users'::regclass")).scalar_one()
+            refuse(lambda:transfer(source,pg,preinstalled_empty=True))
+            refuse(lambda:transfer(source,pg))
+        finally:
+            prepared.dispose()
         from psycopg import connect,sql
         from backend.postgres_readiness import inspect_runtime
         u=recipe_url(pg)
