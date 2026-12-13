@@ -754,6 +754,30 @@ def approved_budget_actual_service():
     assert new['ledger_fingerprint']!=report['ledger_fingerprint']
     assert new['approved_fingerprint']==approved['fingerprint'] and receipt()==approved
     assert new['comparable_totals']=={'budget':'-100.00','actual':'-100.00','delta':'0.00'}
+    from io import BytesIO, StringIO
+    from csv import DictReader
+    from zipfile import ZipFile
+    export='/api/recipe/normalized-budget/comparison/export'
+    export_args={**request,'file_format':'csv','expected_fingerprint':new['fingerprint']}
+    with TestClient(app) as client:
+        assert client.post(export,json={**export_args,'expected_fingerprint':report['fingerprint']},
+                           headers=headers['analyst']).status_code==409
+        assert client.post(export,json=export_args,headers=headers['outsider']).status_code==403
+        exported=client.post(export,json=export_args,headers=headers['analyst'])
+    assert exported.status_code==200 and exported.headers['Cache-Control']=='no-store'
+    with ZipFile(BytesIO(exported.content)) as archive:
+        def table(name):
+            return list(DictReader(StringIO(archive.read(name+'.csv').decode('utf-8-sig')),delimiter=';'))
+        ctx={x['key']:x['value'] for x in table('Contexte')}
+        for k in ('approved_fingerprint','ledger_fingerprint','fingerprint'):
+            assert ctx[k]==new[k]
+        detail=table('Comparaison')
+        links=table('Justificatifs')
+        assert len(detail)==len(links)==6
+        fact=[r for r in detail if r['account_code']=='6111000000' and r['state']=='comparable']
+        assert len(fact)==1 and fact[0]['actual']=='270.00'
+        assert sum(x['comparison_row_id']==fact[0]['comparison_row_id'] for x in links)==2
+        assert ctx['comparable_actual']=='-100.00' and ctx['comparable_delta']=='0.00'
     with connect() as admin:assert budget_snapshot(admin,co)==before
     print('PASS approved budget versus physical posted ledger: signed CGNC amounts, zero/null distinction, exact analytic grain, independent fingerprints, scoped access, immutable approval',flush=True)
 

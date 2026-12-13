@@ -50,6 +50,10 @@ class MonthlyComparison(Receipt):
         date.fromisoformat(value)
         return value
 
+class ComparisonExport(MonthlyComparison):
+    file_format: Literal['xlsx', 'csv']
+    expected_fingerprint: Hash
+
 class DraftLine(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     period: Period
@@ -394,6 +398,24 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
     @router.post('/comparison')
     def comparison(body:MonthlyComparison,response:Response,user=Depends(authenticate)):
         return run('comparison',body,response,user)
+
+    @router.post('/comparison/export')
+    def comparison_export(body:ComparisonExport,response:Response,user=Depends(authenticate)):
+        from .normalized_budget_export_recipe import ExportValueError, export_comparison
+
+        current=MonthlyComparison(**body.model_dump(exclude={'file_format','expected_fingerprint'}))
+        result=run('comparison',current,response,user)['result']
+        if result['fingerprint']!=body.expected_fingerprint:
+            raise HTTPException(409,'Rapport modifié : rechargez le rapprochement avant export.',
+                                headers={'Cache-Control':'no-store'})
+        try:
+            media,data=export_comparison(result,body.file_format)
+        except ExportValueError as exc:
+            raise HTTPException(422,str(exc),headers={'Cache-Control':'no-store'}) from None
+        suffix='xlsx' if body.file_format=='xlsx' else 'zip'
+        return Response(data,media_type=media,headers={
+            'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+            'Content-Disposition':f'attachment; filename="diavifin-rapprochement.{suffix}"'})
 
     @router.post('/append')
     def append(body:AppendDraft,response:Response,user=Depends(authenticate)):

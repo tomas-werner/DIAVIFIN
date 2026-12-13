@@ -125,3 +125,91 @@ def test_comparison_http_contract():
             assert c.post(route,json={**payload,key:val},headers=headers).status_code==422
         r['source_workflow_certified']=True
         assert c.post(route,json=payload,headers=headers).status_code==503
+
+
+def test_comparison_export_report_grain_and_fingerprints():
+    from csv import DictReader
+    from io import BytesIO, StringIO
+    from zipfile import ZipFile
+
+    from fastapi import FastAPI, Header, HTTPException
+    from fastapi.testclient import TestClient
+    from openpyxl import load_workbook
+
+    body,r=comparison_fixture()
+    r['rows'][0].update(actual='270.01',actual_debit='270.01',delta='70.01',delta_pct='35.01',
+                        actual_line_ids=['9007199254740993','9007199254740994'])
+    r['rows'].append(dict(r['rows'][-1],account_code='6111000000',project_code=None,cost_center_code=None,
+                          actual='11.00',actual_debit='11.00',actual_line_ids=['15']))
+    r['counts']['actual_only']=2
+    r['comparable_totals'].update(actual='-99.99',delta='0.01')
+
+    def auth(x_auth:str=Header(default='')):
+        if x_auth!='synthetic':raise HTTPException(401)
+        return 'analyst'
+
+    def guard(x_csrf:str=Header(default='')):
+        if x_csrf!='synthetic':raise HTTPException(403)
+
+    def bind(user,co,sc):
+        return a.Binding(co,sc,'v5_approval_'+'a'*16,'b'*48,5432) if (co,sc)==(1,2) else None
+
+    def service(binding,kind,request):
+        assert kind=='comparison' and type(request) is a.MonthlyComparison
+        return r
+
+    app=FastAPI()
+    app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=bind,service=service))
+    route='/api/recipe/normalized-budget/comparison/export'
+    req={**body.model_dump(),'file_format':'csv','expected_fingerprint':r['fingerprint']}
+    hdr={'x-auth':'synthetic','x-csrf':'synthetic'}
+    with TestClient(app) as c:
+        exported=c.post(route,json=req,headers=hdr)
+        assert exported.status_code==200 and exported.headers['Cache-Control']=='no-store'
+        assert exported.headers['content-type']=='application/zip'
+        with ZipFile(BytesIO(exported.content)) as z:
+            assert set(z.namelist())=={'Contexte.csv','Comparaison.csv','Justificatifs.csv'}
+            def table(name):
+                return list(DictReader(StringIO(z.read(name+'.csv').decode('utf-8-sig')),delimiter=';'))
+            ctx={x['key']:x['value'] for x in table('Contexte')}
+            for key in ('fingerprint','ledger_fingerprint','approved_fingerprint'):
+                assert ctx[key]==r[key]
+            assert (ctx['comparable_budget'],ctx['comparable_actual'],ctx['comparable_delta'])==('-100.00','-99.99','0.01')
+            detail,links=table('Comparaison'),table('Justificatifs')
+            assert len(detail)==len(links)==6
+            assert [(x['account_code'],x['actual']) for x in detail if x['state']=='actual_only']==[
+                ('6144000000','7.00'),('6111000000','11.00')]
+            assert detail[-1]['project_code']==detail[-1]['cost_center_code']==''
+            assert detail[2]['budget']=='0.00' and detail[3]['actual']==detail[3]['delta']==''
+            assert detail[0]['actual']=='270.01'
+            key=detail[0]['comparison_row_id']
+            assert {x['actual_line_id'] for x in links if x['comparison_row_id']==key}==set(r['rows'][0]['actual_line_ids'])
+            assert all(x['comparison_row_id']!=detail[3]['comparison_row_id'] for x in links)
+        xlsx={**req,'file_format':'xlsx'}
+        response=c.post(route,json=xlsx,headers=hdr)
+        assert response.status_code==200
+        wb=load_workbook(BytesIO(response.content),read_only=True)
+        try:
+            assert wb.sheetnames==['Contexte','Comparaison','Justificatifs']
+            header,*raw=wb['Comparaison'].values
+            def values(row):
+                return {key:row[i] if i<len(row) else None for i,key in enumerate(header)}
+            rows=[values(x) for x in raw]
+            assert rows[0]['account_code']=='6111000000' and rows[0]['actual']=='270.01'
+            assert rows[2]['budget']=='0.00' and rows[3]['actual'] is None
+            assert [x[1] for x in list(wb['Justificatifs'].values)[1:3]]==r['rows'][0]['actual_line_ids']
+        finally:
+            wb.close()
+        assert c.post(route,json={**req,'expected_fingerprint':'f'*64},headers=hdr).status_code==409
+        assert c.post(route,json={**req,'company_id':2},headers=hdr).status_code==403
+        assert c.post(route,json=req,headers={'x-csrf':'synthetic'}).status_code==401
+        r['rows'][0]['account_name']='=1+1'
+        assert c.post(route,json=req,headers=hdr).status_code==422
+        response=c.post(route,json=xlsx,headers=hdr)
+        assert response.status_code==200
+        wb=load_workbook(BytesIO(response.content),read_only=True)
+        try:
+            label=list(wb['Comparaison'].rows)[1][2]
+            assert label.data_type=='s' and label.value=='=1+1'
+        finally:
+            wb.close()
