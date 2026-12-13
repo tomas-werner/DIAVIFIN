@@ -3,18 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    # Final reception must follow changes to the executable contract, not just
-    # a short list of selected files. Freeze main during candidate reception.
-    paths:
-      - '.github/workflows/final-reception.yml'
-      - 'backend/**'
-      - 'frontend/**'
-      - 'database/**'
-      - 'tests/**'
-      - 'tools/**'
-      - 'integrations/**'
-      - 'build.py'
-      - 'run_recipe.py'
+    # Each main commit needs its own package and reception evidence, including
+    # CI-only, deployment and documentation changes. Freeze main during reception.
 
 permissions:
   contents: read
