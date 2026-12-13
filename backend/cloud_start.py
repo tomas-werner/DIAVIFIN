@@ -64,18 +64,27 @@ def main():
             eng=create_engine(url,hide_parameters=True,connect_args={'connect_timeout':5})
             try:
                 with eng.connect() as conn:
-                    if a.check:
+                    remote=make_url(url).host not in {'127.0.0.1','::1','localhost'}
+                    if a.check and remote:
+                        from .pilot_transfer import meta
+                        from .schema_guard import verify_existing_remote_pilot
+                        verify_existing_remote_pilot(conn,url,meta)
+                        result.update(postgresql_connected=True,postgresql_pilot_schema='compatible',
+                                      postgresql_target_layout='pilot_schema_verified',
+                                      postgresql_read_only_check=True,postgresql_remote_tls_verified=True)
+                    elif a.check:
                         conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
                         conn.execute(text("SET LOCAL statement_timeout = '15s'"))
                         conn.execute(text("SET LOCAL lock_timeout = '3s'"))
                         result['postgresql_read_only_check']=conn.execute(text("SELECT current_setting('transaction_read_only')")).scalar_one()=='on'
                         if not result['postgresql_read_only_check']:raise RuntimeError('Read-only diagnostic required.')
-                    db, schema, ver, encoding=conn.execute(text("SELECT current_database(),current_schema(),current_setting('server_version_num')::int,current_setting('server_encoding')")).one()
-                    if db!=make_url(url).database or schema!='public' or ver<140000 or encoding!='UTF8':
-                        raise RuntimeError('Recette PostgreSQL incompatible.')
-                    result['postgresql_connected']=True
-                    if a.check:
-                        result['postgresql_pilot_schema'],result['postgresql_target_layout']=inspect_pilot_target(conn)
+                    if not (a.check and remote):
+                        db, schema, ver, encoding=conn.execute(text("SELECT current_database(),current_schema(),current_setting('server_version_num')::int,current_setting('server_encoding')")).one()
+                        if db!=make_url(url).database or schema!='public' or ver<140000 or encoding!='UTF8':
+                            raise RuntimeError('Recette PostgreSQL incompatible.')
+                        result['postgresql_connected']=True
+                        if a.check:
+                            result['postgresql_pilot_schema'],result['postgresql_target_layout']=inspect_pilot_target(conn)
 
             finally:eng.dispose()
         if a.check:

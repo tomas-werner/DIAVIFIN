@@ -134,11 +134,43 @@ def reject_legacy_group_history(conn, metadata, present):
             raise RuntimeError('Group budget history requires an explicit verified candidate; no legacy bootstrap.')
 
 
+
+def verify_existing_remote_pilot(conn, url, metadata):
+    """Fail closed before using a hosted recipe. Never bootstrap or grant rights."""
+    from .pg_recipe_url import recipe_url, supported_recipe_version
+    from .postgres_readiness import inspect_runtime
+    u=recipe_url(url)
+    if (conn.dialect.name!='postgresql' or
+            os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1' or
+            u.host in {'127.0.0.1','::1','localhost'} or
+            '-pooler' in u.host.lower() or u.query.get('sslmode')!='verify-full' or
+            len(metadata.tables)!=19):
+        raise RuntimeError('Dedicated existing remote PostgreSQL recipe required.')
+    # Check the client-to-endpoint TLS leg, not the database server's
+    # pg_stat_ssl (a hosted proxy may terminate TLS before the database).
+    if not conn.connection.driver_connection.pgconn.ssl_in_use:
+        raise RuntimeError('Verified remote TLS connection required.')
+    # Must be the first SQL operation of this transaction.
+    report=inspect_runtime(conn,u.database)
+    if not report['recipe_runtime_ready'] or not supported_recipe_version(report['server_version_num']):
+        raise RuntimeError('Remote recipe schema or restricted service role refused.')
+    i=inspect(conn)
+    if any(not x.startswith('pg_') for x in set(i.get_schema_names())-{'public','information_schema'}):
+        raise RuntimeError('Separate pilot database required.')
+    present=set(i.get_table_names(schema='public'))
+    if present!=set(metadata.tables):
+        raise RuntimeError('Existing complete pilot schema required.')
+    reject_legacy_group_history(conn,metadata,present)
+    return {'tables_checked':len(present),'tables_expected':len(metadata.tables),'compatible':True,
+            'remote_tls_verified':True}
+
 def bootstrap(engine,metadata):
     # Do not publish an engine with incomplete initialization. Check existing
     # tables before any additive creation, then verify the complete schema.
     with engine.begin() as conn:
         if conn.dialect.name=='postgresql':
+            if engine.url.host not in {'127.0.0.1','::1','localhost'}:
+                return verify_existing_remote_pilot(conn,engine.url,metadata)
             # RC14: never silently recreate a dropped permission/audit table.
             # Only an entirely empty, explicitly opted-in test DB can bootstrap.
             info=conn.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding')")).one()

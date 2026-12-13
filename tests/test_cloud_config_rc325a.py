@@ -27,6 +27,35 @@ class CloudTests(unittest.TestCase):
         for env in [E,{'DATABASE_URL':PG},{**E,'DIAVIFIN_DATABASE_URL':PG.replace('verify-full','require')},{**E,'DIAVIFIN_DATABASE_URL':PG.replace('diavifin_test_cloud','neondb')},{**E,'DIAVIFIN_DATABASE_URL':PG.replace('channel_binding=require','channel_binding=disable')},{**E,'DIAVIFIN_DATABASE_URL':'sqlite:///test.sqlite3'},{**E,'DIAVIFIN_DATABASE_URL':PG,'DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'0'}]:
             with self.assertRaises(ConfigError):database_url(env)
         with self.assertRaises(ValueError):recipe_url(PG.replace('postgresql://','postgresql+psycopg://')+'&options=-csearch_path=evil')
+    def test_remote_existing_pilot_guard(self):
+        from backend.schema_guard import verify_existing_remote_pilot
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        conn=Mock()
+        conn.dialect.name='postgresql'
+        conn.connection.driver_connection.pgconn.ssl_in_use=False
+        url=PG.replace('postgresql://','postgresql+psycopg://')
+        metadata=SimpleNamespace(tables={'pilot_'+str(n):None for n in range(19)})
+        with patch.dict(os.environ,E,clear=True), patch('backend.postgres_readiness.inspect_runtime') as ready:
+            with self.assertRaises(RuntimeError):
+                verify_existing_remote_pilot(conn,url,metadata)
+            ready.assert_not_called()
+            conn.connection.driver_connection.pgconn.ssl_in_use=True
+            ready.return_value={'recipe_runtime_ready':False,'server_version_num':180007}
+            with self.assertRaises(RuntimeError):
+                verify_existing_remote_pilot(conn,url,metadata)
+            ready.return_value={'recipe_runtime_ready':True,'server_version_num':180007}
+            with patch('backend.schema_guard.inspect') as inspect_db, patch('backend.schema_guard.reject_legacy_group_history'):
+                inspect_db.return_value.get_schema_names.return_value=['public','information_schema','core']
+                with self.assertRaises(RuntimeError):
+                    verify_existing_remote_pilot(conn,url,metadata)
+                inspect_db.return_value.get_schema_names.return_value=['public','information_schema']
+                inspect_db.return_value.get_table_names.return_value=[]
+                with self.assertRaises(RuntimeError):
+                    verify_existing_remote_pilot(conn,url,metadata)
+                inspect_db.return_value.get_table_names.return_value=list(metadata.tables)
+                self.assertTrue(verify_existing_remote_pilot(conn,url,metadata)['remote_tls_verified'])
+
     def test_cloud_configuration(self):
         self.assertIsNone(config({}))
         self.assertEqual(config(C),('recipe-test','fictional','test-key','test-secret'))
