@@ -4,7 +4,7 @@
 
 - Demarrage local de recette : `INSTALL_WINDOWS.bat` puis `CONFIGURE_WINDOWS.bat`, `INIT_ADMIN_WINDOWS.bat` (premiere initialisation seulement) et `START_WINDOWS.bat`. Sous Linux, utiliser les scripts correspondants et les instructions de configuration. L'interface est servie par le backend sur la boucle locale selon sa configuration. Ne jamais exposer le pilote au reseau.
 - Fichiers de configuration : les exemples `.env.example` et `.env.neon.example` sont publics ; les identifiants reels, cles et donnees restent hors Git. Ne pas utiliser une base reelle pour les recettes.
-- `node_modules` n'est plus versionne ; si l'outil de configuration Neon en JavaScript est necessaire, reinstaller ses dependances avec `npm ci` et le lockfile. Le frontend HTML/JS et le moteur Python/Node ne requierent pas ces packages Neon pour leur demarrage local.
+- V5.1 : l ancien amorcage Node/Neon (hello.ts, neon.ts, .neon et les deux fichiers npm) est retire. Les moteurs JavaScript natifs utilisent Node sans dependance npm. Les exemples d environnement et la configuration Python sont conserves. Voir [structure V5.1](docs/architecture/STRUCTURE_V51.md).
 - Le package public de recette se construit avec `python -m tools.prepare_public_recipe`, puis `python tools/package_release.py --public-recipe --output diavifin-public.zip`. Le package complet strict exige le registre historique prive original.
 - [Plan de stabilisation](docs/v5_rc07_1/PLAN_STABILISATION_MAIN.md) · [Recette publique](docs/v5_rc07_1/RECETTE_PUBLIQUE.md) · [Checklist finale V5.0](docs/V5.0_CHECKLIST.md) · [Dossier de mise en service V5](docs/V5.0_PRODUCTION_HANDOFF.md).
 
