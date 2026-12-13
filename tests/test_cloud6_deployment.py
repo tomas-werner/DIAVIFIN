@@ -33,6 +33,18 @@ def boundaries():
         try:validate_profile({**env,**change})
         except ValueError:pass
         else:raise AssertionError('Unsafe profile accepted')
+    # A provider may terminate client TLS before PostgreSQL; check libpq.
+    from types import SimpleNamespace
+    from sqlalchemy.engine import make_url
+    from backend.cloud6_preflight import transport_verified
+    pgconn=SimpleNamespace(ssl_in_use=True)
+    conn=SimpleNamespace(connection=SimpleNamespace(driver_connection=SimpleNamespace(pgconn=pgconn)))
+    remote=make_url('postgresql+psycopg://user:fixture@neon.example/diavifin_test_cloud?sslmode=verify-full')
+    assert transport_verified(conn,remote)
+    assert not transport_verified(conn,remote.set(query={'sslmode':'require'}))
+    pgconn.ssl_in_use=False
+    assert not transport_verified(conn,remote)
+    assert transport_verified(conn,remote.set(host='127.0.0.1'))
     assert not assess_postgres({})['diagnostic_passed']
     def fail(*a,**k):raise RuntimeError('never-print-password')
     r=assess_postgres({'DIAVIFIN_DB_MODE':'postgresql','DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'1','DIAVIFIN_DATABASE_URL':'postgresql+psycopg://user:secret@localhost/diavifin_test_cloud'},factory=fail)

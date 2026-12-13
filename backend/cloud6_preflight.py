@@ -6,6 +6,14 @@ from .cloud_config import database_url, load_project_env
 from .release import RELEASE
 
 
+def transport_verified(conn, parsed):
+    """Check client-to-endpoint TLS, including when a hosted proxy terminates it."""
+    if parsed.host in {'127.0.0.1','::1','localhost'}:
+        return True
+    return (parsed.query.get('sslmode')=='verify-full'
+            and conn.connection.driver_connection.pgconn.ssl_in_use is True)
+
+
 def assess_postgres(env=None, *, factory=None):
     from sqlalchemy import create_engine, inspect, text
     from sqlalchemy.engine import make_url
@@ -32,8 +40,7 @@ def assess_postgres(env=None, *, factory=None):
                     c['identity_version_encoding']=info[0]==parsed.database and info[1]=='public' and info[2]>=160000 and info[3]=='UTF8' and bool(info[4])
                     c['read_only_transaction']=info[5]=='on'
                     if not all(c[k] for k in ('identity_version_encoding','read_only_transaction')):raise RuntimeError('Incompatible recipe database')
-                    ssl=conn.execute(text('SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()')).scalar_one()
-                    c['transport_encrypted_or_loopback']=bool(ssl) or parsed.host in {'127.0.0.1','::1','localhost'}
+                    c['transport_encrypted_or_loopback']=transport_verified(conn,parsed)
                     if not c['transport_encrypted_or_loopback']:raise RuntimeError('TLS required')
                     role=conn.execute(text('SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls, rolreplication FROM pg_catalog.pg_roles WHERE rolname=current_user')).one()
                     c['role_not_elevated']=not any(role)
