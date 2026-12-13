@@ -21,6 +21,8 @@ def main():
                          'database/migrations/028_normalized_allocation_candidates_TEST.sql',
                          'tests/test_budget_actual_after_approval_v5.py'}
     assert allocation_assets <= REQUIRED and allocation_assets <= public
+    deployment_assets = set(["compose.neon-private.yaml","Dockerfile.cloud6","backend/private_neon_host.py","deployment/neon-host.env.example","deployment/diavifin-neon-private.service.example","deployment/DEPLOIEMENT_V5.md"])
+    assert deployment_assets <= REQUIRED and deployment_assets <= public, 'Incomplete portable deployment kit'
     # Full-release gate must still require the historical workbook.
     if not (ROOT / REGISTRY_PATH).exists():
         try:

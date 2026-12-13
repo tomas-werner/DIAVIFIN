@@ -304,6 +304,10 @@ REQUIRED.add('backend/normalized_budget_api_recipe.py')
 REQUIRED.add('database/RC_V5_normalized_budget_actual_PROTOTYPE.sql')
 REQUIRED.update({'backend/budget_excel_recipe.py','tests/test_budget_import_http_excel.py','tests/test_budget_dossier_contract.py'})
 REQUIRED.update({'.github/workflows/postgres18-compatibility.yml', 'docs/V5.0_POSTGRES18_COMPATIBILITY.md'})
+# Portable hosted-Neon recipe must survive both source archive builds.
+ROOT_NAMES.add('compose.neon-private.yaml')
+REQUIRED.update(["compose.neon-private.yaml","Dockerfile.cloud6","backend/private_neon_host.py","deployment/neon-host.env.example","deployment/diavifin-neon-private.service.example","deployment/DEPLOIEMENT_V5.md"])
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):
