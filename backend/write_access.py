@@ -10,8 +10,8 @@ from sqlalchemy import select,insert,delete
 from . import collaboration as c
 from .deployment import settings
 
-ACTIONS=('create','edit','submit','review','approve','return','delete','restore')
-SPECIAL=('imports','configuration','vault_deposit','vault_withdraw')
+from .modules.identity.domain import access_policies as _policies
+from .modules.identity.domain.access_policies import ACTIONS, SPECIAL
 router=APIRouter(prefix='/api/collab')
 
 @lru_cache(maxsize=1)
@@ -26,13 +26,7 @@ class Policy(BaseModel):
 
 
 def canonical(families,special):
-    known={x['code'] for x in catalog()[1]}
-    if not isinstance(families,dict) or not set(families)<=known or not isinstance(special,list) or len(special)>len(SPECIAL) or any(x not in SPECIAL for x in special):raise ValueError('Politique de droits invalide.')
-    normalized={}
-    for family,acts in families.items():
-        if not isinstance(acts,list) or len(acts)>len(ACTIONS) or any(x not in ACTIONS for x in acts):raise ValueError('Action de droit inconnue.')
-        if acts:normalized[family]=sorted(set(acts))
-    return {'families':dict(sorted(normalized.items())),'special':sorted(set(special))}
+    return _policies.write_policy(families,special,catalog=catalog)
 
 
 def get_policy(conn,wid,uid):
