@@ -14,6 +14,7 @@ from backend.cloud_sync import sync, verify_mirror_copy
 from backend.backup import backup
 from backend.cloudinary_storage import MAGIC, MirrorError
 from tests.test_records import row
+from tests.test_vault_independent_recovery_v5 import IndependentVaultRecoveryTest
 
 H={'X-DIAVIFIN-Request':'workspace'}
 class VaultMirrorTest(unittest.TestCase):
