@@ -633,7 +633,10 @@ def approved_budget_actual_service():
         missing=account('6133000000','expense')
         extra=account('6144000000','expense')
         bank=account('5141000000','asset')
-        for aid,amount in ((revenue,'-300.00'),(zero,'0.00'),(missing,'50.00')):
+        grain_first=account('6111000001','expense')
+        grain_second=account('6111000002','expense')
+        for aid,amount in ((revenue,'-300.00'),(zero,'0.00'),(missing,'50.00'),
+                           (grain_first,'300.00'),(grain_second,'200.00')):
             admin.execute("INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code,validation_status) VALUES (%s,%s,%s,%s,%s,%s,'budget',%s,'MAD','draft')",(co,sc,pid,aid,pr,cc,Decimal(amount)))
         jid=scalar(admin,"INSERT INTO accounting.journal(company_id,code,name,journal_type,validation_status) VALUES (%s,'GEN','General','general','validated') RETURNING id",(co,))
         other_sc,_=fixture(admin,'approved-actual-other')
@@ -702,7 +705,7 @@ def approved_budget_actual_service():
     approved=receipt()
     with connect() as admin:before=budget_snapshot(admin,co)
     empty=compare()
-    assert empty['counts']=={'comparable':0,'budget_only':4,'actual_only':0}
+    assert empty['counts']=={'comparable':0,'budget_only':6,'actual_only':0}
     assert empty['comparable_totals']=={'budget':None,'actual':None,'delta':None}
     assert all(r['actual'] is None and r['delta'] is None and r['state']=='budget_only' for r in empty['rows'])
     assert empty['approved_fingerprint']==approved['fingerprint']
@@ -728,12 +731,14 @@ def approved_budget_actual_service():
         l3=post(admin,3,zero,'30.00')
         l4=post(admin,4,extra,'7.00')
         l5=post(admin,5,ac,'11.00',None,None)
+        g1=post(admin,7,grain_first,'430.00')
+        g2=post(admin,8,grain_second,'120.00')
     report=compare()
     assert report['approved_fingerprint']==empty['approved_fingerprint']
     assert report['ledger_fingerprint']!=empty['ledger_fingerprint'] and report['fingerprint']!=empty['fingerprint']
-    assert report['counts']=={'comparable':3,'budget_only':1,'actual_only':2},report['counts']
-    assert report['comparable_totals']=={'budget':'-100.00','actual':'-120.00','delta':'-20.00'}
-    assert report['posted_entries']==5 and report['production_authorized'] is False
+    assert report['counts']=={'comparable':5,'budget_only':1,'actual_only':2},report['counts']
+    assert report['comparable_totals']=={'budget':'400.00','actual':'430.00','delta':'30.00'}
+    assert report['posted_entries']==7 and report['production_authorized'] is False
     assert report['actual_completeness_confirmed'] is False and report['source_workflow_certified'] is False
     rows={(r['account_code'],r['project_code'],r['cost_center_code']):r for r in report['rows']}
     def check(code,values,project='P',center='CC'):
@@ -745,6 +750,12 @@ def approved_budget_actual_service():
     check('6133000000',{'budget':'50.00','actual':None,'delta':None,'assessment':None,'state':'budget_only'})
     check('6144000000',{'budget':None,'actual':'7.00','delta':None,'state':'actual_only','actual_line_ids':[l4]})
     check('6111000000',{'budget':None,'actual':'11.00','state':'actual_only','actual_line_ids':[l5]},None,None)
+    grain_expected={
+        '6111000001':('300.00','430.00','130.00',g1),
+        '6111000002':('200.00','120.00','-80.00',g2),
+    }
+    for code,(budget,actual,delta,line) in grain_expected.items():
+        check(code,{'budget':budget,'actual':actual,'delta':delta,'actual_line_ids':[line]})
     assert report==compare()==http()
     with connect() as admin:
         assert budget_snapshot(admin,co)==before
@@ -753,7 +764,7 @@ def approved_budget_actual_service():
     assert new==http()
     assert new['ledger_fingerprint']!=report['ledger_fingerprint']
     assert new['approved_fingerprint']==approved['fingerprint'] and receipt()==approved
-    assert new['comparable_totals']=={'budget':'-100.00','actual':'-100.00','delta':'0.00'}
+    assert new['comparable_totals']=={'budget':'400.00','actual':'450.00','delta':'50.00'}
     from io import BytesIO, StringIO
     from csv import DictReader
     from zipfile import ZipFile
@@ -764,6 +775,8 @@ def approved_budget_actual_service():
                            headers=headers['analyst']).status_code==409
         assert client.post(export,json=export_args,headers=headers['outsider']).status_code==403
         exported=client.post(export,json=export_args,headers=headers['analyst'])
+        xlsx=client.post(export,json={**export_args,'file_format':'xlsx'},headers=headers['analyst'])
+    assert xlsx.status_code==200 and xlsx.headers['Cache-Control']=='no-store'
     assert exported.status_code==200 and exported.headers['Cache-Control']=='no-store'
     with ZipFile(BytesIO(exported.content)) as archive:
         def table(name):
@@ -773,11 +786,35 @@ def approved_budget_actual_service():
             assert ctx[k]==new[k]
         detail=table('Comparaison')
         links=table('Justificatifs')
-        assert len(detail)==len(links)==6
+        assert len(detail)==len(links)==8
         fact=[r for r in detail if r['account_code']=='6111000000' and r['state']=='comparable']
         assert len(fact)==1 and fact[0]['actual']=='270.00'
         assert sum(x['comparison_row_id']==fact[0]['comparison_row_id'] for x in links)==2
-        assert ctx['comparable_actual']=='-100.00' and ctx['comparable_delta']=='0.00'
+        assert ctx['comparable_actual']=='450.00' and ctx['comparable_delta']=='50.00'
+        by_code={r['account_code']:r for r in detail if r['account_code'] in grain_expected}
+        assert len(by_code)==2
+        for code,(budget,actual,delta,line) in grain_expected.items():
+            r=by_code[code]
+            assert (r['budget'],r['actual'],r['delta'])==(budget,actual,delta)
+            assert [x['actual_line_id'] for x in links if x['comparison_row_id']==r['comparison_row_id']]==[line]
+        assert sum(Decimal(r['delta']) for r in by_code.values())==Decimal('50.00')
+    from openpyxl import load_workbook
+    book=load_workbook(BytesIO(xlsx.content),read_only=True)
+    try:
+        cells=book['Comparaison'].iter_rows()
+        keys=[cell.value for cell in next(cells)]
+        code_column=keys.index('account_code')
+        seen=set()
+        for row in cells:
+            code=row[code_column].value
+            if code not in grain_expected:
+                continue
+            assert code not in seen and row[code_column].data_type=='s'
+            seen.add(code)
+            assert tuple(row[keys.index(k)].value for k in ('budget','actual','delta'))==grain_expected[code][:3]
+        assert seen==set(grain_expected)
+    finally:
+        book.close()
     with connect() as admin:assert budget_snapshot(admin,co)==before
     print('PASS approved budget versus physical posted ledger: signed CGNC amounts, zero/null distinction, exact analytic grain, independent fingerprints, scoped access, immutable approval',flush=True)
 
