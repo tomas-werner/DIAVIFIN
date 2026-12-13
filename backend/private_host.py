@@ -33,7 +33,7 @@ def profile(env):
               'DIAVIFIN_DB_MODE':'sqlite','DIAVIFIN_REQUIRE_MFA':'1','DIAVIFIN_REQUIRE_READ_POLICY':'1',
               'DIAVIFIN_REQUIRE_WRITE_POLICY':'1','DIAVIFIN_CLOUD_MIRROR':'0'}
     if any(env.get(k)!=v for k,v in required.items()):raise ValueError('Restricted native recipe profile required')
-    for flag in ('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST','DIAVIFIN_ENABLE_NORMALIZED_RECIPE','DIAVIFIN_ENABLE_LEDGER_PROJECTION'):
+    for flag in ('DIAVIFIN_HOSTED_NEON_RECIPE','DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST','DIAVIFIN_ENABLE_NORMALIZED_RECIPE','DIAVIFIN_ENABLE_LEDGER_PROJECTION'):
         if env.get(flag,'0')!='0':raise ValueError('SQL projection disabled in private recipe')
     for name in ('DATABASE_URL','DIAVIFIN_INTERNAL_PROXY_TOKEN','DIAVIFIN_NORMALIZED_DATABASE_URL',
                  'DIAVIFIN_RESTORE_DATABASE_URL','DIAVIFIN_CLOUD4_DATABASE_URL','DIAVIFIN_MIGRATION_TARGET_URL',

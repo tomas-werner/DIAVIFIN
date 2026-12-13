@@ -53,3 +53,8 @@ secrets/
 
 # Local JavaScript dependencies (do not track generated vendor trees).
 node_modules/
+
+# Never commit the private hosted recipe environment or its files.
+/diavifin-neon-private/
+/deployment/neon.env*
+!/deployment/neon-host.env.example

@@ -95,6 +95,12 @@ EXTERNAL_GATES={
 
 
 def assess(source=None,require_configured=False):
+    if os.getenv('DIAVIFIN_HOSTED_NEON_RECIPE')=='1':
+        from .private_neon_host import assess_hosted
+        if source is not None:
+            return {'scope':'private_synthetic_neon','tls_recipe_precheck_passed':False,
+                    'inspection_error_type':'ExplicitSQLiteSourceRefused','production_authorized':False}
+        return assess_hosted()
     from .preflight import check
     diagnostics=check()
     checks={'runtime':diagnostics['runtime_ready'], 'ocr_fra_eng':diagnostics['ocr_french_english_ready'],

@@ -14,6 +14,9 @@ class Settings:
         self.require_mfa=flag('DIAVIFIN_REQUIRE_MFA')
         self.require_write_policy=flag('DIAVIFIN_REQUIRE_WRITE_POLICY')
         self.require_read_policy=flag('DIAVIFIN_REQUIRE_READ_POLICY')
+        self.hosted_neon_recipe=flag('DIAVIFIN_HOSTED_NEON_RECIPE')
+        if self.hosted_neon_recipe and (not self.tls or not all((self.require_mfa,self.require_read_policy,self.require_write_policy))):
+            raise RuntimeError('Hosted Neon recipe requires private TLS, MFA and explicit read/write policies')
         self.proxy_token=os.getenv('DIAVIFIN_INTERNAL_PROXY_TOKEN','')
         if self.proxy_token and (not self.tls or not re.fullmatch(r'[0-9a-f]{64}',self.proxy_token)):
             raise RuntimeError('Invalid internal proxy configuration')

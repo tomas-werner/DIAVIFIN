@@ -1,0 +1,42 @@
+# Private synthetic Neon recipe. Linux native; do not enable before successful check.
+[Unit]
+Description=DIAVIFIN private Neon HTTPS recipe
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=diavifin-recipe
+Group=diavifin-recipe
+WorkingDirectory=/opt/diavifin-recipe
+EnvironmentFile=/etc/diavifin-private/neon.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/opt/diavifin-recipe/.venv/bin/python -m backend.private_neon_host --check
+ExecStart=/opt/diavifin-recipe/.venv/bin/python -m backend.private_neon_host
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Host firewall must allow only necessary DNS/Neon/optional Cloudinary egress.
+# Both application listeners are loopback-only.
+ReadWritePaths=/srv/diavifin-private/data /srv/diavifin-private/scratch
+MemoryMax=2G
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

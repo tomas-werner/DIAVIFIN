@@ -46,6 +46,35 @@ def main():
              'DIAVIFIN_PRIVATE_KEY_DIR':str(keys),'DIAVIFIN_PRIVATE_TLS_DIR':str(tls),
              'DIAVIFIN_ARCHIVE_KEY_FILE':str(keys/'archive.key'),'DIAVIFIN_BACKUP_KEY_FILE':str(keys/'backup.key')}
         assert profile(env)['cert']==str(cert)
+        # Hosted profile must be selected independently; preserve the SQLite
+        # recipe and test the new boundaries without contacting Neon.
+        from backend.private_neon_host import profile as neon_profile
+        scratch=root/'scratch';scratch.mkdir(mode=0o700)
+        neon={**env,**dotenv_values(ROOT/'deployment/neon-host.env.example'),
+              'DIAVIFIN_PORT':str(api_port),'DIAVIFIN_PILOT_ORIGIN':origin,
+              'DIAVIFIN_DATABASE_URL':'postgresql+psycopg://user:fixture@neon.example/diavifin_test_cloud?sslmode=verify-full&channel_binding=require',
+              'DIAVIFIN_PRIVATE_DATA_DIR':str(data),'DIAVIFIN_PRIVATE_KEY_DIR':str(keys),
+              'DIAVIFIN_PRIVATE_TLS_DIR':str(tls),'TMPDIR':str(scratch),
+              'DIAVIFIN_ARCHIVE_KEY_FILE':str(keys/'archive.key'),'DIAVIFIN_BACKUP_KEY_FILE':str(keys/'backup.key')}
+        assert neon_profile(neon)['cert']==str(cert)
+        for change in (
+                {'DIAVIFIN_HOSTED_NEON_RECIPE':'0'}, {'DIAVIFIN_SYNTHETIC_PILOT':'0'},
+                {'DIAVIFIN_REQUIRE_MFA':'0'}, {'DIAVIFIN_REQUIRE_READ_POLICY':'0'},
+                {'DIAVIFIN_REQUIRE_WRITE_POLICY':'0'}, {'DIAVIFIN_PILOT_ORIGIN':'https://public.example'},
+                {'DIAVIFIN_ENABLE_NORMALIZED_RECIPE':'1'}, {'DIAVIFIN_INTERNAL_PROXY_TOKEN':'a'*64},
+                {'TMPDIR':str(keys)}, {'DATABASE_URL':'unexpected'},
+                {'DIAVIFIN_DATABASE_URL':neon['DIAVIFIN_DATABASE_URL'].replace('neon.example','neon-pooler.example')},
+                {'DIAVIFIN_DATABASE_URL':neon['DIAVIFIN_DATABASE_URL'].replace('verify-full','require')},
+                {'DIAVIFIN_DATABASE_URL':neon['DIAVIFIN_DATABASE_URL'].replace('diavifin_test_cloud','production')},
+                {'DIAVIFIN_DATABASE_URL':neon['DIAVIFIN_DATABASE_URL'].replace('channel_binding=require','channel_binding=disable')}):
+            try:neon_profile({**neon,**change})
+            except (ValueError,OSError):pass
+            else:raise AssertionError('unsafe Neon profile accepted')
+        assert neon_profile({**neon,'DIAVIFIN_INTERNAL_PROXY_TOKEN':'a'*64},allow_child_proxy=True)==neon_profile(neon)
+        # The standard SQLite launcher cannot be used with the hosted flag.
+        try:profile({**env,'DIAVIFIN_HOSTED_NEON_RECIPE':'1'})
+        except ValueError:pass
+        else:raise AssertionError('mixed launchers accepted')
         for changes in ({'DIAVIFIN_SYNTHETIC_PILOT':'0'},{'DIAVIFIN_REQUIRE_MFA':'0'}, {'DIAVIFIN_REQUIRE_READ_POLICY':'0'}, {'DIAVIFIN_REQUIRE_WRITE_POLICY':'0'}, {'DIAVIFIN_DB_MODE':'postgresql'}, {'DIAVIFIN_PILOT_ORIGIN':'https://external.example'}, {'DIAVIFIN_CLOUD_MIRROR':'1'}, {'DIAVIFIN_INTERNAL_PROXY_TOKEN':'a'*64}, {'DIAVIFIN_UNIFIED_READER_URL':'private-sentinel'}, {'DIAVIFIN_PRIVATE_KEY_DIR':str(data)}, {'DIAVIFIN_DATABASE_URL':'sqlite:///'+str(data/'absent.sqlite3')}):
             try:profile({**env,**changes})
             except (ValueError,OSError):pass

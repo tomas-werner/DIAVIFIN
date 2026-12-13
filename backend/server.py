@@ -30,9 +30,14 @@ async def recipe_lifespan(app):
     if settings.tls:
         from backend.commissioning import assess
         from starlette.concurrency import run_in_threadpool
+        if settings.hosted_neon_recipe and not settings.proxy_token:
+            raise RuntimeError('Hosted recipe requires its authenticated local proxy.')
         report=await run_in_threadpool(assess,require_configured=True)
         if not report['tls_recipe_precheck_passed']:
-            raise RuntimeError('Recette TLS refusee. Executer python -m backend.commissioning --require-ready sur la base SQLite existante.')
+            raise RuntimeError('Recette TLS refusee. Verifier le profil et executer le diagnostic de mise en service.')
+        if settings.hosted_neon_recipe:
+            from backend.collaboration import engine
+            await run_in_threadpool(engine)
     yield
 
 app = FastAPI(lifespan=recipe_lifespan, title='DIAVIFIN recipe tools', version='3.0.0rc32.0', docs_url=None if settings.tls else '/docs', openapi_url=None if settings.tls else '/openapi.json', redoc_url=None)
