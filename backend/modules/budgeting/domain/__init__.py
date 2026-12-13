@@ -1,0 +1,1 @@
+"""DIAVIFIN modular architecture package."""

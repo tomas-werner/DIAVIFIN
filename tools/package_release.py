@@ -308,6 +308,7 @@ REQUIRED.update({'.github/workflows/postgres18-compatibility.yml', 'docs/V5.0_PO
 ROOT_NAMES.add('compose.neon-private.yaml')
 REQUIRED.update(["compose.neon-private.yaml","Dockerfile.cloud6","backend/private_neon_host.py","deployment/neon-host.env.example","deployment/diavifin-neon-private.service.example","deployment/DEPLOIEMENT_V5.md"])
 
+REQUIRED.update(["backend/modules/__init__.py","backend/modules/accounting/__init__.py","backend/modules/accounting/domain/__init__.py","backend/modules/budgeting/__init__.py","backend/modules/budgeting/domain/__init__.py","backend/modules/procurement/__init__.py","backend/modules/procurement/domain/__init__.py","backend/modules/accounting/domain/frameworks.py","backend/modules/procurement/domain/certificate.py","backend/modules/accounting/domain/account_codes.py","backend/modules/budgeting/domain/planning_rules.py","tests/test_engineering_boundaries_v51.py","docs/architecture/FULLSTACK_ENGINEERING_STANDARD.md","docs/architecture/ADR-001-MODULAR-MIGRATION.md"])
 REQUIRED.update({'backend/b2_backup.py','backend/requirements-backup-b2.txt','tests/test_b2_backup_recipe.py','deployment/b2-backup.env.example','deployment/BACKUP_BACKBLAZE.md'})
 
 def safe_files(public_recipe=False):

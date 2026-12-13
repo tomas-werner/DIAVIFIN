@@ -9,6 +9,7 @@ from fastapi import APIRouter,Depends,Request,Response
 from pydantic import Field,StrictInt,StrictStr,StrictBool
 from . import collaboration as c,accounting_ledger as l,budget_builder as b
 from . import statement_builder as sb,write_access as wa
+from .modules.accounting.domain.account_codes import digits, exact
 
 FORM='technical.account_code_policy'
 FAMILY='02'
@@ -27,12 +28,6 @@ class Selection(b.StrictBody):
 class Activate(Selection):
     preview_digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
     confirm:StrictBool
-
-def digits(v,maximum=80):
-    return isinstance(v,str) and 1<=len(v)<=maximum and re.fullmatch(r'[0-9]+',v) is not None
-
-def exact(v,n):
-    return digits(v,n) and len(v)==n
 
 def seal(v):
     return sb.digest({k:x for k,x in v.items() if k!='receipt_digest'})
