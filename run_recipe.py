@@ -110,6 +110,7 @@ V5_UI=[
 # V5 budget additions must run from the extracted release, not only checkout.
 # unittest discovery provides the same import context as the targeted CI steps.
 V5_UNITTEST=[
+ 'test_vault_independent_recovery_v5.py',
     'test_budget_monthly_workbook_v5.py',
  'test_budget_commitment_reconciliation_v5.py',
  'test_group_budget_history_v5.py',
