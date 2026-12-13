@@ -49,7 +49,7 @@ def main():
         # Hosted profile must be selected independently; preserve the SQLite
         # recipe and test the new boundaries without contacting Neon.
         from backend.private_neon_host import profile as neon_profile
-        scratch=root/'scratch';scratch.mkdir(mode=0o700)
+        scratch=root/'neon-scratch';scratch.mkdir(mode=0o700)
         neon={**env,**dotenv_values(ROOT/'deployment/neon-host.env.example'),
               'DIAVIFIN_PORT':str(api_port),'DIAVIFIN_PILOT_ORIGIN':origin,
               'DIAVIFIN_DATABASE_URL':'postgresql+psycopg://user:fixture@neon.example/diavifin_test_cloud?sslmode=verify-full&channel_binding=require',
