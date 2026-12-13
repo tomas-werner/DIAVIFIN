@@ -23,7 +23,7 @@ for bad in (None, 'SKIP missing', ['SKIP configured TLS launch: runtime prerequi
 # scripts must remain in the inventory. Linux-only scripts also remain
 # known on other platforms even though their execution is platform-gated.
 public_alternatives={'test_public_recipe_rc072.py'}
-linux_only={'test_backup_job_rc303.py','test_cloud6_deployment.py','test_private_host_v4rc13.py'}
+linux_only={'test_backup_job_rc303.py','test_cloud6_deployment.py','test_private_host_v4rc13.py','test_b2_backup_recipe.py'}
 listed=set(JS+PY+UI+PRIVATE_PY+PRIVATE_UI+['smoke_shared_browser.py'])|public_alternatives|linux_only
 actual={p.name for p in (Path(__file__).resolve().parents[1]/'tests').glob('test_*') if p.is_file()}
 assert public_alternatives<=actual, 'Missing public recipe test'

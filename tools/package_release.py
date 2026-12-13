@@ -308,6 +308,8 @@ REQUIRED.update({'.github/workflows/postgres18-compatibility.yml', 'docs/V5.0_PO
 ROOT_NAMES.add('compose.neon-private.yaml')
 REQUIRED.update(["compose.neon-private.yaml","Dockerfile.cloud6","backend/private_neon_host.py","deployment/neon-host.env.example","deployment/diavifin-neon-private.service.example","deployment/DEPLOIEMENT_V5.md"])
 
+REQUIRED.update({'backend/b2_backup.py','backend/requirements-backup-b2.txt','tests/test_b2_backup_recipe.py','deployment/b2-backup.env.example','deployment/BACKUP_BACKBLAZE.md'})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):
@@ -319,7 +321,7 @@ def safe_files(public_recipe=False):
         if len(parts)==1:
             if p.name in ROOT_NAMES or p.suffix in {'.bat','.sh'}:files.append(r)
         elif parts[0] in DIRS:
-            if p.suffix in EXTS or r.as_posix() in RC01_ASSETS or r.as_posix() in {'integrations/neutral/sage_return_v4.csv','integrations/neutral/v5_preflight/03_RECETTE_115_FORMULAIRES.csv','integrations/neutral/v5_chart_batch/01_PLAN_FICTIF.csv'} or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt','requirements-cloud.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh','recipe_v5_actual_allocation.sh'}):files.append(r)
+            if p.suffix in EXTS or r.as_posix() in RC01_ASSETS or r.as_posix() in {'integrations/neutral/sage_return_v4.csv','integrations/neutral/v5_preflight/03_RECETTE_115_FORMULAIRES.csv','integrations/neutral/v5_chart_batch/01_PLAN_FICTIF.csv'} or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt','requirements-cloud.txt','requirements-backup-b2.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh','recipe_v5_actual_allocation.sh'}):files.append(r)
     names={x.as_posix() for x in files};missing=(REQUIRED-({REGISTRY_PATH} if public_recipe else set()))-names
     if missing:raise RuntimeError('Missing release assets: '+', '.join(sorted(missing)))
     if not public_recipe and hashlib.sha256((ROOT/REGISTRY_PATH).read_bytes()).hexdigest()!=REGISTRY_SHA256:
