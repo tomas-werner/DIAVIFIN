@@ -20,7 +20,7 @@ def number(v, kind='signed'):
     except HTTPException:p.fail('Hypothese numerique invalide')
 
 
-def fmt(v):return None if v is None else format(v.quantize(Decimal('.01'),rounding=ROUND_HALF_UP),'f')
+from .modules.fpa.domain.investment import fmt, investment
 
 
 def mapping(x,keys):
@@ -71,30 +71,6 @@ def prepare(c,company,login,scenario_id,period_ids):
     fixed={i:found.get((i,FIXED)) for i in ids}
     if any(fixed[int(x[2]['id'])] is not None and fixed[int(x[2]['id'])]>x[3]['CASH_COST'] for x in drivers):p.fail('Charges fixes superieures aux charges totales')
     sha=p.digest([company_row,scenario,periods,years,evidence]);return dict(company=co,scenario=sid,revision=scenario['revision'],ids=ids,opening=opening,drivers=drivers,fixed=fixed,evidence_ids=[x['id'] for x in evidence],sha=sha)
-
-
-def investment(flows,initial,monthly_rate):
-    """Finite-horizon FCFF, time-zero outlay not included in forecast CAPEX.
-    Unique sign change required for an IRR. No terminal value or interpolation
-    of payback within a month. Rates are monthly internally, annualized output."""
-    with localcontext() as ctx:
-        ctx.prec=40
-        def npv(rate):return -initial+sum((v/(1+rate)**i for i,v in enumerate(flows,1)),ZERO)
-        cash=[-initial,*flows];signs=[x>0 for x in cash if x];changes=sum(x!=y for x,y in zip(signs,signs[1:]));irr=None;monthly_irr=None
-        if changes==1 and initial>0:
-            lo,hi=Decimal('-.95'),Decimal('10')
-            if npv(lo)>=0>=npv(hi):
-                for _ in range(130):
-                    mid=(lo+hi)/2
-                    if npv(mid)>0:lo=mid
-                    else:hi=mid
-                monthly_irr=(lo+hi)/2
-                irr=((1+monthly_irr)**12-1)*100
-        cumulative=-initial;payback=None
-        for i,v in enumerate(flows,1):
-            cumulative+=v
-            if payback is None and cumulative>=0:payback=i
-        return dict(npv=fmt(npv(monthly_rate)),annual_irr_pct=fmt(irr),monthly_irr_pct=fmt(monthly_irr*100) if monthly_irr is not None else None,payback_month_end=payback,sign_changes=changes,discounted_at_month_end=True,terminal_value_included=False)
 
 
 def report(c,company,login,scenario_id,period_ids,request):

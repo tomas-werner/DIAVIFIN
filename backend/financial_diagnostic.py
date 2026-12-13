@@ -27,14 +27,7 @@ class Export(Request):
     dataset:Literal['metrics','bridges','json']='metrics'
 
 
-def comparison(new,old):
-    comp=fa.compare(new,old)
-    consecutive=date.fromisoformat(new[0]['period_start'])-date.fromisoformat(old[0]['period_end'])==timedelta(days=1)
-    if not consecutive:
-        comp['eligible']=False;comp['reasons'].append('Exercices non consecutifs : variation annuelle suspendue.')
-    changed=set(comp['accounts_added'])|set(comp['accounts_removed'])
-    comp.update(consecutive=consecutive,scope_changed=bool(changed),changed_buckets=sorted({a['bucket'] for a in new[2]+old[2] if a['account_code'] in changed}))
-    return comp
+from .modules.financial_analysis.domain.metrics import compare_annual as comparison
 
 
 def report(state,company_id,ids):
