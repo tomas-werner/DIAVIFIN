@@ -55,3 +55,73 @@ def test_preview_and_historical_receipt():
     p['dossier']['lines'][0]['amount']='0.00';assert r['dossier']['lines'][0]['amount']=='1234.56'
     del p['dossier']
     with pytest.raises(a.RecipeFailure):a.check_result('preview',a.Selection(company_id=1,scenario_id=2),p)
+
+
+def comparison_fixture():
+    body=a.MonthlyComparison(company_id=1,scenario_id=2,cycle=1,period='2028-01-01',plan_type='budget')
+    base={'account_name':'Synthetic','project_code':'P','cost_center_code':'C','budget_line_id':None,
+        'budget':None,'actual':None,'actual_debit':None,'actual_credit':None,'delta':None,'delta_pct':None,
+        'assessment':None,'actual_line_ids':[]}
+    rows=[dict(base,account_code='6111000000',budget_line_id='1',budget='200.00',actual='250.00',
+        actual_debit='250.00',actual_credit='0.00',delta='50.00',delta_pct='25.00',state='comparable',
+        assessment='unfavorable',actual_line_ids=['11']),
+        dict(base,account_code='7111000000',budget_line_id='2',budget='-300.00',actual='-400.00',
+        actual_debit='0.00',actual_credit='400.00',delta='-100.00',delta_pct='-33.33',state='comparable',
+        assessment='favorable',actual_line_ids=['12']),
+        dict(base,account_code='6122000000',budget_line_id='3',budget='0.00',actual='30.00',
+        actual_debit='30.00',actual_credit='0.00',delta='30.00',state='comparable',assessment='unfavorable',actual_line_ids=['13']),
+        dict(base,account_code='6133000000',budget_line_id='4',budget='50.00',state='budget_only'),
+        dict(base,account_code='6144000000',actual='7.00',actual_debit='7.00',actual_credit='0.00',state='actual_only',actual_line_ids=['14'])]
+    return body,{'company_id':'1','scenario_id':'2','cycle':1,'period':body.period,'plan_type':'budget',
+        'currency':'MAD','signed_convention':'debit_minus_credit','posted_entries':4,'excluded_opening_closing_entries':0,
+        'approved_fingerprint':'a'*64,'ledger_fingerprint':'b'*64,'fingerprint':'c'*64,'production_authorized':False,
+        'actual_completeness_confirmed':False,'source_workflow_certified':False,'rows':rows,
+        'counts':{'comparable':3,'budget_only':1,'actual_only':1},
+        'comparable_totals':{'budget':'-100.00','actual':'-120.00','delta':'-20.00'}}
+
+
+def test_comparison_contract():
+    body,r=comparison_fixture()
+    assert a.check_result('comparison',body,r)==r
+    for change in (
+        lambda x:x.update(company_id='2'),lambda x:x.update(actual_completeness_confirmed=True),
+        lambda x:x['rows'][0].update(account_code='61110000'),lambda x:x['rows'][0].update(delta='999.00'),
+        lambda x:x['rows'][0].update(actual=250.00),lambda x:x['rows'][2].update(delta_pct='0.00'),
+        lambda x:x['rows'][3].update(actual='0.00'),lambda x:x['rows'][1].update(actual_line_ids=['11']),
+        lambda x:x['counts'].update(comparable=True),lambda x:x['comparable_totals'].update(actual='999.00'),
+        lambda x:x['rows'].append(copy.deepcopy(x['rows'][0])),
+    ):
+        altered=copy.deepcopy(r);change(altered)
+        with pytest.raises(a.RecipeFailure):a.check_result('comparison',body,altered)
+    r['rows']=[r['rows'][3]];r['counts']={'comparable':0,'budget_only':1,'actual_only':0}
+    r['comparable_totals']={'budget':None,'actual':None,'delta':None}
+    assert a.check_result('comparison',body,r)==r
+
+
+def test_comparison_http_contract():
+    # Synthetic response tests the adapter only, not physical PostgreSQL.
+    from fastapi import FastAPI, Header, HTTPException
+    from fastapi.testclient import TestClient
+    body,r=comparison_fixture()
+    def auth(x_auth:str=Header(default='')):
+        if x_auth!='synthetic':raise HTTPException(401)
+        return 'analyst'
+    def guard(x_csrf:str=Header(default='')):
+        if x_csrf!='synthetic':raise HTTPException(403)
+    def bind(user,co,sc):
+        return a.Binding(co,sc,'v5_approval_'+'a'*16,'b'*48,5432) if (co,sc)==(1,2) else None
+    def service(binding,kind,request):
+        assert kind=='comparison'
+        return r
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=bind,service=service))
+    with TestClient(app) as c:
+        route='/api/recipe/normalized-budget/comparison';payload=body.model_dump();headers={'x-auth':'synthetic','x-csrf':'synthetic'}
+        ok=c.post(route,json=payload,headers=headers)
+        assert ok.status_code==200 and ok.headers['Cache-Control']=='no-store' and ok.json()['result']==r
+        assert c.post(route,json=payload,headers={'x-csrf':'synthetic'}).status_code==401
+        assert c.post(route,json=payload,headers={'x-auth':'synthetic'}).status_code==403
+        assert c.post(route,json={**payload,'company_id':2},headers=headers).status_code==403
+        for key,val in [('cycle',True),('period','2028-01-02'),('plan_type','actual')]:
+            assert c.post(route,json={**payload,key:val},headers=headers).status_code==422
+        r['source_workflow_certified']=True
+        assert c.post(route,json=payload,headers=headers).status_code==503

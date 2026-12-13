@@ -597,6 +597,9 @@ def draft_import_service():
 
 def approved_budget_actual_service():
     """Compare an immutable approved snapshot to newly posted synthetic entries."""
+    from fastapi import FastAPI, Header, HTTPException
+    from fastapi.testclient import TestClient
+    from backend import normalized_budget_api_recipe as api
     import secrets
     from datetime import date
     from decimal import Decimal
@@ -656,6 +659,31 @@ def approved_budget_actual_service():
             return scalar(conn,q,args)
     def receipt():
         with session(analyst) as conn:return scalar(conn,'SELECT budget_v5_recipe.receipt(%s,%s,1)',(co,sc))
+    actors={'analyst':analyst,'reviewer':reviewer,'director':director,'outsider':outsider}
+    subjects={secrets.token_hex(16):name for name in actors}
+    headers={name:{'x-recipe-auth':token,'x-recipe-csrf':'synthetic-only'} for token,name in subjects.items()}
+    def auth(x_recipe_auth:str=Header(default='')):
+        if x_recipe_auth not in subjects:raise HTTPException(401,'Authentication required')
+        return subjects[x_recipe_auth]
+    def guard(x_recipe_csrf:str=Header(default='')):
+        if x_recipe_csrf!='synthetic-only':raise HTTPException(403,'Request forbidden')
+    def bind(user,company_id,scenario_id):
+        scope=(other_co,other_sc) if user=='outsider' else (co,sc)
+        if (company_id,scenario_id)!=scope:return None
+        login,pw,_=actors[user]
+        return api.Binding(company_id,scenario_id,login,pw,int(os.environ['PGPORT']))
+    app=FastAPI();app.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=bind))
+    request={'company_id':co,'scenario_id':sc,'cycle':1,'period':'2028-01-01','plan_type':'budget'}
+    def http(name='analyst',expected=200,**changes):
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/comparison',json={**request,**changes},headers=headers[name])
+        assert response.status_code==expected,(response.status_code,expected)
+        assert all(login not in response.text and pw not in response.text for login,pw,_ in actors.values())
+        if expected==200:
+            assert response.headers.get('Cache-Control')=='no-store'
+            out=response.json()
+            assert out['recipe_only'] is True and out['company_id']==co and out['scenario_id']==sc
+            return out['result']
     def post(admin,number,aid,amount,project=pr,center=cc):
         eid=scalar(admin,"INSERT INTO accounting.journal_entry(company_id,journal_id,period_id,entry_number,accounting_date,label) VALUES (%s,%s,%s,%s,%s,'Synthetic posting') RETURNING id",(co,jid,pid,str(number),month))
         amount=Decimal(amount)
@@ -665,8 +693,10 @@ def approved_budget_actual_service():
         admin.execute("UPDATE accounting.journal_entry SET validation_status='validated',posting_state='posted' WHERE id=%s",(eid,))
         return str(lid)
     compare(expected='P0002')
+    http(expected=404)
     decide(analyst,'submit')
     compare(expected='PBA01')
+    http(expected=409)
     decide(reviewer,'review')
     assert decide(director,'approve')['status']=='validated'
     approved=receipt()
@@ -677,6 +707,16 @@ def approved_budget_actual_service():
     assert all(r['actual'] is None and r['delta'] is None and r['state']=='budget_only' for r in empty['rows'])
     assert empty['approved_fingerprint']==approved['fingerprint']
     assert empty==compare(reviewer)==compare(director)
+    assert empty==http()==http('reviewer')==http('director')
+    http('outsider',403)
+    http(expected=422,period='2028-01-02')
+    http(expected=422,period='2028-02-01')
+    http(expected=422,cycle=True)
+    http(expected=422,plan_type='actual')
+    with TestClient(app) as client:
+        route='/api/recipe/normalized-budget/comparison'
+        assert client.post(route,json=request,headers={'x-recipe-csrf':'synthetic-only'}).status_code==401
+        assert client.post(route,json=request,headers={'x-recipe-auth':headers['analyst']['x-recipe-auth']}).status_code==403
     compare(outsider,expected='42501')
     compare(cycle=0,expected='22023')
     compare(m=date(2028,1,2),expected='22023')
@@ -705,11 +745,12 @@ def approved_budget_actual_service():
     check('6133000000',{'budget':'50.00','actual':None,'delta':None,'assessment':None,'state':'budget_only'})
     check('6144000000',{'budget':None,'actual':'7.00','delta':None,'state':'actual_only','actual_line_ids':[l4]})
     check('6111000000',{'budget':None,'actual':'11.00','state':'actual_only','actual_line_ids':[l5]},None,None)
-    assert report==compare()
+    assert report==compare()==http()
     with connect() as admin:
         assert budget_snapshot(admin,co)==before
         post(admin,6,ac,'20.00')
     new=compare()
+    assert new==http()
     assert new['ledger_fingerprint']!=report['ledger_fingerprint']
     assert new['approved_fingerprint']==approved['fingerprint'] and receipt()==approved
     assert new['comparable_totals']=={'budget':'-100.00','actual':'-100.00','delta':'0.00'}

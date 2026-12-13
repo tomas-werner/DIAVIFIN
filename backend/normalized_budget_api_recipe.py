@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from calendar import monthrange
+from decimal import Decimal, localcontext
 import os
 import re
 from typing import Annotated, Literal
@@ -38,6 +39,16 @@ Code = Annotated[str, Field(strict=True, min_length=1, max_length=512)]
 Period = Annotated[str, Field(strict=True, pattern=r'^[0-9]{4}-[0-9]{2}-01$')]
 Account = Annotated[str, Field(strict=True, pattern=r'^[67][0-9]{9}$')]
 Amount = Annotated[str, Field(strict=True, pattern=r'^-?(0|[1-9][0-9]{0,15})[.][0-9]{2}$')]
+
+class MonthlyComparison(Receipt):
+    period: Period
+    plan_type: Literal['budget','forecast']
+
+    @field_validator('period')
+    @classmethod
+    def real_month(cls,value):
+        date.fromisoformat(value)
+        return value
 
 class DraftLine(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
@@ -158,6 +169,73 @@ def check_dossier(dossier, line_count):
         ids.add(ident); grains.add(grain)
     return dossier
 
+def check_comparison(body, result):
+    """Fail closed on malformed monthly comparison; never certify completeness."""
+    require(isinstance(body,MonthlyComparison))
+    require(set(result)=={'company_id','scenario_id','cycle','approved_fingerprint','ledger_fingerprint',
+        'period','plan_type','currency','signed_convention','posted_entries','excluded_opening_closing_entries',
+        'actual_completeness_confirmed','source_workflow_certified','production_authorized','rows','counts',
+        'comparable_totals','fingerprint'})
+    require(result['company_id']==str(body.company_id) and result['scenario_id']==str(body.scenario_id)
+        and type(result['cycle']) is int and result['cycle']==body.cycle
+        and result['period']==body.period and result['plan_type']==body.plan_type)
+    require(result['currency']=='MAD' and result['signed_convention']=='debit_minus_credit')
+    require(all(result[k] is False for k in ('actual_completeness_confirmed','source_workflow_certified','production_authorized')))
+    require(all(is_hash(result[k]) for k in ('approved_fingerprint','ledger_fingerprint','fingerprint')))
+    def count(v,limit):
+        return type(v) is int and 0<=v<=limit
+    def ident(v):
+        return isinstance(v,str) and re.fullmatch(r'[1-9][0-9]{0,18}',v) is not None and int(v)<2**63
+    def amount(v):
+        if v is None:return None
+        require(isinstance(v,str) and re.fullmatch(r'-?(0|[1-9][0-9]{0,31})[.][0-9]{2}',v) is not None and v!='-0.00')
+        return Decimal(v)
+    def code(v):
+        return v is None or (isinstance(v,str) and 0<len(v.strip()) and len(v)<=512)
+    require(count(result['posted_entries'],5000) and count(result['excluded_opening_closing_entries'],20000))
+    rows=result['rows'];require(isinstance(rows,list) and len(rows)<=22000)
+    counts={'comparable':0,'budget_only':0,'actual_only':0}
+    grains=set();budget_ids=set();actual_ids=set()
+    with localcontext() as ctx:
+        ctx.prec=80
+        budget_total=actual_total=Decimal(0)
+        for row in rows:
+            require(isinstance(row,dict) and set(row)=={'account_code','account_name','project_code','cost_center_code',
+                'budget_line_id','budget','actual','actual_debit','actual_credit','delta','delta_pct','state',
+                'assessment','actual_line_ids'})
+            ac=row['account_code'];name=row['account_name'];pr=row['project_code'];cc=row['cost_center_code']
+            require(isinstance(ac,str) and re.fullmatch(r'[67][0-9]{9}',ac) is not None
+                and isinstance(name,str) and 0<len(name.strip()) and len(name)<=2000 and code(pr) and code(cc))
+            grain=(ac,pr,cc);require(grain not in grains);grains.add(grain)
+            b,a,db,cr,delta,pct=(amount(row[k]) for k in ('budget','actual','actual_debit','actual_credit','delta','delta_pct'))
+            bid=row['budget_line_id'];ids=row['actual_line_ids']
+            require(isinstance(ids,list) and len(ids)<=20000 and all(ident(v) for v in ids)
+                and len(set(ids))==len(ids) and not actual_ids.intersection(ids))
+            actual_ids.update(ids);require(len(actual_ids)<=20000)
+            if b is None:require(bid is None)
+            else:
+                require(ident(bid) and bid not in budget_ids);budget_ids.add(bid)
+            if a is None:require(db is None and cr is None and not ids)
+            else:require(db is not None and cr is not None and db>=0 and cr>=0 and db+cr>0 and db-cr==a and bool(ids))
+            require(b is not None or a is not None)
+            if b is not None and a is not None:
+                state='comparable';require(delta==a-b)
+                require(row['assessment']==('favorable' if delta<0 else 'unfavorable' if delta>0 else 'on_budget'))
+                # SQL is authoritative for the rounded percentage; never invent one at zero.
+                require((pct is None)==(b==0))
+                budget_total+=b;actual_total+=a
+            else:
+                state='budget_only' if b is not None else 'actual_only'
+                require(delta is None and pct is None and row['assessment'] is None)
+            require(row['state']==state);counts[state]+=1
+        reported=result['counts'];require(isinstance(reported,dict) and set(reported)==set(counts)
+            and all(type(reported[k]) is int and reported[k]==v for k,v in counts.items()))
+        totals=result['comparable_totals'];require(isinstance(totals,dict) and set(totals)=={'budget','actual','delta'})
+        expected=(budget_total,actual_total,actual_total-budget_total) if counts['comparable'] else (None,None,None)
+        require(tuple(amount(totals[k]) for k in ('budget','actual','delta'))==expected)
+    return result
+
+
 def check_result(kind, body, result):
     require(isinstance(result, dict) and result.get('production_authorized') is False)
     if kind == 'preview':
@@ -183,6 +261,8 @@ def check_result(kind, body, result):
         require(is_int(result['line_count'],2000) and result['line_count']>=result['inserted_count'])
         require(is_int(result['version']) and result['version']>body.version)
         require(result['status']=='draft' and is_hash(result['fingerprint']))
+    elif kind == 'comparison':
+        check_comparison(body,result)
     elif kind == 'receipt':
         require(set(result) == {'cycle','state','fingerprint','line_count','events','dossier','production_authorized'})
         check_dossier(result['dossier'],result['line_count'])
@@ -229,6 +309,10 @@ def execute(binding, kind, body, *, env=None):
                       (body.company_id,body.scenario_id,getattr(body,'version',None),getattr(body,'action',None),getattr(body,'fingerprint',None))),
         'receipt':('SELECT budget_v5_recipe.receipt(%s,%s,%s)',(body.company_id,body.scenario_id,getattr(body,'cycle',None))),
     }
+    if kind=='comparison':
+        require(isinstance(body,MonthlyComparison))
+        queries['comparison']=('SELECT budget_v5_recipe.compare_month(%s,%s,%s,%s,%s)',
+            (body.company_id,body.scenario_id,body.cycle,date.fromisoformat(body.period),body.plan_type))
     if kind=='append':
         require(isinstance(body,AppendDraft))
         from psycopg.types.json import Jsonb
@@ -306,6 +390,10 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
     @router.post('/receipt')
     def receipt(body:Receipt,response:Response,user=Depends(authenticate)):
         return run('receipt',body,response,user)
+
+    @router.post('/comparison')
+    def comparison(body:MonthlyComparison,response:Response,user=Depends(authenticate)):
+        return run('comparison',body,response,user)
 
     @router.post('/append')
     def append(body:AppendDraft,response:Response,user=Depends(authenticate)):
