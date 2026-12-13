@@ -136,6 +136,8 @@ PY.append("test_finance_boundaries_v51.py")
 PY.append("test_operations_boundaries_v51.py")
 PY.append("test_identity_boundaries_v51.py")
 PY.append("test_governance_boundaries_v51.py")
+PY.append("test_frontend_feature_sources_v51.py")
+UI.append("smoke_frontend_feature_sources_v51.py")
 UI.extend(V5_UI+V5_BROWSER_TESTS)
 
 def python_command(f):
