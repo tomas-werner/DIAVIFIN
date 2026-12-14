@@ -443,3 +443,66 @@ def test_adjustment_driver(monkeypatch):
     con=Conn({**ADJUSTED,'fingerprint':H});driver(monkeypatch,con)
     with pytest.raises(a.RecipeFailure):a.execute(B,'adjust',body,env=ENV)
     assert con.rolled_back and not con.committed
+
+def adjustment_workbook(rows=None,mutate=None):
+    w=Workbook();sheet=w.active;sheet.title='Adjustments'
+    sheet.append(('line_id','amount','reason'))
+    for row in ADJUST['rows'] if rows is None else rows:
+        sheet.append([row.get(k) for k in ('line_id','amount','reason')])
+    if mutate:mutate(w,sheet)
+    out=BytesIO();w.save(out);w.close();return out.getvalue()
+
+def prepared_adjustment(raw,**changes):
+    return x.prepare_adjustment(raw,**{**S,'fingerprint':H,'request_key':KEY,**changes})
+
+def test_adjustment_workbook_to_http():
+    assert prepared_adjustment(adjustment_workbook())==ADJUST
+    c,calls=adjustment_client()
+    response=c.post(ADJUST_PATH,json=prepared_adjustment(adjustment_workbook()),headers=HEAD)
+    assert response.status_code==200 and calls==[ADJUST]
+    rows=[{'line_id':str(i+1),'amount':'0.00' if i%2 else '-123.45','reason':'Revision'} for i in range(1200)]
+    assert prepared_adjustment(adjustment_workbook(rows))['rows']==rows
+    with pytest.raises(x.WorkbookRefused):prepared_adjustment(adjustment_workbook(rows+[{'line_id':'1201','amount':'1.00','reason':'Extra'}]))
+
+@pytest.mark.parametrize('bad',[{'line_id':123},{'line_id':'0123'},{'amount':125.5},
+    {'amount':'1,25'},{'amount':'-0.00'},{'reason':None},{'reason':' '},{'reason':' leading'}])
+def test_adjustment_workbook_bad_fields(bad):
+    with pytest.raises(x.WorkbookRefused):
+        prepared_adjustment(adjustment_workbook([{**ADJUST['rows'][0],**bad}]))
+
+@pytest.mark.parametrize('mutate',[
+    lambda w,s:setattr(s['B2'],'value','=1+2'),
+    lambda w,s:setattr(s['A1'],'value','identifier'),
+    lambda w,s:w.create_sheet('Extra'),
+    lambda w,s:s.merge_cells('A2:B2'),
+    lambda w,s:setattr(s.row_dimensions[2],'hidden',True),
+    lambda w,s:setattr(s.column_dimensions['B'],'hidden',True),
+    lambda w,s:setattr(s['C2'],'hyperlink','https://example.invalid'),
+    lambda w,s:setattr(s,'title','Budget'),
+    lambda w,s:setattr(s['D2'],'value','Extra'),
+    lambda w,s:s.insert_rows(2),
+])
+def test_adjustment_workbook_unsafe(mutate):
+    with pytest.raises(x.WorkbookRefused):prepared_adjustment(adjustment_workbook(mutate=mutate))
+
+def test_adjustment_duplicate_and_cross_format():
+    with pytest.raises(x.WorkbookRefused):prepared_adjustment(adjustment_workbook(ADJUST['rows']*2))
+    with pytest.raises(x.WorkbookRefused):prepared_adjustment(workbook(lines()[:1]))
+    with pytest.raises(x.WorkbookRefused):x.prepare(adjustment_workbook(),**S)
+
+@pytest.mark.parametrize('change',[{'version':True},{'fingerprint':'bad'},{'request_key':None},{'company_id':0}])
+def test_adjustment_workbook_snapshot(change):
+    with pytest.raises(x.WorkbookRefused):prepared_adjustment(adjustment_workbook(),**change)
+
+def test_adjustment_cli_private_output(tmp_path,monkeypatch):
+    import json
+    source=tmp_path/'adjust.xlsx';dest=tmp_path/'adjust.json'
+    source.write_bytes(adjustment_workbook())
+    args=['budget_excel_recipe',str(source),str(dest),'--company-id','1','--scenario-id','2','--version','10','--adjustments','--fingerprint',H,'--request-key',KEY]
+    monkeypatch.setattr(sys,'argv',args)
+    assert x.main()==0 and json.loads(dest.read_text())==ADJUST
+    before=dest.read_bytes()
+    assert x.main()==2 and dest.read_bytes()==before
+    dest.unlink()
+    monkeypatch.setattr(sys,'argv',args[:-2])
+    assert x.main()==2 and not dest.exists()

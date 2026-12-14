@@ -1,7 +1,7 @@
 """Offline strict workbook-to-JSON bridge. No credentials or database connection.
 
 The workbook is data, never executable. Codes and amounts are exact text.
-Only the explicit seven-column recipe contract is accepted.
+Only the explicit budget or adjustment recipe contract is accepted.
 """
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -12,10 +12,13 @@ from defusedxml.ElementTree import fromstring
 from openpyxl import load_workbook
 from openpyxl.xml import DEFUSEDXML
 from pydantic import ValidationError
-from .normalized_budget_api_recipe import AppendDraft, DraftLine
+from .normalized_budget_api_recipe import AppendDraft, DraftLine, AdjustDraft
+from .modules.budgeting.application.recipe_contract import DraftAdjustmentLine
 
 HEADERS=('period','account_code','project_code','cost_center_code','plan_type','amount','justification')
 SHEET='Budget'
+ADJUSTMENT_HEADERS=('line_id','amount','reason')
+ADJUSTMENT_SHEET='Adjustments'
 MAX_FILE=4*1024*1024
 MAX_EXPANDED=16*1024*1024
 MAX_ROWS=1200
@@ -49,30 +52,31 @@ def check_zip(raw):
             else:
                 need(i.is_dir(),'Unexpected binary component')
 
-def workbook_rows(raw):
+def _read_rows(raw, sheet, headers, model, key, duplicate_message):
     try:
         check_zip(raw)
         need(DEFUSEDXML,'Safe XML parser required')
         wb=load_workbook(BytesIO(raw),read_only=False,data_only=False,keep_links=False)
         try:
-            need(wb.sheetnames==[SHEET],'Exactly one sheet named Budget is required')
-            ws=wb[SHEET]
+            need(wb.sheetnames==[sheet],f'Exactly one sheet named {sheet} is required')
+            ws=wb[sheet]
             need(ws.sheet_state=='visible' and not ws.merged_cells.ranges,'Hidden or merged sheet refused')
-            need(ws.max_column==len(HEADERS) and 2<=ws.max_row<=MAX_ROWS+1,'Unexpected dimensions')
+            need(ws.max_column==len(headers) and 2<=ws.max_row<=MAX_ROWS+1,'Unexpected dimensions')
             need(not any(r.hidden for r in ws.row_dimensions.values()) and not any(c.hidden for c in ws.column_dimensions.values()),'Hidden rows or columns refused')
-            need(tuple(c.value for c in ws[1])==HEADERS,'Header mismatch')
-            rows=[]; grains=set()
-            for i,cells in enumerate(ws.iter_rows(min_row=2,max_col=7,max_row=ws.max_row),2):
+            need(tuple(c.value for c in ws[1])==headers,'Header mismatch')
+            rows=[]; keys=set()
+            for i,cells in enumerate(ws.iter_rows(min_row=2,max_col=len(headers),max_row=ws.max_row),2):
                 values=[c.value for c in cells]
                 # No blank lines, formula, dates or coerced numbers. Empty optional cells are null.
                 need(any(x is not None for x in values),f'Empty row {i}')
                 need(all(c.data_type in ('s','inlineStr','n') and (c.value is None or type(c.value) is str) for c in cells),f'Row {i}: exact text cells required')
                 try:
-                    r=DraftLine.model_validate(dict(zip(HEADERS,values)))
+                    r=model.model_validate(dict(zip(headers,values)))
                 except ValidationError:
-                    raise WorkbookRefused(f'Row {i}: invalid budget field') from None
-                need(r.grain() not in grains,f'Row {i}: duplicate budget grain')
-                grains.add(r.grain());rows.append(r.model_dump())
+                    raise WorkbookRefused(f'Row {i}: invalid field') from None
+                row_key=key(r)
+                need(row_key not in keys,f'Row {i}: {duplicate_message}')
+                keys.add(row_key);rows.append(r.model_dump())
             return rows
         finally:
             wb.close()
@@ -80,6 +84,22 @@ def workbook_rows(raw):
         raise
     except Exception:
         raise WorkbookRefused('Invalid or unsupported workbook') from None
+
+def workbook_rows(raw):
+    return _read_rows(raw,SHEET,HEADERS,DraftLine,lambda r:r.grain(),'duplicate budget grain')
+
+def adjustment_rows(raw):
+    return _read_rows(raw,ADJUSTMENT_SHEET,ADJUSTMENT_HEADERS,DraftAdjustmentLine,
+                      lambda r:r.line_id,'duplicate adjustment line')
+
+def prepare_adjustment(raw,company_id,scenario_id,version,fingerprint,request_key):
+    """Prepare a fixed snapshot-bound request. No database or HTTP writes."""
+    try:
+        return AdjustDraft(company_id=company_id,scenario_id=scenario_id,version=version,
+                           fingerprint=fingerprint,request_key=request_key,
+                           rows=[DraftAdjustmentLine(**r) for r in adjustment_rows(raw)]).model_dump()
+    except ValidationError:
+        raise WorkbookRefused('Invalid adjustment selection') from None
 
 def prepare(raw,company_id,scenario_id,version):
     try:
@@ -91,11 +111,18 @@ def main():
     p=argparse.ArgumentParser(description='Offline Excel-to-JSON budget recipe; never writes to the database')
     p.add_argument('source',type=Path); p.add_argument('destination',type=Path)
     p.add_argument('--company-id',required=True,type=int);p.add_argument('--scenario-id',required=True,type=int);p.add_argument('--version',required=True,type=int)
+    p.add_argument('--adjustments',action='store_true',help='Use the three-column Adjustments sheet')
+    p.add_argument('--fingerprint');p.add_argument('--request-key')
     args=p.parse_args()
     try:
         need(args.source.suffix.lower()=='.xlsx' and args.destination.suffix.lower()=='.json','Expected .xlsx input and .json output')
         with args.source.open('rb') as f:raw=f.read(MAX_FILE+1)
-        data=prepare(raw,args.company_id,args.scenario_id,args.version)
+        if args.adjustments:
+            need(args.fingerprint is not None and args.request_key is not None,'Explicit snapshot and request key required')
+            data=prepare_adjustment(raw,args.company_id,args.scenario_id,args.version,args.fingerprint,args.request_key)
+        else:
+            need(args.fingerprint is None and args.request_key is None,'Adjustment options require --adjustments')
+            data=prepare(raw,args.company_id,args.scenario_id,args.version)
         # Never overwrite existing files; create private file on POSIX.
         import os
         fd=os.open(args.destination,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
