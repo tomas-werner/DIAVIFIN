@@ -794,3 +794,63 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION budget_v5_recipe.apply_workbook(bigint,bigint,text,integer,text,jsonb,text,text,integer) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.apply_workbook(bigint,bigint,text,integer,text,jsonb,text,text,integer) TO diavifin_v5_budget_recipe_operator;
+
+-- Encrypted archive, explicitly bound to a successful workbook receipt.
+-- A trusted application encrypts/decrypts; SQL checks scope, sizes and quota.
+CREATE TABLE budget_v5_recipe.workbook_archive (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL, operation text NOT NULL,
+ request_key text NOT NULL, key_id text NOT NULL CHECK(key_id ~ '^[0-9a-f]{64}$'),
+ nonce bytea NOT NULL CHECK(octet_length(nonce)=12),
+ ciphertext bytea NOT NULL CHECK(octet_length(ciphertext) BETWEEN 17 AND 4194320),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,operation,request_key),
+ FOREIGN KEY(company_id,scenario_id,operation,request_key)
+ REFERENCES budget_v5_recipe.workbook_receipt(company_id,scenario_id,operation,request_key)
+);
+REVOKE ALL ON budget_v5_recipe.workbook_archive FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.store_workbook_archive(p_company bigint,p_scenario bigint,p_operation text,
+ p_key text,p_sha text,p_bytes integer,p_key_id text,p_nonce bytea,p_ciphertext bytea)
+ RETURNS TABLE(key_id text,nonce bytea,ciphertext bytea)
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC'
+ SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; receipt budget_v5_recipe.workbook_receipt%ROWTYPE;
+ n bigint; total bigint;
+BEGIN
+ IF p_operation IS NULL OR p_operation NOT IN ('append','adjust')
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_sha IS NULL OR length(p_sha)<>64 OR p_sha !~ '^[0-9a-f]{64}$'
+ OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 4194304
+ OR p_key_id IS NULL OR length(p_key_id)<>64 OR p_key_id !~ '^[0-9a-f]{64}$'
+ OR p_nonce IS NULL OR octet_length(p_nonce)<>12
+ OR p_ciphertext IS NULL OR octet_length(p_ciphertext)<>p_bytes+16
+ THEN RAISE EXCEPTION 'Invalid encrypted workbook' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM 1 FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario)
+ AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ SELECT * INTO receipt FROM budget_v5_recipe.workbook_receipt r
+ WHERE (r.company_id,r.scenario_id,r.operation,r.request_key)=(p_company,p_scenario,p_operation,p_key) FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Workbook receipt unavailable' USING ERRCODE='P0002'; END IF;
+ IF receipt.actor_id<>who THEN RAISE EXCEPTION 'Workbook archive scope denied' USING ERRCODE='42501'; END IF;
+ IF receipt.source_sha256<>p_sha OR receipt.source_bytes<>p_bytes
+ THEN RAISE EXCEPTION 'Workbook digest mismatch' USING ERRCODE='PBA01'; END IF;
+ IF EXISTS(SELECT 1 FROM budget_v5_recipe.workbook_archive a
+ WHERE (a.company_id,a.scenario_id,a.operation,a.request_key)=(p_company,p_scenario,p_operation,p_key)) THEN
+  RETURN QUERY SELECT a.key_id,a.nonce,a.ciphertext FROM budget_v5_recipe.workbook_archive a
+   WHERE (a.company_id,a.scenario_id,a.operation,a.request_key)=(p_company,p_scenario,p_operation,p_key);
+  RETURN;
+ END IF;
+ SELECT count(*),coalesce(sum(octet_length(a.ciphertext)),0) INTO n,total
+ FROM budget_v5_recipe.workbook_archive a WHERE a.company_id=p_company;
+ IF n>=500 OR total+octet_length(p_ciphertext)>262144000
+ THEN RAISE EXCEPTION 'Workbook archive quota reached' USING ERRCODE='23514'; END IF;
+ INSERT INTO budget_v5_recipe.workbook_archive(company_id,scenario_id,operation,request_key,key_id,nonce,ciphertext)
+ VALUES(p_company,p_scenario,p_operation,p_key,p_key_id,p_nonce,p_ciphertext);
+ RETURN QUERY SELECT a.key_id,a.nonce,a.ciphertext FROM budget_v5_recipe.workbook_archive a
+ WHERE (a.company_id,a.scenario_id,a.operation,a.request_key)=(p_company,p_scenario,p_operation,p_key);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.store_workbook_archive(bigint,bigint,text,text,text,integer,text,bytea,bytea) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.store_workbook_archive(bigint,bigint,text,text,text,integer,text,bytea,bytea) TO diavifin_v5_budget_recipe_operator;

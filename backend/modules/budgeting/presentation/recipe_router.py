@@ -31,11 +31,11 @@ class PrivateValidationRoute(APIRoute):
                 return JSONResponse(status_code=422,content={'detail':'Invalid recipe input'},headers={'Cache-Control':'no-store'})
         return route
 
-def create_router(*, authenticate, write_guard, resolve_binding, service=execute, resolve_creation_binding=None, enable_outlook_dashboard=False):
+def create_router(*, authenticate, write_guard, resolve_binding, service=execute, resolve_creation_binding=None, enable_outlook_dashboard=False, enable_workbook_archive=False):
     """Unregistered by default. Host must supply trusted auth and scope binding."""
     require(all(callable(x) for x in (authenticate,write_guard,resolve_binding,service)))
     require(resolve_creation_binding is None or callable(resolve_creation_binding))
-    require(type(enable_outlook_dashboard) is bool)
+    require(type(enable_outlook_dashboard) is bool and type(enable_workbook_archive) is bool)
     router=APIRouter(prefix='/api/recipe/normalized-budget',dependencies=[Depends(write_guard)],route_class=PrivateValidationRoute)
 
     def run(kind,body,response,user):
@@ -173,7 +173,10 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
                 else:
                     payload=excel.prepare_adjustment(data,**params,fingerprint=selection.fingerprint,request_key=selection.request_key)
                     model=WorkbookAdjust
-                return model(**payload,source_sha256=sha256(data).hexdigest(),source_bytes=len(data))
+                prepared=model(**payload,source_sha256=sha256(data).hexdigest(),source_bytes=len(data))
+                if enable_workbook_archive:
+                    prepared._source_raw=data
+                return prepared
             body=await run_in_threadpool(prepare)
         except RecipeFailure as exc:
             raise HTTPException(exc.status,'Recette budgetaire indisponible ou operation refusee.') from None

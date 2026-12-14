@@ -13,7 +13,14 @@ def sql_status(code):
 def execute(binding, kind, body, *, env=None):
     """Use the actual individual login. No shared privileged pool or SET ROLE."""
     check_binding(binding,body)
-    check_environment(os.environ if env is None else env)
+    env=os.environ if env is None else env
+    check_environment(env)
+    archive=None
+    if kind in ('workbook_append','workbook_adjust') and body.source_raw is not None:
+        from . import workbook_archive
+        operation='append' if kind=='workbook_append' else 'adjust'
+        key=workbook_archive.load_explicit_key(env)
+        archive=workbook_archive.encrypt(body,operation,key)
     try:
         import psycopg
     except ImportError:
@@ -97,7 +104,12 @@ def execute(binding, kind, body, *, env=None):
                 FROM pg_database WHERE datname=current_database()""").fetchone()==(True,))
             row=conn.execute(*queries[kind]).fetchone()
             require(row is not None and len(row)==1)
-            result=check_result(kind,body,row[0])
+            result=check_result(kind,body,row[0],base_only=archive is not None)
+            if archive is not None:
+                saved=conn.execute('SELECT * FROM budget_v5_recipe.store_workbook_archive(%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+                    (body.company_id,body.scenario_id,operation,body.request_key,body.source_sha256,body.source_bytes,*archive)).fetchone()
+                result={**result,'archive':workbook_archive.verify(body,operation,key,saved)}
+                check_result(kind,body,result)
         return result
     except psycopg.Error as exc:
         raise RecipeFailure(sql_status(exc.sqlstate)) from None

@@ -756,3 +756,40 @@ def test_workbook_driver_and_rollback(monkeypatch):
     con=Conn({**response,'workbook':{**proof,'storage_verified':True}});driver(monkeypatch,con)
     with pytest.raises(a.RecipeFailure):a.execute(B,'workbook_append',body,env=ENV)
     assert con.rolled_back and not con.committed
+
+
+def test_workbook_archive_transaction(tmp_path,monkeypatch):
+    from hashlib import sha256
+    from backend.modules.budgeting.infrastructure import workbook_archive as archive
+    raw=workbook(lines()[:1])
+    key_path=tmp_path/'archive.key';key_path.write_bytes(b'k'*32);key_path.chmod(0o600)
+    env={**ENV,'DIAVIFIN_RECIPE_WORKBOOK_ARCHIVE':'1','DIAVIFIN_ARCHIVE_KEY_FILE':str(key_path)}
+    body=a.WorkbookAppend(**S,rows=lines()[:1],request_key=KEY,source_sha256=sha256(raw).hexdigest(),source_bytes=len(raw))
+    body._source_raw=raw
+    assert 'source_raw' not in body.model_dump() and '_source_raw' not in body.model_dump()
+    proof=dict(sha256=body.source_sha256,bytes=len(raw),operation='append',format='xlsx',storage_verified=False)
+    response={**result(1),'replayed':False,'workbook':proof}
+    class ArchiveConn(Conn):
+        def __init__(self,corrupt=False):
+            super().__init__(response);self.corrupt=corrupt
+        def execute(self,q,args=None):
+            if q.startswith('SELECT * FROM budget_v5_recipe.store_workbook_archive'):
+                self.queries.append((q,args))
+                key_id,nonce,ciphertext=args[-3:]
+                assert raw not in ciphertext and len(ciphertext)==len(raw)+16
+                if self.corrupt:ciphertext=ciphertext[:-1]+bytes([ciphertext[-1]^1])
+                return Cursor([(key_id,nonce,ciphertext)])
+            return super().execute(q,args)
+    con=ArchiveConn();driver(monkeypatch,con)
+    out=a.execute(B,'workbook_append',body,env=env)
+    assert con.committed and out['archive']['readback_verified'] is True and out['archive']['cloud_verified'] is False
+    assert out['workbook']['storage_verified'] is False
+    con=ArchiveConn(True);driver(monkeypatch,con)
+    with pytest.raises(a.RecipeFailure):a.execute(B,'workbook_append',body,env=env)
+    assert con.rolled_back and not con.committed
+    with pytest.raises(a.RecipeFailure):a.execute(B,'workbook_append',body,env=ENV)
+    encrypted=archive.encrypt(body,'append',b'k'*32)
+    with pytest.raises(a.RecipeFailure):archive.verify(body,'adjust',b'k'*32,encrypted)
+    with pytest.raises(a.RecipeFailure):archive.verify(body,'append',b'z'*32,encrypted)
+    body._source_raw=b'altered'
+    with pytest.raises(a.RecipeFailure):archive.encrypt(body,'append',b'k'*32)

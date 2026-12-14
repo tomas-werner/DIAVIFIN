@@ -8,7 +8,7 @@ import json
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 DB = 'diavifin_test_rc301_budget_unified'
 GROUP = 'diavifin_v5_budget_recipe_operator'
@@ -209,10 +209,22 @@ class WorkbookSelection(Selection):
         return self
 
 class WorkbookAppend(IdempotentAppend):
+    _source_raw: bytes | None = PrivateAttr(default=None)
+
+    @property
+    def source_raw(self):
+        return self._source_raw
+
     source_sha256: Hash
     source_bytes: Annotated[int, Field(strict=True,ge=1,le=4194304)]
 
 class WorkbookAdjust(AdjustDraft):
+    _source_raw: bytes | None = PrivateAttr(default=None)
+
+    @property
+    def source_raw(self):
+        return self._source_raw
+
     source_sha256: Hash
     source_bytes: Annotated[int, Field(strict=True,ge=1,le=4194304)]
 
@@ -487,7 +499,7 @@ def outlook_summary(body,result):
     return payload
 
 
-def check_result(kind, body, result):
+def check_result(kind, body, result, *, base_only=False):
     if kind in ('workbook_append','workbook_adjust'):
         append=kind=='workbook_append'
         require(isinstance(body,WorkbookAppend if append else WorkbookAdjust) and isinstance(result,dict))
@@ -496,7 +508,16 @@ def check_result(kind, body, result):
                 and evidence['sha256']==body.source_sha256 and type(evidence['bytes']) is int
                 and evidence['bytes']==body.source_bytes and evidence['operation']==('append' if append else 'adjust')
                 and evidence['format']=='xlsx' and evidence['storage_verified'] is False)
-        check_result('append_idempotent' if append else 'adjust',body,{k:v for k,v in result.items() if k!='workbook'})
+        if not base_only and body.source_raw is not None:
+            archive=result.get('archive')
+            require(isinstance(archive,dict) and set(archive)=={'scope','encryption','readback_verified','sha256','bytes','cloud_verified'}
+                    and archive['scope']=='normalized_recipe_sql' and archive['encryption']=='AES-256-GCM'
+                    and archive['readback_verified'] is True and archive['cloud_verified'] is False
+                    and archive['sha256']==body.source_sha256 and type(archive['bytes']) is int
+                    and archive['bytes']==body.source_bytes)
+        else:
+            require('archive' not in result)
+        check_result('append_idempotent' if append else 'adjust',body,{k:v for k,v in result.items() if k not in ('workbook','archive')})
         return result
     if kind=='outlook':
         return check_outlook(body,result)
