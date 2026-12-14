@@ -468,3 +468,52 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION budget_v5_recipe.create_scenario(bigint,text,text,text,date,date) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.create_scenario(bigint,text,text,text,date,date) TO diavifin_v5_budget_recipe_operator;
+
+-- Local disposable recipe: atomic creation and historical request receipt.
+-- A scenario ID is not yet available when the request key is allocated.
+CREATE TABLE budget_v5_recipe.creation_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,request_key),
+ UNIQUE(company_id,scenario_id),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id)
+);
+REVOKE ALL ON budget_v5_recipe.creation_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.create_idempotent(p_company bigint,p_code text,p_label text,p_type text,
+ p_start date,p_end date,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; fp text; previous budget_v5_recipe.creation_receipt%ROWTYPE; out_json jsonb;
+BEGIN
+ IF p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_code IS NULL OR length(p_code)>128 OR p_code !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
+ OR p_label IS NULL OR length(p_label) NOT BETWEEN 1 AND 2000 OR p_label ~ '^[[:space:]]|[[:space:]]$'
+ OR p_type IS NULL OR p_type NOT IN ('base','optimistic','pessimistic','stress','custom')
+ OR p_start IS NULL OR p_end IS NULL OR NOT isfinite(p_start) OR NOT isfinite(p_end)
+ THEN RAISE EXCEPTION 'Invalid creation request' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ fp:=budget_v5_recipe.fingerprint(jsonb_build_object('code',p_code,'label',p_label,'scenario_type',p_type,
+                                                   'start_date',p_start,'end_date',p_end));
+ SELECT * INTO previous FROM budget_v5_recipe.creation_receipt
+ WHERE (company_id,request_key)=(p_company,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Creation receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>fp THEN RAISE EXCEPTION 'Creation key already used' USING ERRCODE='PBA01'; END IF;
+  PERFORM 1 FROM planning.scenario
+   WHERE (company_id,id)=(p_company,previous.scenario_id) AND deleted_at IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+ out_json:=budget_v5_recipe.create_scenario(p_company,p_code,p_label,p_type,p_start,p_end);
+ INSERT INTO budget_v5_recipe.creation_receipt(company_id,scenario_id,request_key,actor_id,request_fingerprint,result)
+ VALUES(p_company,(out_json->>'scenario_id')::bigint,p_key,who,fp,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.create_idempotent(bigint,text,text,text,date,date,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.create_idempotent(bigint,text,text,text,date,date,text) TO diavifin_v5_budget_recipe_operator;

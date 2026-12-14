@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
     Code, Period, Account, Amount, MonthlyComparison, ComparisonExport, DraftLine,
-    AppendDraft, IdempotentAppend, CreateScenario, Binding, RecipeFailure, require, is_int, is_hash,
+    AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, Binding, RecipeFailure, require, is_int, is_hash,
     check_binding, check_environment, check_dossier, check_comparison, check_result,
 )
 from ..infrastructure.postgres_recipe import execute, sql_status
@@ -30,7 +30,7 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
 
     def run(kind,body,response,user):
         try:
-            binding=(resolve_creation_binding(user,body.company_id) if kind=='create'
+            binding=(resolve_creation_binding(user,body.company_id) if kind in ('create','create_idempotent')
                      else resolve_binding(user,body.company_id,body.scenario_id))
             check_binding(binding,body)
             result=check_result(kind,body,service(binding,kind,body))
@@ -39,7 +39,7 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
         except Exception:
             raise HTTPException(503,'Recette budgetaire indisponible.') from None
         response.headers['Cache-Control']='no-store'
-        return {'company_id':body.company_id,'scenario_id':result['scenario_id'] if kind=='create' else body.scenario_id,
+        return {'company_id':body.company_id,'scenario_id':result['scenario_id'] if kind in ('create','create_idempotent') else body.scenario_id,
                 'recipe_only':True,'result':result}
 
     @router.post('/preview')
@@ -88,5 +88,9 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
         @router.post('/create')
         def create(body:CreateScenario,response:Response,user=Depends(authenticate)):
             return run('create',body,response,user)
+
+        @router.post('/create-idempotent')
+        def create_idempotent(body:IdempotentCreateScenario,response:Response,user=Depends(authenticate)):
+            return run('create_idempotent',body,response,user)
 
     return router

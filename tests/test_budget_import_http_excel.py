@@ -151,7 +151,7 @@ class Conn:
         if 'FROM pg_roles WHERE rolname=session_user' in q:return Cursor([(a.DB,B.login,B.login,True,True,True)])
         if 'pg_has_role(session_user,oid' in q:return Cursor([(a.GROUP,)])
         if 'FROM pg_database WHERE datname=current_database()' in q:return Cursor([(True,)])
-        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)'):
+        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)'):
             if self.err:raise self.err
             return Cursor([(self.out,)])
         raise AssertionError('Unexpected query')
@@ -224,9 +224,10 @@ def creation_client(result=None,enabled=True):
         assert user=='trusted-user'
         return CREATE_BINDING if c==1 else None
     def service(binding,kind,body):
-        assert binding==CREATE_BINDING and kind=='create' and body.scenario_id is None
+        assert binding==CREATE_BINDING and kind in ('create','create_idempotent') and body.scenario_id is None
         seen.append(body.model_dump())
-        return deepcopy(CREATED if result is None else result)
+        default=CREATED if kind=='create' else {**CREATED,'replayed':False}
+        return deepcopy(default if result is None else result)
     app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,
         service=service,resolve_creation_binding=creation if enabled else None))
     return TestClient(app),seen
@@ -265,4 +266,48 @@ def test_create_driver(monkeypatch):
     assert args==(1,'B-2028','Budget 2028','base',date(2028,1,1),date(2028,12,31))
     con=Conn({**CREATED,'status':'validated'});driver(monkeypatch,con)
     with pytest.raises(a.RecipeFailure):a.execute(CREATE_BINDING,'create',body,env=ENV)
+    assert con.rolled_back and not con.committed
+
+CREATE_IDEMPOTENT_PATH='/api/recipe/normalized-budget/create-idempotent'
+CREATE_REQUEST={**CREATE,'request_key':KEY}
+
+def test_create_idempotent_explicit_scope():
+    c,calls=creation_client(enabled=False)
+    assert c.post(CREATE_IDEMPOTENT_PATH,json=CREATE_REQUEST,headers=HEAD).status_code==404 and not calls
+    c,calls=creation_client()
+    assert c.post(CREATE_IDEMPOTENT_PATH,json={**CREATE_REQUEST,'company_id':9},headers=HEAD).status_code==403
+    assert c.post(CREATE_IDEMPOTENT_PATH,json=CREATE_REQUEST,headers={'x-test-csrf':'synthetic'}).status_code==401
+    assert not calls
+
+@pytest.mark.parametrize('bad',[None,'','A'*32,'a'*31,'a'*33,123,True])
+def test_bad_creation_key(bad):
+    c,calls=creation_client()
+    assert c.post(CREATE_IDEMPOTENT_PATH,json={**CREATE_REQUEST,'request_key':bad},headers=HEAD).status_code==422
+    assert not calls
+
+@pytest.mark.parametrize('replayed',[True,False])
+def test_creation_receipt(replayed):
+    result={**CREATED,'replayed':replayed}
+    c,calls=creation_client(result)
+    r=c.post(CREATE_IDEMPOTENT_PATH,json=CREATE_REQUEST,headers=HEAD)
+    assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+    assert r.json()=={'company_id':1,'scenario_id':'2','recipe_only':True,'result':result}
+    assert calls==[CREATE_REQUEST]
+
+@pytest.mark.parametrize('bad',[{}, {'replayed':None},{'replayed':1},{'replayed':True,'revision':2},
+    {'replayed':False,'company_id':'3'},{'replayed':True,'scenario_id':'0'}])
+def test_invalid_creation_receipt(bad):
+    c,calls=creation_client({**CREATED,**bad})
+    assert c.post(CREATE_IDEMPOTENT_PATH,json=CREATE_REQUEST,headers=HEAD).status_code==503 and len(calls)==1
+
+def test_idempotent_create_driver(monkeypatch):
+    result={**CREATED,'replayed':True}
+    con=Conn(result);driver(monkeypatch,con)
+    body=a.IdempotentCreateScenario(**CREATE_REQUEST)
+    assert a.execute(CREATE_BINDING,'create_idempotent',body,env=ENV)==result and con.committed
+    q,args=con.queries[-1]
+    assert q.endswith('create_idempotent(%s,%s,%s,%s,%s,%s,%s)')
+    assert args==(1,'B-2028','Budget 2028','base',date(2028,1,1),date(2028,12,31),KEY)
+    con=Conn({**result,'replayed':1});driver(monkeypatch,con)
+    with pytest.raises(a.RecipeFailure):a.execute(CREATE_BINDING,'create_idempotent',body,env=ENV)
     assert con.rolled_back and not con.committed

@@ -3,7 +3,7 @@ import os
 from datetime import date
 from ..application.recipe_contract import (
     DB, GROUP, RecipeFailure, require, check_binding, check_environment,
-    MonthlyComparison, AppendDraft, IdempotentAppend, CreateScenario, check_result,
+    MonthlyComparison, AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, check_result,
 )
 
 def sql_status(code):
@@ -42,6 +42,10 @@ def execute(binding, kind, body, *, env=None):
         require(isinstance(body,CreateScenario))
         queries[kind]=('SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)',
                        (body.company_id,body.code,body.label,body.scenario_type,date.fromisoformat(body.start_date),date.fromisoformat(body.end_date)))
+    if kind=='create_idempotent':
+        require(isinstance(body,IdempotentCreateScenario))
+        queries[kind]=('SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)',
+                       (body.company_id,body.code,body.label,body.scenario_type,date.fromisoformat(body.start_date),date.fromisoformat(body.end_date),body.request_key))
     require(kind in queries)
     try:
         with psycopg.connect(host='127.0.0.1',hostaddr='127.0.0.1',port=binding.port,dbname=DB,

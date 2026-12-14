@@ -123,6 +123,9 @@ class CreateScenario(BaseModel):
             raise ValueError('One to twelve complete calendar months required')
         return self
 
+class IdempotentCreateScenario(CreateScenario):
+    request_key: Annotated[str, Field(strict=True,min_length=32,max_length=32,pattern=r'^[0-9a-f]{32}$')]
+
 @dataclass(frozen=True)
 class Binding:
     """Trusted server-side binding, never created from request credentials."""
@@ -267,6 +270,10 @@ def check_comparison(body, result):
 
 
 def check_result(kind, body, result):
+    if kind=='create_idempotent':
+        require(isinstance(body,IdempotentCreateScenario) and isinstance(result,dict) and type(result.get('replayed')) is bool)
+        check_result('create',body,{k:v for k,v in result.items() if k!='replayed'})
+        return result
     if kind=='create':
         require(isinstance(body,CreateScenario) and isinstance(result,dict) and set(result)=={
             'company_id','scenario_id','code','label','scenario_type','start_date','end_date',

@@ -480,6 +480,7 @@ def draft_import_service():
         other_co,other_org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(other_sc,)).fetchone()
         admin.execute("INSERT INTO accounting.account(company_id,code,name,account_class,nature) VALUES (%s,'6111999999','Other company only','6','expense')",(other_co,))
         analyst=actor(admin,org,co,('analyst',))
+        another_analyst=actor(admin,org,co,('analyst',))
         reviewer=actor(admin,org,co,('reviewer',))
         director=actor(admin,org,co,('director',))
         outsider=actor(admin,other_org,other_co,('analyst',))
@@ -519,7 +520,7 @@ def draft_import_service():
     from fastapi.testclient import TestClient
     from openpyxl import Workbook
     from backend import normalized_budget_api_recipe as api, budget_excel_recipe as excel
-    named={'analyst':analyst,'reviewer':reviewer,'director':director}
+    named={'analyst':analyst,'another_analyst':another_analyst,'reviewer':reviewer,'director':director}
     token_by_name={name:secrets.token_hex(16) for name in named}
     name_by_token={token:name for name,token in token_by_name.items()}
     def auth(x_recipe_auth:str=Header(default='')):
@@ -540,8 +541,9 @@ def draft_import_service():
     creation={'company_id':co,'code':'F','label':'Forecast','scenario_type':'base',
               'start_date':'2028-10-01','end_date':'2028-12-31'}
     def create(name,payload,expected=200):
+        endpoint='create-idempotent' if 'request_key' in payload else 'create'
         with TestClient(app) as client:
-            response=client.post('/api/recipe/normalized-budget/create',json=payload,
+            response=client.post('/api/recipe/normalized-budget/'+endpoint,json=payload,
                         headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
             assert response.status_code==expected,(expected,response.status_code)
             if expected==200:
@@ -561,7 +563,27 @@ def draft_import_service():
                          (other_co,'F','Forecast','base',date(2028,1,1),date(2028,2,29)),'23514')
         expect_rejection(conn,'SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)',
                          (co,'F','Forecast','base',date(2028,10,1),date(2028,12,31)),'42501')
-    created=create('analyst',creation);forecast=int(created['scenario_id'])
+    # Keep the older route compatible; its result must not carry a receipt flag.
+    legacy=create('analyst',{**creation,'code':'LEGACY'})
+    assert legacy['line_count']==0 and 'replayed' not in legacy
+    creation_key=secrets.token_hex(16)
+    request={**creation,'request_key':creation_key}
+    before=snap()
+    create('analyst',{**request,'end_date':'2029-01-31'},422)
+    create('reviewer',request,403)
+    assert snap()==before
+    created=create('analyst',request);forecast=int(created['scenario_id'])
+    assert created['replayed'] is False
+    before=snap()
+    assert create('analyst',request)=={**created,'replayed':True}
+    create('analyst',{**request,'label':'Other label'},409)
+    create('another_analyst',request,403)
+    create('analyst',{**request,'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.creation_receipt',None,'42501')
+    with connect() as admin:
+        assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.creation_receipt WHERE company_id=%s',(co,))==1
     assert created['revision']==1 and created['status']=='draft' and created['line_count']==0
     assert created['version']==version(forecast)
     with session(analyst) as conn:
@@ -631,8 +653,31 @@ def draft_import_service():
     batch(analyst,sc,p['version'],all_rows[:1],'PBA01')
     assert snap()==before
     frows=rows(range(10,13),'forecast')
-    donef=http_batch('analyst',forecast,version(forecast),frows)
+    # Two real sessions, same batch key: the second transaction waits for the
+    # company guard and then returns the first receipt, not another insert.
+    fv=version(forecast);fk=secrets.token_hex(16)
+    query='SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)'
+    args=(co,forecast,fv,Jsonb(frows),fk)
+    with connect(autocommit=True) as observer, session(analyst) as first, session(analyst) as second:
+        first.execute("SET LOCAL statement_timeout='60s'")
+        second.execute("SET LOCAL statement_timeout='60s'")
+        donef=scalar(first,query,args)
+        assert donef['replayed'] is False
+        def retry():
+            value=scalar(second,query,args);second.commit();return value
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future=pool.submit(retry)
+            try:
+                wait_for_block(observer,second.info.backend_pid,first.info.backend_pid,future)
+                first.commit()
+            finally:
+                first.rollback()
+            assert future.result(timeout=22)=={**donef,'replayed':True}
     pf=preview(analyst,forecast)
+    # Creation replay remains historical after later imports.
+    before=snap()
+    assert create('analyst',request)=={**created,'replayed':True}
+    assert snap()==before
     assert donef['inserted_count']==donef['line_count']==pf['line_count']==132
     assert sum(Decimal(x['amount']) for x in pf['dossier']['lines'])==sum(Decimal(x['amount']) for x in frows)
     decision(analyst,sc,'submit',p)
@@ -645,11 +690,17 @@ def draft_import_service():
     with session(analyst) as conn:
         expect_rejection(conn,'SELECT * FROM budget_v5_recipe.import_receipt',None,'42501')
     with connect() as admin:
-        assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.import_receipt WHERE company_id=%s',(co,))==1
+        assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.import_receipt WHERE company_id=%s',(co,))==2
     with connect() as admin:
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE company_id=%s AND source_type='import' AND created_by=%s AND deleted_at IS NULL",(co,analyst[2]))==660
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE (company_id,scenario_id)=(%s,%s) AND validation_status='draft' AND deleted_at IS NULL",(co,forecast))==132
-    print('PASS Excel/FastAPI/PostgreSQL budget import: 528 budget + 132 forecast, exact decimals, scoped codes, duplicate rollback and approved lock',flush=True)
+    before=snap()
+    with connect() as admin:
+        admin.execute("DELETE FROM core.company_access WHERE company_id=%s AND user_id=%s AND role_code='analyst'",(co,analyst[2]))
+    create('analyst',request,403)
+    http_batch('analyst',sc,ver,all_rows,403,request_key=key)
+    assert snap()==before
+    print('PASS Excel/FastAPI/PostgreSQL: creation receipts, 528 budget + 132 forecast, concurrent replay and revocation',flush=True)
 
 
 
