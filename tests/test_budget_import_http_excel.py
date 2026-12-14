@@ -151,7 +151,7 @@ class Conn:
         if 'FROM pg_roles WHERE rolname=session_user' in q:return Cursor([(a.DB,B.login,B.login,True,True,True)])
         if 'pg_has_role(session_user,oid' in q:return Cursor([(a.GROUP,)])
         if 'FROM pg_database WHERE datname=current_database()' in q:return Cursor([(True,)])
-        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)'):
+        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.adjust_draft(%s,%s,%s,%s,%s,%s)'):
             if self.err:raise self.err
             return Cursor([(self.out,)])
         raise AssertionError('Unexpected query')
@@ -373,4 +373,73 @@ def test_revision_driver(monkeypatch):
     assert args==(1,2,10,1,H,'Budget revised',KEY)
     con=Conn({**REVISED,'revision':3});driver(monkeypatch,con)
     with pytest.raises(a.RecipeFailure):a.execute(B,'revise',body,env=ENV)
+    assert con.rolled_back and not con.committed
+
+ADJUST_PATH='/api/recipe/normalized-budget/adjust'
+ADJUST={**S,'fingerprint':H,'rows':[{'line_id':'123','amount':'125.50','reason':'Revised estimate'}],'request_key':KEY}
+ADJUSTED={'version':11,'updated_count':1,'line_count':528,'fingerprint':'d'*64,'status':'draft',
+          'production_authorized':False,'replayed':False}
+
+def adjustment_client(result=None):
+    seen=[]
+    def auth(x_test_user:str=Header(default='')):
+        if x_test_user!='synthetic':raise HTTPException(401,'Authentication required')
+        return 'trusted-user'
+    def guard(x_test_csrf:str=Header(default='')):
+        if x_test_csrf!='synthetic':raise HTTPException(403,'Request forbidden')
+    def resolve(user,c,s):
+        assert user=='trusted-user'
+        return B if (c,s)==(1,2) else None
+    def service(binding,kind,body):
+        assert binding==B and kind=='adjust'
+        seen.append(body.model_dump())
+        return deepcopy(ADJUSTED if result is None else result)
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service))
+    return TestClient(app),seen
+
+@pytest.mark.parametrize('replayed',[True,False])
+def test_adjustment_contract(replayed):
+    result={**ADJUSTED,'replayed':replayed}
+    c,calls=adjustment_client(result)
+    r=c.post(ADJUST_PATH,json=ADJUST,headers=HEAD)
+    assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+    assert r.json()=={'company_id':1,'scenario_id':2,'recipe_only':True,'result':result}
+    assert calls==[ADJUST]
+
+def test_adjustment_scope():
+    c,calls=adjustment_client()
+    for body,headers,code in [(ADJUST,{},403),(ADJUST,{'x-test-csrf':'synthetic'},401),
+            ({**ADJUST,'company_id':9},HEAD,403),({**ADJUST,'scenario_id':9},HEAD,403)]:
+        assert c.post(ADJUST_PATH,json=body,headers=headers).status_code==code
+    assert not calls
+
+@pytest.mark.parametrize('bad',[{'line_id':123},{'line_id':'0'},{'line_id':'0123'},{'line_id':'9'*19},
+    {'amount':125.5},{'amount':'-0.00'},{'amount':'1.234'},{'amount':'1e2'},{'amount':None},
+    {'reason':None},{'reason':' '},{'reason':' leading'},{'reason':'x'*8001},{'account_code':'6111000000'}])
+def test_bad_adjustment_line(bad):
+    c,calls=adjustment_client()
+    body={**ADJUST,'rows':[{**ADJUST['rows'][0],**bad}]}
+    assert c.post(ADJUST_PATH,json=body,headers=HEAD).status_code==422 and not calls
+
+@pytest.mark.parametrize('bad',[{'rows':[]},{'rows':ADJUST['rows']*2},{'version':0},
+    {'fingerprint':'bad'},{'request_key':None},{'request_key':'A'*32},{'status':'draft'}])
+def test_bad_adjustment_request(bad):
+    c,calls=adjustment_client()
+    assert c.post(ADJUST_PATH,json={**ADJUST,**bad},headers=HEAD).status_code==422 and not calls
+
+@pytest.mark.parametrize('bad',[{'version':10},{'updated_count':2},{'updated_count':True},{'line_count':0},
+    {'line_count':2001},{'fingerprint':H},{'status':'validated'},{'production_authorized':True},{'replayed':1}])
+def test_bad_adjustment_readback(bad):
+    c,calls=adjustment_client({**ADJUSTED,**bad})
+    assert c.post(ADJUST_PATH,json=ADJUST,headers=HEAD).status_code==503 and len(calls)==1
+
+def test_adjustment_driver(monkeypatch):
+    con=Conn(ADJUSTED);driver(monkeypatch,con)
+    body=a.AdjustDraft(**ADJUST)
+    assert a.execute(B,'adjust',body,env=ENV)==ADJUSTED and con.committed
+    q,args=con.queries[-1]
+    assert q=='SELECT budget_v5_recipe.adjust_draft(%s,%s,%s,%s,%s,%s)'
+    assert args[:4]==(1,2,10,H) and args[4].obj==ADJUST['rows'] and args[5]==KEY
+    con=Conn({**ADJUSTED,'fingerprint':H});driver(monkeypatch,con)
+    with pytest.raises(a.RecipeFailure):a.execute(B,'adjust',body,env=ENV)
     assert con.rolled_back and not con.committed

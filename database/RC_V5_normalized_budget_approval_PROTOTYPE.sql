@@ -626,3 +626,97 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION budget_v5_recipe.revise(bigint,bigint,integer,integer,text,text,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.revise(bigint,bigint,integer,integer,text,text,text) TO diavifin_v5_budget_recipe_operator;
+
+-- Disposable recipe: update existing draft amounts only, atomically.
+CREATE TABLE budget_v5_recipe.adjustment_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ changes jsonb NOT NULL CHECK(jsonb_typeof(changes)='array'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,request_key),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id)
+);
+REVOKE ALL ON budget_v5_recipe.adjustment_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.adjust_draft(p_company bigint,p_scenario bigint,p_version integer,
+ p_fingerprint text,p_rows jsonb,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; req text; s planning.scenario%ROWTYPE; latest text;
+ previous budget_v5_recipe.adjustment_receipt%ROWTYPE; before_material jsonb; after_material jsonb;
+ v jsonb; rid bigint; seen bigint[]:=ARRAY[]::bigint[]; b planning.budget_line%ROWTYPE;
+ after_row planning.budget_line%ROWTYPE; new_amount numeric; n integer;
+ evidence jsonb:='[]'::jsonb; out_json jsonb;
+BEGIN
+ IF p_version IS NULL OR p_version<1
+ OR p_fingerprint IS NULL OR length(p_fingerprint)<>64 OR p_fingerprint !~ '^[0-9a-f]{64}$'
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'Invalid adjustment request' USING ERRCODE='22023'; END IF;
+ n:=jsonb_array_length(p_rows);
+ IF n NOT BETWEEN 1 AND 1200 THEN RAISE EXCEPTION 'Invalid adjustment size' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ SELECT * INTO s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario)
+ AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ req:=budget_v5_recipe.fingerprint(jsonb_build_object('version',p_version,'fingerprint',p_fingerprint,'rows',p_rows));
+ SELECT * INTO previous FROM budget_v5_recipe.adjustment_receipt
+ WHERE (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Adjustment receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>req THEN RAISE EXCEPTION 'Adjustment key already used' USING ERRCODE='PBA01'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+ SELECT state INTO latest FROM budget_v5_recipe.cycle
+ WHERE (company_id,scenario_id)=(p_company,p_scenario) ORDER BY cycle_no DESC LIMIT 1 FOR SHARE;
+ IF s.validation_status<>'draft' OR s.row_version<>p_version OR (latest IS NOT NULL AND latest<>'returned')
+ THEN RAISE EXCEPTION 'Draft locked or stale' USING ERRCODE='PBA01'; END IF;
+ before_material:=budget_v5_recipe.material(p_company,p_scenario);
+ IF budget_v5_recipe.fingerprint(before_material)<>p_fingerprint
+ THEN RAISE EXCEPTION 'Draft fingerprint changed' USING ERRCODE='PBA01'; END IF;
+ PERFORM set_config('app.user_id',who::text,true);
+ FOR v IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
+  IF jsonb_typeof(v) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid adjustment row' USING ERRCODE='22023'; END IF;
+  IF NOT (v ?& ARRAY['line_id','amount','reason'])
+   OR (v-ARRAY['line_id','amount','reason'])<>'{}'::jsonb
+   OR jsonb_typeof(v->'line_id') IS DISTINCT FROM 'string' OR (v->>'line_id') !~ '^[1-9][0-9]{0,17}$'
+   OR jsonb_typeof(v->'amount') IS DISTINCT FROM 'string' OR (v->>'amount') !~ '^-?(0|[1-9][0-9]{0,15})[.][0-9]{2}$'
+   OR v->>'amount'='-0.00' OR jsonb_typeof(v->'reason') IS DISTINCT FROM 'string'
+   OR length(v->>'reason') NOT BETWEEN 1 AND 8000 OR (v->>'reason') ~ '^[[:space:]]|[[:space:]]$'
+  THEN RAISE EXCEPTION 'Invalid adjustment row format' USING ERRCODE='22023'; END IF;
+  rid:=(v->>'line_id')::bigint;
+  IF rid=ANY(seen) THEN RAISE EXCEPTION 'Duplicate adjustment line' USING ERRCODE='22023'; END IF;
+  seen:=array_append(seen,rid);
+  SELECT * INTO b FROM planning.budget_line WHERE (company_id,scenario_id,id)=(p_company,p_scenario,rid)
+   AND deleted_at IS NULL AND validation_status='draft' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Draft line unavailable' USING ERRCODE='23514'; END IF;
+  new_amount:=(v->>'amount')::numeric;
+  IF b.amount=new_amount THEN RAISE EXCEPTION 'No amount change' USING ERRCODE='23514'; END IF;
+  UPDATE planning.budget_line SET amount=new_amount,updated_by=who
+   WHERE (company_id,scenario_id,id)=(p_company,p_scenario,rid) RETURNING * INTO after_row;
+  IF after_row.amount IS DISTINCT FROM new_amount OR after_row.updated_by IS DISTINCT FROM who
+   OR (to_jsonb(after_row)-ARRAY['amount','row_version','updated_at','updated_by'])
+      IS DISTINCT FROM (to_jsonb(b)-ARRAY['amount','row_version','updated_at','updated_by'])
+  THEN RAISE EXCEPTION 'Adjustment readback mismatch' USING ERRCODE='23514'; END IF;
+  evidence:=evidence||jsonb_build_array(jsonb_build_object('line_id',rid::text,
+    'old_amount',round(b.amount,2)::text,'new_amount',round(after_row.amount,2)::text,'reason',v->>'reason'));
+ END LOOP;
+ after_material:=budget_v5_recipe.material(p_company,p_scenario);
+ SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario);
+ IF jsonb_array_length(after_material->'lines')<>jsonb_array_length(before_material->'lines')
+ OR s.row_version<=p_version OR s.validation_status<>'draft'
+ OR budget_v5_recipe.fingerprint(after_material)=p_fingerprint
+ THEN RAISE EXCEPTION 'Adjustment coverage mismatch' USING ERRCODE='23514'; END IF;
+ out_json:=jsonb_build_object('version',s.row_version,'updated_count',n,
+ 'line_count',jsonb_array_length(after_material->'lines'),
+ 'fingerprint',budget_v5_recipe.fingerprint(after_material),'status','draft','production_authorized',false);
+ INSERT INTO budget_v5_recipe.adjustment_receipt(company_id,scenario_id,request_key,actor_id,request_fingerprint,changes,result)
+ VALUES(p_company,p_scenario,p_key,who,req,evidence,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.adjust_draft(bigint,bigint,integer,text,jsonb,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.adjust_draft(bigint,bigint,integer,text,jsonb,text) TO diavifin_v5_budget_recipe_operator;

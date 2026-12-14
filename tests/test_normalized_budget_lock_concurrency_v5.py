@@ -743,11 +743,61 @@ def draft_import_service():
         expect_rejection(conn,'SELECT * FROM budget_v5_recipe.revision_receipt',None,'42501')
     with connect() as admin:
         assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.revision_receipt WHERE company_id=%s',(co,))==1
-    # New approval cycle does not alter the original approval.
+    # Adjust the independent draft, never the approved original.
+    first,second=new['dossier']['lines'][:2]
+    items=[{'line_id':first['line_id'],'amount':'125.50' if first['amount']!='125.50' else '126.50','reason':'Revised estimate'},
+           {'line_id':second['line_id'],'amount':'0.00' if second['amount']!='0.00' else '-1.25','reason':'Corrected allocation'}]
+    adjustment={'company_id':co,'scenario_id':revision_id,'version':new['version'],
+                'fingerprint':new['fingerprint'],'rows':items,'request_key':secrets.token_hex(16)}
+    def adjust(name,body,expected=200):
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/adjust',json=body,
+                       headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
+            assert response.status_code==expected,(expected,response.status_code)
+            if expected==200:return response.json()['result']
+    before=snap()
+    adjust('reviewer',adjustment,403)
+    adjust('director',adjustment,403)
+    adjust('analyst',{**adjustment,'company_id':other_co},403)
+    adjust('analyst',{**adjustment,'version':new['version']-1},409)
+    adjust('analyst',{**adjustment,'fingerprint':'0'*64},409)
+    adjust('analyst',{**adjustment,'rows':[items[0],items[0]]},422)
+    adjust('analyst',{**adjustment,'rows':[items[0],{**items[1],'line_id':ap['dossier']['lines'][0]['line_id']}]},422)
+    assert snap()==before and original()==old
+    adjusted=adjust('analyst',adjustment)
+    assert adjusted['updated_count']==2 and adjusted['line_count']==528 and adjusted['replayed'] is False
+    current=preview(analyst,revision_id)
+    assert current['fingerprint']==adjusted['fingerprint'] and current['version']==adjusted['version']
+    expected={r['line_id']:{**r} for r in new['dossier']['lines']}
+    for item in items:expected[item['line_id']]['amount']=item['amount']
+    assert {r['line_id']:r for r in current['dossier']['lines']}==expected and original()==old
+    before=snap()
+    assert adjust('analyst',adjustment)=={**adjusted,'replayed':True}
+    adjust('another_analyst',adjustment,403)
+    adjust('analyst',{**adjustment,'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.adjustment_receipt',None,'42501')
+    with connect() as admin:
+        evidence=scalar(admin,'SELECT changes FROM budget_v5_recipe.adjustment_receipt WHERE company_id=%s AND scenario_id=%s',(co,revision_id))
+        assert evidence==[{'line_id':r['line_id'],'old_amount':old_line['amount'],'new_amount':r['amount'],'reason':r['reason']}
+                          for r,old_line in zip(items,(first,second))]
+    new=current
     assert decision(analyst,revision_id,'submit',new)['cycle']==1
+    submitted=preview(analyst,revision_id)
+    before=snap()
+    adjust('analyst',{**adjustment,'version':submitted['version'],'fingerprint':submitted['fingerprint'],
+                      'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
     decision(reviewer,revision_id,'review',preview(reviewer,revision_id))
     assert decision(director,revision_id,'approve',preview(director,revision_id))['status']=='validated'
     assert original()==old
+    after=preview(analyst,revision_id)
+    before=snap()
+    assert adjust('analyst',adjustment)=={**adjusted,'replayed':True}
+    adjust('analyst',{**adjustment,'version':after['version'],'fingerprint':after['fingerprint'],
+                      'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
     before=snap()
     assert revise('analyst',revision_request)=={**rev,'replayed':True}
     assert snap()==before
@@ -755,6 +805,7 @@ def draft_import_service():
         admin.execute("DELETE FROM core.company_access WHERE company_id=%s AND user_id=%s AND role_code='analyst'",(co,analyst[2]))
     create('analyst',request,403)
     revise('analyst',revision_request,403)
+    adjust('analyst',adjustment,403)
     http_batch('analyst',sc,ver,all_rows,403,request_key=key)
     assert snap()==before
     print('PASS Excel/FastAPI/PostgreSQL: creation receipts, 528 budget + 132 forecast, concurrent replay, independent approved revision and revocation',flush=True)

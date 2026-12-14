@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
     Code, Period, Account, Amount, MonthlyComparison, ComparisonExport, DraftLine,
-    AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, Binding, RecipeFailure, require, is_int, is_hash,
+    AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, Binding, RecipeFailure, require, is_int, is_hash,
     check_binding, check_environment, check_dossier, check_comparison, check_result,
 )
 from ..infrastructure.postgres_recipe import execute, sql_status
@@ -83,6 +83,10 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
     @router.post('/append-idempotent')
     def append_idempotent(body:IdempotentAppend,response:Response,user=Depends(authenticate)):
         return run('append_idempotent',body,response,user)
+
+    @router.post('/adjust')
+    def adjust(body:AdjustDraft,response:Response,user=Depends(authenticate)):
+        return run('adjust',body,response,user)
 
     @router.post('/revise')
     def revise(body:ReviseScenario,response:Response,user=Depends(authenticate)):

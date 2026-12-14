@@ -140,6 +140,39 @@ class ReviseScenario(Selection):
             raise ValueError('Explicit scenario label required')
         return value
 
+class DraftAdjustmentLine(BaseModel):
+    model_config=ConfigDict(extra='forbid',strict=True)
+    line_id: Annotated[str, Field(strict=True,pattern=r'^[1-9][0-9]{0,17}$')]
+    amount: Amount
+    reason: Annotated[str, Field(strict=True,min_length=1,max_length=8000)]
+
+    @field_validator('amount')
+    @classmethod
+    def no_negative_zero(cls,value):
+        if value=='-0.00':
+            raise ValueError('Use 0.00 for zero')
+        return value
+
+    @field_validator('reason')
+    @classmethod
+    def explicit_reason(cls,value):
+        if not value.strip() or value!=value.strip() or '\x00' in value:
+            raise ValueError('Explicit adjustment reason required')
+        return value
+
+class AdjustDraft(Selection):
+    version: Version
+    fingerprint: Hash
+    rows: Annotated[list[DraftAdjustmentLine], Field(min_length=1,max_length=1200)]
+    request_key: Annotated[str, Field(strict=True,min_length=32,max_length=32,pattern=r'^[0-9a-f]{32}$')]
+
+    @field_validator('rows')
+    @classmethod
+    def unique_lines(cls,rows):
+        if len({r.line_id for r in rows})!=len(rows):
+            raise ValueError('Duplicate adjustment line')
+        return rows
+
 @dataclass(frozen=True)
 class Binding:
     """Trusted server-side binding, never created from request credentials."""
@@ -284,6 +317,16 @@ def check_comparison(body, result):
 
 
 def check_result(kind, body, result):
+    if kind=='adjust':
+        require(isinstance(body,AdjustDraft) and isinstance(result,dict) and set(result)=={
+            'version','updated_count','line_count','fingerprint','status','production_authorized','replayed'})
+        require(is_int(result['version']) and result['version']>body.version
+            and is_int(result['updated_count'],1200) and result['updated_count']==len(body.rows)
+            and is_int(result['line_count'],2000) and result['line_count']>=result['updated_count']
+            and is_hash(result['fingerprint']) and result['fingerprint']!=body.fingerprint
+            and result['status']=='draft' and result['production_authorized'] is False
+            and type(result['replayed']) is bool)
+        return result
     if kind=='revise':
         require(isinstance(body,ReviseScenario) and isinstance(result,dict) and set(result)=={
             'company_id','source_scenario_id','scenario_id','source_revision','revision','source_cycle',
