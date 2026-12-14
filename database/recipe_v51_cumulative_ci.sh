@@ -45,6 +45,33 @@ after_catalogue="$("${q[@]}" -Atc "$fingerprint_sql")"
 "${q[@]}" < "$root/02-catalogue-v51-synthetic.sql" > "$root/catalogue-replay.log" 2>&1 || { tail -n 25 "$root/catalogue-replay.log"; exit 1; }
 [[ "$("${q[@]}" -Atc "$fingerprint_sql")" = "$after_catalogue" ]]
 "${q[@]}" --csv < integrations/neutral/v5_rc022_forms/00_DIAGNOSTIC_FORMULAIRES.sql > "$root/form-catalogue.csv"
+"${q[@]}" --csv > "$root/locked-form-permissions.csv" <<'SQL'
+WITH targets AS (
+ SELECT d.code,c.oid,c.relowner,c.relacl
+ FROM configuration.form_definition d JOIN pg_namespace n ON n.nspname=d.target_schema
+ JOIN pg_class c ON c.relnamespace=n.oid AND c.relname=d.target_table
+ WHERE NOT d.enabled
+), roles AS (
+ SELECT oid FROM pg_roles WHERE rolname LIKE 'diavifin%' OR rolname LIKE 'rc072_%'
+), direct_rights AS (
+ SELECT r.oid,t.oid AS target_oid FROM roles r CROSS JOIN targets t
+ WHERE has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+ OR has_any_column_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+), public_rights AS (
+ SELECT t.oid FROM targets t CROSS JOIN LATERAL aclexplode(coalesce(t.relacl,acldefault('r',t.relowner))) a WHERE a.grantee=0
+ UNION
+ SELECT t.oid FROM targets t JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum>0 AND NOT a.attisdropped
+ CROSS JOIN LATERAL aclexplode(a.attacl) acl WHERE acl.grantee=0
+)
+SELECT (SELECT count(*) FROM targets) AS locked_forms,
+ (SELECT count(*) FROM configuration.form_field f JOIN targets t ON t.code=f.form_code) AS locked_fields,
+ (SELECT count(*) FROM configuration.form_field f JOIN targets t ON t.code=f.form_code WHERE NOT f.read_only) AS writable_fields,
+ (SELECT count(*) FROM roles) AS checked_roles,
+ (SELECT count(*) FROM roles CROSS JOIN targets) AS combinations,
+ (SELECT count(*) FROM direct_rights) AS direct_grants,
+ (SELECT count(*) FROM public_rights) AS public_grants,
+ (SELECT string_agg(code,',' ORDER BY code) FROM targets) AS locked_codes;
+SQL
 python - <<'PY'
 import csv, hashlib, json, os
 from pathlib import Path
@@ -85,6 +112,18 @@ assert len(catalogue) == len({(row['form_code'],row['field_key']) for row in cat
 assert len({row['form_code'] for row in catalogue}) == 115
 assert len({(row['sql_form'],row['sql_field']) for row in catalogue}) == 1645
 assert all(all(row[k] == 'ok' for k in ('definition_state','field_state','column_state','primary_link_state')) and row['extra_fields'] == row['extra_forms'] == '0' for row in catalogue)
+with (root/'locked-form-permissions.csv').open(newline='', encoding='utf-8') as f:
+    locked = list(csv.DictReader(f))
+assert len(locked) == 1
+locks = locked[0]
+expected_locked = {'core.collaborator_directory','core.company_group','core.sector_directory',
+                   'reporting.dashboard_template','reporting.group_elimination','reporting.group_package',
+                   'workflow.mission','workflow.work_log'}
+assert set(locks['locked_codes'].split(',')) == expected_locked
+assert all(locks[k] == v for k,v in {'locked_forms':'8','locked_fields':'49','writable_fields':'0',
+                                      'direct_grants':'0','public_grants':'0'}.items())
+assert int(locks['checked_roles']) >= 20
+assert int(locks['combinations']) == 8*int(locks['checked_roles'])
 proof = {'commit':manifest['commit'], 'sql_sha256':manifest['sql_sha256'],
          'scope':'isolated_postgresql16_cumulative_recipe','counts':{**counts,'schemas':20},
          'missing_opt_in_refused':True,'nonempty_reinstall_refused':True,
@@ -93,6 +132,9 @@ proof = {'commit':manifest['commit'], 'sql_sha256':manifest['sql_sha256'],
          'catalogue_forms':115,'catalogue_fields':1645,'catalogue_enabled_forms':107,
          'catalogue_rollback_verified':True,'catalogue_replay_idempotent':True,
          'catalogue_diagnostic_verified':True,
+         'locked_form_direct_acl_verified':True,'locked_forms':8,'locked_readonly_fields':49,
+         'checked_technical_roles':int(locks['checked_roles']),
+         'locked_form_role_combinations':int(locks['combinations']),
          'metadata_sql_sha256':hashlib.sha256((root/'02-catalogue-v51-synthetic.sql').read_bytes()).hexdigest(),
          'physical_postgresql_verified':True,'production_authorized':False}
 with (root/'physical-proof.json').open('x',encoding='utf-8') as f:

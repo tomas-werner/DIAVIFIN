@@ -26,6 +26,8 @@ def run():
         check('115 standard forms',s['standard_forms']==115 and len(forms)==115)
         check('1645 reference fields',s['standard_reference_fields']==1645)
         check('8 missing definitions and 52 fields',s['normalized_metadata_missing_forms']==8 and s['normalized_metadata_missing_fields']==52)
+        locked={'local.group','local.sector','local.collaborator','workflow.mission','workflow.work_log','reporting.dashboard_template','local.group_package','local.group_elimination'}
+        check('eight historical forms retain no generic draft rights', {f['code'] for f in forms.values() if f['sql_metadata_missing']}==locked and all(not forms[k]['pilot_can_create'] and not forms[k]['pilot_can_edit'] for k in locked))
         check('6 pilot draft forms',s['grid_create_forms']==6 and s['grid_edit_forms']==6)
         check('42 specialized links',s['specialized_navigation_forms']==42)
         check('no production or normalized access',not d['production_authorized'] and not d['v5_normalized_runtime_connected'] and not d['physical_postgresql_verified'])
