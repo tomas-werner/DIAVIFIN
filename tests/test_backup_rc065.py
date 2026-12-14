@@ -41,7 +41,28 @@ class BackupTests(unittest.TestCase):
                     before=backup_job.digest(db);r=backup_job.create(db,repo,scratch);archive=repo/r['run_id']/'snapshot.dfb'
                     f=freeze.frozen_check(db,repo,scratch,r['run_id'],24)
                     self.assertEqual(f['status'],'matched_offline_copy');self.assertEqual(f['tables_checked'],18);self.assertFalse(f['production_authorized']);self.assertEqual(backup_job.digest(db),before)
-                    self.assertEqual(freeze.frozen_check(db,repo,scratch,r['run_id'],1e-12)['status'],'blocked')
+                    self.assertEqual(f['source_sha256'],before)
+                    self.assertIsNone(f['migration_preflight'])
+                    preflight=freeze.frozen_check(db,repo,scratch,r['run_id'],24,include_migration=True)
+                    m=preflight['migration_preflight']
+                    self.assertEqual(preflight['status'],'matched_offline_copy')
+                    self.assertEqual(m['source_sha256'],before)
+                    self.assertEqual(preflight['archive_sha256'],r['sha256'])
+                    self.assertEqual(m['workspaces'],1)
+                    self.assertTrue(m['all_original_rows_retained'])
+                    self.assertTrue(m['special_rows_are_subset_of_base_preserved'])
+                    self.assertEqual(m['normalized_rows_written'],0)
+                    self.assertFalse(m['postgresql_executed']);self.assertFalse(m['production_authorized'])
+                    self.assertNotIn('Synthetic workspace',json.dumps(m));self.assertNotIn(docid,json.dumps(m))
+                    self.assertEqual(backup_job.digest(db),before)
+                    from tools import v5_rc063_special as special
+                    with patch.object(special,'prepare',return_value={'source_sha256':'0'*64}):
+                        with self.assertRaises(ValueError):
+                            freeze.frozen_check(db,repo,scratch,r['run_id'],24,include_migration=True)
+                    with patch.object(freeze,'compare_migration_plans') as planner:
+                        stale=freeze.frozen_check(db,repo,scratch,r['run_id'],1e-12,include_migration=True)
+                        self.assertEqual(stale['status'],'blocked');self.assertIsNone(stale['migration_preflight'])
+                        planner.assert_not_called()
                     fake=MemoryRemote();a=remote.publish(archive,scratch,fake);self.assertGreater(a['parts'],1);self.assertTrue(a['pilot_restore_verified']);self.assertFalse(a['production_authorized']);self.assertNotIn(document,b''.join(fake.assets.values()))
                     again=remote.publish(archive,scratch,fake);self.assertEqual(again['archive_sha256'],a['archive_sha256']);self.assertEqual(fake.new,a['parts']+2)
                     dest=out/'recovered.dfb';b=remote.recover(a['recovery_id'],dest,scratch,fake);self.assertEqual(b['archive_sha256'],a['archive_sha256']);self.assertEqual(dest.read_bytes(),archive.read_bytes())
@@ -82,7 +103,10 @@ class BackupTests(unittest.TestCase):
                     self.assertEqual(backup_job.digest(db),before)
                     # Real application mutation (new workspace), not an invented delta.
                     t.post('/api/collab/admin/workspaces',headers=H,json={'label':'After freeze'}).raise_for_status();c.engine().dispose()
-                    changed=freeze.frozen_check(db,repo,scratch,r['run_id'],24);self.assertEqual(changed['status'],'blocked');self.assertTrue(changed['differences']);self.assertTrue(changed['backup_fresh'])
+                    with patch.object(freeze,'compare_migration_plans') as planner:
+                        changed=freeze.frozen_check(db,repo,scratch,r['run_id'],24,include_migration=True)
+                        self.assertEqual(changed['status'],'blocked');self.assertTrue(changed['differences']);self.assertTrue(changed['backup_fresh'])
+                        self.assertIsNone(changed['migration_preflight']);planner.assert_not_called()
                     self.assertFalse(list(scratch.iterdir()));self.assertFalse((out/'wrong.dfb').exists())
                     print(json.dumps({'pilot_tables':f['tables_checked'],'pilot_source_rows':f['source_rows'],'remote_parts_test_64KiB':a['parts'],'archive_bytes':a['bytes'],'documents_restored':proof['documents_verified'],'sessions_revoked':proof['revoked_sessions'],'changed_tables_detected':len(changed['differences'])}))
                 finally:
