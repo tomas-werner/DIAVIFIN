@@ -356,8 +356,14 @@ def check_comparison(body, result):
             if b is not None and a is not None:
                 state='comparable';require(delta==a-b)
                 require(row['assessment']==('favorable' if delta<0 else 'unfavorable' if delta>0 else 'on_budget'))
-                # SQL is authoritative for the rounded percentage; never invent one at zero.
-                require((pct is None)==(b==0))
+                # Preserve the SQL result only if its percentage agrees with the
+                # signed delta / absolute budget, rounded half away from zero.
+                # Reject discrepancies rather than replacing source values.
+                if b == 0:
+                    require(pct is None)
+                else:
+                    expected_pct = (delta / abs(b) * 100).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                    require(pct == expected_pct)
                 budget_total+=b;actual_total+=a
             else:
                 state='budget_only' if b is not None else 'actual_only'

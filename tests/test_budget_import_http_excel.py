@@ -597,6 +597,27 @@ def test_outlook_refuses_different_ledger():
     c,calls=outlook_client(report)
     assert c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).status_code==503 and len(calls)==1
 
+
+@pytest.mark.parametrize('series', ['original','revised','forecast'])
+def test_outlook_refuses_incorrect_percentage(series):
+    report=outlook_fixture()
+    selected=report['forecast'] if series=='forecast' else report['revisions'][series]
+    selected['rows'][0]['delta_pct']='999.00'
+    c,calls=outlook_client(report)
+    assert c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).status_code==503 and len(calls)==1
+
+
+def test_outlook_preserves_historical_account_labels():
+    # Approved snapshots may preserve a former name. The stable account code,
+    # grain and actual line identifiers, not a mutable label, bind the series.
+    report=outlook_fixture()
+    report['revisions']['original']['rows'][0]['account_name']='Historical label'
+    report['revisions']['revised']['rows'][0]['account_name']='Revised label'
+    report['forecast']['rows'][0]['account_name']='Current label'
+    c,calls=outlook_client(report)
+    assert c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).status_code==200 and len(calls)==1
+
+
 def test_outlook_dashboard_opt_in_and_authentication():
     base='/api/recipe/normalized-budget/outlook/'
     c,calls=outlook_client()

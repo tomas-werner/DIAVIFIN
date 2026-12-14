@@ -87,6 +87,8 @@ def test_comparison_contract():
         lambda x:x.update(company_id='2'),lambda x:x.update(actual_completeness_confirmed=True),
         lambda x:x['rows'][0].update(account_code='61110000'),lambda x:x['rows'][0].update(delta='999.00'),
         lambda x:x['rows'][0].update(actual=250.00),lambda x:x['rows'][2].update(delta_pct='0.00'),
+        lambda x:x['rows'][0].update(delta_pct='999.00'),lambda x:x['rows'][1].update(delta_pct='33.33'),
+        lambda x:x['rows'][0].update(delta_pct=None),
         lambda x:x['rows'][3].update(actual='0.00'),lambda x:x['rows'][1].update(actual_line_ids=['11']),
         lambda x:x['counts'].update(comparable=True),lambda x:x['comparable_totals'].update(actual='999.00'),
         lambda x:x['rows'].append(copy.deepcopy(x['rows'][0])),
@@ -96,6 +98,32 @@ def test_comparison_contract():
     r['rows']=[r['rows'][3]];r['counts']={'comparable':0,'budget_only':1,'actual_only':0}
     r['comparable_totals']={'budget':None,'actual':None,'delta':None}
     assert a.check_result('comparison',body,r)==r
+
+
+@pytest.mark.parametrize('budget,actual,percentage',[
+    ('200.00','270.01','35.01'),
+    ('-200.00','-270.01','-35.01'),
+    ('200.00','199.99','-0.01'),
+    ('1000.00','999.99','0.00'),
+    ('-300.00','-400.00','-33.33'),
+    ('200.00','200.00','0.00'),
+    ('0.00','30.00',None),
+    ('9999999999999999.99','10000000000000000.00','0.00'),
+])
+def test_comparison_percentage_exact_rounding(budget,actual,percentage):
+    from decimal import Decimal
+    body,report=comparison_fixture()
+    row=report['rows'][0]
+    b,act=Decimal(budget),Decimal(actual)
+    delta=act-b
+    row.update(budget=budget,actual=actual,actual_debit=f'{max(act,Decimal(0)):.2f}',
+               actual_credit=f'{max(-act,Decimal(0)):.2f}',delta=f'{delta:.2f}',
+               delta_pct=percentage,assessment='favorable' if delta<0 else 'unfavorable' if delta>0 else 'on_budget')
+    report['rows']=[row];report['counts']={'comparable':1,'budget_only':0,'actual_only':0}
+    report['comparable_totals']={'budget':budget,'actual':actual,'delta':f'{delta:.2f}'}
+    assert a.check_comparison(body,report)==report
+    row['delta_pct']='999.00' if percentage is None else f'{Decimal(percentage)+Decimal("0.01"):.2f}'
+    with pytest.raises(a.RecipeFailure):a.check_comparison(body,report)
 
 
 def test_comparison_http_contract():
@@ -123,6 +151,9 @@ def test_comparison_http_contract():
         assert c.post(route,json={**payload,'company_id':2},headers=headers).status_code==403
         for key,val in [('cycle',True),('period','2028-01-02'),('plan_type','actual')]:
             assert c.post(route,json={**payload,key:val},headers=headers).status_code==422
+        r['rows'][0]['delta_pct']='999.00'
+        assert c.post(route,json=payload,headers=headers).status_code==503
+        r['rows'][0]['delta_pct']='25.00'
         r['source_workflow_certified']=True
         assert c.post(route,json=payload,headers=headers).status_code==503
 
