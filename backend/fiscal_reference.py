@@ -4,6 +4,7 @@ prior profile or prior year, no tax determination and no posting.
 """
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from .modules.taxation.domain import fiscal_rules as _rules
 
 TaxType = Literal['TVA','IS','RAS','IR','OTHER']
 OtherTax = Literal['IS','RAS','IR','OTHER']
@@ -23,20 +24,16 @@ class FiscalRule(BaseModel):
 
     @model_validator(mode='after')
     def check_mode(self):
-        if (self.mode=='rate') != (self.rate is not None):
-            raise ValueError('Taux explicite requis en mode taux ; aucun taux en mode documentaire.')
+        _rules.check_mode(self.mode,self.rate)
         return self
 
 
 def validate_rules(rules,start,end):
     from . import accounting_reference as ar,business_cycle as b
-    seen=set()
-    for rule in rules:
-        key=(rule.tax_type,rule.code)
-        a,z=b.iso(rule.valid_from),b.iso(rule.valid_until)
-        if key in seen or not a or not z or not start<=a<=z<=end:
-            ar.fail('Regle fiscale dupliquee par impot/code ou dates hors profil.')
-        seen.add(key)
+    try:
+        return _rules.validate_rules(rules,start,end,b.iso)
+    except _rules.FiscalRuleError as exc:
+        ar.fail(str(exc),exc.status)
 
 
 def resolve(rec,cid,year,day,tax_type,code,direction=None):
@@ -54,16 +51,10 @@ def resolve(rec,cid,year,day,tax_type,code,direction=None):
     chosen=ar.effective_profile(rec,cid,year,day,day)
     if not chosen:ar.fail('Aucun profil fiscal documente pour cette date.',409)
     row,receipt=chosen;p=receipt['profile']
-    if tax_type=='TVA':
-        if direction not in ('sale','purchase'):ar.fail('Preciser achat ou vente pour la TVA.')
-        rules=[r for r in p['rules'] if r['code']==code]
-    else:
-        if direction is not None:ar.fail('Sens achat/vente reserve a la TVA.')
-        rules=[r for r in p.get('fiscal_rules',[]) if r['tax_type']==tax_type and r['code']==code]
-    if len(rules)!=1:ar.fail('Regle non documentee dans la version applicable ; aucun repli automatique.',409)
-    rule=rules[0]
-    if not rule['valid_from']<=day<=rule['valid_until'] or (tax_type=='TVA' and rule['direction'] not in (direction,'both')):
-        ar.fail('Regle hors date ou sens ; aucun repli automatique.',409)
+    try:
+        rule=_rules.select_rule(p,day,tax_type,code,direction)
+    except _rules.FiscalRuleError as exc:
+        ar.fail(str(exc),exc.status)
     return {'company_id':cid,'year_id':year,'date':day,'tax_type':tax_type,'code':code,
             'direction':direction,'profile_id':row['id'],'profile_version':receipt['version'],
             'profile_sha256':receipt['sha256'],'rule':rule,'rule_sha256':ar.digest(rule),

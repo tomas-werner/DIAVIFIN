@@ -475,11 +475,12 @@ def draft_import_service():
         for i in range(1,44):
             admin.execute("INSERT INTO accounting.account(company_id,code,name,account_class,nature) VALUES (%s,%s,%s,'6','expense')",
                           (co,str(6111000000+i),f'Synthetic account {i}'))
-        forecast=scalar(admin,"INSERT INTO planning.scenario(company_id,code,label,scenario_type,start_date,end_date) VALUES (%s,'F','Forecast','base','2028-10-01','2028-12-31') RETURNING id",(co,))
+        forecast=None  # The analyst must create this scenario using the new route.
         other_sc,_=fixture(admin,'draft-import-other')
         other_co,other_org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(other_sc,)).fetchone()
         admin.execute("INSERT INTO accounting.account(company_id,code,name,account_class,nature) VALUES (%s,'6111999999','Other company only','6','expense')",(other_co,))
         analyst=actor(admin,org,co,('analyst',))
+        another_analyst=actor(admin,org,co,('analyst',))
         reviewer=actor(admin,org,co,('reviewer',))
         director=actor(admin,org,co,('director',))
         outsider=actor(admin,other_org,other_co,('analyst',))
@@ -519,7 +520,7 @@ def draft_import_service():
     from fastapi.testclient import TestClient
     from openpyxl import Workbook
     from backend import normalized_budget_api_recipe as api, budget_excel_recipe as excel
-    named={'analyst':analyst,'reviewer':reviewer,'director':director}
+    named={'analyst':analyst,'another_analyst':another_analyst,'reviewer':reviewer,'director':director}
     token_by_name={name:secrets.token_hex(16) for name in named}
     name_by_token={token:name for name,token in token_by_name.items()}
     def auth(x_recipe_auth:str=Header(default='')):
@@ -527,11 +528,74 @@ def draft_import_service():
         return name_by_token[x_recipe_auth]
     def guard(x_recipe_csrf:str=Header(default='')):
         if x_recipe_csrf!='synthetic-only':raise HTTPException(403,'Request forbidden')
+    revision_id=None
     def resolve(name,company_id,scenario_id):
-        if company_id!=co or scenario_id not in (sc,forecast):return None
+        if company_id!=co or scenario_id not in (sc,forecast,revision_id):return None
         login,pw,_=named[name]
         return api.Binding(co,scenario_id,login,pw,int(os.environ['PGPORT']))
-    app=FastAPI();app.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve))
+    def resolve_create(name,company_id):
+        if company_id!=co:return None
+        login,pw,_=named[name]
+        return api.Binding(co,None,login,pw,int(os.environ['PGPORT']))
+    app=FastAPI();app.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,
+                                                        resolve_creation_binding=resolve_create))
+    creation={'company_id':co,'code':'F','label':'Forecast','scenario_type':'base',
+              'start_date':'2028-10-01','end_date':'2028-12-31'}
+    def create(name,payload,expected=200):
+        endpoint='create-idempotent' if 'request_key' in payload else 'create'
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/'+endpoint,json=payload,
+                        headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
+            assert response.status_code==expected,(expected,response.status_code)
+            if expected==200:
+                assert response.headers.get('Cache-Control')=='no-store'
+                return response.json()['result']
+    before=snap()
+    create('reviewer',creation,403)
+    create('director',creation,403)
+    create('analyst',{**creation,'company_id':other_co},403)
+    create('analyst',{**creation,'end_date':'2029-01-31'},422)
+    create('analyst',{**creation,'start_date':'2028-10-02'},422)
+    assert snap()==before
+    from datetime import date
+    with session(outsider) as conn:
+        # Own company but no February calendar row in this separate fixture.
+        expect_rejection(conn,'SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)',
+                         (other_co,'F','Forecast','base',date(2028,1,1),date(2028,2,29)),'23514')
+        expect_rejection(conn,'SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)',
+                         (co,'F','Forecast','base',date(2028,10,1),date(2028,12,31)),'42501')
+    # Keep the older route compatible; its result must not carry a receipt flag.
+    legacy=create('analyst',{**creation,'code':'LEGACY'})
+    assert legacy['line_count']==0 and 'replayed' not in legacy
+    creation_key=secrets.token_hex(16)
+    request={**creation,'request_key':creation_key}
+    before=snap()
+    create('analyst',{**request,'end_date':'2029-01-31'},422)
+    create('reviewer',request,403)
+    assert snap()==before
+    created=create('analyst',request);forecast=int(created['scenario_id'])
+    assert created['replayed'] is False
+    before=snap()
+    assert create('analyst',request)=={**created,'replayed':True}
+    create('analyst',{**request,'label':'Other label'},409)
+    create('another_analyst',request,403)
+    create('analyst',{**request,'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.creation_receipt',None,'42501')
+    with connect() as admin:
+        assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.creation_receipt WHERE company_id=%s',(co,))==1
+    assert created['revision']==1 and created['status']=='draft' and created['line_count']==0
+    assert created['version']==version(forecast)
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,forecast),'23514')
+    with connect() as admin:
+        assert scalar(admin,'SELECT created_by FROM planning.scenario WHERE id=%s',(forecast,))==analyst[2]
+        assert scalar(admin,'SELECT count(*) FROM planning.budget_line WHERE scenario_id=%s',(forecast,))==0
+    before=snap()
+    create('analyst',creation,409)
+    create('analyst',{**creation,'code':'B'},409)
+    assert snap()==before
     def workbook_body(sid,ver,items):
         wb=Workbook();ws=wb.active;ws.title=excel.SHEET;ws.append(excel.HEADERS)
         for item in items:ws.append([item[k] for k in excel.HEADERS])
@@ -539,10 +603,12 @@ def draft_import_service():
         body=excel.prepare(raw.getvalue(),co,sid,ver)
         assert body['rows']==items
         return body
-    def http_batch(name,sid,ver,items,expected=200):
+    def http_batch(name,sid,ver,items,expected=200,request_key=None):
         body=workbook_body(sid,ver,items)
+        endpoint='append' if request_key is None else 'append-idempotent'
+        if request_key is not None:body['request_key']=request_key
         with TestClient(app) as client:
-            r=client.post('/api/recipe/normalized-budget/append',json=body,
+            r=client.post('/api/recipe/normalized-budget/'+endpoint,json=body,
                           headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
             assert r.status_code==expected,(expected,r.status_code)
             for login,pw,_ in named.values():assert pw not in r.text and login not in r.text
@@ -551,6 +617,32 @@ def draft_import_service():
                 data=r.json();assert data['recipe_only'] is True and data['company_id']==co and data['scenario_id']==sid
                 assert data['result']['production_authorized'] is False
                 return data['result']
+
+    # Exact workbook bytes, rather than a client-supplied digest.
+    import json
+    from hashlib import sha256
+    def raw_workbook(items,operation='append',title='Synthetic workbook'):
+        wb=Workbook();wb.properties.title=title;ws=wb.active
+        headers=excel.HEADERS if operation=='append' else excel.ADJUSTMENT_HEADERS
+        ws.title=excel.SHEET if operation=='append' else excel.ADJUSTMENT_SHEET
+        ws.append(headers)
+        for item in items:ws.append([item[k] for k in headers])
+        raw=BytesIO();wb.save(raw);wb.close();return raw.getvalue()
+    def workbook_request(name,selection,raw,expected=200):
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/workbook',content=raw,
+                headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only',
+                         'content-type':'application/octet-stream','X-DIAVIFIN-Workbook':json.dumps(selection)})
+            assert response.status_code==expected,(expected,response.status_code)
+            if expected==200:
+                assert response.headers['Cache-Control']=='no-store'
+                return response.json()['result']
+    def workbook_evidence(raw,operation):
+        return {'sha256':sha256(raw).hexdigest(),'bytes':len(raw),'operation':operation,
+                'format':'xlsx','storage_verified':False}
+    def workbook_count():
+        with connect() as admin:
+            return scalar(admin,'SELECT count(*) FROM budget_v5_recipe.workbook_receipt WHERE company_id=%s',(co,))
 
     all_rows=rows(range(1,13),'budget')
     ver=version(sc)
@@ -568,7 +660,31 @@ def draft_import_service():
         assert snap()==before
     http_batch('reviewer',sc,ver,all_rows[:1],403)
     assert snap()==before
-    done=http_batch('analyst',sc,ver,all_rows)
+    key=secrets.token_hex(16)
+    http_batch('analyst',sc,ver,[all_rows[0],{**all_rows[1],'project_code':'MISSING'}],422,request_key=key)
+    assert snap()==before
+    source=raw_workbook(all_rows)
+    selection=dict(company_id=co,scenario_id=sc,version=ver,operation='append',request_key=key)
+    workbook_request('reviewer',selection,source,403)
+    workbook_request('analyst',{**selection,'company_id':other_co},source,403)
+    bad_source=raw_workbook([all_rows[0],{**all_rows[1],'project_code':'MISSING'}])
+    workbook_request('analyst',selection,bad_source,422)
+    assert snap()==before and workbook_count()==0
+    imported=workbook_request('analyst',selection,source)
+    assert imported['workbook']==workbook_evidence(source,'append')
+    done={k:v for k,v in imported.items() if k!='workbook'}
+    assert done['replayed'] is False and workbook_count()==1
+    before=snap()
+    assert workbook_request('analyst',selection,source)=={**imported,'replayed':True}
+    workbook_request('analyst',selection,raw_workbook(all_rows,title='Different source bytes'),409)
+    workbook_request('another_analyst',selection,source,403)
+    assert snap()==before and workbook_count()==1
+    before=snap()
+    assert http_batch('analyst',sc,ver,all_rows,request_key=key)=={**done,'replayed':True}
+    http_batch('analyst',sc,ver,[{**all_rows[0],'amount':'1.00'}],409,request_key=key)
+    http_batch('reviewer',sc,ver,all_rows,403,request_key=key)
+    http_batch('analyst',sc,ver,all_rows,409,request_key=secrets.token_hex(16))
+    assert snap()==before
     p=preview(analyst,sc)
     assert done['inserted_count']==done['line_count']==p['line_count']==528
     assert done['fingerprint']==p['fingerprint'] and done['version']==p['version']
@@ -578,8 +694,36 @@ def draft_import_service():
     batch(analyst,sc,p['version'],all_rows[:1],'PBA01')
     assert snap()==before
     frows=rows(range(10,13),'forecast')
-    donef=http_batch('analyst',forecast,version(forecast),frows)
+    # Two real sessions, same batch key: the second transaction waits for the
+    # company guard and then returns the first receipt, not another insert.
+    fv=version(forecast);fk=secrets.token_hex(16)
+    query='SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)'
+    args=(co,forecast,fv,Jsonb(frows),fk)
+    with connect(autocommit=True) as observer, session(analyst) as first, session(analyst) as second:
+        first.execute("SET LOCAL statement_timeout='60s'")
+        second.execute("SET LOCAL statement_timeout='60s'")
+        donef=scalar(first,query,args)
+        assert donef['replayed'] is False
+        def retry():
+            value=scalar(second,query,args);second.commit();return value
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future=pool.submit(retry)
+            try:
+                wait_for_block(observer,second.info.backend_pid,first.info.backend_pid,future)
+                first.commit()
+            finally:
+                first.rollback()
+            assert future.result(timeout=22)=={**donef,'replayed':True}
+    # A legacy JSON receipt cannot be retroactively given a workbook source.
+    before=snap()
+    workbook_request('analyst',dict(company_id=co,scenario_id=forecast,version=fv,
+        operation='append',request_key=fk),raw_workbook(frows),409)
+    assert snap()==before and workbook_count()==1
     pf=preview(analyst,forecast)
+    # Creation replay remains historical after later imports.
+    before=snap()
+    assert create('analyst',request)=={**created,'replayed':True}
+    assert snap()==before
     assert donef['inserted_count']==donef['line_count']==pf['line_count']==132
     assert sum(Decimal(x['amount']) for x in pf['dossier']['lines'])==sum(Decimal(x['amount']) for x in frows)
     decision(analyst,sc,'submit',p)
@@ -587,16 +731,156 @@ def draft_import_service():
     assert decision(director,sc,'approve',preview(director,sc))['status']=='validated'
     before=snap()
     http_batch('analyst',sc,version(sc),all_rows[:1],409)
+    assert http_batch('analyst',sc,ver,all_rows,request_key=key)=={**done,'replayed':True}
     assert snap()==before
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.import_receipt',None,'42501')
+    with connect() as admin:
+        assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.import_receipt WHERE company_id=%s',(co,))==2
     with connect() as admin:
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE company_id=%s AND source_type='import' AND created_by=%s AND deleted_at IS NULL",(co,analyst[2]))==660
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE (company_id,scenario_id)=(%s,%s) AND validation_status='draft' AND deleted_at IS NULL",(co,forecast))==132
-    print('PASS Excel/FastAPI/PostgreSQL budget import: 528 budget + 132 forecast, exact decimals, scoped codes, duplicate rollback and approved lock',flush=True)
+    # The approved original and its audit proof must be unchanged by the copy.
+    def original():
+        with connect() as admin:
+            return (scalar(admin,'SELECT to_jsonb(s) FROM planning.scenario s WHERE id=%s',(sc,)),
+                    admin.execute('SELECT to_jsonb(b) FROM planning.budget_line b WHERE scenario_id=%s ORDER BY id',(sc,)).fetchall(),
+                    admin.execute('SELECT to_jsonb(c) FROM budget_v5_recipe.cycle c WHERE scenario_id=%s ORDER BY cycle_no',(sc,)).fetchall(),
+                    admin.execute('SELECT to_jsonb(e) FROM budget_v5_recipe.event e WHERE scenario_id=%s ORDER BY cycle_no,action',(sc,)).fetchall())
+    old=original();ap=preview(analyst,sc)
+    revision_request={'company_id':co,'scenario_id':sc,'version':ap['version'],'cycle':ap['cycle'],
+                      'fingerprint':ap['submitted_fingerprint'],'label':'Budget revised','request_key':secrets.token_hex(16)}
+    def revise(name,body,expected=200):
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/revise',json=body,
+                       headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
+            assert response.status_code==expected,(expected,response.status_code)
+            if expected==200:
+                assert response.json()['scenario_id']==sc and response.headers['Cache-Control']=='no-store'
+                return response.json()['result']
+    before=snap()
+    revise('reviewer',revision_request,403)
+    revise('director',revision_request,403)
+    revise('analyst',{**revision_request,'company_id':other_co},403)
+    revise('analyst',{**revision_request,'version':ap['version']-1},409)
+    revise('analyst',{**revision_request,'fingerprint':'0'*64},409)
+    revise('analyst',{**revision_request,'scenario_id':forecast,'version':version(forecast)},409)
+    assert snap()==before and original()==old
+    rev=revise('analyst',revision_request);revision_id=int(rev['scenario_id'])
+    assert rev['replayed'] is False and rev['revision']==2 and rev['source_revision']==1 and rev['line_count']==528
+    assert revision_id not in (sc,forecast) and rev['status']=='draft' and rev['source_fingerprint']==ap['submitted_fingerprint']
+    new=preview(analyst,revision_id)
+    assert new['fingerprint']==rev['fingerprint'] and new['version']==rev['version'] and new['cycle'] is None
+    assert new['dossier']['revision']==2 and new['dossier']['code']==ap['dossier']['code']
+    def financial_lines(dossier):
+        return sorted(tuple(str(line[k]) for k in ('period','account_code','project_code','cost_center_code','plan_type','amount','justification'))
+                      for line in dossier['lines'])
+    assert financial_lines(new['dossier'])==financial_lines(ap['dossier'])
+    assert {l['line_id'] for l in new['dossier']['lines']}.isdisjoint(l['line_id'] for l in ap['dossier']['lines'])
+    assert original()==old
+    before=snap()
+    assert revise('analyst',revision_request)=={**rev,'replayed':True}
+    revise('another_analyst',revision_request,403)
+    revise('analyst',{**revision_request,'label':'Other revision'},409)
+    revise('analyst',{**revision_request,'request_key':secrets.token_hex(16)},409)
+    assert snap()==before and original()==old
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.revision_receipt',None,'42501')
+    with connect() as admin:
+        assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.revision_receipt WHERE company_id=%s',(co,))==1
+    # Adjust the independent draft, never the approved original.
+    first,second=new['dossier']['lines'][:2]
+    items=[{'line_id':first['line_id'],'amount':'125.50' if first['amount']!='125.50' else '126.50','reason':'Revised estimate'},
+           {'line_id':second['line_id'],'amount':'0.00' if second['amount']!='0.00' else '-1.25','reason':'Corrected allocation'}]
+    adjustment={'company_id':co,'scenario_id':revision_id,'version':new['version'],
+                'fingerprint':new['fingerprint'],'rows':items,'request_key':secrets.token_hex(16)}
+    def adjust(name,body,expected=200):
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/adjust',json=body,
+                       headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
+            assert response.status_code==expected,(expected,response.status_code)
+            if expected==200:return response.json()['result']
+    before=snap()
+    adjust('reviewer',adjustment,403)
+    adjust('director',adjustment,403)
+    adjust('analyst',{**adjustment,'company_id':other_co},403)
+    adjust('analyst',{**adjustment,'version':new['version']-1},409)
+    adjust('analyst',{**adjustment,'fingerprint':'0'*64},409)
+    adjust('analyst',{**adjustment,'rows':[items[0],items[0]]},422)
+    adjust('analyst',{**adjustment,'rows':[items[0],{**items[1],'line_id':ap['dossier']['lines'][0]['line_id']}]},422)
+    assert snap()==before and original()==old
+    adjust_selection={k:v for k,v in adjustment.items() if k!='rows'}
+    adjust_selection['operation']='adjust'
+    adjust_source=raw_workbook(items,'adjust')
+    bad_adjust=raw_workbook([items[0],{**items[1],'line_id':ap['dossier']['lines'][0]['line_id']}],'adjust')
+    workbook_request('analyst',adjust_selection,bad_adjust,422)
+    assert snap()==before and workbook_count()==1
+    adjusted_workbook=workbook_request('analyst',adjust_selection,adjust_source)
+    assert adjusted_workbook['workbook']==workbook_evidence(adjust_source,'adjust')
+    adjusted={k:v for k,v in adjusted_workbook.items() if k!='workbook'}
+    assert workbook_count()==2
+    before=snap()
+    assert workbook_request('analyst',adjust_selection,adjust_source)=={**adjusted_workbook,'replayed':True}
+    workbook_request('analyst',adjust_selection,raw_workbook(items,'adjust','Alternative bytes'),409)
+    assert snap()==before and workbook_count()==2
+    assert adjusted['updated_count']==2 and adjusted['line_count']==528 and adjusted['replayed'] is False
+    current=preview(analyst,revision_id)
+    assert current['fingerprint']==adjusted['fingerprint'] and current['version']==adjusted['version']
+    expected={r['line_id']:{**r} for r in new['dossier']['lines']}
+    for item in items:expected[item['line_id']]['amount']=item['amount']
+    assert {r['line_id']:r for r in current['dossier']['lines']}==expected and original()==old
+    before=snap()
+    assert adjust('analyst',adjustment)=={**adjusted,'replayed':True}
+    adjust('another_analyst',adjustment,403)
+    adjust('analyst',{**adjustment,'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.adjustment_receipt',None,'42501')
+    with connect() as admin:
+        evidence=scalar(admin,'SELECT changes FROM budget_v5_recipe.adjustment_receipt WHERE company_id=%s AND scenario_id=%s',(co,revision_id))
+        assert evidence==[{'line_id':r['line_id'],'old_amount':old_line['amount'],'new_amount':r['amount'],'reason':r['reason']}
+                          for r,old_line in zip(items,(first,second))]
+    new=current
+    assert decision(analyst,revision_id,'submit',new)['cycle']==1
+    submitted=preview(analyst,revision_id)
+    before=snap()
+    adjust('analyst',{**adjustment,'version':submitted['version'],'fingerprint':submitted['fingerprint'],
+                      'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
+    decision(reviewer,revision_id,'review',preview(reviewer,revision_id))
+    assert decision(director,revision_id,'approve',preview(director,revision_id))['status']=='validated'
+    assert original()==old
+    after=preview(analyst,revision_id)
+    before=snap()
+    assert adjust('analyst',adjustment)=={**adjusted,'replayed':True}
+    adjust('analyst',{**adjustment,'version':after['version'],'fingerprint':after['fingerprint'],
+                      'request_key':secrets.token_hex(16)},409)
+    assert snap()==before
+    before=snap()
+    assert revise('analyst',revision_request)=={**rev,'replayed':True}
+    assert snap()==before
+    with connect() as admin:
+        admin.execute("DELETE FROM core.company_access WHERE company_id=%s AND user_id=%s AND role_code='analyst'",(co,analyst[2]))
+    create('analyst',request,403)
+    revise('analyst',revision_request,403)
+    adjust('analyst',adjustment,403)
+    http_batch('analyst',sc,ver,all_rows,403,request_key=key)
+    workbook_request('analyst',selection,source,403)
+    workbook_request('analyst',adjust_selection,adjust_source,403)
+    assert snap()==before and workbook_count()==2
+    with session(another_analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.workbook_receipt',None,'42501')
+    with connect() as admin:
+        proofs=admin.execute('SELECT operation,source_sha256,source_bytes,actor_id FROM budget_v5_recipe.workbook_receipt WHERE company_id=%s ORDER BY operation',(co,)).fetchall()
+        assert proofs==[('adjust',sha256(adjust_source).hexdigest(),len(adjust_source),analyst[2]),
+                        ('append',sha256(source).hexdigest(),len(source),analyst[2])]
+    print('PASS Excel/FastAPI/PostgreSQL: creation receipts, 528 budget + 132 forecast, concurrent replay, independent approved revision and revocation',flush=True)
 
 
 
 def approved_budget_actual_service():
     """Compare an immutable approved snapshot to newly posted synthetic entries."""
+    from psycopg.types.json import Jsonb
     from fastapi import FastAPI, Header, HTTPException
     from fastapi.testclient import TestClient
     from backend import normalized_budget_api_recipe as api
@@ -816,6 +1100,66 @@ def approved_budget_actual_service():
     finally:
         book.close()
     with connect() as admin:assert budget_snapshot(admin,co)==before
+    # Create and independently approve a successor, then compare against the
+    # same ledger. Keep the previously checked original receipt immutable.
+    p=preview(analyst)
+    with session(analyst) as conn:
+        rev=scalar(conn,'SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)',
+            (co,sc,p['version'],1,approved['fingerprint'],'Revised budget',secrets.token_hex(16)))
+    revised_id=int(rev['scenario_id'])
+    def revised_preview(actor):
+        with session(actor) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,revised_id))
+    def revised_decide(actor,action):
+        q=revised_preview(actor)
+        with session(actor) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',
+                          (co,revised_id,q['version'],action,q['fingerprint']))
+    q=revised_preview(analyst)
+    target=next(r for r in q['dossier']['lines'] if r['account_code']=='6111000000')
+    with session(analyst) as conn:
+        scalar(conn,'SELECT budget_v5_recipe.adjust_draft(%s,%s,%s,%s,%s,%s)',
+            (co,revised_id,q['version'],q['fingerprint'],Jsonb([{'line_id':target['line_id'],
+              'amount':'225.00','reason':'Revised estimate'}]),secrets.token_hex(16)))
+    query='SELECT budget_v5_recipe.compare_revisions(%s,%s,%s,%s,%s,%s,%s)'
+    args=(co,sc,1,revised_id,1,month,'budget')
+    with session(analyst) as conn:
+        expect_rejection(conn,query,args,'P0002')
+    revised_decide(analyst,'submit')
+    with session(analyst) as conn:
+        expect_rejection(conn,query,args,'PBA01')
+    revised_decide(reviewer,'review')
+    revised_decide(director,'approve')
+    with connect() as admin:revision_before=budget_snapshot(admin,co)
+    with session(analyst) as conn:
+        combined=scalar(conn,query,args)
+        expect_rejection(conn,query,(co,revised_id,1,sc,1,month,'budget'),'PBA01')
+    assert combined['source_revision']==1 and combined['revision']==2
+    assert combined['original']==new
+    assert combined['original']['ledger_fingerprint']==combined['revised']['ledger_fingerprint']
+    r=next(r for r in combined['revised']['rows'] if r['account_code']=='6111000000' and r['project_code']=='P')
+    assert (r['budget'],r['actual'],r['delta'])==('225.00','270.00','45.00')
+    with session(outsider) as conn:expect_rejection(conn,query,args,'42501')
+    # The existing resolver denies the revised scenario. Both scopes must
+    # be explicitly granted, even when the SQL company matches.
+    req={**request,'revised_scenario_id':revised_id,'revised_cycle':1}
+    route='/api/recipe/normalized-budget/revision-comparison'
+    with TestClient(app) as client:
+        assert client.post(route,json=req,headers=headers['analyst']).status_code==403
+    def bind_both(user,company_id,scenario_id):
+        if user!='outsider' and (company_id,scenario_id)==(co,revised_id):
+            login,pw,_=actors[user]
+            return api.Binding(company_id,scenario_id,login,pw,int(os.environ['PGPORT']))
+        return bind(user,company_id,scenario_id)
+    app2=FastAPI();app2.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=bind_both))
+    with TestClient(app2) as client:
+        response=client.post(route,json=req,headers=headers['analyst'])
+        assert response.status_code==200 and response.json()['result']==combined
+        assert response.headers['Cache-Control']=='no-store'
+        assert client.post(route,json=req,headers=headers['outsider']).status_code==403
+        assert client.post(route,json={**req,'revised_scenario_id':sc},headers=headers['analyst']).status_code==422
+    with connect() as admin:assert budget_snapshot(admin,co)==revision_before
+    assert receipt()==approved
     print('PASS approved budget versus physical posted ledger: signed CGNC amounts, zero/null distinction, exact analytic grain, independent fingerprints, scoped access, immutable approval',flush=True)
 
 

@@ -9,6 +9,8 @@ router = APIRouter(prefix='/api/collab', tags=['workbench'])
 GROUPS = (
     ('general', 'Général', ('01','14','16','20'), (
         ('integration-center','Interconnexion des modules'),('form-center','Centre des formulaires'),('team','Travail collaboratif'),
+        ('reporting-center','Reporting, consolidation et collaboration'),
+        ('governance-center','Gouvernance, juridique et risques'),
         ('vault','Coffre documentaire'),('import-center','Imports et contrôles'),
         ('sage-intake','Import Sage'),('sage-exchange','Échanges Sage'),('cycle-trace','Traçabilité des cycles'))),
     ('accounting','Comptabilité', ('02','03','09'), (
@@ -19,9 +21,10 @@ GROUPS = (
         ('closing-operations','Opérations de clôture'),('annual-close','Clôture annuelle'),('year-end-operations','Fin d’exercice'))),
     ('commerce','Commerce et trésorerie', ('04','05','07','10'), (
         ('commercial-center','Poste commerce et trésorerie'),('business-cycle','Factures et règlements'),
-        ('matching','Lettrage et rapprochements'))),
+        ('matching','Lettrage et rapprochements'),('operations-center','Achats, stocks et financements'))),
     ('management','Contrôle de gestion', ('06','11','12','19'), (
-        ('management-center','Poste contrôle de gestion'),('analytic-budget','Budget analytique'),('real-estate','Registre immobilier'))),
+        ('management-center','Poste contrôle de gestion'),('analytic-budget','Budget analytique'),('real-estate','Registre immobilier'),
+        ('analysis-data-center','Qualité des données métier'))),
     ('finance','Finance et FP&A', ('03','08','15','16','17','18'), (
         ('finance-center','Poste analyse financière et FP&A'),('financial-analysis','Ratios financiers'),
         ('financial-diagnostic','Diagnostic financier'),('financial-scoring','Scoring interne'),

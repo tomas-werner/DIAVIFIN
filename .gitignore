@@ -38,6 +38,7 @@ DIAVIFIN_MPI.html
 .env.*
 !/.env.example
 !/.env.neon.example
+.neon
 .neon/
 backups/
 !backend/requirements-cloud.txt

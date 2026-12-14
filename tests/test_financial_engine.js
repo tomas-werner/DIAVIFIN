@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const F=require('../frontend/financial_engine.js');
+const F=require('../frontend/features/financial_analysis/domain/engine.js');
 const values={FIXED:400,STOCK:100,CLIENT:200,OCA:30,NOCA:20,CASH_A:50,ASSETS:800,EQUITY:350,DEBT:180,STABLE_OTHER:20,SUPPLIER:150,OCL:40,NOCL:20,CASH_L:40,LIABS:800,SALES:1000,TRADE_MARGIN:100,PRODUCTION:700,CONSUMPTION:400,OP_SUBSIDIES:10,OP_TAX:20,PERSONNEL:150,OP_OTHER_IN:10,OP_OTHER_OUT:20,OP_REVERSALS:10,OP_DEPR:50,FIN_IN:10,FIN_OUT:30,NC_IN:5,NC_OUT:15,TAX:30,NET_PUB:130,OP_PUB:190,INTEREST:20,CREDIT_SALES:900,CREDIT_PURCHASES:400,COST_SOLD:500,NC_CHARGES:60,NC_REVERSALS:10,DISPOSAL_NBV:5,DISPOSAL_PROCEEDS:10,GRANTS_RELEASE:2,DISTRIBUTIONS:20,CFO:170,CFI:-120,CFF:-35,FX:0,CASH_OPEN:-5,CASH_CLOSE:10,CAPEX:120};
 function makeLines(data,id='s1'){return F.inputs.filter(m=>Object.hasOwn(data,m.key)).map(m=>({id:id+'-'+m.key,status:'draft',version:1,values:{snapshot_id:id,statement_type:m.type,line_code:m.code,line_label:m.label,side:m.side,unit:'MAD',amount:String(data[m.key])}}))}
 function period(data,id,start,end,mapping={},lines=null,currency='MAD',previous=null){let p={currency,period:{start_date:start,end_date:end},inputs:F.resolveInputs(lines||makeLines(data,id),currency,mapping,{id,period_id:id+'p'})};p.results=F.calculate(p,previous);return p}

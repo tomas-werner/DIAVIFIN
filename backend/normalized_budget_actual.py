@@ -2,6 +2,7 @@
 CGNC classes 6/7, exact account/project/cost centre grain, MAD only. No
 implicit allocation, cost-price calculation, source certification or writes.
 """
+from calendar import monthrange
 from collections import defaultdict, Counter
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import re
@@ -36,8 +37,10 @@ def compare(c,company,login,scenario_id,period_id,plan_type='budget'):
     scenario=a._valid(_one(c,'planning.scenario',co,sid));period=_one(c,'core.period',co,pid);year=_one(c,'core.fiscal_year',co,period['fiscal_year_id']);p.ident(scenario['revision'])
     start,end=p.day(period['start_date']),p.day(period['end_date'])
     if period['period_type']!='month' or not p.day(year['start_date'])<=start<=end<=p.day(year['end_date']) or not p.day(scenario['start_date'])<=start<=end<=p.day(scenario['end_date']):p.fail('Horizon ou periode mensuelle incompatible')
-    # Avoid an overlapping monthly grain, even with no ledger rows.
-    if c.execute(text("SELECT count(*) FROM core.period WHERE company_id=:co AND fiscal_year_id=:y AND period_type='month' AND start_date<=:end AND end_date>=:start"),dict(co=co,y=year['id'],start=start.isoformat(),end=end.isoformat())).scalar_one()!=1:p.fail('Periodes mensuelles chevauchantes')
+    # Match the SQL recipe: one complete calendar month, unique company-wide,
+    # even if a duplicate period belongs to another fiscal year.
+    if start.day!=1 or end!=start.replace(day=monthrange(start.year,start.month)[1]):p.fail('Mois civil incomplet')
+    if c.execute(text("SELECT count(*) FROM core.period WHERE company_id=:co AND period_type='month' AND start_date<=:end AND end_date>=:start"),dict(co=co,start=start.isoformat(),end=end.isoformat())).scalar_one()!=1:p.fail('Periodes mensuelles chevauchantes')
     cache={};evidence=[];excluded=Counter();budgets={};actual=defaultdict(lambda:[p.ZERO,p.ZERO,[]]);seen=set()
     def ref(table,rid):
         key=(table,rid)
@@ -78,6 +81,7 @@ def compare(c,company,login,scenario_id,period_id,plan_type='budget'):
             all_line_ids.add(lid);numbers.add(num);k,code=grain(z);db=p.money(z['debit']);cr=p.money(z['credit'])
             if (db>p.ZERO)==(cr>p.ZERO):p.fail('Ligne non unilaterale')
             debit+=db;credit+=cr;movements.append((k,code,db,cr,lid))
+        if numbers!=set(range(1,len(ls)+1)):p.fail('Numerotation des lignes non continue')
         if len(ls)<2 or debit!=credit or debit<=p.ZERO or len({x[0][0] for x in movements})<2:p.fail('Ecriture non equilibree')
         evidence.append(['entry',h,ls,journal])
         if typ in ('opening','closing','result_closing','year_end_closing','result_transfer','result_allocation'):excluded['opening_closing_entries']+=1;continue

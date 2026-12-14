@@ -96,6 +96,10 @@ V5_PY=[
  'test_special_paths_rc063.py',
  'test_transfer_plan_rc062.py',
  'test_workbench_rc045.py',
+ 'test_governance_center_v51.py',
+ 'test_operations_center_v51.py',
+ 'test_reporting_center_v51.py',
+ 'test_analysis_data_center_v51.py',
 ]
 V5_UI=[
  'smoke_accounting_center_rc041.py',
@@ -106,6 +110,10 @@ V5_UI=[
  'smoke_management_center_rc043.py',
  'smoke_migration_map_rc061.py',
  'smoke_workbench_rc045.py',
+ 'smoke_governance_center_v51.py',
+ 'smoke_operations_center_v51.py',
+ 'smoke_reporting_center_v51.py',
+ 'smoke_analysis_data_center_v51.py',
 ]
 # V5 budget additions must run from the extracted release, not only checkout.
 # unittest discovery provides the same import context as the targeted CI steps.
@@ -126,8 +134,19 @@ V5_UNITTEST=[
 V5_PYTEST=['test_budget_dossier_contract.py','test_budget_import_http_excel.py']
 V5_PY.extend(V5_PYTEST)
 V5_PY.extend(V5_UNITTEST+['test_budget_monthly_import_v5.py','test_budget_actual_after_approval_v5.py','test_sage_incremental_commit_v5.py','test_market_draft_pilot_v5.py','test_group_budget_v5.py','test_group_budget_schema_v5.py'])
-V5_BROWSER_TESTS=['test_market_editor_browser_v5.py','test_budget_approval_browser_v5.py','test_cost_price_forecast_browser_v5.py','test_group_budget_browser_v5.py','test_sage_incremental_browser_v5.py','test_allocation_correction_browser_v5.py']
+V5_BROWSER_TESTS=['test_market_editor_browser_v5.py','test_budget_approval_browser_v5.py','test_budget_outlook_browser_v51.py','test_cost_price_forecast_browser_v5.py','test_group_budget_browser_v5.py','test_sage_incremental_browser_v5.py','test_allocation_correction_browser_v5.py']
 PY.extend(V5_PY)
+PY.append("test_engineering_boundaries_v51.py")
+PY.append("test_provider_boundaries_v51.py")
+PY.append("test_accounting_boundaries_v51.py")
+PY.append("test_treasury_tax_boundaries_v51.py")
+PY.append("test_finance_boundaries_v51.py")
+PY.append("test_operations_boundaries_v51.py")
+PY.append("test_identity_boundaries_v51.py")
+PY.append("test_governance_boundaries_v51.py")
+PY.append("test_frontend_feature_sources_v51.py")
+PY.extend(["test_frontend_consumer_inventory_v51.py","test_sql_kit_inventory_v51.py","test_sql_cumulative_v51.py"])
+UI.append("smoke_frontend_feature_sources_v51.py")
 UI.extend(V5_UI+V5_BROWSER_TESTS)
 
 def python_command(f):

@@ -50,6 +50,12 @@ def build():
     for d in contract['known_frontend_divergences']:
         divergences[(d['form'],d['field'])].append(d)
     routes=workspace_pages()
+    navigation_keys=set(form_center.WINDOWS)|set(form_center.RELATED_WINDOWS)
+    register_only=set(form_center.REGISTER_ONLY)
+    if not (navigation_keys|register_only)<=set(reference):
+        raise ValueError('Navigation references unknown form')
+    if navigation_keys&register_only or any(live[code].get('company') for code in register_only):
+        raise ValueError('Reference-only disposition conflicts with company workflow')
     report=[];relations=Counter()
     for code,form in live.items():
         ref=reference[code]
@@ -58,6 +64,9 @@ def build():
         if set(metadata)!=set(fields):
             raise ValueError('Field identities differ: '+code)
         window=form_center.WINDOWS.get(code)
+        related=[dict(path=path,label=label,route_declared=path in routes) for path,label in form_center.RELATED_WINDOWS.get(code,())]
+        if len({x['path'] for x in related})!=len(related) or any(window and x['path']==window[0] for x in related):
+            raise ValueError('Duplicate navigation route: '+code)
         rows=[]
         for key,x in fields.items():
             meta=metadata[key];col=meta['sql_field'];table=ref['sql_form']
@@ -84,14 +93,18 @@ def build():
             actions.append('compare_metadata_on_target')
         if any(x['relation_state'] in ('polymorphic_reference_review','missing_fk_review') for x in rows):
             actions.append('verify_reference_integrity_and_scope')
-        if not window:actions.append('review_navigation_and_required_workflow')
-        elif window[0] not in routes:actions.append('repair_navigation_route')
+        mode=form_center.navigation_mode(code)
+        if mode=='unclassified':actions.append('review_navigation_and_required_workflow')
+        if mode=='register_only':actions.append('verify_reference_register_access_and_scope')
+        if window and window[0] not in routes:actions.append('repair_navigation_route')
+        if any(not x['route_declared'] for x in related):actions.append('repair_related_navigation_route')
         if historical[code]!=ref:actions.append('reconcile_stored_contract')
         actions.extend(('inventory_specialized_services_and_projection','verify_normalized_read_write_and_permissions','runtime_recipe'))
         report.append(dict(form_code=code,label=form['label'],family=form['family'],sql_table=ref['sql_form'],
             historical_metadata_missing=ref['seed_missing'],stored_contract_matches=historical[code]==ref,
             dedicated_window=window[0] if window else None,
             dedicated_route_declared=bool(window and window[0] in routes),
+            related_windows=related,navigation_mode=mode,register_only_reason=form_center.REGISTER_ONLY.get(code),
             historical_explicit_services=ref['explicit_services'],pilot_grid_create_fields=list(creatable),
             pilot_grid_edit_fields=list(editable),fields=rows,remaining_checks=actions,runtime_verified=False))
     families=[]
@@ -111,6 +124,13 @@ def build():
         polymorphic_reference_review=relations['polymorphic_reference_review'],
         dedicated_windows=sum(f['dedicated_window'] is not None for f in report),
         declared_window_routes=sum(f['dedicated_route_declared'] for f in report),
+        navigation_forms=sum(bool(f['dedicated_window'] or f['related_windows']) for f in report),
+        register_only_forms=sum(f['navigation_mode']=='register_only' for f in report),
+        unclassified_navigation_forms=sum(f['navigation_mode']=='unclassified' for f in report),
+        navigation_reviewed_forms=sum(f['navigation_mode'] in ('specialized','register_only') for f in report),
+        related_navigation_forms=sum(bool(f['related_windows']) for f in report),
+        related_navigation_links=sum(len(f['related_windows']) for f in report),
+        declared_related_navigation_routes=sum(x['route_declared'] for f in report for x in f['related_windows']),
         historical_explicit_service_forms=sum(bool(f['historical_explicit_services']) for f in report),
         pilot_grid_create_forms=sum(bool(f['pilot_grid_create_fields']) for f in report),
         pilot_grid_edit_forms=sum(bool(f['pilot_grid_edit_fields']) for f in report),

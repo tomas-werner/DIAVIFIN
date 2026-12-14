@@ -402,6 +402,46 @@ def form_center_page(workspace_id: str, user=Depends(require_user)):
         c.access(conn, workspace_id, user)
     return FileResponse(ROOT/'frontend'/'form_center.html', media_type='text/html; charset=utf-8')
 
+from backend.governance_center import router as governance_center_router
+app.include_router(governance_center_router)
+
+@app.get('/workspace/{workspace_id}/governance-center', include_in_schema=False)
+def governance_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'governance_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.operations_center import router as operations_center_router
+app.include_router(operations_center_router)
+
+@app.get('/workspace/{workspace_id}/operations-center', include_in_schema=False)
+def operations_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'governance_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.reporting_center import router as reporting_center_router
+app.include_router(reporting_center_router)
+
+@app.get('/workspace/{workspace_id}/reporting-center', include_in_schema=False)
+def reporting_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'governance_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
+from backend.analysis_data_center import router as analysis_data_center_router
+app.include_router(analysis_data_center_router)
+
+@app.get('/workspace/{workspace_id}/analysis-data-center', include_in_schema=False)
+def analysis_data_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'governance_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
 from backend.grid_preferences import router as grid_preferences_router
 app.include_router(grid_preferences_router)
 
@@ -517,8 +557,11 @@ from backend.financial_automation import router as financial_automation_router
 app.include_router(financial_automation_router)
 
 @app.get('/workspace/{workspace_id}/financial-automation')
-def financial_automation_page(workspace_id: str):
-    return FileResponse(ROOT/'frontend'/'financial_automation.html', media_type='text/html; charset=utf-8')
+def financial_automation_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'financial_automation.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
 from backend.bi_portfolio import router as bi_router
 app.include_router(bi_router)
@@ -850,15 +893,21 @@ from backend.financial_diagnostic import router as financial_diagnostic_router
 app.include_router(financial_diagnostic_router)
 
 @app.get("/workspace/{workspace_id}/financial-diagnostic",include_in_schema=False)
-def financial_diagnostic_page(workspace_id:str):
-    return FileResponse(ROOT/"frontend"/"financial_diagnostic.html",media_type="text/html; charset=utf-8")
+def financial_diagnostic_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'financial_diagnostic.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
 from backend.financial_scoring import router as financial_scoring_router
 app.include_router(financial_scoring_router)
 
 @app.get("/workspace/{workspace_id}/financial-scoring",include_in_schema=False)
-def financial_scoring_page(workspace_id:str):
-    return FileResponse(ROOT/"frontend"/"financial_scoring.html",media_type="text/html; charset=utf-8")
+def financial_scoring_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'financial_scoring.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
 from backend.valuation_review import router as valuation_review_router
 app.include_router(valuation_review_router)
@@ -883,12 +932,18 @@ from backend.fiscal_risk import router as fiscal_risk_router
 app.include_router(fiscal_risk_router)
 
 @app.get("/workspace/{workspace_id}/fiscal-risk",include_in_schema=False)
-def fiscal_risk_page(workspace_id:str):
-    return FileResponse(ROOT/"frontend"/"fiscal_risk.html",media_type="text/html; charset=utf-8")
+def fiscal_risk_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'fiscal_risk.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
 @app.get("/workspace/{workspace_id}/tax-calendar",include_in_schema=False)
-def tax_calendar_page(workspace_id:str):
-    return FileResponse(ROOT/"frontend"/"tax_calendar.html",media_type="text/html; charset=utf-8")
+def tax_calendar_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'tax_calendar.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
 
 @app.get("/workspace/{workspace_id}/withholding-review",include_in_schema=False)

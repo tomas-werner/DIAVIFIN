@@ -61,16 +61,33 @@ active retention, downloads the exact version and verifies SHA-256. A repeated
 identical archive is verified instead of uploaded again. No deletion, automatic
 pruning, or overwrite is implemented. An uncertain transfer leaves the local
 copy intact; rerun only after inspecting the bucket. Protect and retain the JSON
-receipt privately. Retrieve the exact version using B2/S3 tools and restore with
-the original keys to a separate empty recipe target using the existing recovery
-procedures. Do not restore over an active database.
+receipt privately. Recover the exact version using the receipt, without the original local archive:
+
+```sh
+python -m backend.b2_backup recover --recipe-only --key '<receipt.key>' --version-id '<receipt.version_id>' --size '<receipt.bytes>' --archive /srv/diavifin-private/backups/recovered.dfb --scratch /srv/diavifin-private/scratch
+```
+
+Replace the three placeholders with the values from the private upload receipt;
+use the matching .dfb or .pgdfb suffix. The destination must be new and its
+parent and scratch must be separate, operator-owned private directories. The
+command only reads the selected version of a private bucket, checks the exact
+length and content-addressed SHA-256, authenticates the AES-GCM archive using
+the original local keys, and publishes only the encrypted file without
+overwriting anything. It exercises an isolated SQLite restoration for .dfb;
+for .pgdfb it checks the authenticated dump TOC, not physical PostgreSQL
+restoration. For a physical restore use the existing native recipe tool and
+a separate empty target. Do not restore over an active database. A recovery
+does not require active object retention or spare upload capacity; the
+specified immutable version must still exist. Download traffic may incur
+provider charges.
 
 ## Verification and limitations
 
 Run `python tests/test_b2_backup_recipe.py`. It performs real encrypted pilot
 backup/restore, native encryption/authentication (TOC command simulated), and
-S3 test-double checks including quota, privacy, corruption, retention and
-idempotence. It uses no cloud credentials or network. A real authenticated B2
+S3 test-double checks including quota, privacy, corruption, retention,
+idempotence and independent version-specific recovery (including rejection of
+incorrect sizes, wrong versions, invalid ciphertext and existing destinations). It uses no cloud credentials or network. A real authenticated B2
 readback remains mandatory. This transport does not certify the full normalized
 catalogue, native roles/ACL, Cloudinary external objects, actual MPI recovery,
 or production RPO/RTO. Those require separate reconciled backups and restore

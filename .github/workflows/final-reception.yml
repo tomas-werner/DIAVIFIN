@@ -2,9 +2,10 @@ name: DIAVIFIN V4 final technical reception (no deployment)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    # Each main commit needs its own package and reception evidence, including
-    # CI-only, deployment and documentation changes. Freeze main during reception.
+    branches: [main, 'v5.1/engineering-standard']
+    # Each release-candidate and main commit needs its own package and reception
+    # evidence, including CI-only, deployment and documentation changes.
+    # Freeze the candidate during reception; no deployment or secrets.
 
 permissions:
   contents: read

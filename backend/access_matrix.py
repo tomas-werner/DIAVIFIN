@@ -11,8 +11,8 @@ from .deployment import settings
 from .workflow_builder import admin_lock
 
 router=APIRouter(prefix='/api/collab',tags=['access-matrix'])
-ROW_ACTIONS={'viewer':(), 'editor':('create','edit','submit','delete','restore'), 'reviewer':w.ACTIONS}
-SPECIAL_CEILING={'viewer':(), 'editor':('imports','vault_deposit'), 'reviewer':w.SPECIAL}
+from .modules.identity.domain import access_policies as _policies
+from .modules.identity.domain.access_policies import ROW_ACTIONS, SPECIAL_CEILING
 
 class ReadConfig(r.Policy):
     model_config=ConfigDict(extra='forbid')
@@ -40,9 +40,7 @@ def snapshot(conn,space,member):
     rr=raw_policy(conn,c.read_policies,wid,uid);wr=raw_policy(conn,c.write_policies,wid,uid)
     digest=hashlib.sha256(c.dumps({'workspace':wid,'revision':space['revision'],'member':uid,'role':role,'active':member['active'],'read_raw':rr,'write_raw':wr,'read_required':settings.require_read_policy,'write_required':settings.require_write_policy}).encode()).hexdigest()
     if role not in ROW_ACTIONS:raise HTTPException(503,'Role incoherent.')
-    full=rp['mode']=='full' and member['active']
-    families={f['code']:[a for a in ROW_ACTIONS[role] if wp is None or a in wp['families'].get(f['code'],[])] for f in w.catalog()[1]} if full else {}
-    special=[a for a in SPECIAL_CEILING[role] if wp is None or a in wp['special']] if full else []
+    families,special=_policies.effective_ceiling(role,member['active'],rp,wp,catalog=w.catalog)
     warnings=[]
     if rr is None:warnings.append('READ_IMPLICIT')
     if wr is None:warnings.append('WRITE_IMPLICIT')

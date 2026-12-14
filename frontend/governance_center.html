@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DIAVIFIN | Gouvernance et risques</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f9;--panel:#fff;--ink:#17364b;--muted:#526778;--line:#dbe4eb;--accent:#096e65}
+@media(prefers-color-scheme:dark){:root{--bg:#111a24;--panel:#192735;--ink:#e2edf6;--muted:#b8c8d6;--line:#344656;--accent:#8ce2cb}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+header{background:#112f46;color:#fff;padding:18px max(16px,4vw);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header strong{font-size:23px;letter-spacing:.06em}header strong span{color:#7bd7c5}header a{color:#d7f6ec}main{max-width:1250px;margin:auto;padding:24px max(12px,3vw)}
+h1{font-size:clamp(23px,3vw,32px);margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0}p{margin:8px 0}
+.muted,small{color:var(--muted)}.panel,.notice,article{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.notice{border-left:4px solid var(--accent);margin:12px 0}.panel{margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+article{display:flex;flex-direction:column;gap:8px}.count{font-size:25px;font-weight:650;font-variant-numeric:tabular-nums}.statuses{font-size:12px;color:var(--muted)}
+button,select,a.action{font:inherit;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:var(--panel);color:var(--ink);min-height:40px;max-width:100%}button,a.action{cursor:pointer}a.action{display:inline-block;text-decoration:none;font-weight:600;margin-top:auto}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.toolbar label{display:grid;gap:4px;max-width:100%}select{width:100%}[hidden]{display:none!important}
+</style></head>
+<body><header><div><strong>DIAVI<span>FIN</span></strong><div>V5.1 · Registre pilote</div></div><nav><a id="formsLink" href="/collaboration">Centre des formulaires</a> · <a id="workbench" href="/collaboration">Mon espace de travail</a> · <a href="/collaboration">Dossiers</a></nav></header>
+<main><h1 id="heading">Gouvernance, juridique et risques</h1><p id="context" class="muted"></p><div id="message" class="notice" role="status">Chargement…</div>
+<button id="reload" type="button">Actualiser</button>
+<section id="content" hidden><p id="description">Inventaire des fiches non supprimées de la société, tous exercices et statuts confondus. Aucun score, montant de risque ni avis de conformité calculé. Les compteurs ne certifient pas l'exhaustivité des registres.</p>
+<div class="toolbar"><a id="cashLink" class="action" hidden>Prévisions de trésorerie et revue des échéances</a><span id="reportingLinks" hidden><a class="action" href="/management-reporting">Reporting de gestion multi-dossiers</a> <a class="action" href="/group-review">Revue de groupe multi-dossiers</a></span><label>Exercice pour ouvrir un registre<select id="year"></select></label></div><div id="groups"></div></section></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),wid=location.pathname.match(/^\/workspace\/([a-f0-9-]{36})\/(?:governance-center|operations-center|reporting-center|analysis-data-center)\/?$/i)?.[1];
+const root=wid?'/workspace/'+encodeURIComponent(wid):'';
+const isOperations=location.pathname.split('/')[3]==='operations-center';
+const isReporting=location.pathname.split('/')[3]==='reporting-center';
+const isAnalysisData=location.pathname.split('/')[3]==='analysis-data-center';
+const endpoint=isAnalysisData?'analysis-data-center':isReporting?'reporting-center':isOperations?'operations-center':'governance-center';
+const expectedScope=isAnalysisData?'authenticated_pilot_analysis_data_register':isReporting?'authenticated_pilot_reporting_register':isOperations?'authenticated_pilot_operations_register':'authenticated_pilot_governance';
+let data=null,loading=false;
+if(isOperations){document.title='DIAVIFIN | Achats, stocks et financements';$('heading').textContent='Achats, stocks et financements';$('description').textContent="Inventaire des fiches de la société, tous exercices et statuts confondus. Contrôle documentaire des références obligatoires sélectionnées. Aucun solde bancaire, valorisation de stock, montant de dette ni rapprochement certifié.";if(wid){$('cashLink').href=root+'/cash-forecast';$('cashLink').hidden=false}}
+if(isReporting){document.title='DIAVIFIN | Reporting et consolidation';$('heading').textContent='Reporting, consolidation et collaboration';$('description').textContent="Inventaire documentaire de la société, tous exercices et statuts confondus. Contrôle de certaines références internes obligatoires. Aucun KPI recalculé, élimination, consolidation ou audit certifié. Les outils multi-dossiers exigent une sélection et leurs propres droits.";if(wid)$('reportingLinks').hidden=false}
+if(isAnalysisData){document.title='DIAVIFIN | Qualité des données métier';$('heading').textContent='Qualité des données métier';$('description').textContent="Inventaire des fiches de la société et contrôle documentaire des références obligatoires sélectionnées, tous exercices et statuts confondus. Aucun ajustement comptable, déclaration fiscale, coût, marge ou indicateur de performance recalculé."}
+if(wid){$('formsLink').href=root+'/form-center';$('workbench').href=root+'/workbench'}
+const labels={draft:'Brouillons',submitted:'Soumis',reviewed:'Contrôlés',approved:'Approuvés',other:'Autres'};
+function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}
+function clear(){data=null;$('content').hidden=true;$('groups').replaceChildren();$('year').replaceChildren();$('context').textContent=''}
+function render(){if(!data)return;const sections=[];for(const group of data.groups){const section=el('section',undefined,'panel'),grid=el('div',undefined,'grid');section.append(el('h2',group.label),grid);
+for(const r of group.registers){const a=el('article');a.dataset.form=r.form;a.append(el('h3',r.label),el('small',r.form),el('div',String(r.count),'count'),el('div',Object.keys(labels).map(k=>labels[k]+' : '+r.statuses[k]).join(' · '),'statuses'));
+if(r.relations){const c=r.relations;a.append(el('div',c.checked_links+' liens attendus · '+c.missing_links+' manquants · '+c.unresolved_links+' non résolus · '+c.rows_with_issues+' fiches à examiner','statuses'))}
+if(r.requires_year&&!$('year').value){a.append(el('small','Choisir un exercice dans les référentiels.'))}else{const link=el('a','Ouvrir le registre','action'),q=new URLSearchParams({form:r.form});if(r.requires_year)q.set('year',$('year').value);link.href=root+'/remote-grid?'+q;a.append(link)}grid.append(a)}sections.push(section)}$('groups').replaceChildren(...sections)}
+async function load(){if(loading)return;loading=true;const previous=$('year').value;clear();$('reload').disabled=true;$('message').textContent='Chargement…';
+try{if(!wid)throw Error('Adresse du dossier invalide.');const response=await fetch('/api/collab/workspaces/'+encodeURIComponent(wid)+'/'+endpoint,{cache:'no-store'}),d=await response.json();if(!response.ok)throw Error(typeof d.detail==='string'?d.detail:'Accès indisponible.');
+if(d.scope!==expectedScope||d.production_authorized!==false||d.normalized_v5_connected!==false)throw Error('Contrat inattendu.');
+data=d;$('context').textContent=d.label+' · rôle '+d.role+' · révision '+d.revision;
+const years=d.years.length?d.years:[{id:'',label:'Aucun exercice'}];for(const y of years){const o=el('option',y.label);o.value=y.id;$('year').append(o)}if(years.some(y=>y.id===previous))$('year').value=previous;
+render();$('content').hidden=false;$('message').textContent='Inventaire du dossier chargé.'}catch(e){clear();$('message').textContent=e.message||'Accès indisponible.'}finally{loading=false;$('reload').disabled=false}}
+$('year').addEventListener('change',render);$('reload').addEventListener('click',load);load();
+</script></body></html>

@@ -25,6 +25,7 @@ class FakeS3:
         self.lock_days = 7
         self.multipart = False
         self.corrupt = False
+        self.returned_version = 'v1'
 
     def get_bucket_acl(self, **kw):
         g = [{'Permission': 'FULL_CONTROL', 'Grantee': {'Type': 'CanonicalUser', 'ID': 'owner'}}]
@@ -64,7 +65,7 @@ class FakeS3:
         raw = self.objects[kw['Key']]
         if self.corrupt:
             raw = raw[:-1] + bytes([raw[-1] ^ 1])
-        return {'ContentLength': len(raw), 'Body': io.BytesIO(raw)}
+        return {'ContentLength': len(raw), 'VersionId': self.returned_version, 'Body': io.BytesIO(raw)}
 
 
 def rejects(fn, *args):
@@ -115,6 +116,40 @@ def main():
         rejects(b2.upload, s3, bucket, cap, archive, scratch)
         assert s3.puts == 1 and archive.read_bytes() == raw
         s3.corrupt = False
+        # Independent recovery uses the remote receipt, not the original source.
+        archive.unlink()
+        destination = repo / 'recovered.dfb'
+        args = (s3, bucket, report['key'], report['version_id'], report['bytes'], destination, scratch)
+        s3.public = True
+        rejects(b2.recover, *args)
+        s3.public = False
+        s3.corrupt = True
+        rejects(b2.recover, *args)
+        s3.corrupt = False
+        s3.returned_version = 'different-version'
+        rejects(b2.recover, *args)
+        s3.returned_version = 'v1'
+        rejects(b2.recover, s3, bucket, 'other/backup.dfb', 'v1', len(raw), destination, scratch)
+        rejects(b2.recover, s3, bucket, report['key'], 'null', len(raw), destination, scratch)
+        rejects(b2.recover, s3, bucket, report['key'], 'v1', len(raw) + 1, destination, scratch)
+        assert not destination.exists()
+        # Upload-only cap/retention rules must not block recovery of an exact old version.
+        s3.lock_days = 0
+        recovered = b2.recover(*args)
+        s3.lock_days = 7
+        assert recovered['remote_readback_verified'] and recovered['archive_authenticated']
+        assert recovered['local_restore_verified'] and not recovered['production_authorized']
+        assert destination.read_bytes() == raw and destination.stat().st_mode & 0o077 == 0
+        rejects(b2.recover, *args)
+        assert destination.read_bytes() == raw and s3.puts == 1
+        # A content-addressed but cryptographically invalid archive must not publish.
+        corrupt = raw[:-1] + bytes([raw[-1] ^ 1])
+        bad_key = b2.PREFIX + hashlib.sha256(corrupt).hexdigest() + '.dfb'
+        s3.objects[bad_key] = corrupt
+        invalid = repo / 'invalid.dfb'
+        rejects(b2.recover, s3, bucket, bad_key, 'v1', len(corrupt), invalid, scratch)
+        assert not invalid.exists()
+        del s3.objects[bad_key]
         # Real AES-GCM native dump authentication; pg_restore TOC is simulated.
         dump = scratch / 'synthetic.dump'; dump.write_bytes(b'PGDMPsynthetic-only')
         pg_archive = repo / 'synthetic.pgdfb'
@@ -128,7 +163,14 @@ def main():
         assert pg['native_dump_toc_verified'] and not pg['local_restore_verified']
         assert pg['archive_kind'] == 'native_postgresql_dump' and s3.puts == 2
         assert not pg['full_normalized_database_covered']
-        assert not list(scratch.glob('b2-recipe-*'))
+        pg_archive.unlink()
+        pg_destination = repo / 'recovered.pgdfb'
+        with patch.object(native, 'run', side_effect=fake_toc):
+            pg_recovery = b2.recover(s3, bucket, pg['key'], pg['version_id'], pg['bytes'], pg_destination, scratch)
+        assert pg_recovery['native_dump_toc_verified'] and not pg_recovery['physical_postgresql_restore_verified']
+        assert hashlib.sha256(pg_destination.read_bytes()).hexdigest() == pg['sha256'] and s3.puts == 2
+        assert not list(scratch.glob('b2-recipe-*')) and not list(scratch.glob('b2-recovery-*'))
+        assert not list(repo.glob('.b2-recovery-*'))
     print('PASS B2 recipe: authenticated restore, private bucket and retention, cap across versions, corruption rejection, idempotent upload, version-specific readback; S3 simulated, no remote access')
 
 

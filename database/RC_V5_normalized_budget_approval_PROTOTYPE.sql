@@ -69,9 +69,47 @@ END $$;
 -- Snapshot of a restricted monthly operating budget/forecast (MAD, CGNC,
 -- accounts 6/7 on ten digits). Document-linked and mixed scenarios are blocked
 -- rather than silently omitting evidence. No accounting-status changes here.
+-- Shared calendar contract for empty drafts and material snapshots.
+-- Caller holds the company guard; lock calendar references before use.
+CREATE FUNCTION budget_v5_recipe.calendar_year(p_company bigint,p_start date,p_end date,p_base_period bigint) RETURNS bigint
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE fy bigint; n integer; months integer;
+BEGIN
+ IF p_start IS NULL OR p_end IS NULL OR NOT isfinite(p_start) OR NOT isfinite(p_end)
+ OR p_start<DATE '0001-01-01' OR p_end>DATE '9999-12-31' OR p_end<p_start
+ THEN RAISE EXCEPTION 'Invalid budget date range' USING ERRCODE='23514'; END IF;
+ months:=(extract(year FROM p_end)::integer-extract(year FROM p_start)::integer)*12
+        +extract(month FROM p_end)::integer-extract(month FROM p_start)::integer+1;
+ IF months NOT BETWEEN 1 AND 12 OR p_start<>date_trunc('month',p_start)::date
+ OR p_end<>(date_trunc('month',p_end)+interval '1 month - 1 day')::date
+ THEN RAISE EXCEPTION 'Budget requires complete calendar months' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM core.fiscal_year y WHERE y.company_id=p_company
+ AND y.start_date<=p_end AND y.end_date>=p_start ORDER BY y.id FOR SHARE;
+ SELECT count(*),min(id) INTO n,fy FROM core.fiscal_year
+ WHERE company_id=p_company AND NOT closed AND start_date<=p_start AND end_date>=p_end;
+ IF n<>1 OR EXISTS(SELECT 1 FROM core.fiscal_year y WHERE y.company_id=p_company AND y.id<>fy
+    AND y.start_date<=p_end AND y.end_date>=p_start)
+ THEN RAISE EXCEPTION 'Budget fiscal scope invalid' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM core.period p WHERE p.company_id=p_company AND
+ ((p.period_type='month' AND p.start_date<=p_end AND p.end_date>=p_start) OR p.id=p_base_period)
+ ORDER BY p.id FOR SHARE;
+ IF p_base_period IS NOT NULL AND NOT EXISTS(SELECT 1 FROM core.period p
+ WHERE (p.company_id,p.id,p.fiscal_year_id)=(p_company,p_base_period,fy))
+ THEN RAISE EXCEPTION 'Invalid base period' USING ERRCODE='23514'; END IF;
+ IF (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.period_type='month'
+    AND p.start_date<=p_end AND p.end_date>=p_start)<>months
+ OR EXISTS(SELECT 1 FROM generate_series(p_start::timestamp,p_end::timestamp,interval '1 month') g(d)
+ WHERE (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.fiscal_year_id=fy AND p.period_type='month'
+ AND NOT p.closed AND p.start_date=g.d::date AND p.end_date=(g.d+interval '1 month - 1 day')::date)<>1)
+ OR EXISTS(SELECT 1 FROM core.period p WHERE p.company_id=p_company AND p.closed
+ AND p.start_date<=p_end AND p.end_date>=p_start)
+ THEN RAISE EXCEPTION 'Budget monthly calendar invalid' USING ERRCODE='23514'; END IF;
+ RETURN fy;
+END $$;
+
 CREATE FUNCTION budget_v5_recipe.material(p_company bigint,p_scenario bigint) RETURNS jsonb
 LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE s planning.scenario%ROWTYPE; fy bigint; n integer; months integer; out_json jsonb;
+DECLARE s planning.scenario%ROWTYPE; fy bigint; n integer; out_json jsonb;
 BEGIN
  SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario) FOR UPDATE;
  IF s.deleted_at IS NOT NULL OR s.source_document_id IS NOT NULL
@@ -80,28 +118,7 @@ BEGIN
  OR s.start_date<>date_trunc('month',s.start_date)::date
  OR s.end_date<>(date_trunc('month',s.end_date)+interval '1 month - 1 day')::date
  THEN RAISE EXCEPTION 'Unsupported budget scenario' USING ERRCODE='23514'; END IF;
- PERFORM 1 FROM core.fiscal_year y WHERE y.company_id=p_company
- AND y.start_date<=s.end_date AND y.end_date>=s.start_date ORDER BY y.id FOR SHARE;
- SELECT count(*),min(id) INTO n,fy FROM core.fiscal_year
- WHERE company_id=p_company AND NOT closed AND start_date<=s.start_date AND end_date>=s.end_date;
- IF n<>1 OR EXISTS(SELECT 1 FROM core.fiscal_year y WHERE y.company_id=p_company AND y.id<>fy
-    AND y.start_date<=s.end_date AND y.end_date>=s.start_date)
- THEN RAISE EXCEPTION 'Budget fiscal scope invalid' USING ERRCODE='23514'; END IF;
- PERFORM 1 FROM core.period p WHERE p.company_id=p_company AND
- ((p.period_type='month' AND p.start_date<=s.end_date AND p.end_date>=s.start_date) OR p.id=s.base_period_id)
- ORDER BY p.id FOR SHARE;
- IF s.base_period_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM core.period p
- WHERE (p.company_id,p.id,p.fiscal_year_id)=(p_company,s.base_period_id,fy))
- THEN RAISE EXCEPTION 'Invalid base period' USING ERRCODE='23514'; END IF;
- SELECT count(*) INTO months FROM generate_series(s.start_date::timestamp,s.end_date::timestamp,interval '1 month');
- IF months NOT BETWEEN 1 AND 12 OR (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.period_type='month'
-    AND p.start_date<=s.end_date AND p.end_date>=s.start_date)<>months
- OR EXISTS(SELECT 1 FROM generate_series(s.start_date::timestamp,s.end_date::timestamp,interval '1 month') g(d)
- WHERE (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.fiscal_year_id=fy AND p.period_type='month'
- AND NOT p.closed AND p.start_date=g.d::date AND p.end_date=(g.d+interval '1 month - 1 day')::date)<>1)
- OR EXISTS(SELECT 1 FROM core.period p WHERE p.company_id=p_company AND p.closed
- AND p.start_date<=s.end_date AND p.end_date>=s.start_date)
- THEN RAISE EXCEPTION 'Budget monthly calendar invalid' USING ERRCODE='23514'; END IF;
+ fy:=budget_v5_recipe.calendar_year(p_company,s.start_date,s.end_date,s.base_period_id);
 
  IF EXISTS(SELECT 1 FROM (
   SELECT scenario_id,company_id,deleted_at FROM planning.assumption
@@ -372,3 +389,468 @@ END $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.preview(bigint,bigint),budget_v5_recipe.transition(bigint,bigint,integer,text,text),budget_v5_recipe.receipt(bigint,bigint,integer),budget_v5_recipe.append_draft(bigint,bigint,integer,jsonb) TO diavifin_v5_budget_recipe_operator;
+
+-- Idempotent import: only in the same disposable local recipe.
+CREATE TABLE budget_v5_recipe.import_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,request_key),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id)
+);
+REVOKE ALL ON budget_v5_recipe.import_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.append_idempotent(p_company bigint,p_scenario bigint,p_version integer,p_rows jsonb,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; fp text; previous budget_v5_recipe.import_receipt%ROWTYPE; out_json jsonb;
+BEGIN
+ IF p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_version IS NULL OR p_version<1 OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'Invalid import request' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(p_rows) NOT BETWEEN 1 AND 1200
+ THEN RAISE EXCEPTION 'Invalid batch size' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM 1 FROM planning.scenario
+ WHERE (company_id,id)=(p_company,p_scenario) AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ fp:=budget_v5_recipe.fingerprint(jsonb_build_object('version',p_version,'rows',p_rows));
+ SELECT * INTO previous FROM budget_v5_recipe.import_receipt
+ WHERE (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Import receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>fp THEN RAISE EXCEPTION 'Import key already used' USING ERRCODE='PBA01'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+ out_json:=budget_v5_recipe.append_draft(p_company,p_scenario,p_version,p_rows);
+ INSERT INTO budget_v5_recipe.import_receipt(company_id,scenario_id,request_key,actor_id,request_fingerprint,result)
+ VALUES(p_company,p_scenario,p_key,who,fp,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.append_idempotent(bigint,bigint,integer,jsonb,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.append_idempotent(bigint,bigint,integer,jsonb,text) TO diavifin_v5_budget_recipe_operator;
+
+-- Initial scenario only: no copy, auto-revision, approval or budget lines.
+CREATE FUNCTION budget_v5_recipe.create_scenario(p_company bigint,p_code text,p_label text,p_type text,p_start date,p_end date) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; created planning.scenario%ROWTYPE;
+BEGIN
+ IF p_code IS NULL OR length(p_code)>128 OR p_code !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
+ OR p_label IS NULL OR length(p_label) NOT BETWEEN 1 AND 2000 OR p_label ~ '^[[:space:]]|[[:space:]]$'
+ OR p_type IS NULL OR p_type NOT IN ('base','optimistic','pessimistic','stress','custom')
+ THEN RAISE EXCEPTION 'Invalid scenario definition' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM budget_v5_recipe.calendar_year(p_company,p_start,p_end,NULL);
+ -- Do not silently reuse a code or allocate a new revision.
+ IF EXISTS(SELECT 1 FROM planning.scenario WHERE company_id=p_company AND code=p_code)
+ THEN RAISE EXCEPTION 'Scenario code already exists' USING ERRCODE='PBA01'; END IF;
+ PERFORM set_config('app.user_id',who::text,true);
+ BEGIN
+  INSERT INTO planning.scenario(company_id,code,label,scenario_type,revision,start_date,end_date,
+   source_type,validation_status,created_by,updated_by)
+  VALUES(p_company,p_code,p_label,p_type,1,p_start,p_end,'manual','draft',who,who)
+  RETURNING * INTO created;
+ EXCEPTION WHEN unique_violation THEN
+  RAISE EXCEPTION 'Scenario code already exists' USING ERRCODE='PBA01';
+ END;
+ IF created.validation_status<>'draft' OR created.revision<>1 OR created.created_by IS DISTINCT FROM who
+ THEN RAISE EXCEPTION 'Scenario readback invalid' USING ERRCODE='23514'; END IF;
+ RETURN jsonb_build_object('company_id',created.company_id::text,'scenario_id',created.id::text,
+ 'code',created.code,'label',created.label,'scenario_type',created.scenario_type,
+ 'start_date',created.start_date,'end_date',created.end_date,'version',created.row_version,
+ 'revision',created.revision,'status','draft','line_count',0,'production_authorized',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.create_scenario(bigint,text,text,text,date,date) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.create_scenario(bigint,text,text,text,date,date) TO diavifin_v5_budget_recipe_operator;
+
+-- Local disposable recipe: atomic creation and historical request receipt.
+-- A scenario ID is not yet available when the request key is allocated.
+CREATE TABLE budget_v5_recipe.creation_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,request_key),
+ UNIQUE(company_id,scenario_id),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id)
+);
+REVOKE ALL ON budget_v5_recipe.creation_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.create_idempotent(p_company bigint,p_code text,p_label text,p_type text,
+ p_start date,p_end date,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; fp text; previous budget_v5_recipe.creation_receipt%ROWTYPE; out_json jsonb;
+BEGIN
+ IF p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_code IS NULL OR length(p_code)>128 OR p_code !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
+ OR p_label IS NULL OR length(p_label) NOT BETWEEN 1 AND 2000 OR p_label ~ '^[[:space:]]|[[:space:]]$'
+ OR p_type IS NULL OR p_type NOT IN ('base','optimistic','pessimistic','stress','custom')
+ OR p_start IS NULL OR p_end IS NULL OR NOT isfinite(p_start) OR NOT isfinite(p_end)
+ THEN RAISE EXCEPTION 'Invalid creation request' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ fp:=budget_v5_recipe.fingerprint(jsonb_build_object('code',p_code,'label',p_label,'scenario_type',p_type,
+                                                   'start_date',p_start,'end_date',p_end));
+ SELECT * INTO previous FROM budget_v5_recipe.creation_receipt
+ WHERE (company_id,request_key)=(p_company,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Creation receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>fp THEN RAISE EXCEPTION 'Creation key already used' USING ERRCODE='PBA01'; END IF;
+  PERFORM 1 FROM planning.scenario
+   WHERE (company_id,id)=(p_company,previous.scenario_id) AND deleted_at IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+ out_json:=budget_v5_recipe.create_scenario(p_company,p_code,p_label,p_type,p_start,p_end);
+ INSERT INTO budget_v5_recipe.creation_receipt(company_id,scenario_id,request_key,actor_id,request_fingerprint,result)
+ VALUES(p_company,(out_json->>'scenario_id')::bigint,p_key,who,fp,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.create_idempotent(bigint,text,text,text,date,date,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.create_idempotent(bigint,text,text,text,date,date,text) TO diavifin_v5_budget_recipe_operator;
+
+-- One independent successor of the latest approved scenario. The receipt
+-- records lineage to the immutable approval, never a change to that approval.
+CREATE TABLE budget_v5_recipe.revision_receipt (
+ company_id bigint NOT NULL, source_scenario_id bigint NOT NULL, source_cycle integer NOT NULL,
+ scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,request_key),
+ UNIQUE(company_id,source_scenario_id),
+ UNIQUE(company_id,scenario_id),
+ FOREIGN KEY(company_id,source_scenario_id,source_cycle) REFERENCES budget_v5_recipe.cycle(company_id,scenario_id,cycle_no),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id),
+ CHECK(source_scenario_id<>scenario_id)
+);
+REVOKE ALL ON budget_v5_recipe.revision_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.revise(p_company bigint,p_source bigint,p_version integer,p_cycle integer,
+ p_fingerprint text,p_label text,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; req text; previous budget_v5_recipe.revision_receipt%ROWTYPE;
+ source planning.scenario%ROWTYPE; target planning.scenario%ROWTYPE;
+ approved budget_v5_recipe.cycle%ROWTYPE; m jsonb; new_material jsonb; proof jsonb; n integer; out_json jsonb;
+BEGIN
+ IF p_version IS NULL OR p_version<1 OR p_cycle IS NULL OR p_cycle<1
+ OR p_fingerprint IS NULL OR length(p_fingerprint)<>64 OR p_fingerprint !~ '^[0-9a-f]{64}$'
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_label IS NULL OR length(p_label) NOT BETWEEN 1 AND 2000 OR p_label ~ '^[[:space:]]|[[:space:]]$'
+ THEN RAISE EXCEPTION 'Invalid revision request' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ req:=budget_v5_recipe.fingerprint(jsonb_build_object('source',p_source,'version',p_version,'cycle',p_cycle,
+                                                   'fingerprint',p_fingerprint,'label',p_label));
+ SELECT * INTO previous FROM budget_v5_recipe.revision_receipt
+ WHERE (company_id,request_key)=(p_company,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Revision receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>req THEN RAISE EXCEPTION 'Revision key already used' USING ERRCODE='PBA01'; END IF;
+  PERFORM 1 FROM planning.scenario WHERE (company_id,id)=(p_company,previous.scenario_id)
+   AND deleted_at IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Revision unavailable' USING ERRCODE='P0002'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+
+ SELECT * INTO STRICT source FROM planning.scenario
+ WHERE (company_id,id)=(p_company,p_source) FOR UPDATE;
+ IF source.deleted_at IS NOT NULL OR source.validation_status<>'validated' OR source.row_version<>p_version
+ OR source.revision>=2147483647
+ THEN RAISE EXCEPTION 'Approved source version required' USING ERRCODE='PBA01'; END IF;
+ -- Include deleted revisions: never resurrect a revision number or branch the lineage.
+ IF EXISTS(SELECT 1 FROM planning.scenario s WHERE s.company_id=p_company AND s.code=source.code
+           AND s.revision>source.revision)
+ OR EXISTS(SELECT 1 FROM budget_v5_recipe.revision_receipt r WHERE (r.company_id,r.source_scenario_id)=(p_company,p_source))
+ THEN RAISE EXCEPTION 'Source is not the latest revision' USING ERRCODE='PBA01'; END IF;
+ SELECT * INTO approved FROM budget_v5_recipe.cycle
+ WHERE (company_id,scenario_id)=(p_company,p_source) ORDER BY cycle_no DESC LIMIT 1 FOR SHARE;
+ IF NOT FOUND OR approved.state<>'approved' OR approved.cycle_no<>p_cycle OR approved.fingerprint<>p_fingerprint
+ THEN RAISE EXCEPTION 'Recorded approval required' USING ERRCODE='PBA01'; END IF;
+ proof:=budget_v5_recipe.receipt(p_company,p_source,p_cycle);
+ m:=budget_v5_recipe.material(p_company,p_source);
+ IF m IS DISTINCT FROM approved.snapshot OR budget_v5_recipe.fingerprint(m)<>p_fingerprint
+ OR proof->>'state'<>'approved'
+ THEN RAISE EXCEPTION 'Approved source or references changed' USING ERRCODE='PBA01'; END IF;
+
+ PERFORM set_config('app.user_id',who::text,true);
+ BEGIN
+  INSERT INTO planning.scenario(company_id,code,label,scenario_type,revision,start_date,end_date,
+   base_period_id,notes,source_type,validation_status,created_by,updated_by)
+  VALUES(p_company,source.code,p_label,source.scenario_type,source.revision+1,source.start_date,source.end_date,
+   source.base_period_id,source.notes,'manual','draft',who,who)
+  RETURNING * INTO target;
+ EXCEPTION WHEN unique_violation THEN
+  RAISE EXCEPTION 'Revision already exists' USING ERRCODE='PBA01';
+ END;
+ -- Copy the active financial grain and amounts exactly. New IDs and audit
+ -- actors; no inherited approval, receipt, document link or old timestamps.
+ INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,
+   plan_type,amount,currency_code,fx_rate_to_base,justification,source_type,validation_status,created_by,updated_by)
+ SELECT p_company,target.id,b.period_id,b.account_id,b.project_id,b.cost_center_id,
+   b.plan_type,b.amount,b.currency_code,b.fx_rate_to_base,b.justification,'manual','draft',who,who
+ FROM planning.budget_line b WHERE (b.company_id,b.scenario_id)=(p_company,p_source) AND b.deleted_at IS NULL ORDER BY b.id;
+ GET DIAGNOSTICS n=ROW_COUNT;
+ new_material:=budget_v5_recipe.material(p_company,target.id);
+ SELECT * INTO STRICT target FROM planning.scenario WHERE (company_id,id)=(p_company,target.id);
+ IF n<>jsonb_array_length(m->'lines') OR n<>jsonb_array_length(new_material->'lines')
+ OR target.validation_status<>'draft' OR target.revision<>source.revision+1
+ OR target.created_by IS DISTINCT FROM who
+ OR EXISTS(
+   (SELECT period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code,fx_rate_to_base,justification
+    FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_source) AND deleted_at IS NULL)
+   EXCEPT ALL
+   (SELECT period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code,fx_rate_to_base,justification
+    FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,target.id) AND deleted_at IS NULL))
+ THEN RAISE EXCEPTION 'Revision copy mismatch' USING ERRCODE='23514'; END IF;
+ out_json:=jsonb_build_object('company_id',p_company::text,'source_scenario_id',p_source::text,
+ 'scenario_id',target.id::text,'source_revision',source.revision,'revision',target.revision,
+ 'source_cycle',p_cycle,'source_fingerprint',p_fingerprint,'label',target.label,'version',target.row_version,
+ 'line_count',n,'fingerprint',budget_v5_recipe.fingerprint(new_material),'status','draft','production_authorized',false);
+ INSERT INTO budget_v5_recipe.revision_receipt(company_id,source_scenario_id,source_cycle,scenario_id,
+  request_key,actor_id,request_fingerprint,result)
+ VALUES(p_company,p_source,p_cycle,target.id,p_key,who,req,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.revise(bigint,bigint,integer,integer,text,text,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.revise(bigint,bigint,integer,integer,text,text,text) TO diavifin_v5_budget_recipe_operator;
+
+-- Disposable recipe: update existing draft amounts only, atomically.
+CREATE TABLE budget_v5_recipe.adjustment_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ changes jsonb NOT NULL CHECK(jsonb_typeof(changes)='array'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,request_key),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id)
+);
+REVOKE ALL ON budget_v5_recipe.adjustment_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.adjust_draft(p_company bigint,p_scenario bigint,p_version integer,
+ p_fingerprint text,p_rows jsonb,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; req text; s planning.scenario%ROWTYPE; latest text;
+ previous budget_v5_recipe.adjustment_receipt%ROWTYPE; before_material jsonb; after_material jsonb;
+ v jsonb; rid bigint; seen bigint[]:=ARRAY[]::bigint[]; b planning.budget_line%ROWTYPE;
+ after_row planning.budget_line%ROWTYPE; new_amount numeric; n integer;
+ evidence jsonb:='[]'::jsonb; out_json jsonb;
+BEGIN
+ IF p_version IS NULL OR p_version<1
+ OR p_fingerprint IS NULL OR length(p_fingerprint)<>64 OR p_fingerprint !~ '^[0-9a-f]{64}$'
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'Invalid adjustment request' USING ERRCODE='22023'; END IF;
+ n:=jsonb_array_length(p_rows);
+ IF n NOT BETWEEN 1 AND 1200 THEN RAISE EXCEPTION 'Invalid adjustment size' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ SELECT * INTO s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario)
+ AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ req:=budget_v5_recipe.fingerprint(jsonb_build_object('version',p_version,'fingerprint',p_fingerprint,'rows',p_rows));
+ SELECT * INTO previous FROM budget_v5_recipe.adjustment_receipt
+ WHERE (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Adjustment receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>req THEN RAISE EXCEPTION 'Adjustment key already used' USING ERRCODE='PBA01'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+ SELECT state INTO latest FROM budget_v5_recipe.cycle
+ WHERE (company_id,scenario_id)=(p_company,p_scenario) ORDER BY cycle_no DESC LIMIT 1 FOR SHARE;
+ IF s.validation_status<>'draft' OR s.row_version<>p_version OR (latest IS NOT NULL AND latest<>'returned')
+ THEN RAISE EXCEPTION 'Draft locked or stale' USING ERRCODE='PBA01'; END IF;
+ before_material:=budget_v5_recipe.material(p_company,p_scenario);
+ IF budget_v5_recipe.fingerprint(before_material)<>p_fingerprint
+ THEN RAISE EXCEPTION 'Draft fingerprint changed' USING ERRCODE='PBA01'; END IF;
+ PERFORM set_config('app.user_id',who::text,true);
+ FOR v IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
+  IF jsonb_typeof(v) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid adjustment row' USING ERRCODE='22023'; END IF;
+  IF NOT (v ?& ARRAY['line_id','amount','reason'])
+   OR (v-ARRAY['line_id','amount','reason'])<>'{}'::jsonb
+   OR jsonb_typeof(v->'line_id') IS DISTINCT FROM 'string' OR (v->>'line_id') !~ '^[1-9][0-9]{0,17}$'
+   OR jsonb_typeof(v->'amount') IS DISTINCT FROM 'string' OR (v->>'amount') !~ '^-?(0|[1-9][0-9]{0,15})[.][0-9]{2}$'
+   OR v->>'amount'='-0.00' OR jsonb_typeof(v->'reason') IS DISTINCT FROM 'string'
+   OR length(v->>'reason') NOT BETWEEN 1 AND 8000 OR (v->>'reason') ~ '^[[:space:]]|[[:space:]]$'
+  THEN RAISE EXCEPTION 'Invalid adjustment row format' USING ERRCODE='22023'; END IF;
+  rid:=(v->>'line_id')::bigint;
+  IF rid=ANY(seen) THEN RAISE EXCEPTION 'Duplicate adjustment line' USING ERRCODE='22023'; END IF;
+  seen:=array_append(seen,rid);
+  SELECT * INTO b FROM planning.budget_line WHERE (company_id,scenario_id,id)=(p_company,p_scenario,rid)
+   AND deleted_at IS NULL AND validation_status='draft' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Draft line unavailable' USING ERRCODE='23514'; END IF;
+  new_amount:=(v->>'amount')::numeric;
+  IF b.amount=new_amount THEN RAISE EXCEPTION 'No amount change' USING ERRCODE='23514'; END IF;
+  UPDATE planning.budget_line SET amount=new_amount,updated_by=who
+   WHERE (company_id,scenario_id,id)=(p_company,p_scenario,rid) RETURNING * INTO after_row;
+  IF after_row.amount IS DISTINCT FROM new_amount OR after_row.updated_by IS DISTINCT FROM who
+   OR (to_jsonb(after_row)-ARRAY['amount','row_version','updated_at','updated_by'])
+      IS DISTINCT FROM (to_jsonb(b)-ARRAY['amount','row_version','updated_at','updated_by'])
+  THEN RAISE EXCEPTION 'Adjustment readback mismatch' USING ERRCODE='23514'; END IF;
+  evidence:=evidence||jsonb_build_array(jsonb_build_object('line_id',rid::text,
+    'old_amount',round(b.amount,2)::text,'new_amount',round(after_row.amount,2)::text,'reason',v->>'reason'));
+ END LOOP;
+ after_material:=budget_v5_recipe.material(p_company,p_scenario);
+ SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario);
+ IF jsonb_array_length(after_material->'lines')<>jsonb_array_length(before_material->'lines')
+ OR s.row_version<=p_version OR s.validation_status<>'draft'
+ OR budget_v5_recipe.fingerprint(after_material)=p_fingerprint
+ THEN RAISE EXCEPTION 'Adjustment coverage mismatch' USING ERRCODE='23514'; END IF;
+ out_json:=jsonb_build_object('version',s.row_version,'updated_count',n,
+ 'line_count',jsonb_array_length(after_material->'lines'),
+ 'fingerprint',budget_v5_recipe.fingerprint(after_material),'status','draft','production_authorized',false);
+ INSERT INTO budget_v5_recipe.adjustment_receipt(company_id,scenario_id,request_key,actor_id,request_fingerprint,changes,result)
+ VALUES(p_company,p_scenario,p_key,who,req,evidence,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.adjust_draft(bigint,bigint,integer,text,jsonb,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.adjust_draft(bigint,bigint,integer,text,jsonb,text) TO diavifin_v5_budget_recipe_operator;
+
+-- Provenance of a workbook parsed by the trusted recipe adapter.
+-- Hash metadata is not a storage receipt; no cloud object is asserted here.
+CREATE TABLE budget_v5_recipe.workbook_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ operation text NOT NULL CHECK(operation IN ('append','adjust')),
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ source_sha256 text NOT NULL CHECK(source_sha256 ~ '^[0-9a-f]{64}$'),
+ source_bytes integer NOT NULL CHECK(source_bytes BETWEEN 1 AND 4194304),
+ import_key text, adjustment_key text,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,operation,request_key),
+ FOREIGN KEY(company_id,scenario_id,import_key) REFERENCES budget_v5_recipe.import_receipt(company_id,scenario_id,request_key),
+ FOREIGN KEY(company_id,scenario_id,adjustment_key) REFERENCES budget_v5_recipe.adjustment_receipt(company_id,scenario_id,request_key),
+ CHECK ((operation='append' AND import_key IS NOT NULL AND import_key=request_key AND adjustment_key IS NULL)
+ OR (operation='adjust' AND adjustment_key IS NOT NULL AND adjustment_key=request_key AND import_key IS NULL))
+);
+REVOKE ALL ON budget_v5_recipe.workbook_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.apply_workbook(p_company bigint,p_scenario bigint,p_operation text,
+ p_version integer,p_fingerprint text,p_rows jsonb,p_key text,p_sha text,p_bytes integer)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC'
+ SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; previous budget_v5_recipe.workbook_receipt%ROWTYPE; exists_base boolean;
+ existed boolean; outcome jsonb;
+BEGIN
+ IF p_operation IS NULL OR p_operation NOT IN ('append','adjust')
+ OR (p_operation='append' AND p_fingerprint IS NOT NULL)
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_sha IS NULL OR length(p_sha)<>64 OR p_sha !~ '^[0-9a-f]{64}$'
+ OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 4194304
+ THEN RAISE EXCEPTION 'Invalid workbook provenance' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM 1 FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario)
+ AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ SELECT * INTO previous FROM budget_v5_recipe.workbook_receipt
+ WHERE (company_id,scenario_id,operation,request_key)=(p_company,p_scenario,p_operation,p_key);
+ existed:=FOUND;
+ IF existed THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Workbook receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.source_sha256<>p_sha OR previous.source_bytes<>p_bytes
+  THEN RAISE EXCEPTION 'Workbook bytes changed' USING ERRCODE='PBA01'; END IF;
+ END IF;
+ IF p_operation='append' THEN
+  SELECT EXISTS(SELECT 1 FROM budget_v5_recipe.import_receipt WHERE
+    (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key)) INTO exists_base;
+ ELSE
+  SELECT EXISTS(SELECT 1 FROM budget_v5_recipe.adjustment_receipt WHERE
+    (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key)) INTO exists_base;
+ END IF;
+ IF exists_base IS DISTINCT FROM existed
+ THEN RAISE EXCEPTION 'Cannot retrospectively bind workbook provenance' USING ERRCODE='PBA01'; END IF;
+ IF p_operation='append' THEN
+  outcome:=budget_v5_recipe.append_idempotent(p_company,p_scenario,p_version,p_rows,p_key);
+ ELSE
+  outcome:=budget_v5_recipe.adjust_draft(p_company,p_scenario,p_version,p_fingerprint,p_rows,p_key);
+ END IF;
+ IF (outcome->>'replayed')::boolean IS DISTINCT FROM existed
+ THEN RAISE EXCEPTION 'Workbook replay mismatch' USING ERRCODE='PBA01'; END IF;
+ IF NOT existed THEN
+  INSERT INTO budget_v5_recipe.workbook_receipt(company_id,scenario_id,operation,request_key,actor_id,
+    source_sha256,source_bytes,import_key,adjustment_key)
+  VALUES(p_company,p_scenario,p_operation,p_key,who,p_sha,p_bytes,
+    CASE WHEN p_operation='append' THEN p_key END,CASE WHEN p_operation='adjust' THEN p_key END);
+ END IF;
+ RETURN outcome||jsonb_build_object('workbook',jsonb_build_object('sha256',p_sha,'bytes',p_bytes,
+   'operation',p_operation,'format','xlsx','storage_verified',false));
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.apply_workbook(bigint,bigint,text,integer,text,jsonb,text,text,integer) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.apply_workbook(bigint,bigint,text,integer,text,jsonb,text,text,integer) TO diavifin_v5_budget_recipe_operator;
+
+-- Encrypted archive, explicitly bound to a successful workbook receipt.
+-- A trusted application encrypts/decrypts; SQL checks scope, sizes and quota.
+CREATE TABLE budget_v5_recipe.workbook_archive (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL, operation text NOT NULL,
+ request_key text NOT NULL, key_id text NOT NULL CHECK(key_id ~ '^[0-9a-f]{64}$'),
+ nonce bytea NOT NULL CHECK(octet_length(nonce)=12),
+ ciphertext bytea NOT NULL CHECK(octet_length(ciphertext) BETWEEN 17 AND 4194320),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,operation,request_key),
+ FOREIGN KEY(company_id,scenario_id,operation,request_key)
+ REFERENCES budget_v5_recipe.workbook_receipt(company_id,scenario_id,operation,request_key)
+);
+REVOKE ALL ON budget_v5_recipe.workbook_archive FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.store_workbook_archive(p_company bigint,p_scenario bigint,p_operation text,
+ p_key text,p_sha text,p_bytes integer,p_key_id text,p_nonce bytea,p_ciphertext bytea)
+ RETURNS TABLE(key_id text,nonce bytea,ciphertext bytea)
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC'
+ SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; receipt budget_v5_recipe.workbook_receipt%ROWTYPE;
+ n bigint; total bigint;
+BEGIN
+ IF p_operation IS NULL OR p_operation NOT IN ('append','adjust')
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_sha IS NULL OR length(p_sha)<>64 OR p_sha !~ '^[0-9a-f]{64}$'
+ OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 4194304
+ OR p_key_id IS NULL OR length(p_key_id)<>64 OR p_key_id !~ '^[0-9a-f]{64}$'
+ OR p_nonce IS NULL OR octet_length(p_nonce)<>12
+ OR p_ciphertext IS NULL OR octet_length(p_ciphertext)<>p_bytes+16
+ THEN RAISE EXCEPTION 'Invalid encrypted workbook' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM 1 FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario)
+ AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ SELECT * INTO receipt FROM budget_v5_recipe.workbook_receipt r
+ WHERE (r.company_id,r.scenario_id,r.operation,r.request_key)=(p_company,p_scenario,p_operation,p_key) FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Workbook receipt unavailable' USING ERRCODE='P0002'; END IF;
+ IF receipt.actor_id<>who THEN RAISE EXCEPTION 'Workbook archive scope denied' USING ERRCODE='42501'; END IF;
+ IF receipt.source_sha256<>p_sha OR receipt.source_bytes<>p_bytes
+ THEN RAISE EXCEPTION 'Workbook digest mismatch' USING ERRCODE='PBA01'; END IF;
+ IF EXISTS(SELECT 1 FROM budget_v5_recipe.workbook_archive a
+ WHERE (a.company_id,a.scenario_id,a.operation,a.request_key)=(p_company,p_scenario,p_operation,p_key)) THEN
+  RETURN QUERY SELECT a.key_id,a.nonce,a.ciphertext FROM budget_v5_recipe.workbook_archive a
+   WHERE (a.company_id,a.scenario_id,a.operation,a.request_key)=(p_company,p_scenario,p_operation,p_key);
+  RETURN;
+ END IF;
+ SELECT count(*),coalesce(sum(octet_length(a.ciphertext)),0) INTO n,total
+ FROM budget_v5_recipe.workbook_archive a WHERE a.company_id=p_company;
+ IF n>=500 OR total+octet_length(p_ciphertext)>262144000
+ THEN RAISE EXCEPTION 'Workbook archive quota reached' USING ERRCODE='23514'; END IF;
+ INSERT INTO budget_v5_recipe.workbook_archive(company_id,scenario_id,operation,request_key,key_id,nonce,ciphertext)
+ VALUES(p_company,p_scenario,p_operation,p_key,p_key_id,p_nonce,p_ciphertext);
+ RETURN QUERY SELECT a.key_id,a.nonce,a.ciphertext FROM budget_v5_recipe.workbook_archive a
+ WHERE (a.company_id,a.scenario_id,a.operation,a.request_key)=(p_company,p_scenario,p_operation,p_key);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.store_workbook_archive(bigint,bigint,text,text,text,integer,text,bytea,bytea) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.store_workbook_archive(bigint,bigint,text,text,text,integer,text,bytea,bytea) TO diavifin_v5_budget_recipe_operator;

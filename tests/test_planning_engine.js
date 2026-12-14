@@ -1,4 +1,4 @@
-const P=require('../frontend/planning_engine.js'),a=require('node:assert/strict');
+const P=require('../frontend/features/fpa/domain/engine.js'),a=require('node:assert/strict');
 const scenario={start_date:'2025-01-01',end_date:'2026-12-31'},p1={id:'p1',values:{label:'2025',start_date:'2025-01-01',end_date:'2025-12-31'}},p2={id:'p2',values:{label:'2026',start_date:'2026-01-01',end_date:'2026-12-31'}};
 let open={OPEN_FIXED:400,OPEN_BFR:100,OPEN_CASH:20,OPEN_DEBT:200,OPEN_EQUITY:320},driver={SALES:500,CASH_COST:350,DEPR:20,INTEREST:10,TAX_RATE:0.25,END_BFR:110,CAPEX:30,DEBT_DRAW:40,DEBT_REPAY:20,EQUITY_IN:0,DIVIDENDS:10};
 function records(v,p){return Object.entries(v).map(([k,x])=>({id:(p||'open')+k,values:{code:P.prefix+k,period_id:p,numeric_value:String(x),unit:k==='TAX_RATE'?'fraction':'MAD'}}))}

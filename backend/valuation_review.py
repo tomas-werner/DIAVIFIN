@@ -60,21 +60,11 @@ def wacc(v):
     return rate,{'mode':'wacc','inputs':{k:str(v[k]) for k in keys},'cost_of_equity':fa.fmt(ke),'cost_of_debt_after_tax':fa.fmt(after),'exact_cost_of_equity':format(ke,'f'),'exact_cost_of_debt_after_tax':format(after,'f'),'exact_rate':format(rate,'f'),'formula':'E*(Rf+beta*ERP+prime specifique)+D*Kd*(1-t)'}
 
 
+from .modules.financial_analysis.domain.valuation import calc as _calculate_dcf
+
+
 def calc(origin,flows,mode,rate,growth,terminal,net_debt,nonop):
-    if not 0<rate<=2:return None,'Taux DCF hors domaine (0, 200%].'
-    last=flows[-1];prev=origin
-    if mode=='gordon':
-        if not -1<growth<rate or last['amount']<=0:return None,'Gordon : WACC > g > -100% et dernier FCFF positif.'
-        for f in flows:
-            if not 364<=(f['date']-prev).days<=367:return None,'Gordon : FCFF annuels consecutifs requis.'
-            prev=f['date']
-        tv=last['amount']*(1+growth)/(rate-growth)
-    else:tv=terminal if mode=='explicit' else Decimal(0)
-    # Keep full precision through the enterprise-to-equity bridge.
-    present=[f['amount']/(1+rate)**(Decimal((f['date']-origin).days)/365) for f in flows]
-    pv=sum(present,Decimal(0));tpv=tv/(1+rate)**(Decimal((last['date']-origin).days)/365)
-    ev=pv+tpv;eq=ev-net_debt+nonop
-    return {'pv_fcff':fa.fmt(pv),'terminal_value':fa.fmt(tv),'pv_terminal':fa.fmt(tpv),'enterprise_value':fa.fmt(ev),'equity_value':fa.fmt(eq),'terminal_share_pct':fa.fmt(tpv/ev*100) if ev>0 else None,'present_values':[fa.fmt(x) for x in present]},None
+    return _calculate_dcf(origin,flows,mode,rate,growth,terminal,net_debt,nonop,fa.fmt)
 
 
 def report(state,cid,q):

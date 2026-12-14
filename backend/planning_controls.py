@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from fastapi import HTTPException
 from .entry_controls import active_ref
+from .modules.budgeting.domain import planning_rules as _rules
 
 OPEN = {'OPEN_FIXED':'money','OPEN_BFR':'signed','OPEN_CASH':'signed','OPEN_DEBT':'money','OPEN_EQUITY':'signed'}
 DRIVERS = {'SALES':'money','CASH_COST':'money','DEPR':'money','INTEREST':'money','TAX_RATE':'rate','END_BFR':'signed','CAPEX':'money','DEBT_DRAW':'money','DEBT_REPAY':'money','EQUITY_IN':'money','DIVIDENDS':'money'}
@@ -15,29 +16,19 @@ SCENARIO_CHILDREN={'planning.assumption','planning.budget_line','planning.revenu
 
 def fail(msg):raise HTTPException(422,msg)
 def when(v):
-    try:
-        d=date.fromisoformat(v)
-        if d.isoformat()!=v:raise ValueError()
-        return d
-    except (ValueError,TypeError):fail('Date prévisionnelle invalide.')
+    try:return _rules.when(v)
+    except _rules.PlanningValidationError as exc:fail(str(exc))
 def amount(v,kind='signed'):
-    try:
-        if isinstance(v,bool):raise ValueError()
-        d=Decimal(str(v))
-        if not d.is_finite() or d.as_tuple().exponent < -4 or abs(d)>Decimal('900719925474.0991') or (kind!='signed' and d<0) or (kind=='rate' and d>1):raise ValueError()
-        return d
-    except (ValueError,InvalidOperation,TypeError):fail('Montant ou fraction prévisionnelle invalide.')
-def closed(r):return r['values'].get('closed') in (True,'true','1')
-def locked(r):return r['status']!='draft'
+    try:return _rules.amount(v,kind)
+    except _rules.PlanningValidationError as exc:fail(str(exc))
+closed=_rules.closed
+locked=_rules.locked
 def revision(v):
-    try:
-        if isinstance(v,bool) or int(v)<1 or Decimal(str(v))!=int(v):raise ValueError()
-    except (ValueError,TypeError,InvalidOperation,OverflowError):fail('Révision positive entière obligatoire.')
+    try:return _rules.revision(v)
+    except _rules.PlanningValidationError as exc:fail(str(exc))
 def same_unit(v,company):
-    try:
-        code=v.get('currency_code');fx=Decimal(str(v.get('fx_rate_to_base')))
-        if not isinstance(code,str) or not re.fullmatch(r'[A-Z]{3}',code) or not fx.is_finite() or fx<=0 or fx.as_tuple().exponent< -10 or fx>=Decimal('10000000000') or code==company['values'].get('currency_code') and fx!=1:raise ValueError()
-    except (ValueError,InvalidOperation,TypeError):fail('Devise ou taux de conversion invalide (taux 1 pour la devise de base).')
+    try:return _rules.same_unit(v,company)
+    except _rules.PlanningValidationError as exc:fail(str(exc))
 def changed_values(old,r):return not old or old[1].get('values')!=r.get('values') or old[1].get('deleted')!=r.get('deleted')
 def is_managed(code,r):return code=='planning.assumption' and str(r['values'].get('code','')).startswith(PREFIX)
 def keys(records):

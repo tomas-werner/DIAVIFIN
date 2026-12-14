@@ -8,29 +8,13 @@ from fractions import Fraction
 from datetime import timedelta
 from . import normalized_budget_actual as b, normalized_commercial_proposals as p, normalized_commercial_allocations as a, normalized_auxiliary_reconciliation as r, normalized_commercial_drafts as d, normalized_commercial_workflow as w
 
-CATEGORIES={'terrain','etudes','administratif','construction','vrd','indirect','financement','autre'}
-EXCLUDED_JOURNALS={'opening','closing','result_closing','year_end_closing','result_transfer','result_allocation'}
-
-def _capital(acc):
-    # CGNC class 3 also includes receivables and recoverable tax.
-    return acc['account_class']=='2' or (acc['account_class']=='3' and acc['code'].startswith('31'))
+from .modules.controlling.domain import cost_allocation as _cost
+from .modules.controlling.domain.cost_allocation import CATEGORIES, EXCLUDED_JOURNALS, _capital
 
 def _project(c,co,pid):return a._valid(b._one(c,'core.project',co,p.ident(pid)))
-def _positive(v):
-    z=p.dec(v)
-    if z<=0 or z!=z.quantize(Decimal('0.000001')):p.fail('Cle positive avec six decimales au maximum requise')
-    return z
+def _positive(v):return _cost.positive(v,p.dec)
 
-def _split(amount,weights):
-    """Largest remainder in exact rational cents; deterministic ties by key."""
-    if not weights:p.fail('Cle de repartition vide')
-    ws={k:Fraction(_positive(v)) for k,v in weights.items()};den=sum(ws.values())
-    cents=int(abs(amount)*100);sign=-1 if amount<0 else 1
-    exact={k:Fraction(cents)*v/den for k,v in ws.items()}
-    floors={k:v.numerator//v.denominator for k,v in exact.items()}
-    left=cents-sum(floors.values())
-    for k in sorted(ws,key=lambda k:(-(exact[k]-floors[k]),k))[:left]:floors[k]+=1
-    return {k:Decimal(sign*v)/100 for k,v in sorted(floors.items())}
+def _split(amount,weights):return _cost.split(amount,weights,p.dec)
 
 def property_unit_plan(c,company,login,project,basis='m2'):
     """Read current validated units only; planned count and exclusions are visible."""

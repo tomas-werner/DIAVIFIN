@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DIAVIFIN | Comparaison multiversion</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f7fa;--panel:#fff;--ink:#16364c;--line:#dce5eb;--accent:#08786c;--muted:#526b7e}
+@media(prefers-color-scheme:dark){:root{--bg:#101b25;--panel:#192a37;--ink:#e0edf5;--line:#344959;--accent:#77dbbf;--muted:#afc2d0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+header{background:#112d43;color:white;padding:22px max(16px,4vw)}h1{font-size:clamp(21px,4vw,29px);margin:4px 0}main{max-width:1450px;margin:auto;padding:16px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;min-width:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+label{display:block;font-weight:600;min-width:0}input,select,button{font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);max-width:100%}input,select{width:100%;margin-top:5px}button{background:#15584f;color:white;cursor:pointer;margin:8px 8px 0 0}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.metric{border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}.metric strong{display:block;font-size:20px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.muted{color:var(--muted);font-size:12px}.scroll{overflow:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:9px;border-bottom:1px solid var(--line);text-align:left}th{background:var(--bg)}[hidden]{display:none!important}.notice{padding:12px;border-left:4px solid var(--accent);background:var(--panel)}
+.bar{display:grid;grid-template-columns:minmax(95px,150px) minmax(60px,1fr) minmax(80px,auto);gap:8px;align-items:center;margin:8px 0}.track{height:14px;background:var(--bg);position:relative;border-radius:4px}.track:after{content:'';height:100%;position:absolute;left:50%;width:1px;background:var(--muted)}.track span{position:absolute;height:100%;border-radius:3px;background:var(--accent)}.bar output{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:180px}
+#proof{overflow-wrap:anywhere}.pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pager button{margin:0}
+@media(max-width:420px){main{padding:8px}section{padding:12px}.bar{grid-template-columns:1fr minmax(60px,1fr);font-size:12px}.bar output{grid-column:2;max-width:100%}}
+</style></head><body>
+<header><small>DIAVIFIN V5.1 · CONTRÔLE DE GESTION · RECETTE ISOLÉE</small><h1>Budget initial / Révisé / Réalisé / Forecast</h1></header>
+<main><p class="notice" role="status" aria-live="polite" id="message">Sélectionner trois scénarios approuvés et le mois. Aucun accès de production.</p>
+<section><h2>Sélection explicite</h2><p class="muted">Identifiants de recette normalisés fournis par l'hôte autorisé. La sélection ne remplace pas les permissions serveur.</p>
+<form id="selection"><div class="grid">
+<label>Société<input id="company" inputmode="numeric" pattern="[1-9][0-9]{0,17}" required maxlength="18" autocomplete="off"></label>
+<label>Budget initial — ID<input id="initial" inputmode="numeric" pattern="[1-9][0-9]{0,17}" required maxlength="18" autocomplete="off"></label>
+<label>Cycle initial<input id="initialCycle" inputmode="numeric" pattern="[1-9][0-9]{0,9}" required maxlength="10" autocomplete="off"></label>
+<label>Budget révisé — ID<input id="revised" inputmode="numeric" pattern="[1-9][0-9]{0,17}" required maxlength="18" autocomplete="off"></label>
+<label>Cycle révisé<input id="revisedCycle" inputmode="numeric" pattern="[1-9][0-9]{0,9}" required maxlength="10" autocomplete="off"></label>
+<label>Forecast — ID<input id="forecast" inputmode="numeric" pattern="[1-9][0-9]{0,17}" required maxlength="18" autocomplete="off"></label>
+<label>Cycle forecast<input id="forecastCycle" inputmode="numeric" pattern="[1-9][0-9]{0,9}" required maxlength="10" autocomplete="off"></label>
+<label>Mois<input id="period" type="month" required autocomplete="off"></label>
+</div><button id="load" type="submit">Calculer / actualiser</button></form></section>
+<div id="result" hidden>
+<section><h2>Périmètre global sélectionné</h2><p id="scope"></p>
+<p class="muted">Montants signés en MAD (débit moins crédit). Absence = — ; zéro = 0,00. Exhaustivité du réalisé non certifiée.</p>
+<div><button id="exportXlsx" type="button">Exporter Excel</button><button id="exportCsv" type="button">Exporter CSV pour Power BI (ZIP)</button></div><p class="muted">Export du périmètre global, indépendamment des filtres du détail. Montants exacts conservés sous forme de texte.</p><h3>Totaux observés (périmètres potentiellement différents)</h3><div class="grid" id="observed"></div>
+<h3>Intersection des quatre séries</h3><p id="coverage"></p><div id="chart"></div>
+<p class="muted">Barres signées autour de zéro, uniquement sur les grains communs. Les cartes globales ne changent pas avec les filtres du détail.</p>
+<h3>Écarts globaux par paire comparable</h3><div id="pairs" class="scroll"></div>
+<p id="proof" class="muted"></p></section>
+<section><h2>Détail analytique</h2><div class="grid">
+<label>Compte<select id="account"></select></label><label>Projet<select id="project"></select></label>
+<label>Centre de coûts<select id="center"></select></label><label>Couverture<select id="coverageFilter"><option value="all">Tous les grains</option><option value="common">Quatre séries présentes</option><option value="missing">Au moins une série absente</option></select></label>
+<label>Écart affiché<select id="pair"></select></label>
+</div><div class="pager"><button id="prev" type="button">Précédent</button><span id="count" role="status"></span><button id="next" type="button">Suivant</button></div>
+<div id="detail" class="scroll"></div></section></div>
+</main><script src="dashboard.js" defer></script></body></html>
