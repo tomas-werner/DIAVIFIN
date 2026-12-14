@@ -4,6 +4,7 @@ from fastapi.routing import APIRoute
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
 from pathlib import Path
+from typing import Literal
 from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
     Code, Period, Account, Amount, MonthlyComparison, RevisionComparison, OutlookComparison, ComparisonExport, DraftLine,
@@ -11,6 +12,11 @@ from ..application.recipe_contract import (
     check_binding, check_environment, check_dossier, check_comparison, check_result, outlook_summary,
 )
 from ..infrastructure.postgres_recipe import execute, sql_status
+
+class OutlookExport(OutlookComparison):
+    file_format: Literal['xlsx','csv']
+    expected_fingerprint: Hash
+
 
 class PrivateValidationRoute(APIRoute):
     """Do not echo rejected field values or giant invalid batches in errors."""
@@ -85,6 +91,25 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
         except Exception:
             raise HTTPException(503,'Synthese budgetaire indisponible.') from None
         return envelope
+
+    @router.post('/outlook/export')
+    def outlook_export(body:OutlookExport,response:Response,user=Depends(authenticate)):
+        from ..infrastructure.report_export import ExportValueError, export_outlook
+        current=OutlookComparison(**body.model_dump(exclude={'file_format','expected_fingerprint'}))
+        source=run('outlook',current,response,user)['result']
+        try:
+            summary=outlook_summary(current,source)
+        except Exception:
+            raise HTTPException(503,'Synthese budgetaire indisponible.') from None
+        if summary['fingerprint']!=body.expected_fingerprint:
+            raise HTTPException(409,'Rapport modifie : actualiser avant export.',headers={'Cache-Control':'no-store'})
+        try:
+            media,data=export_outlook(summary,source,body.file_format)
+        except ExportValueError as exc:
+            raise HTTPException(422,str(exc),headers={'Cache-Control':'no-store'}) from None
+        suffix='xlsx' if body.file_format=='xlsx' else 'zip'
+        return Response(data,media_type=media,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+                'Content-Disposition':f'attachment; filename="diavifin-outlook.{suffix}"'})
 
     if enable_outlook_dashboard:
         # Only an explicitly mounted recipe host may expose these assets.

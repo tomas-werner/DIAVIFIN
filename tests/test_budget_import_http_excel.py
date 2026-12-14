@@ -611,3 +611,63 @@ def test_outlook_dashboard_opt_in_and_authentication():
         assert r.headers['X-Content-Type-Options']=='nosniff'
     assert 'dashboard.js' in c.get(base+'dashboard',headers=HEAD).text
     assert not calls
+
+def test_outlook_export_exact_snapshot_and_provenance():
+    from csv import DictReader
+    from io import StringIO
+    from openpyxl import load_workbook
+    c,calls=outlook_client()
+    summary=c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).json()['result']
+    route='/api/recipe/normalized-budget/outlook/export'
+    body={**OUTLOOK,'expected_fingerprint':summary['fingerprint'],'file_format':'csv'}
+    r=c.post(route,json=body,headers=HEAD)
+    assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+    assert r.headers['Content-Type']=='application/zip'
+    with ZipFile(BytesIO(r.content)) as z:
+        assert set(z.namelist())=={n+'.csv' for n in ('Contexte','Comparaison','Totaux','Ecarts','Justificatifs')}
+        def read(n):return list(DictReader(StringIO(z.read(n+'.csv').decode('utf-8-sig')),delimiter=';'))
+        ctx={x['key']:x['value'] for x in read('Contexte')}
+        assert ctx['fingerprint']==summary['fingerprint'] and ctx['production_authorized']=='false'
+        rows={x['account_code']:x for x in read('Comparaison')}
+        assert rows['6111000000']['forecast_revised_amount']=='60.00'
+        assert rows['6122000000']['actual']=='0.00' and rows['6122000000']['actual_revised_pct']==''
+        assert rows['6133000000']['actual']==''
+        links=read('Justificatifs')
+        assert len({tuple(x.values()) for x in links})==len(links)
+        assert sorted(x['source_line_id'] for x in links if x['series']=='actual')==['101','102','103','104']
+        assert all(x['comparison_row_id'] in {v['comparison_row_id'] for v in rows.values()} for x in links)
+    r=c.post(route,json={**body,'file_format':'xlsx'},headers=HEAD)
+    assert r.status_code==200
+    w=load_workbook(BytesIO(r.content),read_only=True)
+    try:
+        assert set(w.sheetnames)=={'Contexte','Comparaison','Totaux','Ecarts','Justificatifs'}
+        cells=list(w['Comparaison'].iter_rows())
+        header=[v.value for v in cells[0]]
+        row=next(v for v in cells[1:] if v[header.index('account_code')].value=='6111000000')
+        assert row[header.index('account_code')].data_type=='s'
+        assert row[header.index('forecast_revised_amount')].value=='60.00'
+    finally:w.close()
+    assert c.post(route,json={**body,'expected_fingerprint':'0'*64},headers=HEAD).status_code==409
+    denied,seen=outlook_client(allowed=(2,3))
+    assert denied.post(route,json=body,headers=HEAD).status_code==403 and not seen
+    assert c.post(route,json={**body,'file_format':'pdf'},headers=HEAD).status_code==422
+
+
+def test_outlook_export_formula_label():
+    from openpyxl import load_workbook
+    source=outlook_fixture()
+    for report in (source['revisions']['original'],source['revisions']['revised'],source['forecast']):
+        for row in report['rows']:row['project_code']='=1+2'
+    c,calls=outlook_client(source)
+    s=c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).json()['result']
+    route='/api/recipe/normalized-budget/outlook/export'
+    body={**OUTLOOK,'expected_fingerprint':s['fingerprint'],'file_format':'csv'}
+    assert c.post(route,json=body,headers=HEAD).status_code==422
+    r=c.post(route,json={**body,'file_format':'xlsx'},headers=HEAD)
+    assert r.status_code==200
+    w=load_workbook(BytesIO(r.content),read_only=True)
+    try:
+        cells=list(w['Comparaison'].iter_rows())
+        idx=[v.value for v in cells[0]].index('project_code')
+        assert all(row[idx].value=='=1+2' and row[idx].data_type=='s' for row in cells[1:])
+    finally:w.close()

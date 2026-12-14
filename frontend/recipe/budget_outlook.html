@@ -31,7 +31,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;font
 <div id="result" hidden>
 <section><h2>Périmètre global sélectionné</h2><p id="scope"></p>
 <p class="muted">Montants signés en MAD (débit moins crédit). Absence = — ; zéro = 0,00. Exhaustivité du réalisé non certifiée.</p>
-<h3>Totaux observés (périmètres potentiellement différents)</h3><div class="grid" id="observed"></div>
+<div><button id="exportXlsx" type="button">Exporter Excel</button><button id="exportCsv" type="button">Exporter CSV pour Power BI (ZIP)</button></div><p class="muted">Export du périmètre global, indépendamment des filtres du détail. Montants exacts conservés sous forme de texte.</p><h3>Totaux observés (périmètres potentiellement différents)</h3><div class="grid" id="observed"></div>
 <h3>Intersection des quatre séries</h3><p id="coverage"></p><div id="chart"></div>
 <p class="muted">Barres signées autour de zéro, uniquement sur les grains communs. Les cartes globales ne changent pas avec les filtres du détail.</p>
 <h3>Écarts globaux par paire comparable</h3><div id="pairs" class="scroll"></div>

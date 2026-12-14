@@ -12,7 +12,7 @@ const money=v=>v===null?'—':String(v).replace('.',',');
 const pct=v=>v===null?'—':money(v)+' %';
 const status=t=>$('message').textContent=t;
 function clear(){report=null;offset=0;$('result').hidden=true;for(const id of ['observed','chart','pairs','detail'])$(id).replaceChildren();$('proof').textContent='';$('scope').textContent='';$('coverage').textContent='';$('count').textContent='';for(const id of Object.keys(AXES))$(id).replaceChildren()}
-function lock(v){busy=v;for(const n of $('selection').querySelectorAll('input,button'))n.disabled=v}
+function lock(v){busy=v;for(const n of $('selection').querySelectorAll('input,button'))n.disabled=v;for(const id of ['exportXlsx','exportCsv'])$(id).disabled=v}
 function selection(){
     const q={};
     for(const [id,name] of Object.entries(fields)){
@@ -105,6 +105,31 @@ async function load(e){
         show(await r.json(),q);status('Synthèse chargée. Actualiser pour contrôler les données à nouveau.');
     }catch(err){clear();status(err instanceof Error?err.message:'Synthèse indisponible.')}finally{lock(false)}
 }
+async function exportReport(format){
+    if(busy||!report)return;
+    const displayed=report;
+    try{
+        const {body}=selection();lock(true);status('Vérification du rapport avant export…');
+        const request=body.slice(0,-1)+',"file_format":'+JSON.stringify(format)+
+            ',"expected_fingerprint":'+JSON.stringify(displayed.fingerprint)+'}';
+        const r=await fetch('export',{method:'POST',headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},
+            body:request,credentials:'same-origin',cache:'no-store',redirect:'error'});
+        if(!r.ok){
+            if(r.status===409||r.status===401||r.status===403)clear();
+            throw Error(r.status===409?'Rapport modifié : recalculer avant export.':r.status===422?'Export non représentable dans ce format ; essayer XLSX.':'Export refusé ou indisponible ('+r.status+').');
+        }
+        const media=format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/zip';
+        if(r.headers.get('Content-Type')?.split(';')[0]!==media)throw Error('Format de réponse inattendu.');
+        const blob=await r.blob();
+        if(report!==displayed)return;
+        const url=URL.createObjectURL(blob),link=el('a');
+        link.href=url;link.download='diavifin-outlook.'+(format==='xlsx'?'xlsx':'zip');
+        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        status('Export du périmètre global préparé.');
+    }catch(err){status(err instanceof Error?err.message:'Export indisponible.')}finally{lock(false)}
+}
+$('exportXlsx').addEventListener('click',()=>exportReport('xlsx'));
+$('exportCsv').addEventListener('click',()=>exportReport('csv'));
 $('selection').addEventListener('submit',load);
 $('selection').addEventListener('input',()=>{if(!busy){clear();status('Sélection modifiée : recalcul nécessaire.')}});
 for(const id of [...Object.keys(AXES),'coverageFilter','pair'])$(id).addEventListener('change',()=>{offset=0;detail()});
