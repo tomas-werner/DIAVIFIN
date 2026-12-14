@@ -99,6 +99,7 @@ V5_PY=[
  'test_governance_center_v51.py',
  'test_operations_center_v51.py',
  'test_reporting_center_v51.py',
+ 'test_analysis_data_center_v51.py',
 ]
 V5_UI=[
  'smoke_accounting_center_rc041.py',
@@ -112,6 +113,7 @@ V5_UI=[
  'smoke_governance_center_v51.py',
  'smoke_operations_center_v51.py',
  'smoke_reporting_center_v51.py',
+ 'smoke_analysis_data_center_v51.py',
 ]
 # V5 budget additions must run from the extracted release, not only checkout.
 # unittest discovery provides the same import context as the targeted CI steps.

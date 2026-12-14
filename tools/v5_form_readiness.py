@@ -50,8 +50,12 @@ def build():
     for d in contract['known_frontend_divergences']:
         divergences[(d['form'],d['field'])].append(d)
     routes=workspace_pages()
-    if not set(form_center.RELATED_WINDOWS)<=set(reference):
-        raise ValueError('Related navigation references unknown form')
+    navigation_keys=set(form_center.WINDOWS)|set(form_center.RELATED_WINDOWS)
+    register_only=set(form_center.REGISTER_ONLY)
+    if not (navigation_keys|register_only)<=set(reference):
+        raise ValueError('Navigation references unknown form')
+    if navigation_keys&register_only or any(live[code].get('company') for code in register_only):
+        raise ValueError('Reference-only disposition conflicts with company workflow')
     report=[];relations=Counter()
     for code,form in live.items():
         ref=reference[code]
@@ -89,7 +93,9 @@ def build():
             actions.append('compare_metadata_on_target')
         if any(x['relation_state'] in ('polymorphic_reference_review','missing_fk_review') for x in rows):
             actions.append('verify_reference_integrity_and_scope')
-        if not window and not related:actions.append('review_navigation_and_required_workflow')
+        mode=form_center.navigation_mode(code)
+        if mode=='unclassified':actions.append('review_navigation_and_required_workflow')
+        if mode=='register_only':actions.append('verify_reference_register_access_and_scope')
         if window and window[0] not in routes:actions.append('repair_navigation_route')
         if any(not x['route_declared'] for x in related):actions.append('repair_related_navigation_route')
         if historical[code]!=ref:actions.append('reconcile_stored_contract')
@@ -98,7 +104,7 @@ def build():
             historical_metadata_missing=ref['seed_missing'],stored_contract_matches=historical[code]==ref,
             dedicated_window=window[0] if window else None,
             dedicated_route_declared=bool(window and window[0] in routes),
-            related_windows=related,
+            related_windows=related,navigation_mode=mode,register_only_reason=form_center.REGISTER_ONLY.get(code),
             historical_explicit_services=ref['explicit_services'],pilot_grid_create_fields=list(creatable),
             pilot_grid_edit_fields=list(editable),fields=rows,remaining_checks=actions,runtime_verified=False))
     families=[]
@@ -119,6 +125,9 @@ def build():
         dedicated_windows=sum(f['dedicated_window'] is not None for f in report),
         declared_window_routes=sum(f['dedicated_route_declared'] for f in report),
         navigation_forms=sum(bool(f['dedicated_window'] or f['related_windows']) for f in report),
+        register_only_forms=sum(f['navigation_mode']=='register_only' for f in report),
+        unclassified_navigation_forms=sum(f['navigation_mode']=='unclassified' for f in report),
+        navigation_reviewed_forms=sum(f['navigation_mode'] in ('specialized','register_only') for f in report),
         related_navigation_forms=sum(bool(f['related_windows']) for f in report),
         related_navigation_links=sum(len(f['related_windows']) for f in report),
         declared_related_navigation_routes=sum(x['route_declared'] for f in report for x in f['related_windows']),

@@ -90,6 +90,7 @@ jobs:
           python tests/test_governance_center_v51.py
           python tests/test_operations_center_v51.py
           python tests/test_reporting_center_v51.py
+          python tests/test_analysis_data_center_v51.py
           python tests/test_v5_form_readiness.py
       - run: python build.py
       - run: python -m tools.prepare_public_recipe

@@ -267,6 +267,7 @@ REQUIRED.update({'LISEZ_MOI_V5_RC04_5.md','backend/workbench.py','frontend/workb
 REQUIRED.update({'backend/governance_center.py','frontend/governance_center.html','tests/test_governance_center_v51.py','tests/smoke_governance_center_v51.py'})
 REQUIRED.update({'backend/register_cockpit.py','backend/operations_center.py','tests/test_operations_center_v51.py','tests/smoke_operations_center_v51.py'})
 REQUIRED.update({'backend/reporting_center.py','tests/test_reporting_center_v51.py','tests/smoke_reporting_center_v51.py'})
+REQUIRED.update({'backend/analysis_data_center.py','tests/test_analysis_data_center_v51.py','tests/smoke_analysis_data_center_v51.py'})
 # RC05.1: coordinated read-only project chain.
 ROOT_NAMES.add('LISEZ_MOI_V5_RC05_1.md')
 REQUIRED.update({'LISEZ_MOI_V5_RC05_1.md','backend/normalized_project_chain.py','tools/v5_project_chain_view.py','tests/test_normalized_project_chain_rc051.py','docs/v5_rc05_1/RECETTE_LOCALE.json','docs/v5_rc05_1/RESULTAT_FICTIF.json','docs/v5_rc05_1/CHAINE_PROJET_FICTIVE.html'})

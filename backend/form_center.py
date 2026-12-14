@@ -58,6 +58,15 @@ WINDOWS = {
 # Additional, explicit pilot workflows; the historical primary links remain.
 # Navigation does not confer any access or write permission on the target.
 RELATED_WINDOWS = {
+    'core.establishment': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'accounting.adjustment': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'tax.vat_detail': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'tax.tax_audit': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'operations.sales_detail': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'operations.cost_detail': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'operations.hr_metric': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'sector.production_metric': (('analysis-data-center', 'Qualite des donnees metier'),),
+    'sector.service_metric': (('analysis-data-center', 'Qualite des donnees metier'),),
     'strategy.market_observation': (('reporting-center', 'Reporting, consolidation et collaboration'),),
     'strategy.objective': (('reporting-center', 'Reporting, consolidation et collaboration'),),
     'strategy.action_plan': (('reporting-center', 'Reporting, consolidation et collaboration'),),
@@ -244,6 +253,25 @@ RELATED_WINDOWS = {
     ),
 }
 
+# Explicitly reviewed reference registers; no artificial workflow or new data access.
+REGISTER_ONLY = {
+    'core.company': "Fiche d'identification du dossier : conserver le registre et ses droits existants.",
+    'reference.economic_observation': "Référentiel transversal des observations économiques : consultation du registre, sans agrégation de sociétés.",
+    'reference.exchange_rate': "Référentiel transversal des taux : aucune collecte automatique ni conversion implicite.",
+    'local.group': "Annuaire historique des groupes : conserver les restrictions du registre.",
+    'local.sector': "Annuaire historique des secteurs : conserver les restrictions du registre.",
+    'local.collaborator': "Annuaire historique des collaborateurs : aucune extension des droits ou accès aux identités.",
+}
+
+
+def navigation_mode(code):
+    if code in WINDOWS or code in RELATED_WINDOWS:
+        return 'specialized'
+    if code in REGISTER_ONLY:
+        return 'register_only'
+    return 'unclassified'
+
+
 @lru_cache(maxsize=1)
 def reference():
     # The immutable contract is supplied by the RC02.2 catalogue audit, not HTTP.
@@ -276,6 +304,8 @@ def center(wid:str,user=Depends(c.require_user)):
           'normalized_service_count':len(ref['explicit_services']) if ref else 0,
           'pilot_can_create':f['can_create'],'pilot_can_edit':f['can_edit'],
           'requires_year':f['company'] and not f['permanent'], 'fields':fields,
+          'navigation_mode':navigation_mode(f['code']) if ref else 'custom',
+          'register_only_reason':REGISTER_ONLY.get(f['code']) if ref else None,
           'window':{'path':window[0],'label':window[1]} if window else None,
           'related_windows':[{'path':path,'label':label} for path,label in RELATED_WINDOWS.get(f['code'],())] if ref else []})
     if {r['code'] for r in rows if r['standard']}!=set(refs):
@@ -288,6 +318,9 @@ def center(wid:str,user=Depends(c.require_user)):
          'custom_forms':len(rows)-len(standard),'grid_create_forms':sum(r['pilot_can_create'] for r in rows),
          'grid_edit_forms':sum(r['pilot_can_edit'] for r in rows),'specialized_navigation_forms':sum(r['window'] is not None for r in rows),
          'navigation_forms':sum(bool(r['window'] or r['related_windows']) for r in rows),
+         'register_only_forms':sum(r['navigation_mode']=='register_only' for r in standard),
+         'unclassified_navigation_forms':sum(r['navigation_mode']=='unclassified' for r in standard),
+         'navigation_reviewed_forms':sum(r['navigation_mode'] in ('specialized','register_only') for r in standard),
          'related_navigation_forms':sum(bool(r['related_windows']) for r in rows),
          'related_navigation_links':sum(len(r['related_windows']) for r in rows),
          'normalized_metadata_missing_forms':sum(r['sql_metadata_missing'] is True for r in standard),

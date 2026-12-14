@@ -23,7 +23,8 @@ GROUPS = (
         ('commercial-center','Poste commerce et trésorerie'),('business-cycle','Factures et règlements'),
         ('matching','Lettrage et rapprochements'),('operations-center','Achats, stocks et financements'))),
     ('management','Contrôle de gestion', ('06','11','12','19'), (
-        ('management-center','Poste contrôle de gestion'),('analytic-budget','Budget analytique'),('real-estate','Registre immobilier'))),
+        ('management-center','Poste contrôle de gestion'),('analytic-budget','Budget analytique'),('real-estate','Registre immobilier'),
+        ('analysis-data-center','Qualité des données métier'))),
     ('finance','Finance et FP&A', ('03','08','15','16','17','18'), (
         ('finance-center','Poste analyse financière et FP&A'),('financial-analysis','Ratios financiers'),
         ('financial-diagnostic','Diagnostic financier'),('financial-scoring','Scoring interne'),
