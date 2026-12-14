@@ -545,7 +545,7 @@ def outlook_fixture():
                                production_authorized=False,fingerprint='e'*64),
                 forecast=forecast,production_authorized=False,fingerprint='d'*64)
 
-def outlook_client(result=None,allowed=(2,3,4),different_login=False):
+def outlook_client(result=None,allowed=(2,3,4),different_login=False,enable_dashboard=False):
     calls=[]
     def auth(x_test_user:str=Header(default='')):
         if x_test_user!='synthetic':raise HTTPException(401,'Authentication required')
@@ -560,7 +560,7 @@ def outlook_client(result=None,allowed=(2,3,4),different_login=False):
         assert kind=='outlook' and binding==B
         calls.append(body.model_dump())
         return deepcopy(outlook_fixture() if result is None else result)
-    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service))
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service,enable_outlook_dashboard=enable_dashboard))
     return TestClient(app),calls
 
 def test_outlook_summary_exact_deltas_and_nulls():
@@ -596,3 +596,18 @@ def test_outlook_refuses_different_ledger():
     report=outlook_fixture();report['forecast']['ledger_fingerprint']='9'*64
     c,calls=outlook_client(report)
     assert c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).status_code==503 and len(calls)==1
+
+def test_outlook_dashboard_opt_in_and_authentication():
+    base='/api/recipe/normalized-budget/outlook/'
+    c,calls=outlook_client()
+    assert c.get(base+'dashboard',headers=HEAD).status_code==404
+    c,calls=outlook_client(enable_dashboard=True)
+    assert c.get(base+'dashboard').status_code==401
+    assert c.get(base+'dashboard.js').status_code==401
+    for filename in ('dashboard','dashboard.js'):
+        r=c.get(base+filename,headers={'x-test-user':'synthetic'})
+        assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+        assert "frame-ancestors 'none'" in r.headers['Content-Security-Policy']
+        assert r.headers['X-Content-Type-Options']=='nosniff'
+    assert 'dashboard.js' in c.get(base+'dashboard',headers=HEAD).text
+    assert not calls

@@ -134,7 +134,7 @@ V5_UNITTEST=[
 V5_PYTEST=['test_budget_dossier_contract.py','test_budget_import_http_excel.py']
 V5_PY.extend(V5_PYTEST)
 V5_PY.extend(V5_UNITTEST+['test_budget_monthly_import_v5.py','test_budget_actual_after_approval_v5.py','test_sage_incremental_commit_v5.py','test_market_draft_pilot_v5.py','test_group_budget_v5.py','test_group_budget_schema_v5.py'])
-V5_BROWSER_TESTS=['test_market_editor_browser_v5.py','test_budget_approval_browser_v5.py','test_cost_price_forecast_browser_v5.py','test_group_budget_browser_v5.py','test_sage_incremental_browser_v5.py','test_allocation_correction_browser_v5.py']
+V5_BROWSER_TESTS=['test_market_editor_browser_v5.py','test_budget_approval_browser_v5.py','test_budget_outlook_browser_v51.py','test_cost_price_forecast_browser_v5.py','test_group_budget_browser_v5.py','test_sage_incremental_browser_v5.py','test_allocation_correction_browser_v5.py']
 PY.extend(V5_PY)
 PY.append("test_engineering_boundaries_v51.py")
 PY.append("test_provider_boundaries_v51.py")

@@ -2,7 +2,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.routing import APIRoute
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from pathlib import Path
 from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
     Code, Period, Account, Amount, MonthlyComparison, RevisionComparison, OutlookComparison, ComparisonExport, DraftLine,
@@ -22,10 +23,11 @@ class PrivateValidationRoute(APIRoute):
                 return JSONResponse(status_code=422,content={'detail':'Invalid recipe input'},headers={'Cache-Control':'no-store'})
         return route
 
-def create_router(*, authenticate, write_guard, resolve_binding, service=execute, resolve_creation_binding=None):
+def create_router(*, authenticate, write_guard, resolve_binding, service=execute, resolve_creation_binding=None, enable_outlook_dashboard=False):
     """Unregistered by default. Host must supply trusted auth and scope binding."""
     require(all(callable(x) for x in (authenticate,write_guard,resolve_binding,service)))
     require(resolve_creation_binding is None or callable(resolve_creation_binding))
+    require(type(enable_outlook_dashboard) is bool)
     router=APIRouter(prefix='/api/recipe/normalized-budget',dependencies=[Depends(write_guard)],route_class=PrivateValidationRoute)
 
     def run(kind,body,response,user):
@@ -84,6 +86,21 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
             raise HTTPException(503,'Synthese budgetaire indisponible.') from None
         return envelope
 
+    if enable_outlook_dashboard:
+        # Only an explicitly mounted recipe host may expose these assets.
+        asset_router=APIRouter(prefix=router.prefix,route_class=PrivateValidationRoute)
+        assets=Path(__file__).resolve().parents[4]/'frontend'/'recipe'
+        headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+                 'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                 'Referrer-Policy':'no-referrer'}
+        @asset_router.get('/outlook/dashboard',include_in_schema=False)
+        def outlook_dashboard(user=Depends(authenticate)):
+            return FileResponse(assets/'budget_outlook.html',media_type='text/html',headers=headers)
+
+        @asset_router.get('/outlook/dashboard.js',include_in_schema=False)
+        def outlook_dashboard_script(user=Depends(authenticate)):
+            return FileResponse(assets/'budget_outlook.js',media_type='text/javascript',headers=headers)
+
     @router.post('/comparison/export')
     def comparison_export(body:ComparisonExport,response:Response,user=Depends(authenticate)):
         from ..infrastructure.report_export import ExportValueError, export_comparison
@@ -127,4 +144,9 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
         def create_idempotent(body:IdempotentCreateScenario,response:Response,user=Depends(authenticate)):
             return run('create_idempotent',body,response,user)
 
+    if enable_outlook_dashboard:
+        combined=APIRouter()
+        combined.include_router(router)
+        combined.include_router(asset_router)
+        return combined
     return router
