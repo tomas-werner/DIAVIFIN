@@ -35,7 +35,7 @@ def main():
                 if ready:pg.wait_for_selector('#content:not([hidden])')
             load('/collaboration',False);pg.locator('a[href="'+page+'"]').click();check('portal navigation',pg.evaluate('window.chosen')==page);load()
             check('all standard forms',pg.locator('#forms .formrow').count()==115)
-            count=pg.locator('#windows .tile').count();check('all registered windows',count==len(e.get(api).json()['windows']) and count==38)
+            count=pg.locator('#windows .tile').count();check('all registered windows',count==len(e.get(api).json()['windows']) and count==39)
             check('desktop fit',pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
             pg.locator('#profiles button').get_by_text('Contrôle de gestion',exact=True).click();check('profile filter',pg.locator('#windows .tile').count()==3)
             pg.locator('#profiles button').get_by_text('Tous les modules',exact=True).click();pg.locator('#search').fill('comptabilite');check('accent-insensitive search',pg.locator('#forms .formrow').count()>0 and pg.locator('#forms .formrow').count()<115)

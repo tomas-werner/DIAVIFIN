@@ -264,6 +264,7 @@ REQUIRED.update({'LISEZ_MOI_V5_RC04_4.md','backend/finance_center.py','frontend/
 # RC04.5 personal workbench.
 ROOT_NAMES.add('LISEZ_MOI_V5_RC04_5.md')
 REQUIRED.update({'LISEZ_MOI_V5_RC04_5.md','backend/workbench.py','frontend/workbench.html','tests/test_workbench_rc045.py','tests/smoke_workbench_rc045.py','docs/v5_rc04_5/RECETTE_LOCALE.json'})
+REQUIRED.update({'backend/governance_center.py','frontend/governance_center.html','tests/test_governance_center_v51.py','tests/smoke_governance_center_v51.py'})
 # RC05.1: coordinated read-only project chain.
 ROOT_NAMES.add('LISEZ_MOI_V5_RC05_1.md')
 REQUIRED.update({'LISEZ_MOI_V5_RC05_1.md','backend/normalized_project_chain.py','tools/v5_project_chain_view.py','tests/test_normalized_project_chain_rc051.py','docs/v5_rc05_1/RECETTE_LOCALE.json','docs/v5_rc05_1/RESULTAT_FICTIF.json','docs/v5_rc05_1/CHAINE_PROJET_FICTIVE.html'})
@@ -368,3 +369,4 @@ if __name__=='__main__':
     if p.check_only:print('Required assets present:',len(safe_files(public_recipe=p.public_recipe)+(private_files() if p.include_private else [])), '| scope:', 'public_recipe' if p.public_recipe else 'full_release')
     elif p.output:package(p.output,p.include_private,p.public_recipe)
     else:a.error('--output or --check-only required')
+

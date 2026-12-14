@@ -9,6 +9,7 @@ router = APIRouter(prefix='/api/collab', tags=['workbench'])
 GROUPS = (
     ('general', 'Général', ('01','14','16','20'), (
         ('integration-center','Interconnexion des modules'),('form-center','Centre des formulaires'),('team','Travail collaboratif'),
+        ('governance-center','Gouvernance, juridique et risques'),
         ('vault','Coffre documentaire'),('import-center','Imports et contrôles'),
         ('sage-intake','Import Sage'),('sage-exchange','Échanges Sage'),('cycle-trace','Traçabilité des cycles'))),
     ('accounting','Comptabilité', ('02','03','09'), (

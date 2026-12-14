@@ -15,8 +15,8 @@ def main():
     assert s['historical_explicit_service_forms']==25
     assert s['dedicated_windows']==42
     assert s['declared_window_routes']<=s['dedicated_windows']
-    assert (s['related_navigation_forms'],s['related_navigation_links'],s['declared_related_navigation_routes'])==(41,60,60)
-    assert s['navigation_forms']==59
+    assert (s['related_navigation_forms'],s['related_navigation_links'],s['declared_related_navigation_routes'])==(55,74,74)
+    assert s['navigation_forms']==73
     assert s['pilot_grid_create_forms']<=6 and s['pilot_grid_edit_forms']<=6
     assert not r['production_authorized'] and not r['physical_postgresql_verified'] and not r['runtime_verified']
     assert s['runtime_verified_forms']==0
@@ -28,6 +28,7 @@ def main():
     assert {x['path'] for x in forms['tax.tax_payment']['related_windows']}=={'tax-calendar','fiscal-risk'}
     assert {x['path'] for x in forms['accounting.statement_snapshot']['related_windows']}=={'finance-center','financial-diagnostic','financial-scoring'}
     assert {x['path'] for x in forms['reporting.report_snapshot']['related_windows']}=={'financial-automation'}
+    assert all({x['path'] for x in forms[code]['related_windows']}=={'governance-center'} for code in ["core.shareholder","core.director","core.participation","legal.agreement","legal.compliance_obligation","legal.assembly","legal.litigation","risk.register","risk.control","risk.control_test","risk.incident","risk.mitigation","risk.scorecard","risk.score_criterion"])
     assert all(x['route_declared'] for f in forms.values() for x in f['related_windows'])
     review=next(x for x in forms['workflow.review_event']['fields'] if x['field_key']=='record_id')
     assert review['relation_state']=='polymorphic_reference_review' and not review['foreign_keys']

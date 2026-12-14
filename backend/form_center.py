@@ -58,6 +58,20 @@ WINDOWS = {
 # Additional, explicit pilot workflows; the historical primary links remain.
 # Navigation does not confer any access or write permission on the target.
 RELATED_WINDOWS = {
+    'core.shareholder': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'core.director': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'core.participation': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'legal.agreement': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'legal.compliance_obligation': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'legal.assembly': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'legal.litigation': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'risk.register': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'risk.control': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'risk.control_test': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'risk.incident': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'risk.mitigation': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'risk.scorecard': (('governance-center', 'Gouvernance, juridique et risques'),),
+    'risk.score_criterion': (('governance-center', 'Gouvernance, juridique et risques'),),
     'tax.obligation': (
         ('fiscal-risk', 'Risques fiscaux documentaires'),
     ),

@@ -87,6 +87,7 @@ jobs:
       - name: Test form navigation and page authorization
         run: |
           python tests/test_form_center_rc04.py
+          python tests/test_governance_center_v51.py
           python tests/test_v5_form_readiness.py
       - run: python build.py
       - run: python -m tools.prepare_public_recipe
