@@ -47,3 +47,7 @@ Le job 151470414636 a échoué sur la ligne 48 du validateur : l'artefact locked
 ## Comparatif budget/réalisations et codes comptables
 
 Diagnostic RC072_budget_actual_readiness.sql exécuté en lecture seule sur la branche de recette reprise : 2 grains comparables, 1 budget seul, 1 réalisé seul, 2 sans observation, aucun grain review et aucune certification implicite. Sept comptes de recette actifs à quatre chiffres, aucun tiers actif dans ce diagnostic. Préserver les données historiques ; la politique par défaut de dix chiffres ne doit pas devenir une contrainte rétroactive. Ces résultats ne certifient pas MPI ni les échanges natifs Sage/Power BI.
+
+## Recettes physiques avant fusion V5.1
+
+La recette PostgreSQL 16 et la matrice de compatibilite PostgreSQL 18 (dont le profil budget-unified, les tests de verrouillage, approbation, comparaison des realisations et export) sont declenchees sur les pushes pertinents de `v5.1/engineering-standard`, en plus de main. Le filtre PostgreSQL 18 couvre egalement le module d'export budget. Les sept shards, la consolidation et le controle du SHA exact sont inchanges. Le runner utilise exclusivement des clusters synthetiques jetables en loopback ; aucun deploiement ni acces aux donnees MPI. La recette finale sur main reste distincte. Ne pas attribuer de resultat au nouveau candidat avant la consolidation des rapports des deux versions de PostgreSQL.

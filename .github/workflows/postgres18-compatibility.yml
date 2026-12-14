@@ -2,11 +2,13 @@ name: DIAVIFIN PostgreSQL 18 compatibility (isolated; no deployment)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # Validate the engineering branch against the Neon-compatible major before merge.
+    branches: [main, 'v5.1/engineering-standard']
     paths:
       - '.github/workflows/postgres18-compatibility.yml'
       - 'tools/recipe_postgres_rc301.py'
       - 'backend/normalized_budget_api_recipe.py'
+      - 'backend/normalized_budget_export_recipe.py'
       - 'database/RC_V5_normalized_budget_approval_PROTOTYPE.sql'
       - 'database/RC_V5_normalized_budget_actual_PROTOTYPE.sql'
       - 'database/RC_V5_normalized_budget_lock_PROTOTYPE.sql'

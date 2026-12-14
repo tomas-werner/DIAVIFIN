@@ -2,7 +2,8 @@ name: DIAVIFIN isolated PostgreSQL 16 recipe (Cloud8)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # Validate the engineering branch before any merge to main.
+    branches: [main, 'v5.1/engineering-standard']
     paths:
       - 'backend/**'
       - 'database/**'
