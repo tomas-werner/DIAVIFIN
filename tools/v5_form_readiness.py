@@ -50,6 +50,8 @@ def build():
     for d in contract['known_frontend_divergences']:
         divergences[(d['form'],d['field'])].append(d)
     routes=workspace_pages()
+    if not set(form_center.RELATED_WINDOWS)<=set(reference):
+        raise ValueError('Related navigation references unknown form')
     report=[];relations=Counter()
     for code,form in live.items():
         ref=reference[code]
@@ -116,6 +118,7 @@ def build():
         polymorphic_reference_review=relations['polymorphic_reference_review'],
         dedicated_windows=sum(f['dedicated_window'] is not None for f in report),
         declared_window_routes=sum(f['dedicated_route_declared'] for f in report),
+        navigation_forms=sum(bool(f['dedicated_window'] or f['related_windows']) for f in report),
         related_navigation_forms=sum(bool(f['related_windows']) for f in report),
         related_navigation_links=sum(len(f['related_windows']) for f in report),
         declared_related_navigation_routes=sum(x['route_declared'] for f in report for x in f['related_windows']),

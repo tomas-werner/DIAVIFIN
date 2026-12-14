@@ -58,6 +58,79 @@ WINDOWS = {
 # Additional, explicit pilot workflows; the historical primary links remain.
 # Navigation does not confer any access or write permission on the target.
 RELATED_WINDOWS = {
+    'core.fiscal_year': (
+        ('accounting-center', 'Poste de travail comptable'),
+    ),
+    'core.period': (
+        ('accounting-center', 'Poste de travail comptable'),
+    ),
+    'accounting.account': (
+        ('accounting-center', 'Poste de travail comptable'),
+        ('account-code-policy', 'Politique des codes comptables'),
+    ),
+    'accounting.journal': (
+        ('accounting-center', 'Poste de travail comptable'),
+    ),
+    'accounting.journal_entry': (
+        ('accounting-center', 'Poste de travail comptable'),
+    ),
+    'accounting.journal_line': (
+        ('accounting-center', 'Poste de travail comptable'),
+        ('management-center', 'Controle de gestion'),
+    ),
+    'accounting.balance_line': (
+        ('accounting-center', 'Poste de travail comptable'),
+    ),
+    'operations.party': (
+        ('party-account-links', 'Correspondance des comptes tiers'),
+        ('auxiliary-ledger', 'Grand livre et balance auxiliaires'),
+        ('commercial-center', 'Commerce et tresorerie'),
+    ),
+    'core.project': (
+        ('management-center', 'Controle de gestion'),
+        ('cost-price', 'Couts de revient'),
+        ('budget-workbench', 'Poste de travail budgetaire'),
+    ),
+    'core.cost_center': (
+        ('management-center', 'Controle de gestion'),
+    ),
+    'operations.contract': (
+        ('management-center', 'Controle de gestion'),
+        ('budget-commitments', 'Engagements et budget disponible'),
+    ),
+    'sector.project_progress': (
+        ('management-center', 'Controle de gestion'),
+        ('budget-commitments', 'Engagements et budget disponible'),
+    ),
+    'sector.property_program': (
+        ('cost-price', 'Couts de revient'),
+    ),
+    'sector.property_unit': (
+        ('management-center', 'Controle de gestion'),
+        ('cost-price', 'Couts de revient'),
+    ),
+    'operations.invoice': (
+        ('commercial-center', 'Commerce et tresorerie'),
+        ('budget-commitments', 'Engagements et budget disponible'),
+    ),
+    'operations.invoice_due': (
+        ('commercial-center', 'Commerce et tresorerie'),
+    ),
+    'treasury.payment': (
+        ('commercial-center', 'Commerce et tresorerie'),
+    ),
+    'treasury.cheque': (
+        ('commercial-center', 'Commerce et tresorerie'),
+    ),
+    'treasury.bank_transaction': (
+        ('commercial-center', 'Commerce et tresorerie'),
+    ),
+    'treasury.reconciliation': (
+        ('commercial-center', 'Commerce et tresorerie'),
+    ),
+    'planning.cash_flow_plan': (
+        ('cash-forecast', 'Plan de tresorerie previsionnelle'),
+    ),
     'planning.scenario': (
         ('budget-workbench', 'Poste de travail budgetaire'),
         ('budget-builder', 'Construction budgetaire'),
@@ -115,6 +188,7 @@ def center(wid:str,user=Depends(c.require_user)):
       'summary':{'standard_forms':len(standard),'standard_reference_fields':sum(len(f['fields']) for f in refs.values()),
          'custom_forms':len(rows)-len(standard),'grid_create_forms':sum(r['pilot_can_create'] for r in rows),
          'grid_edit_forms':sum(r['pilot_can_edit'] for r in rows),'specialized_navigation_forms':sum(r['window'] is not None for r in rows),
+         'navigation_forms':sum(bool(r['window'] or r['related_windows']) for r in rows),
          'related_navigation_forms':sum(bool(r['related_windows']) for r in rows),
          'related_navigation_links':sum(len(r['related_windows']) for r in rows),
          'normalized_metadata_missing_forms':sum(r['sql_metadata_missing'] is True for r in standard),

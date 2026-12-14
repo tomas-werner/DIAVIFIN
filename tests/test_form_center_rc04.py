@@ -40,9 +40,34 @@ def run():
         paths={r.path for r in app.routes if hasattr(r,'path')}
         check('all explicit destinations registered',all('/workspace/{workspace_id}/'+p in paths for p,_ in fc.WINDOWS.values()))
         check('FP&A routes retain pilot engine',forms['planning.scenario']['window']['path']=='fpa-review')
-        check('budget navigation coverage',s['related_navigation_forms']==2 and s['related_navigation_links']==8)
+        check('related navigation coverage',s['related_navigation_forms']==23 and s['related_navigation_links']==39 and s['navigation_forms']==50)
         check('scenario related destinations',{x['path'] for x in forms['planning.scenario']['related_windows']}=={'budget-workbench','budget-builder','budget-approval','budget-dashboard'})
         check('line related destinations',{x['path'] for x in forms['planning.budget_line']['related_windows']}=={'budget-builder','budget-approval','budget-dashboard','budget-commitments'})
+        expected_related={
+            'core.fiscal_year':{'accounting-center'},
+            'core.period':{'accounting-center'},
+            'accounting.account':{'accounting-center','account-code-policy'},
+            'accounting.journal':{'accounting-center'},
+            'accounting.journal_entry':{'accounting-center'},
+            'accounting.journal_line':{'accounting-center','management-center'},
+            'accounting.balance_line':{'accounting-center'},
+            'operations.party':{'party-account-links','auxiliary-ledger','commercial-center'},
+            'core.project':{'management-center','cost-price','budget-workbench'},
+            'core.cost_center':{'management-center'},
+            'operations.contract':{'management-center','budget-commitments'},
+            'sector.project_progress':{'management-center','budget-commitments'},
+            'sector.property_program':{'cost-price'},
+            'sector.property_unit':{'management-center','cost-price'},
+            'operations.invoice':{'commercial-center','budget-commitments'},
+            'operations.invoice_due':{'commercial-center'},
+            'treasury.payment':{'commercial-center'},
+            'treasury.cheque':{'commercial-center'},
+            'treasury.bank_transaction':{'commercial-center'},
+            'treasury.reconciliation':{'commercial-center'},
+            'planning.cash_flow_plan':{'cash-forecast'},
+        }
+        check('additional métier mappings',all({x['path'] for x in forms[code]['related_windows']}==destinations for code,destinations in expected_related.items()))
+        check('market and progress registry-only primary preserved',forms['operations.contract']['window'] is None and forms['sector.project_progress']['window'] is None)
         check('analytic primary preserved',forms['planning.budget_line']['window']['path']=='analytic-budget')
         check('no unrelated extra links',all(not f['related_windows'] for k,f in forms.items() if k not in fc.RELATED_WINDOWS))
         check('related routes registered',all('/workspace/{workspace_id}/'+path in paths for links in fc.RELATED_WINDOWS.values() for path,_ in links))
@@ -50,7 +75,7 @@ def run():
             target='/workspace/'+wid+'/'+path
             check('related route authorization '+path,anon.get(target).status_code==401 and o.get(target).status_code==404 and e.get(target).status_code==200)
         dv=v.get(api).json();check('viewer read-only',dv['summary']['grid_create_forms']==dv['summary']['grid_edit_forms']==0 and not any(x['pilot_edit'] or x['pilot_create'] for f in dv['forms'] for x in f['fields']))
-        check('viewer related links do not grant writes',dv['summary']['related_navigation_links']==8 and dv['summary']['grid_edit_forms']==0)
+        check('viewer related links do not grant writes',dv['summary']['related_navigation_links']==39 and dv['summary']['grid_edit_forms']==0)
         # Use the exact existing endpoints that the form-center deep link opens.
         query={'form_code':'core.project','details':True,'offset':0,'limit':20,'expected_workspace_revision':rev}
         r=e.post(url+'/records/query',headers=H,json=query);check('project read through grid',r.status_code==200 and r.json()['records'][0]['record']['id']=='proj')
