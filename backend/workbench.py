@@ -20,7 +20,7 @@ GROUPS = (
         ('closing-operations','Opérations de clôture'),('annual-close','Clôture annuelle'),('year-end-operations','Fin d’exercice'))),
     ('commerce','Commerce et trésorerie', ('04','05','07','10'), (
         ('commercial-center','Poste commerce et trésorerie'),('business-cycle','Factures et règlements'),
-        ('matching','Lettrage et rapprochements'))),
+        ('matching','Lettrage et rapprochements'),('operations-center','Achats, stocks et financements'))),
     ('management','Contrôle de gestion', ('06','11','12','19'), (
         ('management-center','Poste contrôle de gestion'),('analytic-budget','Budget analytique'),('real-estate','Registre immobilier'))),
     ('finance','Finance et FP&A', ('03','08','15','16','17','18'), (

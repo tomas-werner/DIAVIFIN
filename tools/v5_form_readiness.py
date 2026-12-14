@@ -89,8 +89,8 @@ def build():
             actions.append('compare_metadata_on_target')
         if any(x['relation_state'] in ('polymorphic_reference_review','missing_fk_review') for x in rows):
             actions.append('verify_reference_integrity_and_scope')
-        if not window:actions.append('review_navigation_and_required_workflow')
-        elif window[0] not in routes:actions.append('repair_navigation_route')
+        if not window and not related:actions.append('review_navigation_and_required_workflow')
+        if window and window[0] not in routes:actions.append('repair_navigation_route')
         if any(not x['route_declared'] for x in related):actions.append('repair_related_navigation_route')
         if historical[code]!=ref:actions.append('reconcile_stored_contract')
         actions.extend(('inventory_specialized_services_and_projection','verify_normalized_read_write_and_permissions','runtime_recipe'))

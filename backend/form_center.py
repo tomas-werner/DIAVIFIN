@@ -58,6 +58,21 @@ WINDOWS = {
 # Additional, explicit pilot workflows; the historical primary links remain.
 # Navigation does not confer any access or write permission on the target.
 RELATED_WINDOWS = {
+    'operations.item': (('operations-center', 'Achats, stocks et financements'),),
+    'operations.order_header': (('operations-center', 'Achats, stocks et financements'),),
+    'operations.order_line': (('operations-center', 'Achats, stocks et financements'),),
+    'operations.delivery': (('operations-center', 'Achats, stocks et financements'),),
+    'operations.warehouse': (('operations-center', 'Achats, stocks et financements'),),
+    'operations.stock_movement': (('operations-center', 'Achats, stocks et financements'),),
+    'operations.stock_count': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.bank_account': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.bank_statement': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.cash_account': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.financing': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.debt_schedule': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.debt_payment': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.guarantee': (('operations-center', 'Achats, stocks et financements'),),
+    'treasury.covenant': (('operations-center', 'Achats, stocks et financements'),),
     'core.shareholder': (('governance-center', 'Gouvernance, juridique et risques'),),
     'core.director': (('governance-center', 'Gouvernance, juridique et risques'),),
     'core.participation': (('governance-center', 'Gouvernance, juridique et risques'),),
