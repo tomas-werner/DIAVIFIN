@@ -547,3 +547,39 @@ jobs:
           node-version: '22'
       - run: python -m pip install -r backend/requirements-postgres.txt httpx
       - run: bash database/recipe_pilot_transfer_rc14.sh
+
+  postgres-cumulative-v51:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: diavifin_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: diavifin_test_normalized_cloud4
+        options: >-
+          --health-cmd "pg_isready -U diavifin_test -d diavifin_test_normalized_cloud4"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate exact-SHA cumulative SQL on a fresh isolated database
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: bash database/recipe_v51_cumulative_ci.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v51-cumulative-sql-${{ github.sha }}
+          path: |
+            /tmp/diavifin-v51-cumulative/installation-v51-synthetic.sql
+            /tmp/diavifin-v51-cumulative/manifest.json
+            /tmp/diavifin-v51-cumulative/physical-proof.json
+            /tmp/diavifin-v51-cumulative/*.csv
+            /tmp/diavifin-v51-cumulative/*.log
+          if-no-files-found: warn
