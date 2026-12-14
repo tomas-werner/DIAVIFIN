@@ -85,6 +85,7 @@ def test_comparison_contract():
     assert a.check_result('comparison',body,r)==r
     for change in (
         lambda x:x.update(company_id='2'),lambda x:x.update(actual_completeness_confirmed=True),
+        lambda x:x.update(posted_entries=0),
         lambda x:x['rows'][0].update(account_code='61110000'),lambda x:x['rows'][0].update(delta='999.00'),
         lambda x:x['rows'][0].update(actual=250.00),lambda x:x['rows'][2].update(delta_pct='0.00'),
         lambda x:x['rows'][0].update(delta_pct='999.00'),lambda x:x['rows'][1].update(delta_pct='33.33'),
@@ -98,6 +99,11 @@ def test_comparison_contract():
     r['rows']=[r['rows'][3]];r['counts']={'comparable':0,'budget_only':1,'actual_only':0}
     r['comparable_totals']={'budget':None,'actual':None,'delta':None}
     assert a.check_result('comparison',body,r)==r
+    # With no observed actuals, zero posted entries and balance-sheet-only
+    # entries are both valid; missing actuals must not be interpreted as zero.
+    r['posted_entries']=0
+    assert a.check_comparison(body,r)==r
+    with pytest.raises(a.RecipeFailure):a.check_comparison(body,None)
 
 
 @pytest.mark.parametrize('budget,actual,percentage',[
@@ -154,6 +160,9 @@ def test_comparison_http_contract():
         r['rows'][0]['delta_pct']='999.00'
         assert c.post(route,json=payload,headers=headers).status_code==503
         r['rows'][0]['delta_pct']='25.00'
+        r['posted_entries']=0
+        assert c.post(route,json=payload,headers=headers).status_code==503
+        r['posted_entries']=4
         r['source_workflow_certified']=True
         assert c.post(route,json=payload,headers=headers).status_code==503
 

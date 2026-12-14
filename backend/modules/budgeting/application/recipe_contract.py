@@ -306,7 +306,7 @@ def check_dossier(dossier, line_count):
 
 def check_comparison(body, result):
     """Fail closed on malformed monthly comparison; never certify completeness."""
-    require(isinstance(body,MonthlyComparison))
+    require(isinstance(body,MonthlyComparison) and isinstance(result,dict))
     require(set(result)=={'company_id','scenario_id','cycle','approved_fingerprint','ledger_fingerprint',
         'period','plan_type','currency','signed_convention','posted_entries','excluded_opening_closing_entries',
         'actual_completeness_confirmed','source_workflow_certified','production_authorized','rows','counts',
@@ -369,6 +369,10 @@ def check_comparison(body, result):
                 state='budget_only' if b is not None else 'actual_only'
                 require(delta is None and pct is None and row['assessment'] is None)
             require(row['state']==state);counts[state]+=1
+        # Actual line identifiers come only from posted, non-closing entries.
+        # A report with no posted entries cannot have observed actuals. The
+        # reverse need not hold: posted balance-sheet entries can have no 6/7 lines.
+        require(not actual_ids or result['posted_entries'] > 0)
         reported=result['counts'];require(isinstance(reported,dict) and set(reported)==set(counts)
             and all(type(reported[k]) is int and reported[k]==v for k,v in counts.items()))
         totals=result['comparable_totals'];require(isinstance(totals,dict) and set(totals)=={'budget','actual','delta'})
