@@ -618,6 +618,32 @@ def draft_import_service():
                 assert data['result']['production_authorized'] is False
                 return data['result']
 
+    # Exact workbook bytes, rather than a client-supplied digest.
+    import json
+    from hashlib import sha256
+    def raw_workbook(items,operation='append',title='Synthetic workbook'):
+        wb=Workbook();wb.properties.title=title;ws=wb.active
+        headers=excel.HEADERS if operation=='append' else excel.ADJUSTMENT_HEADERS
+        ws.title=excel.SHEET if operation=='append' else excel.ADJUSTMENT_SHEET
+        ws.append(headers)
+        for item in items:ws.append([item[k] for k in headers])
+        raw=BytesIO();wb.save(raw);wb.close();return raw.getvalue()
+    def workbook_request(name,selection,raw,expected=200):
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/workbook',content=raw,
+                headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only',
+                         'content-type':'application/octet-stream','X-DIAVIFIN-Workbook':json.dumps(selection)})
+            assert response.status_code==expected,(expected,response.status_code)
+            if expected==200:
+                assert response.headers['Cache-Control']=='no-store'
+                return response.json()['result']
+    def workbook_evidence(raw,operation):
+        return {'sha256':sha256(raw).hexdigest(),'bytes':len(raw),'operation':operation,
+                'format':'xlsx','storage_verified':False}
+    def workbook_count():
+        with connect() as admin:
+            return scalar(admin,'SELECT count(*) FROM budget_v5_recipe.workbook_receipt WHERE company_id=%s',(co,))
+
     all_rows=rows(range(1,13),'budget')
     ver=version(sc)
     before=snap()
@@ -637,8 +663,22 @@ def draft_import_service():
     key=secrets.token_hex(16)
     http_batch('analyst',sc,ver,[all_rows[0],{**all_rows[1],'project_code':'MISSING'}],422,request_key=key)
     assert snap()==before
-    done=http_batch('analyst',sc,ver,all_rows,request_key=key)
-    assert done['replayed'] is False
+    source=raw_workbook(all_rows)
+    selection=dict(company_id=co,scenario_id=sc,version=ver,operation='append',request_key=key)
+    workbook_request('reviewer',selection,source,403)
+    workbook_request('analyst',{**selection,'company_id':other_co},source,403)
+    bad_source=raw_workbook([all_rows[0],{**all_rows[1],'project_code':'MISSING'}])
+    workbook_request('analyst',selection,bad_source,422)
+    assert snap()==before and workbook_count()==0
+    imported=workbook_request('analyst',selection,source)
+    assert imported['workbook']==workbook_evidence(source,'append')
+    done={k:v for k,v in imported.items() if k!='workbook'}
+    assert done['replayed'] is False and workbook_count()==1
+    before=snap()
+    assert workbook_request('analyst',selection,source)=={**imported,'replayed':True}
+    workbook_request('analyst',selection,raw_workbook(all_rows,title='Different source bytes'),409)
+    workbook_request('another_analyst',selection,source,403)
+    assert snap()==before and workbook_count()==1
     before=snap()
     assert http_batch('analyst',sc,ver,all_rows,request_key=key)=={**done,'replayed':True}
     http_batch('analyst',sc,ver,[{**all_rows[0],'amount':'1.00'}],409,request_key=key)
@@ -674,6 +714,11 @@ def draft_import_service():
             finally:
                 first.rollback()
             assert future.result(timeout=22)=={**donef,'replayed':True}
+    # A legacy JSON receipt cannot be retroactively given a workbook source.
+    before=snap()
+    workbook_request('analyst',dict(company_id=co,scenario_id=forecast,version=fv,
+        operation='append',request_key=fk),raw_workbook(frows),409)
+    assert snap()==before and workbook_count()==1
     pf=preview(analyst,forecast)
     # Creation replay remains historical after later imports.
     before=snap()
@@ -764,7 +809,20 @@ def draft_import_service():
     adjust('analyst',{**adjustment,'rows':[items[0],items[0]]},422)
     adjust('analyst',{**adjustment,'rows':[items[0],{**items[1],'line_id':ap['dossier']['lines'][0]['line_id']}]},422)
     assert snap()==before and original()==old
-    adjusted=adjust('analyst',adjustment)
+    adjust_selection={k:v for k,v in adjustment.items() if k!='rows'}
+    adjust_selection['operation']='adjust'
+    adjust_source=raw_workbook(items,'adjust')
+    bad_adjust=raw_workbook([items[0],{**items[1],'line_id':ap['dossier']['lines'][0]['line_id']}],'adjust')
+    workbook_request('analyst',adjust_selection,bad_adjust,422)
+    assert snap()==before and workbook_count()==1
+    adjusted_workbook=workbook_request('analyst',adjust_selection,adjust_source)
+    assert adjusted_workbook['workbook']==workbook_evidence(adjust_source,'adjust')
+    adjusted={k:v for k,v in adjusted_workbook.items() if k!='workbook'}
+    assert workbook_count()==2
+    before=snap()
+    assert workbook_request('analyst',adjust_selection,adjust_source)=={**adjusted_workbook,'replayed':True}
+    workbook_request('analyst',adjust_selection,raw_workbook(items,'adjust','Alternative bytes'),409)
+    assert snap()==before and workbook_count()==2
     assert adjusted['updated_count']==2 and adjusted['line_count']==528 and adjusted['replayed'] is False
     current=preview(analyst,revision_id)
     assert current['fingerprint']==adjusted['fingerprint'] and current['version']==adjusted['version']
@@ -807,7 +865,15 @@ def draft_import_service():
     revise('analyst',revision_request,403)
     adjust('analyst',adjustment,403)
     http_batch('analyst',sc,ver,all_rows,403,request_key=key)
-    assert snap()==before
+    workbook_request('analyst',selection,source,403)
+    workbook_request('analyst',adjust_selection,adjust_source,403)
+    assert snap()==before and workbook_count()==2
+    with session(another_analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.workbook_receipt',None,'42501')
+    with connect() as admin:
+        proofs=admin.execute('SELECT operation,source_sha256,source_bytes,actor_id FROM budget_v5_recipe.workbook_receipt WHERE company_id=%s ORDER BY operation',(co,)).fetchall()
+        assert proofs==[('adjust',sha256(adjust_source).hexdigest(),len(adjust_source),analyst[2]),
+                        ('append',sha256(source).hexdigest(),len(source),analyst[2])]
     print('PASS Excel/FastAPI/PostgreSQL: creation receipts, 528 budget + 132 forecast, concurrent replay, independent approved revision and revocation',flush=True)
 
 

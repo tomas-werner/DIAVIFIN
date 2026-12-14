@@ -720,3 +720,77 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION budget_v5_recipe.adjust_draft(bigint,bigint,integer,text,jsonb,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.adjust_draft(bigint,bigint,integer,text,jsonb,text) TO diavifin_v5_budget_recipe_operator;
+
+-- Provenance of a workbook parsed by the trusted recipe adapter.
+-- Hash metadata is not a storage receipt; no cloud object is asserted here.
+CREATE TABLE budget_v5_recipe.workbook_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ operation text NOT NULL CHECK(operation IN ('append','adjust')),
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ source_sha256 text NOT NULL CHECK(source_sha256 ~ '^[0-9a-f]{64}$'),
+ source_bytes integer NOT NULL CHECK(source_bytes BETWEEN 1 AND 4194304),
+ import_key text, adjustment_key text,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,operation,request_key),
+ FOREIGN KEY(company_id,scenario_id,import_key) REFERENCES budget_v5_recipe.import_receipt(company_id,scenario_id,request_key),
+ FOREIGN KEY(company_id,scenario_id,adjustment_key) REFERENCES budget_v5_recipe.adjustment_receipt(company_id,scenario_id,request_key),
+ CHECK ((operation='append' AND import_key IS NOT NULL AND import_key=request_key AND adjustment_key IS NULL)
+ OR (operation='adjust' AND adjustment_key IS NOT NULL AND adjustment_key=request_key AND import_key IS NULL))
+);
+REVOKE ALL ON budget_v5_recipe.workbook_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.apply_workbook(p_company bigint,p_scenario bigint,p_operation text,
+ p_version integer,p_fingerprint text,p_rows jsonb,p_key text,p_sha text,p_bytes integer)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC'
+ SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; previous budget_v5_recipe.workbook_receipt%ROWTYPE; exists_base boolean;
+ existed boolean; outcome jsonb;
+BEGIN
+ IF p_operation IS NULL OR p_operation NOT IN ('append','adjust')
+ OR (p_operation='append' AND p_fingerprint IS NOT NULL)
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_sha IS NULL OR length(p_sha)<>64 OR p_sha !~ '^[0-9a-f]{64}$'
+ OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 4194304
+ THEN RAISE EXCEPTION 'Invalid workbook provenance' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM 1 FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario)
+ AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ SELECT * INTO previous FROM budget_v5_recipe.workbook_receipt
+ WHERE (company_id,scenario_id,operation,request_key)=(p_company,p_scenario,p_operation,p_key);
+ existed:=FOUND;
+ IF existed THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Workbook receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.source_sha256<>p_sha OR previous.source_bytes<>p_bytes
+  THEN RAISE EXCEPTION 'Workbook bytes changed' USING ERRCODE='PBA01'; END IF;
+ END IF;
+ IF p_operation='append' THEN
+  SELECT EXISTS(SELECT 1 FROM budget_v5_recipe.import_receipt WHERE
+    (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key)) INTO exists_base;
+ ELSE
+  SELECT EXISTS(SELECT 1 FROM budget_v5_recipe.adjustment_receipt WHERE
+    (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key)) INTO exists_base;
+ END IF;
+ IF exists_base IS DISTINCT FROM existed
+ THEN RAISE EXCEPTION 'Cannot retrospectively bind workbook provenance' USING ERRCODE='PBA01'; END IF;
+ IF p_operation='append' THEN
+  outcome:=budget_v5_recipe.append_idempotent(p_company,p_scenario,p_version,p_rows,p_key);
+ ELSE
+  outcome:=budget_v5_recipe.adjust_draft(p_company,p_scenario,p_version,p_fingerprint,p_rows,p_key);
+ END IF;
+ IF (outcome->>'replayed')::boolean IS DISTINCT FROM existed
+ THEN RAISE EXCEPTION 'Workbook replay mismatch' USING ERRCODE='PBA01'; END IF;
+ IF NOT existed THEN
+  INSERT INTO budget_v5_recipe.workbook_receipt(company_id,scenario_id,operation,request_key,actor_id,
+    source_sha256,source_bytes,import_key,adjustment_key)
+  VALUES(p_company,p_scenario,p_operation,p_key,who,p_sha,p_bytes,
+    CASE WHEN p_operation='append' THEN p_key END,CASE WHEN p_operation='adjust' THEN p_key END);
+ END IF;
+ RETURN outcome||jsonb_build_object('workbook',jsonb_build_object('sha256',p_sha,'bytes',p_bytes,
+   'operation',p_operation,'format','xlsx','storage_verified',false));
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.apply_workbook(bigint,bigint,text,integer,text,jsonb,text,text,integer) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.apply_workbook(bigint,bigint,text,integer,text,jsonb,text,text,integer) TO diavifin_v5_budget_recipe_operator;

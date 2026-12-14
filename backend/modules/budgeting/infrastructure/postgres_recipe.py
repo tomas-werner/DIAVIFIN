@@ -3,7 +3,7 @@ import os
 from datetime import date
 from ..application.recipe_contract import (
     DB, GROUP, RecipeFailure, require, check_binding, check_environment,
-    MonthlyComparison, RevisionComparison, OutlookComparison, AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, check_result,
+    MonthlyComparison, RevisionComparison, OutlookComparison, AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, WorkbookAppend, WorkbookAdjust, check_result,
 )
 
 def sql_status(code):
@@ -65,6 +65,14 @@ def execute(binding, kind, body, *, env=None):
         queries[kind]=('SELECT budget_v5_recipe.compare_outlook(%s,%s,%s,%s,%s,%s,%s,%s)',
                        (body.company_id,body.scenario_id,body.cycle,body.revised_scenario_id,
                         body.revised_cycle,body.forecast_scenario_id,body.forecast_cycle,date.fromisoformat(body.period)))
+    if kind in ('workbook_append','workbook_adjust'):
+        append=kind=='workbook_append'
+        require(isinstance(body,WorkbookAppend if append else WorkbookAdjust))
+        from psycopg.types.json import Jsonb
+        queries[kind]=('SELECT budget_v5_recipe.apply_workbook(%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+            (body.company_id,body.scenario_id,'append' if append else 'adjust',body.version,
+             None if append else body.fingerprint,Jsonb([r.model_dump() for r in body.rows]),
+             body.request_key,body.source_sha256,body.source_bytes))
     require(kind in queries)
     try:
         with psycopg.connect(host='127.0.0.1',hostaddr='127.0.0.1',port=binding.port,dbname=DB,

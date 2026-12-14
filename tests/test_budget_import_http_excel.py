@@ -151,7 +151,7 @@ class Conn:
         if 'FROM pg_roles WHERE rolname=session_user' in q:return Cursor([(a.DB,B.login,B.login,True,True,True)])
         if 'pg_has_role(session_user,oid' in q:return Cursor([(a.GROUP,)])
         if 'FROM pg_database WHERE datname=current_database()' in q:return Cursor([(True,)])
-        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.adjust_draft(%s,%s,%s,%s,%s,%s)'):
+        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.adjust_draft(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.apply_workbook(%s,%s,%s,%s,%s,%s,%s,%s,%s)'):
             if self.err:raise self.err
             return Cursor([(self.out,)])
         raise AssertionError('Unexpected query')
@@ -671,3 +671,88 @@ def test_outlook_export_formula_label():
         idx=[v.value for v in cells[0]].index('project_code')
         assert all(row[idx].value=='=1+2' and row[idx].data_type=='s' for row in cells[1:])
     finally:w.close()
+
+# Raw workbook import: provenance is computed by the adapter, never accepted
+# as client-provided metadata.
+WORKBOOK_PATH='/api/recipe/normalized-budget/workbook'
+
+def workbook_client(change=None):
+    seen=[]
+    def auth(x_test_user:str=Header(default='')):
+        if x_test_user!='synthetic':raise HTTPException(401,'Authentication required')
+        return 'trusted-user'
+    def guard(x_test_csrf:str=Header(default='')):
+        if x_test_csrf!='synthetic':raise HTTPException(403,'Request forbidden')
+    def resolve(user,c,s):
+        assert user=='trusted-user'
+        return B if (c,s)==(1,2) else None
+    def service(binding,kind,body):
+        assert binding==B and kind in ('workbook_append','workbook_adjust')
+        seen.append((kind,body.model_dump()))
+        append=kind=='workbook_append'
+        proof=dict(sha256=body.source_sha256,bytes=body.source_bytes,operation='append' if append else 'adjust',
+                   format='xlsx',storage_verified=False)
+        return {**(result(len(body.rows)) if append else ADJUSTED),'replayed':False,
+                'workbook':{**proof,**(change or {})}}
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service))
+    return TestClient(app),seen
+
+def send_workbook(client,raw,selection,headers=HEAD):
+    import json
+    return client.post(WORKBOOK_PATH,content=raw,headers={**headers,'Content-Type':'application/octet-stream',
+                       'X-DIAVIFIN-Workbook':json.dumps(selection)})
+
+@pytest.mark.parametrize('operation',['append','adjust'])
+def test_raw_workbook_exact_bytes(operation):
+    from hashlib import sha256
+    c,calls=workbook_client()
+    if operation=='append':
+        raw=workbook(lines()[:1]);selection={**S,'operation':operation,'request_key':KEY}
+        expected={**S,'rows':lines()[:1],'request_key':KEY}
+    else:
+        raw=adjustment_workbook();selection={**S,'operation':operation,'request_key':KEY,'fingerprint':H}
+        expected=ADJUST
+    r=send_workbook(c,raw,selection)
+    assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+    assert r.json()['result']['workbook']==dict(sha256=sha256(raw).hexdigest(),bytes=len(raw),
+                                               operation=operation,format='xlsx',storage_verified=False)
+    assert calls==[('workbook_'+operation,{**expected,'source_sha256':sha256(raw).hexdigest(),'source_bytes':len(raw)})]
+
+@pytest.mark.parametrize('change',[{'operation':'delete'},{'source_sha256':'0'*64},{'source_bytes':1},
+    {'version':True},{'request_key':'A'*32},{'fingerprint':H},{'operation':'adjust'}])
+def test_raw_workbook_invalid_selection(change):
+    c,calls=workbook_client()
+    r=send_workbook(c,workbook(lines()[:1]),{**S,'operation':'append','request_key':KEY,**change})
+    assert r.status_code==422 and not calls
+
+def test_raw_workbook_rejected_before_service():
+    c,calls=workbook_client();selection={**S,'operation':'append','request_key':KEY}
+    raw=workbook(lines()[:1])
+    assert send_workbook(c,raw,selection,{}).status_code==403
+    assert send_workbook(c,raw,selection,{'x-test-csrf':'synthetic'}).status_code==401
+    assert send_workbook(c,raw,{**selection,'company_id':9}).status_code==403
+    assert send_workbook(c,b'invalid',selection).status_code==422
+    assert send_workbook(c,b'x'*(x.MAX_FILE+1),selection).status_code==413
+    assert send_workbook(c,adjustment_workbook(),selection).status_code==422
+    assert c.post(WORKBOOK_PATH,headers=HEAD,json=selection).status_code==415
+    assert not calls
+
+@pytest.mark.parametrize('change',[{'sha256':'0'*64},{'bytes':0},{'storage_verified':True},
+    {'operation':'adjust'},{'format':'csv'}])
+def test_raw_workbook_rejects_false_receipt(change):
+    c,calls=workbook_client(change)
+    r=send_workbook(c,workbook(lines()[:1]),{**S,'operation':'append','request_key':KEY})
+    assert r.status_code==503 and len(calls)==1
+
+def test_workbook_driver_and_rollback(monkeypatch):
+    body=a.WorkbookAppend(**S,rows=lines()[:1],request_key=KEY,source_sha256=H,source_bytes=1234)
+    proof=dict(sha256=H,bytes=1234,operation='append',format='xlsx',storage_verified=False)
+    response={**result(1),'replayed':False,'workbook':proof}
+    con=Conn(response);driver(monkeypatch,con)
+    assert a.execute(B,'workbook_append',body,env=ENV)==response and con.committed
+    q,args=con.queries[-1]
+    assert q=='SELECT budget_v5_recipe.apply_workbook(%s,%s,%s,%s,%s,%s,%s,%s,%s)'
+    assert args[:5]==(1,2,'append',10,None) and args[5].obj==lines()[:1] and args[6:]==(KEY,H,1234)
+    con=Conn({**response,'workbook':{**proof,'storage_verified':True}});driver(monkeypatch,con)
+    with pytest.raises(a.RecipeFailure):a.execute(B,'workbook_append',body,env=ENV)
+    assert con.rolled_back and not con.committed

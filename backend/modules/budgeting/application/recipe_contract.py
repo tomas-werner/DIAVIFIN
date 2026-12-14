@@ -196,6 +196,26 @@ class AdjustDraft(Selection):
             raise ValueError('Duplicate adjustment line')
         return rows
 
+class WorkbookSelection(Selection):
+    operation: Literal['append','adjust']
+    version: Version
+    request_key: Annotated[str, Field(strict=True,min_length=32,max_length=32,pattern=r'^[0-9a-f]{32}$')]
+    fingerprint: Hash | None = None
+
+    @model_validator(mode='after')
+    def require_snapshot(self):
+        if (self.operation=='adjust')!=(self.fingerprint is not None):
+            raise ValueError('Adjustment requires snapshot fingerprint')
+        return self
+
+class WorkbookAppend(IdempotentAppend):
+    source_sha256: Hash
+    source_bytes: Annotated[int, Field(strict=True,ge=1,le=4194304)]
+
+class WorkbookAdjust(AdjustDraft):
+    source_sha256: Hash
+    source_bytes: Annotated[int, Field(strict=True,ge=1,le=4194304)]
+
 @dataclass(frozen=True)
 class Binding:
     """Trusted server-side binding, never created from request credentials."""
@@ -468,6 +488,16 @@ def outlook_summary(body,result):
 
 
 def check_result(kind, body, result):
+    if kind in ('workbook_append','workbook_adjust'):
+        append=kind=='workbook_append'
+        require(isinstance(body,WorkbookAppend if append else WorkbookAdjust) and isinstance(result,dict))
+        evidence=result.get('workbook')
+        require(isinstance(evidence,dict) and set(evidence)=={'sha256','bytes','operation','format','storage_verified'}
+                and evidence['sha256']==body.source_sha256 and type(evidence['bytes']) is int
+                and evidence['bytes']==body.source_bytes and evidence['operation']==('append' if append else 'adjust')
+                and evidence['format']=='xlsx' and evidence['storage_verified'] is False)
+        check_result('append_idempotent' if append else 'adjust',body,{k:v for k,v in result.items() if k!='workbook'})
+        return result
     if kind=='outlook':
         return check_outlook(body,result)
     if kind=='revision_comparison':

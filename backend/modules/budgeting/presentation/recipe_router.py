@@ -1,14 +1,16 @@
 """Opt-in FastAPI routes. Never mounted automatically."""
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Request
 from fastapi.routing import APIRoute
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
 from pathlib import Path
 from typing import Literal
+from hashlib import sha256
+from starlette.concurrency import run_in_threadpool
 from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
     Code, Period, Account, Amount, MonthlyComparison, RevisionComparison, OutlookComparison, ComparisonExport, DraftLine,
-    AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, Binding, RecipeFailure, require, is_int, is_hash,
+    AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, WorkbookSelection, WorkbookAppend, WorkbookAdjust, Binding, RecipeFailure, require, is_int, is_hash,
     check_binding, check_environment, check_dossier, check_comparison, check_result, outlook_summary,
 )
 from ..infrastructure.postgres_recipe import execute, sql_status
@@ -143,6 +145,41 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
         return Response(data,media_type=media,headers={
             'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
             'Content-Disposition':f'attachment; filename="diavifin-rapprochement.{suffix}"'})
+
+    @router.post('/workbook')
+    async def workbook(request:Request,response:Response,user=Depends(authenticate)):
+        from backend import budget_excel_recipe as excel
+        from pydantic import ValidationError
+        import json
+        try:
+            if request.headers.get('content-type','').split(';',1)[0].lower()!='application/octet-stream':
+                raise HTTPException(415,'Classeur XLSX brut requis.')
+            header=request.headers.get('X-DIAVIFIN-Workbook','')
+            if not header or len(header)>4096:raise HTTPException(422,'Selection invalide.')
+            selection=WorkbookSelection.model_validate_json(header)
+            # Refuse the scope before reading any potentially large input.
+            check_binding(resolve_binding(user,selection.company_id,selection.scenario_id),selection)
+            raw=bytearray()
+            async for chunk in request.stream():
+                if len(raw)+len(chunk)>excel.MAX_FILE:raise HTTPException(413,'Classeur trop volumineux.')
+                raw.extend(chunk)
+            data=bytes(raw)
+            def prepare():
+                params=dict(company_id=selection.company_id,scenario_id=selection.scenario_id,version=selection.version)
+                if selection.operation=='append':
+                    payload=excel.prepare(data,**params)
+                    payload['request_key']=selection.request_key
+                    model=WorkbookAppend
+                else:
+                    payload=excel.prepare_adjustment(data,**params,fingerprint=selection.fingerprint,request_key=selection.request_key)
+                    model=WorkbookAdjust
+                return model(**payload,source_sha256=sha256(data).hexdigest(),source_bytes=len(data))
+            body=await run_in_threadpool(prepare)
+        except RecipeFailure as exc:
+            raise HTTPException(exc.status,'Recette budgetaire indisponible ou operation refusee.') from None
+        except (ValidationError,excel.WorkbookRefused):
+            raise HTTPException(422,'Classeur ou selection invalide.') from None
+        return await run_in_threadpool(run,'workbook_'+selection.operation,body,response,user)
 
     @router.post('/append')
     def append(body:AppendDraft,response:Response,user=Depends(authenticate)):
