@@ -37,6 +37,23 @@ def main(output=None):
             dest,wid,*_=report_fixture(td);before=fingerprint(dest)
             p=s.prepare(dest);z=s.summary(p)
             check('nine pathways present even when empty',len(z['special_forms'])==9)
+            from tools import v5_rc065_freeze as freeze
+            base=t.prepare(dest)
+            coverage=freeze.migration_coverage(base,p)
+            check('coverage includes every standard form', (coverage['catalogue_forms'],coverage['catalogue_fields'])==(115,1645))
+            cf={v['form']:v for v in coverage['forms']}
+            check('frozen report rows counted once',cf[s.reports.FORM]['special_rows']==2 and cf[s.reports.FORM]['special_candidates']==2 and cf[s.reports.FORM]['base_candidates']==0)
+            totals=coverage['totals']
+            check('coverage total source reconciliation',totals['source_rows']==sum(base['row_counts'].values())==totals['base_candidates']+totals['special_candidates']+totals['preserved_without_candidate'])
+            check('no source identifiers or write certification',wid not in t.canonical(coverage) and not coverage['full_migration_verified'])
+            damaged=copy.deepcopy(p);damaged['row_evidence'][0]['row_token']='0'*64
+            reject('reject substituted special token with identical count',freeze.migration_coverage,base,damaged)
+            damaged=copy.deepcopy(p);damaged['row_evidence'][0]['source_row_sha256']='0'*64
+            reject('reject changed special source digest',freeze.migration_coverage,base,damaged)
+            damaged=copy.deepcopy(p);damaged['special_forms'][s.reports.FORM]['candidate_source_rows']+=1
+            reject('reject inconsistent per-form counts',freeze.migration_coverage,base,damaged)
+            damaged=copy.deepcopy(base);d=next(d for d in damaged['workspaces'] if d['records']);d['dependencies']['layers']=[]
+            reject('reject incomplete dependency frontier',freeze.migration_coverage,damaged,p)
             check('two native frozen report receipts',z['special_forms'][s.reports.FORM]['candidate_source_rows']==2 and z['native_evidence_counts']['historical_report_receipts_checked']==2)
             check('all 18 persistent tables retained',z['preserved_storage_tables']==18 and 'pilot_sessions' not in p['preserved_storage_tables'])
             check('native register fingerprint unchanged',p['source_unchanged'] and before==fingerprint(dest)==p['source_sha256'])

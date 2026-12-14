@@ -51,6 +51,11 @@ class BackupTests(unittest.TestCase):
                     self.assertEqual(m['workspaces'],1)
                     self.assertTrue(m['all_original_rows_retained'])
                     self.assertTrue(m['special_rows_are_subset_of_base_preserved'])
+                    coverage=m['coverage']
+                    self.assertEqual((coverage['catalogue_forms'],coverage['catalogue_fields']),(115,1645))
+                    self.assertEqual(coverage['totals']['source_rows'],sum(m['base_row_counts'].values()))
+                    self.assertFalse(coverage['full_migration_verified'])
+                    self.assertEqual(coverage['totals']['special_rows'],m['special_rows'])
                     self.assertEqual(m['normalized_rows_written'],0)
                     self.assertFalse(m['postgresql_executed']);self.assertFalse(m['production_authorized'])
                     self.assertNotIn('Synthetic workspace',json.dumps(m));self.assertNotIn(docid,json.dumps(m))

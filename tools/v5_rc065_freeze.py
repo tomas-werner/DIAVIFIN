@@ -2,6 +2,7 @@
 No server lock, no mutation, no automatic cutover authorization.
 """
 import argparse, json, os, sqlite3, tempfile
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from sqlalchemy import create_engine
@@ -9,6 +10,86 @@ from backend.backup_job import read_receipt, validate_paths, private_dir, digest
 from backend.encrypted_backup import open_backup
 from backend.pilot_transfer import fingerprint, exact_schema, meta, verified_source
 from .v5_rc065_pg import private_file
+
+
+def migration_coverage(base, detail):
+    """Private per-form coverage, never proof of SQL insertion."""
+    from tools import v5_rc061_migration as catalogue, v5_rc062_transfer as transfer, v5_rc063_special as special
+    schema = catalogue.mapping()
+    if base['static_contract_sha256'] != transfer.digest(schema):
+        raise ValueError('Migration catalogue mismatch')
+    known = {f['form']: {'form': f['form'], 'route': f['projection_contract'],
+                         'catalogue_fields': f['field_count'], 'base': Counter(),
+                         'special': Counter(), 'dependency_blocked': 0} for f in schema['forms']}
+    custom = {'form': None, 'route': 'uncatalogued_preserve', 'catalogue_fields': 0,
+              'base': Counter(), 'special': Counter(), 'dependency_blocked': 0}
+    expected_special = {}
+    base_totals = Counter()
+    for dossier in base['workspaces']:
+        seen, local = set(), Counter()
+        tokens = [r['token'] for r in dossier['records']]
+        deps = dossier.get('dependencies', {})
+        blocked = deps.get('blocked_by_cycle_or_dependency', [])
+        ordered = [t for layer in deps.get('layers', []) for t in layer] + blocked
+        if len(tokens) != len(set(tokens)) or len(ordered) != len(tokens) or set(ordered) != set(tokens):
+            raise ValueError('Incomplete dependency frontier')
+        blocked = set(blocked)
+        for rows, projected in ((dossier['records'], True), (dossier['preserved_rows'], False)):
+            for row in rows:
+                sid, form = row['source_id'], row['source_form']
+                if sid in seen or (projected and (form not in known or form in special.FORMS)):
+                    raise ValueError('Duplicate or unexpected projected source row')
+                seen.add(sid)
+                state = 'projection_candidate' if projected else row['disposition']
+                group = known.get(form, custom)
+                group['base'][state] += 1
+                local[state] += 1
+                if projected and row['token'] in blocked:
+                    group['dependency_blocked'] += 1
+                if form in special.FORMS:
+                    token = transfer.digest([special.VERSION, base['source_sha256'], dossier['workspace_id'], sid, form])
+                    if token in expected_special:
+                        raise ValueError('Duplicate special row token')
+                    expected_special[token] = (form, row['source_sha256'], state)
+        if local != Counter(dossier['row_counts']):
+            raise ValueError('Workspace coverage mismatch')
+        base_totals.update(local)
+    if base_totals != Counter(base['row_counts']):
+        raise ValueError('Base coverage mismatch')
+    for evidence in detail['row_evidence']:
+        token, form = evidence['row_token'], evidence['form']
+        match = (form, evidence['source_row_sha256'], evidence['base_disposition'])
+        if expected_special.pop(token, None) != match:
+            raise ValueError('Special row evidence mismatch')
+        known[form]['special'][evidence['disposition']] += 1
+    if expected_special or set(detail['special_forms']) != set(special.FORMS):
+        raise ValueError('Incomplete special evidence')
+    for form in special.FORMS:
+        counts = known[form]['special']
+        reported = detail['special_forms'][form]
+        if (counts != Counter(reported['dispositions']) or sum(counts.values()) != reported['source_rows']
+                or counts['candidate_rehearsal_only'] != reported['candidate_source_rows']):
+            raise ValueError('Special form coverage mismatch')
+
+    def aggregate(group):
+        b, s = group['base'], group['special']
+        candidates, sc = b['projection_candidate'], s['candidate_rehearsal_only']
+        return {'form': group['form'], 'route': group['route'], 'catalogue_fields': group['catalogue_fields'],
+                'source_rows': sum(b.values()), 'base_dispositions': dict(sorted(b.items())),
+                'base_candidates': candidates, 'base_dependency_blocked': group['dependency_blocked'],
+                'special_dispositions': dict(sorted(s.items())), 'special_candidates': sc,
+                'special_rows': sum(s.values()), 'preserved_without_candidate': sum(b.values()) - candidates - sc}
+    forms = [aggregate(group) for _, group in sorted(known.items())]
+    uncatalogued = aggregate(custom)
+    keys = ('source_rows', 'base_candidates', 'base_dependency_blocked', 'special_candidates',
+            'special_rows', 'preserved_without_candidate')
+    totals = {k: sum(f[k] for f in forms + [uncatalogued]) for k in keys}
+    if (totals['source_rows'] != sum(base_totals.values()) or totals['special_rows'] != detail['special_rows']
+            or totals['special_candidates'] != detail['candidate_source_rows']):
+        raise ValueError('Combined coverage totals mismatch')
+    return {'catalogue_forms': len(forms), 'catalogue_fields': sum(f['catalogue_fields'] for f in forms),
+            'forms': forms, 'uncatalogued': uncatalogued, 'totals': totals,
+            'classification_only': True, 'full_migration_verified': False, 'production_authorized': False}
 
 
 def compare_migration_plans(source, source_sha256):
@@ -30,7 +111,8 @@ def compare_migration_plans(source, source_sha256):
                           if row['source_form'] in special.FORMS)
     if special_preserved != detail['special_rows']:
         raise ValueError('Special-path inventory does not reconcile to base plan')
-    return {'base_plan_sha256':base['plan_sha256'],'special_plan_sha256':detail['plan_sha256'],
+    coverage=migration_coverage(base, detail)
+    return {'coverage':coverage,'base_plan_sha256':base['plan_sha256'],'special_plan_sha256':detail['plan_sha256'],
             'source_sha256':source_sha256,'workspaces':base['workspace_count'],
             'base_row_counts':base['row_counts'],'base_blocked_workspaces':base['workspace_count']-len(prepared),
             'dependency_blocked_rows':sum(len(d['dependencies']['blocked_by_cycle_or_dependency']) for d in prepared),
