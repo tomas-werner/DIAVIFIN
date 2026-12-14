@@ -322,6 +322,8 @@ REQUIRED.update({'backend/b2_backup.py','backend/requirements-backup-b2.txt','te
 
 REQUIRED.update({'tools/frontend_consumer_inventory.py','tests/test_frontend_consumer_inventory_v51.py'})
 
+REQUIRED.update({'tools/sql_kit_inventory_v51.py','tests/test_sql_kit_inventory_v51.py','tools/sql_cumulative_v51.py','tests/test_sql_cumulative_v51.py','docs/architecture/LOT_SQL_CONVERGENCE_V51.md','docs/architecture/LOT_SQL_CUMULATIVE_V51.md'})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):

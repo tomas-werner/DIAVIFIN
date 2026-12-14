@@ -28,6 +28,9 @@ jobs:
           python tools/frontend_consumer_inventory.py --sha "$GITHUB_SHA" > /tmp/diavifin-reception/frontend-consumers.json
           python tests/test_sql_kit_inventory_v51.py
           python tools/sql_kit_inventory_v51.py --sha "$GITHUB_SHA" > /tmp/diavifin-reception/sql-kit-inventory.json
+          python tests/test_sql_cumulative_v51.py
+          python tools/sql_cumulative_v51.py --sha "$GITHUB_SHA" --output-dir /tmp/diavifin-sql-v51
+          cp /tmp/diavifin-sql-v51/manifest.json /tmp/diavifin-reception/sql-cumulative-manifest.json
       - name: Install required system packages (retry transient repository errors)
         shell: bash
         run: |
