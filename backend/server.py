@@ -422,6 +422,16 @@ def operations_center_page(workspace_id: str, user=Depends(require_user)):
         c.indexed_read(conn, workspace_id, user)
     return FileResponse(ROOT/'frontend'/'governance_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
 
+from backend.reporting_center import router as reporting_center_router
+app.include_router(reporting_center_router)
+
+@app.get('/workspace/{workspace_id}/reporting-center', include_in_schema=False)
+def reporting_center_page(workspace_id: str, user=Depends(require_user)):
+    from backend import collaboration as c
+    with c.engine().begin() as conn:
+        c.indexed_read(conn, workspace_id, user)
+    return FileResponse(ROOT/'frontend'/'governance_center.html', media_type='text/html; charset=utf-8', headers={'Cache-Control':'no-store'})
+
 from backend.grid_preferences import router as grid_preferences_router
 app.include_router(grid_preferences_router)
 

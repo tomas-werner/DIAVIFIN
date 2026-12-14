@@ -18,16 +18,18 @@ a:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(
 <main><h1 id="heading">Gouvernance, juridique et risques</h1><p id="context" class="muted"></p><div id="message" class="notice" role="status">Chargement…</div>
 <button id="reload" type="button">Actualiser</button>
 <section id="content" hidden><p id="description">Inventaire des fiches non supprimées de la société, tous exercices et statuts confondus. Aucun score, montant de risque ni avis de conformité calculé. Les compteurs ne certifient pas l'exhaustivité des registres.</p>
-<div class="toolbar"><a id="cashLink" class="action" hidden>Prévisions de trésorerie et revue des échéances</a><label>Exercice pour ouvrir un registre<select id="year"></select></label></div><div id="groups"></div></section></main>
+<div class="toolbar"><a id="cashLink" class="action" hidden>Prévisions de trésorerie et revue des échéances</a><span id="reportingLinks" hidden><a class="action" href="/management-reporting">Reporting de gestion multi-dossiers</a> <a class="action" href="/group-review">Revue de groupe multi-dossiers</a></span><label>Exercice pour ouvrir un registre<select id="year"></select></label></div><div id="groups"></div></section></main>
 <script>
 'use strict';
-const $=id=>document.getElementById(id),wid=location.pathname.match(/^\/workspace\/([a-f0-9-]{36})\/(?:governance-center|operations-center)\/?$/i)?.[1];
+const $=id=>document.getElementById(id),wid=location.pathname.match(/^\/workspace\/([a-f0-9-]{36})\/(?:governance-center|operations-center|reporting-center)\/?$/i)?.[1];
 const root=wid?'/workspace/'+encodeURIComponent(wid):'';
 const isOperations=location.pathname.split('/')[3]==='operations-center';
-const endpoint=isOperations?'operations-center':'governance-center';
-const expectedScope=isOperations?'authenticated_pilot_operations_register':'authenticated_pilot_governance';
+const isReporting=location.pathname.split('/')[3]==='reporting-center';
+const endpoint=isReporting?'reporting-center':isOperations?'operations-center':'governance-center';
+const expectedScope=isReporting?'authenticated_pilot_reporting_register':isOperations?'authenticated_pilot_operations_register':'authenticated_pilot_governance';
 let data=null,loading=false;
 if(isOperations){document.title='DIAVIFIN | Achats, stocks et financements';$('heading').textContent='Achats, stocks et financements';$('description').textContent="Inventaire des fiches de la société, tous exercices et statuts confondus. Contrôle documentaire des références obligatoires sélectionnées. Aucun solde bancaire, valorisation de stock, montant de dette ni rapprochement certifié.";if(wid){$('cashLink').href=root+'/cash-forecast';$('cashLink').hidden=false}}
+if(isReporting){document.title='DIAVIFIN | Reporting et consolidation';$('heading').textContent='Reporting, consolidation et collaboration';$('description').textContent="Inventaire documentaire de la société, tous exercices et statuts confondus. Contrôle de certaines références internes obligatoires. Aucun KPI recalculé, élimination, consolidation ou audit certifié. Les outils multi-dossiers exigent une sélection et leurs propres droits.";if(wid)$('reportingLinks').hidden=false}
 if(wid){$('formsLink').href=root+'/form-center';$('workbench').href=root+'/workbench'}
 const labels={draft:'Brouillons',submitted:'Soumis',reviewed:'Contrôlés',approved:'Approuvés',other:'Autres'};
 function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}

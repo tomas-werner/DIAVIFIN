@@ -58,6 +58,18 @@ WINDOWS = {
 # Additional, explicit pilot workflows; the historical primary links remain.
 # Navigation does not confer any access or write permission on the target.
 RELATED_WINDOWS = {
+    'strategy.market_observation': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'strategy.objective': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'strategy.action_plan': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'planning.simulation_run': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'reporting.analysis_note': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'reporting.kpi_definition': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'reporting.kpi_result': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'reporting.dashboard_template': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'sector.intercompany_transaction': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'local.group_package': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'local.group_elimination': (('reporting-center', 'Reporting, consolidation et collaboration'),),
+    'workflow.review_event': (('reporting-center', 'Reporting, consolidation et collaboration'),),
     'operations.item': (('operations-center', 'Achats, stocks et financements'),),
     'operations.order_header': (('operations-center', 'Achats, stocks et financements'),),
     'operations.order_line': (('operations-center', 'Achats, stocks et financements'),),
@@ -143,6 +155,7 @@ RELATED_WINDOWS = {
     ),
     'reporting.report_snapshot': (
         ('financial-automation', 'Traçabilite des rapports et dependances'),
+        ('reporting-center', 'Reporting, consolidation et collaboration'),
     ),
     'core.fiscal_year': (
         ('accounting-center', 'Poste de travail comptable'),

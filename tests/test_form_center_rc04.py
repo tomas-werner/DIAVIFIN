@@ -40,7 +40,7 @@ def run():
         paths={r.path for r in app.routes if hasattr(r,'path')}
         check('all explicit destinations registered',all('/workspace/{workspace_id}/'+p in paths for p,_ in fc.WINDOWS.values()))
         check('FP&A routes retain pilot engine',forms['planning.scenario']['window']['path']=='fpa-review')
-        check('related navigation coverage',s['related_navigation_forms']==70 and s['related_navigation_links']==89 and s['navigation_forms']==88)
+        check('related navigation coverage',s['related_navigation_forms']==82 and s['related_navigation_links']==102 and s['navigation_forms']==100)
         check('scenario related destinations',{x['path'] for x in forms['planning.scenario']['related_windows']}=={'budget-workbench','budget-builder','budget-approval','budget-dashboard'})
         check('line related destinations',{x['path'] for x in forms['planning.budget_line']['related_windows']}=={'budget-builder','budget-approval','budget-dashboard','budget-commitments'})
         expected_related={
@@ -83,11 +83,13 @@ def run():
         expected_related['planning.financing_plan']={'finance-center'}
         expected_related['valuation.model']={'finance-center'}
         expected_related['valuation.cash_flow']={'finance-center'}
-        expected_related['reporting.report_snapshot']={'financial-automation'}
+        expected_related['reporting.report_snapshot']={'financial-automation','reporting-center'}
         for code in ["core.shareholder","core.director","core.participation","legal.agreement","legal.compliance_obligation","legal.assembly","legal.litigation","risk.register","risk.control","risk.control_test","risk.incident","risk.mitigation","risk.scorecard","risk.score_criterion"]:
             expected_related[code]={'governance-center'}
         for code in ["operations.item","operations.order_header","operations.order_line","operations.delivery","operations.warehouse","operations.stock_movement","operations.stock_count","treasury.bank_account","treasury.bank_statement","treasury.cash_account","treasury.financing","treasury.debt_schedule","treasury.debt_payment","treasury.guarantee","treasury.covenant"]:
             expected_related[code]={'operations-center'}
+        for code in ["strategy.market_observation","strategy.objective","strategy.action_plan","planning.simulation_run","reporting.analysis_note","reporting.kpi_definition","reporting.kpi_result","reporting.dashboard_template","sector.intercompany_transaction","local.group_package","local.group_elimination","workflow.review_event"]:
+            expected_related[code]={'reporting-center'}
         check('additional métier mappings',all({x['path'] for x in forms[code]['related_windows']}==destinations for code,destinations in expected_related.items()))
         check('market and progress registry-only primary preserved',forms['operations.contract']['window'] is None and forms['sector.project_progress']['window'] is None)
         check('analytic primary preserved',forms['planning.budget_line']['window']['path']=='analytic-budget')
@@ -101,7 +103,7 @@ def run():
             response=v.get(target)
             check('protected viewer page '+path,response.status_code==200 and response.headers.get('cache-control')=='no-store')
         dv=v.get(api).json();check('viewer read-only',dv['summary']['grid_create_forms']==dv['summary']['grid_edit_forms']==0 and not any(x['pilot_edit'] or x['pilot_create'] for f in dv['forms'] for x in f['fields']))
-        check('viewer related links do not grant writes',dv['summary']['related_navigation_links']==89 and dv['summary']['grid_edit_forms']==0)
+        check('viewer related links do not grant writes',dv['summary']['related_navigation_links']==102 and dv['summary']['grid_edit_forms']==0)
         # Use the exact existing endpoints that the form-center deep link opens.
         query={'form_code':'core.project','details':True,'offset':0,'limit':20,'expected_workspace_revision':rev}
         r=e.post(url+'/records/query',headers=H,json=query);check('project read through grid',r.status_code==200 and r.json()['records'][0]['record']['id']=='proj')
