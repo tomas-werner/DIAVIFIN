@@ -26,6 +26,7 @@ class FakeS3:
         self.multipart = False
         self.corrupt = False
         self.returned_version = 'v1'
+        self.omit_returned_version = False
 
     def get_bucket_acl(self, **kw):
         g = [{'Permission': 'FULL_CONTROL', 'Grantee': {'Type': 'CanonicalUser', 'ID': 'owner'}}]
@@ -65,7 +66,10 @@ class FakeS3:
         raw = self.objects[kw['Key']]
         if self.corrupt:
             raw = raw[:-1] + bytes([raw[-1] ^ 1])
-        return {'ContentLength': len(raw), 'VersionId': self.returned_version, 'Body': io.BytesIO(raw)}
+        response = {'ContentLength': len(raw), 'Body': io.BytesIO(raw)}
+        if not self.omit_returned_version:
+            response['VersionId'] = self.returned_version
+        return response
 
 
 def rejects(fn, *args):
@@ -116,6 +120,10 @@ def main():
         rejects(b2.upload, s3, bucket, cap, archive, scratch)
         assert s3.puts == 1 and archive.read_bytes() == raw
         s3.corrupt = False
+        s3.omit_returned_version = True
+        rejects(b2.upload, s3, bucket, cap, archive, scratch)
+        assert s3.puts == 1 and archive.read_bytes() == raw
+        s3.omit_returned_version = False
         # Independent recovery uses the remote receipt, not the original source.
         archive.unlink()
         destination = repo / 'recovered.dfb'
@@ -129,6 +137,10 @@ def main():
         s3.returned_version = 'different-version'
         rejects(b2.recover, *args)
         s3.returned_version = 'v1'
+        s3.omit_returned_version = True
+        rejects(b2.recover, *args)
+        assert not destination.exists()
+        s3.omit_returned_version = False
         rejects(b2.recover, s3, bucket, 'other/backup.dfb', 'v1', len(raw), destination, scratch)
         rejects(b2.recover, s3, bucket, report['key'], 'null', len(raw), destination, scratch)
         rejects(b2.recover, s3, bucket, report['key'], 'v1', len(raw) + 1, destination, scratch)

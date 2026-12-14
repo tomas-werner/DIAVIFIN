@@ -101,7 +101,8 @@ def read_verified_bytes(s3, bucket, key, version, size, digest, destination=None
     body = response['Body']
     total, check = 0, hashlib.sha256()
     try:
-        require(response.get('VersionId', version) == version, 'Remote version differs')
+        # The provider must explicitly identify the returned immutable version.
+        require(response.get('VersionId') == version, 'Remote version absent or differs')
         require(response.get('ContentLength') == size, 'Remote length differs')
         for block in iter(lambda: body.read(CHUNK), b''):
             total += len(block)
