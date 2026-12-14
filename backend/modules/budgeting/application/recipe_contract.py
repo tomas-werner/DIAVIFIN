@@ -126,6 +126,20 @@ class CreateScenario(BaseModel):
 class IdempotentCreateScenario(CreateScenario):
     request_key: Annotated[str, Field(strict=True,min_length=32,max_length=32,pattern=r'^[0-9a-f]{32}$')]
 
+class ReviseScenario(Selection):
+    version: Version
+    cycle: Version
+    fingerprint: Hash
+    label: Annotated[str, Field(strict=True,min_length=1,max_length=2000)]
+    request_key: Annotated[str, Field(strict=True,min_length=32,max_length=32,pattern=r'^[0-9a-f]{32}$')]
+
+    @field_validator('label')
+    @classmethod
+    def explicit_label(cls,value):
+        if not value.strip() or value!=value.strip() or '\x00' in value:
+            raise ValueError('Explicit scenario label required')
+        return value
+
 @dataclass(frozen=True)
 class Binding:
     """Trusted server-side binding, never created from request credentials."""
@@ -270,6 +284,19 @@ def check_comparison(body, result):
 
 
 def check_result(kind, body, result):
+    if kind=='revise':
+        require(isinstance(body,ReviseScenario) and isinstance(result,dict) and set(result)=={
+            'company_id','source_scenario_id','scenario_id','source_revision','revision','source_cycle',
+            'source_fingerprint','label','version','line_count','fingerprint','status','production_authorized','replayed'})
+        require(result['company_id']==str(body.company_id) and result['source_scenario_id']==str(body.scenario_id)
+            and isinstance(result['scenario_id'],str) and re.fullmatch(r'[1-9][0-9]{0,17}',result['scenario_id']) is not None
+            and result['scenario_id']!=result['source_scenario_id'])
+        require(is_int(result['source_revision']) and is_int(result['revision']) and result['revision']==result['source_revision']+1
+            and is_int(result['source_cycle']) and result['source_cycle']==body.cycle and result['source_fingerprint']==body.fingerprint
+            and result['label']==body.label and is_int(result['version']) and is_int(result['line_count'],2000)
+            and is_hash(result['fingerprint']) and result['fingerprint']!=body.fingerprint
+            and result['status']=='draft' and result['production_authorized'] is False and type(result['replayed']) is bool)
+        return result
     if kind=='create_idempotent':
         require(isinstance(body,IdempotentCreateScenario) and isinstance(result,dict) and type(result.get('replayed')) is bool)
         check_result('create',body,{k:v for k,v in result.items() if k!='replayed'})

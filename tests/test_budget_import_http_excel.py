@@ -151,7 +151,7 @@ class Conn:
         if 'FROM pg_roles WHERE rolname=session_user' in q:return Cursor([(a.DB,B.login,B.login,True,True,True)])
         if 'pg_has_role(session_user,oid' in q:return Cursor([(a.GROUP,)])
         if 'FROM pg_database WHERE datname=current_database()' in q:return Cursor([(True,)])
-        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)'):
+        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_idempotent(%s,%s,%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)'):
             if self.err:raise self.err
             return Cursor([(self.out,)])
         raise AssertionError('Unexpected query')
@@ -310,4 +310,67 @@ def test_idempotent_create_driver(monkeypatch):
     assert args==(1,'B-2028','Budget 2028','base',date(2028,1,1),date(2028,12,31),KEY)
     con=Conn({**result,'replayed':1});driver(monkeypatch,con)
     with pytest.raises(a.RecipeFailure):a.execute(CREATE_BINDING,'create_idempotent',body,env=ENV)
+    assert con.rolled_back and not con.committed
+
+REVISE_PATH='/api/recipe/normalized-budget/revise'
+REVISE={**S,'cycle':1,'fingerprint':H,'label':'Budget revised','request_key':KEY}
+REVISED={'company_id':'1','source_scenario_id':'2','scenario_id':'3','source_revision':1,'revision':2,
+         'source_cycle':1,'source_fingerprint':H,'label':'Budget revised','version':529,'line_count':528,
+         'fingerprint':'d'*64,'status':'draft','production_authorized':False,'replayed':False}
+
+def revision_client(result=None):
+    seen=[]
+    def auth(x_test_user:str=Header(default='')):
+        if x_test_user!='synthetic':raise HTTPException(401,'Authentication required')
+        return 'trusted-user'
+    def guard(x_test_csrf:str=Header(default='')):
+        if x_test_csrf!='synthetic':raise HTTPException(403,'Request forbidden')
+    def resolve(user,c,s):
+        assert user=='trusted-user'
+        return B if (c,s)==(1,2) else None
+    def service(binding,kind,body):
+        assert binding==B and kind=='revise'
+        seen.append(body.model_dump())
+        return deepcopy(REVISED if result is None else result)
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service))
+    return TestClient(app),seen
+
+@pytest.mark.parametrize('replayed',[True,False])
+def test_revision_http_contract(replayed):
+    result={**REVISED,'replayed':replayed}
+    c,calls=revision_client(result)
+    r=c.post(REVISE_PATH,json=REVISE,headers=HEAD)
+    assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+    assert r.json()=={'company_id':1,'scenario_id':2,'recipe_only':True,'result':result}
+    assert calls==[REVISE]
+
+def test_revision_scope():
+    c,calls=revision_client()
+    for body,headers,code in [(REVISE,{},403),(REVISE,{'x-test-csrf':'synthetic'},401),
+            ({**REVISE,'company_id':9},HEAD,403),({**REVISE,'scenario_id':9},HEAD,403)]:
+        assert c.post(REVISE_PATH,json=body,headers=headers).status_code==code
+    assert not calls
+
+@pytest.mark.parametrize('bad',[{'cycle':0},{'version':True},{'fingerprint':'bad'},{'label':' '},
+    {'request_key':'A'*32},{'request_key':None},{'revision':2},{'new_scenario_id':3}])
+def test_bad_revision_request(bad):
+    c,calls=revision_client()
+    assert c.post(REVISE_PATH,json={**REVISE,**bad},headers=HEAD).status_code==422 and not calls
+
+@pytest.mark.parametrize('bad',[{'company_id':'9'},{'source_scenario_id':'9'},{'scenario_id':'2'},{'revision':3},
+    {'source_cycle':2},{'source_fingerprint':'b'*64},{'label':'Changed'},{'status':'validated'},
+    {'line_count':0},{'line_count':2001},{'fingerprint':H},{'replayed':1},{'production_authorized':True}])
+def test_bad_revision_readback(bad):
+    c,calls=revision_client({**REVISED,**bad})
+    assert c.post(REVISE_PATH,json=REVISE,headers=HEAD).status_code==503 and len(calls)==1
+
+def test_revision_driver(monkeypatch):
+    con=Conn(REVISED);driver(monkeypatch,con)
+    body=a.ReviseScenario(**REVISE)
+    assert a.execute(B,'revise',body,env=ENV)==REVISED and con.committed
+    q,args=con.queries[-1]
+    assert q=='SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)'
+    assert args==(1,2,10,1,H,'Budget revised',KEY)
+    con=Conn({**REVISED,'revision':3});driver(monkeypatch,con)
+    with pytest.raises(a.RecipeFailure):a.execute(B,'revise',body,env=ENV)
     assert con.rolled_back and not con.committed

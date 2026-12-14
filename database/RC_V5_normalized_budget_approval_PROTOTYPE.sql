@@ -517,3 +517,112 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION budget_v5_recipe.create_idempotent(bigint,text,text,text,date,date,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.create_idempotent(bigint,text,text,text,date,date,text) TO diavifin_v5_budget_recipe_operator;
+
+-- One independent successor of the latest approved scenario. The receipt
+-- records lineage to the immutable approval, never a change to that approval.
+CREATE TABLE budget_v5_recipe.revision_receipt (
+ company_id bigint NOT NULL, source_scenario_id bigint NOT NULL, source_cycle integer NOT NULL,
+ scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,request_key),
+ UNIQUE(company_id,source_scenario_id),
+ UNIQUE(company_id,scenario_id),
+ FOREIGN KEY(company_id,source_scenario_id,source_cycle) REFERENCES budget_v5_recipe.cycle(company_id,scenario_id,cycle_no),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id),
+ CHECK(source_scenario_id<>scenario_id)
+);
+REVOKE ALL ON budget_v5_recipe.revision_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.revise(p_company bigint,p_source bigint,p_version integer,p_cycle integer,
+ p_fingerprint text,p_label text,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; req text; previous budget_v5_recipe.revision_receipt%ROWTYPE;
+ source planning.scenario%ROWTYPE; target planning.scenario%ROWTYPE;
+ approved budget_v5_recipe.cycle%ROWTYPE; m jsonb; new_material jsonb; proof jsonb; n integer; out_json jsonb;
+BEGIN
+ IF p_version IS NULL OR p_version<1 OR p_cycle IS NULL OR p_cycle<1
+ OR p_fingerprint IS NULL OR length(p_fingerprint)<>64 OR p_fingerprint !~ '^[0-9a-f]{64}$'
+ OR p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_label IS NULL OR length(p_label) NOT BETWEEN 1 AND 2000 OR p_label ~ '^[[:space:]]|[[:space:]]$'
+ THEN RAISE EXCEPTION 'Invalid revision request' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ req:=budget_v5_recipe.fingerprint(jsonb_build_object('source',p_source,'version',p_version,'cycle',p_cycle,
+                                                   'fingerprint',p_fingerprint,'label',p_label));
+ SELECT * INTO previous FROM budget_v5_recipe.revision_receipt
+ WHERE (company_id,request_key)=(p_company,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Revision receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>req THEN RAISE EXCEPTION 'Revision key already used' USING ERRCODE='PBA01'; END IF;
+  PERFORM 1 FROM planning.scenario WHERE (company_id,id)=(p_company,previous.scenario_id)
+   AND deleted_at IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Revision unavailable' USING ERRCODE='P0002'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+
+ SELECT * INTO STRICT source FROM planning.scenario
+ WHERE (company_id,id)=(p_company,p_source) FOR UPDATE;
+ IF source.deleted_at IS NOT NULL OR source.validation_status<>'validated' OR source.row_version<>p_version
+ OR source.revision>=2147483647
+ THEN RAISE EXCEPTION 'Approved source version required' USING ERRCODE='PBA01'; END IF;
+ -- Include deleted revisions: never resurrect a revision number or branch the lineage.
+ IF EXISTS(SELECT 1 FROM planning.scenario s WHERE s.company_id=p_company AND s.code=source.code
+           AND s.revision>source.revision)
+ OR EXISTS(SELECT 1 FROM budget_v5_recipe.revision_receipt r WHERE (r.company_id,r.source_scenario_id)=(p_company,p_source))
+ THEN RAISE EXCEPTION 'Source is not the latest revision' USING ERRCODE='PBA01'; END IF;
+ SELECT * INTO approved FROM budget_v5_recipe.cycle
+ WHERE (company_id,scenario_id)=(p_company,p_source) ORDER BY cycle_no DESC LIMIT 1 FOR SHARE;
+ IF NOT FOUND OR approved.state<>'approved' OR approved.cycle_no<>p_cycle OR approved.fingerprint<>p_fingerprint
+ THEN RAISE EXCEPTION 'Recorded approval required' USING ERRCODE='PBA01'; END IF;
+ proof:=budget_v5_recipe.receipt(p_company,p_source,p_cycle);
+ m:=budget_v5_recipe.material(p_company,p_source);
+ IF m IS DISTINCT FROM approved.snapshot OR budget_v5_recipe.fingerprint(m)<>p_fingerprint
+ OR proof->>'state'<>'approved'
+ THEN RAISE EXCEPTION 'Approved source or references changed' USING ERRCODE='PBA01'; END IF;
+
+ PERFORM set_config('app.user_id',who::text,true);
+ BEGIN
+  INSERT INTO planning.scenario(company_id,code,label,scenario_type,revision,start_date,end_date,
+   base_period_id,notes,source_type,validation_status,created_by,updated_by)
+  VALUES(p_company,source.code,p_label,source.scenario_type,source.revision+1,source.start_date,source.end_date,
+   source.base_period_id,source.notes,'manual','draft',who,who)
+  RETURNING * INTO target;
+ EXCEPTION WHEN unique_violation THEN
+  RAISE EXCEPTION 'Revision already exists' USING ERRCODE='PBA01';
+ END;
+ -- Copy the active financial grain and amounts exactly. New IDs and audit
+ -- actors; no inherited approval, receipt, document link or old timestamps.
+ INSERT INTO planning.budget_line(company_id,scenario_id,period_id,account_id,project_id,cost_center_id,
+   plan_type,amount,currency_code,fx_rate_to_base,justification,source_type,validation_status,created_by,updated_by)
+ SELECT p_company,target.id,b.period_id,b.account_id,b.project_id,b.cost_center_id,
+   b.plan_type,b.amount,b.currency_code,b.fx_rate_to_base,b.justification,'manual','draft',who,who
+ FROM planning.budget_line b WHERE (b.company_id,b.scenario_id)=(p_company,p_source) AND b.deleted_at IS NULL ORDER BY b.id;
+ GET DIAGNOSTICS n=ROW_COUNT;
+ new_material:=budget_v5_recipe.material(p_company,target.id);
+ SELECT * INTO STRICT target FROM planning.scenario WHERE (company_id,id)=(p_company,target.id);
+ IF n<>jsonb_array_length(m->'lines') OR n<>jsonb_array_length(new_material->'lines')
+ OR target.validation_status<>'draft' OR target.revision<>source.revision+1
+ OR target.created_by IS DISTINCT FROM who
+ OR EXISTS(
+   (SELECT period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code,fx_rate_to_base,justification
+    FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,p_source) AND deleted_at IS NULL)
+   EXCEPT ALL
+   (SELECT period_id,account_id,project_id,cost_center_id,plan_type,amount,currency_code,fx_rate_to_base,justification
+    FROM planning.budget_line WHERE (company_id,scenario_id)=(p_company,target.id) AND deleted_at IS NULL))
+ THEN RAISE EXCEPTION 'Revision copy mismatch' USING ERRCODE='23514'; END IF;
+ out_json:=jsonb_build_object('company_id',p_company::text,'source_scenario_id',p_source::text,
+ 'scenario_id',target.id::text,'source_revision',source.revision,'revision',target.revision,
+ 'source_cycle',p_cycle,'source_fingerprint',p_fingerprint,'label',target.label,'version',target.row_version,
+ 'line_count',n,'fingerprint',budget_v5_recipe.fingerprint(new_material),'status','draft','production_authorized',false);
+ INSERT INTO budget_v5_recipe.revision_receipt(company_id,source_scenario_id,source_cycle,scenario_id,
+  request_key,actor_id,request_fingerprint,result)
+ VALUES(p_company,p_source,p_cycle,target.id,p_key,who,req,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.revise(bigint,bigint,integer,integer,text,text,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.revise(bigint,bigint,integer,integer,text,text,text) TO diavifin_v5_budget_recipe_operator;
