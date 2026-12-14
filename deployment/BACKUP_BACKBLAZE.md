@@ -61,7 +61,28 @@ active retention, downloads the exact version and verifies SHA-256. A repeated
 identical archive is verified instead of uploaded again. No deletion, automatic
 pruning, or overwrite is implemented. An uncertain transfer leaves the local
 copy intact; rerun only after inspecting the bucket. Protect and retain the JSON
-receipt privately. Recover the exact version using the receipt, without the original local archive:
+receipt privately. New upload receipts include the configured bucket and a
+receipt schema. On a private operator-owned directory (0700), save the successful
+upload JSON with file permissions 0600, for example:
+
+```sh
+umask 077
+set -C  # POSIX shell: refuse overwriting an existing receipt
+python -m backend.b2_backup upload --recipe-only --archive /srv/diavifin-private/backups/synthetic.dfb --scratch /srv/diavifin-private/scratch > /srv/diavifin-private/backups/upload-receipt.json
+```
+
+Check the exit status before using the receipt. Recover directly from it:
+
+```sh
+python -m backend.b2_backup recover --recipe-only --receipt /srv/diavifin-private/backups/upload-receipt.json --archive /srv/diavifin-private/backups/recovered.dfb --scratch /srv/diavifin-private/scratch
+```
+
+The reader rejects malformed, oversized, linked or non-private receipts,
+duplicate JSON fields, a different bucket, inconsistent digest/size/type and
+missing immutable version. It checks the receipt before contacting B2. A receipt
+is not signed evidence: the encrypted archive still requires exact version,
+SHA-256 and AES-GCM verification with the original keys. Do not mix receipt and
+manual parameters. Older receipts remain usable through the explicit command:
 
 ```sh
 python -m backend.b2_backup recover --recipe-only --key '<receipt.key>' --version-id '<receipt.version_id>' --size '<receipt.bytes>' --archive /srv/diavifin-private/backups/recovered.dfb --scratch /srv/diavifin-private/scratch

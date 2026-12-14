@@ -1,8 +1,10 @@
 """Synthetic DFB restore + in-memory S3 transport. Never calls Backblaze."""
 import base64
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -114,6 +116,32 @@ def main():
         assert report['remote_readback_verified'] and report['local_restore_verified']
         assert report['uploaded_new_version'] and not report['production_authorized'] and s3.puts == 1
         assert report['sha256'] == receipt['sha256'] and report['used_bytes'] == len(raw)
+        receipt_file = repo / 'upload-receipt.json'
+        def write_receipt(data):
+            receipt_file.write_text(json.dumps(data), encoding='utf-8')
+            receipt_file.chmod(0o600)
+        write_receipt(report)
+        assert b2.read_recovery_receipt(receipt_file, bucket) == (report['key'], 'v1', len(raw))
+        for field, invalid_value in [('bucket', 'other-recipe'), ('receipt_schema', 'unknown'),
+                                     ('status', 'failed'), ('production_authorized', True),
+                                     ('remote_readback_verified', False), ('sha256', '0'*64),
+                                     ('bytes', True), ('bytes', b2.MAX_ARCHIVE+1), ('version_id', 'null'),
+                                     ('archive_kind', 'native_postgresql_dump')]:
+            write_receipt({**report, field: invalid_value})
+            rejects(b2.read_recovery_receipt, receipt_file, bucket)
+        receipt_file.write_text('{"bucket":"a","bucket":"b"}')
+        rejects(b2.read_recovery_receipt, receipt_file, bucket)
+        receipt_file.write_bytes(b' ' * (b2.MAX_RECEIPT_BYTES + 1))
+        rejects(b2.read_recovery_receipt, receipt_file, bucket)
+        write_receipt(report)
+        receipt_file.chmod(0o644)
+        rejects(b2.read_recovery_receipt, receipt_file, bucket)
+        receipt_file.chmod(0o600)
+        linked_receipt = repo / 'linked-receipt.json'
+        linked_receipt.symlink_to(receipt_file)
+        rejects(b2.read_recovery_receipt, linked_receipt, bucket)
+        rejects(b2.read_recovery_receipt, Path('upload-receipt.json'), bucket)
+        linked_receipt.unlink()
         again = b2.upload(s3, bucket, cap, archive, scratch)
         assert not again['uploaded_new_version'] and s3.puts == 1
         s3.corrupt = True
@@ -154,6 +182,20 @@ def main():
         assert destination.read_bytes() == raw and destination.stat().st_mode & 0o077 == 0
         rejects(b2.recover, *args)
         assert destination.read_bytes() == raw and s3.puts == 1
+        cli_destination = repo / 'receipt-recovered.dfb'
+        cli_args = ['b2_backup', 'recover', '--recipe-only', '--receipt', str(receipt_file),
+                    '--archive', str(cli_destination), '--scratch', str(scratch)]
+        with patch.dict(os.environ, env), patch.object(b2, 'client', return_value=s3) as factory:
+            with patch.object(sys, 'argv', cli_args + ['--version-id', 'v1']), redirect_stdout(io.StringIO()) as out:
+                assert b2.main() == 1 and json.loads(out.getvalue())['status'] == 'failed'
+            factory.assert_not_called()
+            assert not cli_destination.exists()
+            with patch.object(sys, 'argv', cli_args), redirect_stdout(io.StringIO()) as out:
+                assert b2.main() == 0
+                cli_result = json.loads(out.getvalue())
+                assert cli_result['remote_readback_verified'] and cli_result['local_restore_verified']
+            assert factory.call_count == 1
+        assert cli_destination.read_bytes() == raw and s3.puts == 1
         # A content-addressed but cryptographically invalid archive must not publish.
         corrupt = raw[:-1] + bytes([raw[-1] ^ 1])
         bad_key = b2.PREFIX + hashlib.sha256(corrupt).hexdigest() + '.dfb'

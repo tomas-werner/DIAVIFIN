@@ -13,7 +13,7 @@ import re
 import stat
 import tempfile
 
-from backend.backup_job import exclusive, fsync_dir, validate_paths
+from backend.backup_job import exclusive, fsync_dir, private_dir, validate_paths
 from tools.v5_rc065_pg import verify_dump
 from backend.commissioning import inspect_sqlite
 from backend.encrypted_backup import open_backup
@@ -22,6 +22,8 @@ PREFIX = 'diavifin-recipe/v1/'
 MAX_BYTES = 9_000_000_000
 MAX_ARCHIVE = 128 * 1024 * 1024
 CHUNK = 1024 * 1024
+RECEIPT_SCHEMA = 'diavifin.b2-upload.v1'
+MAX_RECEIPT_BYTES = 64 * 1024
 
 
 class TransportError(ValueError):
@@ -115,6 +117,56 @@ def read_verified_bytes(s3, bucket, key, version, size, digest, destination=None
         body.close()
 
 
+def recovery_coordinates(key, version, size):
+    require(isinstance(key, str), 'Exact content-addressed recipe key required')
+    match = re.fullmatch(re.escape(PREFIX) + r'([0-9a-f]{64})([.]dfb|[.]pgdfb)', key)
+    require(match is not None, 'Exact content-addressed recipe key required')
+    digest, suffix = match.groups()
+    require(isinstance(version, str) and 0 < len(version) <= 1024 and version != 'null'
+            and not any(c.isspace() or ord(c) < 32 for c in version), 'Exact immutable version identifier required')
+    require(type(size) is int and 0 < size <= MAX_ARCHIVE, 'Invalid expected recovery size')
+    return digest, suffix
+
+
+def read_recovery_receipt(path, bucket):
+    """Read a bounded private upload receipt; it is not an authenticity proof."""
+    path = Path(path)
+    require(path.is_absolute() and not path.is_symlink(), 'Absolute private receipt required')
+    parent = private_dir(path.parent)
+    fd = os.open(parent / path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as src:
+        st = os.fstat(src.fileno())
+        require(stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and not st.st_mode & 0o077,
+                'Private owned receipt required')
+        require(0 < st.st_size <= MAX_RECEIPT_BYTES, 'Invalid receipt size')
+        raw = src.read(MAX_RECEIPT_BYTES + 1)
+        require(len(raw) == st.st_size, 'Receipt changed during read')
+
+    def unique_fields(pairs):
+        result = {}
+        for name, value in pairs:
+            require(name not in result, 'Duplicate receipt field')
+            result[name] = value
+        return result
+
+    try:
+        receipt = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_fields)
+    except (UnicodeError, json.JSONDecodeError):
+        raise TransportError('Invalid receipt JSON') from None
+    require(isinstance(receipt, dict) and receipt.get('receipt_schema') == RECEIPT_SCHEMA
+            and receipt.get('status') == 'verified_offsite_recipe'
+            and receipt.get('remote_readback_verified') is True
+            and receipt.get('production_authorized') is False,
+            'Verified synthetic upload receipt required')
+    require(receipt.get('bucket') == bucket, 'Receipt bucket differs from configured bucket')
+    key, version, size = (receipt.get(name) for name in ('key', 'version_id', 'bytes'))
+    digest, suffix = recovery_coordinates(key, version, size)
+    require(receipt.get('sha256') == digest, 'Receipt SHA-256 differs from object key')
+    expected_kind = 'native_postgresql_dump' if suffix == '.pgdfb' else 'pilot_19_tables'
+    require(receipt.get('archive_kind') == expected_kind, 'Receipt archive kind differs')
+    return key, version, size
+
+
 def recover(s3, bucket, key, version, size, archive, scratch):
     """Independent offsite recovery, without the original local source or SQL writes.
 
@@ -122,12 +174,7 @@ def recover(s3, bucket, key, version, size, archive, scratch):
     the bucket exceeds the upload cap. The bucket must still be private.
     Publish only authenticated encrypted bytes to a new private local path.
     """
-    match = re.fullmatch(re.escape(PREFIX) + r'([0-9a-f]{64})([.]dfb|[.]pgdfb)', key or '')
-    require(match is not None, 'Exact content-addressed recipe key required')
-    digest, suffix = match.groups()
-    require(isinstance(version, str) and 0 < len(version) <= 1024 and version != 'null'
-            and not any(c.isspace() or ord(c) < 32 for c in version), 'Exact immutable version identifier required')
-    require(type(size) is int and 0 < size <= MAX_ARCHIVE, 'Invalid expected recovery size')
+    digest, suffix = recovery_coordinates(key, version, size)
     archive = Path(archive)
     require(archive.is_absolute() and archive.suffix == suffix and not archive.is_symlink()
             and not archive.exists(), 'New encrypted recovery destination required')
@@ -212,7 +259,8 @@ def upload(s3, bucket, cap, archive, scratch):
         readback(s3, bucket, key, version, size, digest)
         after, final = inventory(s3, bucket, cap, key)
         require(len(final) == 1 and final[0]['VersionId'] == version and after['within_cap'], 'Final bucket inventory differs or exceeds cap')
-        return {'status': 'verified_offsite_recipe', 'uploaded_new_version': uploaded, 'key': key,
+        return {'status': 'verified_offsite_recipe', 'receipt_schema': RECEIPT_SCHEMA,
+                'bucket': bucket, 'uploaded_new_version': uploaded, 'key': key,
                 'version_id': version, 'sha256': digest, 'bytes': size, **after,
                 'archive_kind': 'native_postgresql_dump' if native else 'pilot_19_tables',
                 'local_restore_verified': not native, 'native_dump_toc_verified': native,
@@ -229,10 +277,23 @@ def main():
     parser.add_argument('--key')
     parser.add_argument('--version-id')
     parser.add_argument('--size', type=int)
+    parser.add_argument('--receipt', type=Path, help='Private verified upload JSON receipt (recover only)')
     args = parser.parse_args()
     try:
         require(os.name == 'posix', 'Private POSIX host required')
         bucket, _, cap = settings(os.environ)
+        manual = (args.key, args.version_id, args.size)
+        if args.action == 'recover':
+            require(args.archive is not None and args.scratch is not None, 'Private recovery destination and scratch required')
+            if args.receipt is not None:
+                require(all(value is None for value in manual), 'Use receipt or manual coordinates, not both')
+                coordinates = read_recovery_receipt(args.receipt, bucket)
+            else:
+                require(all(value is not None for value in manual), 'Recovery receipt or exact manual coordinates required')
+                coordinates = manual
+                recovery_coordinates(*coordinates)
+        else:
+            require(args.receipt is None and all(value is None for value in manual), 'Recovery options require recover action')
         s3 = client(os.environ)
         if args.action == 'check':
             result, _ = inventory(s3, bucket, cap)
@@ -241,9 +302,7 @@ def main():
             require(args.archive is not None and args.scratch is not None, 'Archive and encrypted private scratch required')
             result = upload(s3, bucket, cap, args.archive, args.scratch)
         else:
-            require(args.archive is not None and args.scratch is not None and args.key
-                    and args.version_id and args.size is not None, 'Recovery receipt and private destination/scratch required')
-            result = recover(s3, bucket, args.key, args.version_id, args.size, args.archive, args.scratch)
+            result = recover(s3, bucket, *coordinates, args.archive, args.scratch)
         print(json.dumps(result, indent=2))
         return 0 if args.action == 'recover' or result.get('within_cap') else 1
     except Exception as exc:
