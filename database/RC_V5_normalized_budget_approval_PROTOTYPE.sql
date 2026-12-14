@@ -69,9 +69,47 @@ END $$;
 -- Snapshot of a restricted monthly operating budget/forecast (MAD, CGNC,
 -- accounts 6/7 on ten digits). Document-linked and mixed scenarios are blocked
 -- rather than silently omitting evidence. No accounting-status changes here.
+-- Shared calendar contract for empty drafts and material snapshots.
+-- Caller holds the company guard; lock calendar references before use.
+CREATE FUNCTION budget_v5_recipe.calendar_year(p_company bigint,p_start date,p_end date,p_base_period bigint) RETURNS bigint
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE fy bigint; n integer; months integer;
+BEGIN
+ IF p_start IS NULL OR p_end IS NULL OR NOT isfinite(p_start) OR NOT isfinite(p_end)
+ OR p_start<DATE '0001-01-01' OR p_end>DATE '9999-12-31' OR p_end<p_start
+ THEN RAISE EXCEPTION 'Invalid budget date range' USING ERRCODE='23514'; END IF;
+ months:=(extract(year FROM p_end)::integer-extract(year FROM p_start)::integer)*12
+        +extract(month FROM p_end)::integer-extract(month FROM p_start)::integer+1;
+ IF months NOT BETWEEN 1 AND 12 OR p_start<>date_trunc('month',p_start)::date
+ OR p_end<>(date_trunc('month',p_end)+interval '1 month - 1 day')::date
+ THEN RAISE EXCEPTION 'Budget requires complete calendar months' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM core.fiscal_year y WHERE y.company_id=p_company
+ AND y.start_date<=p_end AND y.end_date>=p_start ORDER BY y.id FOR SHARE;
+ SELECT count(*),min(id) INTO n,fy FROM core.fiscal_year
+ WHERE company_id=p_company AND NOT closed AND start_date<=p_start AND end_date>=p_end;
+ IF n<>1 OR EXISTS(SELECT 1 FROM core.fiscal_year y WHERE y.company_id=p_company AND y.id<>fy
+    AND y.start_date<=p_end AND y.end_date>=p_start)
+ THEN RAISE EXCEPTION 'Budget fiscal scope invalid' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM core.period p WHERE p.company_id=p_company AND
+ ((p.period_type='month' AND p.start_date<=p_end AND p.end_date>=p_start) OR p.id=p_base_period)
+ ORDER BY p.id FOR SHARE;
+ IF p_base_period IS NOT NULL AND NOT EXISTS(SELECT 1 FROM core.period p
+ WHERE (p.company_id,p.id,p.fiscal_year_id)=(p_company,p_base_period,fy))
+ THEN RAISE EXCEPTION 'Invalid base period' USING ERRCODE='23514'; END IF;
+ IF (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.period_type='month'
+    AND p.start_date<=p_end AND p.end_date>=p_start)<>months
+ OR EXISTS(SELECT 1 FROM generate_series(p_start::timestamp,p_end::timestamp,interval '1 month') g(d)
+ WHERE (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.fiscal_year_id=fy AND p.period_type='month'
+ AND NOT p.closed AND p.start_date=g.d::date AND p.end_date=(g.d+interval '1 month - 1 day')::date)<>1)
+ OR EXISTS(SELECT 1 FROM core.period p WHERE p.company_id=p_company AND p.closed
+ AND p.start_date<=p_end AND p.end_date>=p_start)
+ THEN RAISE EXCEPTION 'Budget monthly calendar invalid' USING ERRCODE='23514'; END IF;
+ RETURN fy;
+END $$;
+
 CREATE FUNCTION budget_v5_recipe.material(p_company bigint,p_scenario bigint) RETURNS jsonb
 LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE s planning.scenario%ROWTYPE; fy bigint; n integer; months integer; out_json jsonb;
+DECLARE s planning.scenario%ROWTYPE; fy bigint; n integer; out_json jsonb;
 BEGIN
  SELECT * INTO STRICT s FROM planning.scenario WHERE (company_id,id)=(p_company,p_scenario) FOR UPDATE;
  IF s.deleted_at IS NOT NULL OR s.source_document_id IS NOT NULL
@@ -80,28 +118,7 @@ BEGIN
  OR s.start_date<>date_trunc('month',s.start_date)::date
  OR s.end_date<>(date_trunc('month',s.end_date)+interval '1 month - 1 day')::date
  THEN RAISE EXCEPTION 'Unsupported budget scenario' USING ERRCODE='23514'; END IF;
- PERFORM 1 FROM core.fiscal_year y WHERE y.company_id=p_company
- AND y.start_date<=s.end_date AND y.end_date>=s.start_date ORDER BY y.id FOR SHARE;
- SELECT count(*),min(id) INTO n,fy FROM core.fiscal_year
- WHERE company_id=p_company AND NOT closed AND start_date<=s.start_date AND end_date>=s.end_date;
- IF n<>1 OR EXISTS(SELECT 1 FROM core.fiscal_year y WHERE y.company_id=p_company AND y.id<>fy
-    AND y.start_date<=s.end_date AND y.end_date>=s.start_date)
- THEN RAISE EXCEPTION 'Budget fiscal scope invalid' USING ERRCODE='23514'; END IF;
- PERFORM 1 FROM core.period p WHERE p.company_id=p_company AND
- ((p.period_type='month' AND p.start_date<=s.end_date AND p.end_date>=s.start_date) OR p.id=s.base_period_id)
- ORDER BY p.id FOR SHARE;
- IF s.base_period_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM core.period p
- WHERE (p.company_id,p.id,p.fiscal_year_id)=(p_company,s.base_period_id,fy))
- THEN RAISE EXCEPTION 'Invalid base period' USING ERRCODE='23514'; END IF;
- SELECT count(*) INTO months FROM generate_series(s.start_date::timestamp,s.end_date::timestamp,interval '1 month');
- IF months NOT BETWEEN 1 AND 12 OR (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.period_type='month'
-    AND p.start_date<=s.end_date AND p.end_date>=s.start_date)<>months
- OR EXISTS(SELECT 1 FROM generate_series(s.start_date::timestamp,s.end_date::timestamp,interval '1 month') g(d)
- WHERE (SELECT count(*) FROM core.period p WHERE p.company_id=p_company AND p.fiscal_year_id=fy AND p.period_type='month'
- AND NOT p.closed AND p.start_date=g.d::date AND p.end_date=(g.d+interval '1 month - 1 day')::date)<>1)
- OR EXISTS(SELECT 1 FROM core.period p WHERE p.company_id=p_company AND p.closed
- AND p.start_date<=s.end_date AND p.end_date>=s.start_date)
- THEN RAISE EXCEPTION 'Budget monthly calendar invalid' USING ERRCODE='23514'; END IF;
+ fy:=budget_v5_recipe.calendar_year(p_company,s.start_date,s.end_date,s.base_period_id);
 
  IF EXISTS(SELECT 1 FROM (
   SELECT scenario_id,company_id,deleted_at FROM planning.assumption
@@ -416,3 +433,38 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION budget_v5_recipe.append_idempotent(bigint,bigint,integer,jsonb,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.append_idempotent(bigint,bigint,integer,jsonb,text) TO diavifin_v5_budget_recipe_operator;
+
+-- Initial scenario only: no copy, auto-revision, approval or budget lines.
+CREATE FUNCTION budget_v5_recipe.create_scenario(p_company bigint,p_code text,p_label text,p_type text,p_start date,p_end date) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; created planning.scenario%ROWTYPE;
+BEGIN
+ IF p_code IS NULL OR length(p_code)>128 OR p_code !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
+ OR p_label IS NULL OR length(p_label) NOT BETWEEN 1 AND 2000 OR p_label ~ '^[[:space:]]|[[:space:]]$'
+ OR p_type IS NULL OR p_type NOT IN ('base','optimistic','pessimistic','stress','custom')
+ THEN RAISE EXCEPTION 'Invalid scenario definition' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM budget_v5_recipe.calendar_year(p_company,p_start,p_end,NULL);
+ -- Do not silently reuse a code or allocate a new revision.
+ IF EXISTS(SELECT 1 FROM planning.scenario WHERE company_id=p_company AND code=p_code)
+ THEN RAISE EXCEPTION 'Scenario code already exists' USING ERRCODE='PBA01'; END IF;
+ PERFORM set_config('app.user_id',who::text,true);
+ BEGIN
+  INSERT INTO planning.scenario(company_id,code,label,scenario_type,revision,start_date,end_date,
+   source_type,validation_status,created_by,updated_by)
+  VALUES(p_company,p_code,p_label,p_type,1,p_start,p_end,'manual','draft',who,who)
+  RETURNING * INTO created;
+ EXCEPTION WHEN unique_violation THEN
+  RAISE EXCEPTION 'Scenario code already exists' USING ERRCODE='PBA01';
+ END;
+ IF created.validation_status<>'draft' OR created.revision<>1 OR created.created_by IS DISTINCT FROM who
+ THEN RAISE EXCEPTION 'Scenario readback invalid' USING ERRCODE='23514'; END IF;
+ RETURN jsonb_build_object('company_id',created.company_id::text,'scenario_id',created.id::text,
+ 'code',created.code,'label',created.label,'scenario_type',created.scenario_type,
+ 'start_date',created.start_date,'end_date',created.end_date,'version',created.row_version,
+ 'revision',created.revision,'status','draft','line_count',0,'production_authorized',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.create_scenario(bigint,text,text,text,date,date) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.create_scenario(bigint,text,text,text,date,date) TO diavifin_v5_budget_recipe_operator;

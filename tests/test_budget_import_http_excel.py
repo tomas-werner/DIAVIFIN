@@ -3,6 +3,7 @@ from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
 from decimal import Decimal
+from datetime import date
 from types import SimpleNamespace, ModuleType
 import sys
 from zipfile import ZipFile
@@ -150,7 +151,7 @@ class Conn:
         if 'FROM pg_roles WHERE rolname=session_user' in q:return Cursor([(a.DB,B.login,B.login,True,True,True)])
         if 'pg_has_role(session_user,oid' in q:return Cursor([(a.GROUP,)])
         if 'FROM pg_database WHERE datname=current_database()' in q:return Cursor([(True,)])
-        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)'):
+        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)','SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)'):
             if self.err:raise self.err
             return Cursor([(self.out,)])
         raise AssertionError('Unexpected query')
@@ -204,3 +205,64 @@ def test_idempotent_driver(monkeypatch):
     assert a.execute(B,'append_idempotent',body,env=ENV)==out and con.committed
     q,args=con.queries[-1]
     assert q.endswith('append_idempotent(%s,%s,%s,%s,%s)') and args[:3]==(1,2,10) and args[3].obj==lines()[:1] and args[4]==KEY
+
+CREATE_PATH='/api/recipe/normalized-budget/create'
+CREATE={'company_id':1,'code':'B-2028','label':'Budget 2028','scenario_type':'base','start_date':'2028-01-01','end_date':'2028-12-31'}
+CREATED={**CREATE,'company_id':'1','scenario_id':'2','version':1,'revision':1,'status':'draft','line_count':0,'production_authorized':False}
+CREATE_BINDING=a.Binding(1,None,B.login,B.password,B.port)
+
+def creation_client(result=None,enabled=True):
+    seen=[]
+    def auth(x_test_user:str=Header(default='')):
+        if x_test_user!='synthetic':raise HTTPException(401,'Authentication required')
+        return 'trusted-user'
+    def guard(x_test_csrf:str=Header(default='')):
+        if x_test_csrf!='synthetic':raise HTTPException(403,'Request forbidden')
+    def resolve(user,c,s):
+        raise AssertionError('Creation cannot use scenario resolver')
+    def creation(user,c):
+        assert user=='trusted-user'
+        return CREATE_BINDING if c==1 else None
+    def service(binding,kind,body):
+        assert binding==CREATE_BINDING and kind=='create' and body.scenario_id is None
+        seen.append(body.model_dump())
+        return deepcopy(CREATED if result is None else result)
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,
+        service=service,resolve_creation_binding=creation if enabled else None))
+    return TestClient(app),seen
+
+def test_create_requires_explicit_host_binding():
+    c,calls=creation_client(enabled=False)
+    assert c.post(CREATE_PATH,json=CREATE,headers=HEAD).status_code==404 and not calls
+    c,calls=creation_client()
+    for change,h,status in [({}, {},403),({}, {'x-test-csrf':'synthetic'},401),({'company_id':9},HEAD,403)]:
+        assert c.post(CREATE_PATH,json={**CREATE,**change},headers=h).status_code==status
+    assert not calls
+    r=c.post(CREATE_PATH,json=CREATE,headers=HEAD)
+    assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
+    assert r.json()=={'company_id':1,'scenario_id':'2','recipe_only':True,'result':CREATED} and calls==[CREATE]
+    assert B.login not in r.text and B.password not in r.text
+
+@pytest.mark.parametrize('bad',[{'scenario_id':2},{'revision':2},{'code':' B'},{'code':'a/b'},{'label':' '},
+    {'scenario_type':'actual'},{'start_date':'2028-01-02'},{'end_date':'2028-02-28'},
+    {'end_date':'2029-01-31'},{'end_date':'2027-12-31'},{'start_date':'2028-13-01'},{'company_id':True}])
+def test_bad_create(bad):
+    c,calls=creation_client()
+    assert c.post(CREATE_PATH,json={**CREATE,**bad},headers=HEAD).status_code==422 and not calls
+
+@pytest.mark.parametrize('bad',[{'company_id':'3'},{'scenario_id':'0'},{'line_count':1},{'revision':2},
+    {'status':'validated'},{'production_authorized':True},{'version':False},{'end_date':'2028-11-30'}])
+def test_malformed_create_readback(bad):
+    c,calls=creation_client({**CREATED,**bad})
+    assert c.post(CREATE_PATH,json=CREATE,headers=HEAD).status_code==503 and len(calls)==1
+
+def test_create_driver(monkeypatch):
+    con=Conn(CREATED);driver(monkeypatch,con)
+    body=a.CreateScenario(**CREATE)
+    assert a.execute(CREATE_BINDING,'create',body,env=ENV)==CREATED and con.committed
+    q,args=con.queries[-1]
+    assert q.endswith('create_scenario(%s,%s,%s,%s,%s,%s)')
+    assert args==(1,'B-2028','Budget 2028','base',date(2028,1,1),date(2028,12,31))
+    con=Conn({**CREATED,'status':'validated'});driver(monkeypatch,con)
+    with pytest.raises(a.RecipeFailure):a.execute(CREATE_BINDING,'create',body,env=ENV)
+    assert con.rolled_back and not con.committed

@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
     Code, Period, Account, Amount, MonthlyComparison, ComparisonExport, DraftLine,
-    AppendDraft, IdempotentAppend, Binding, RecipeFailure, require, is_int, is_hash,
+    AppendDraft, IdempotentAppend, CreateScenario, Binding, RecipeFailure, require, is_int, is_hash,
     check_binding, check_environment, check_dossier, check_comparison, check_result,
 )
 from ..infrastructure.postgres_recipe import execute, sql_status
@@ -22,14 +22,16 @@ class PrivateValidationRoute(APIRoute):
                 return JSONResponse(status_code=422,content={'detail':'Invalid recipe input'},headers={'Cache-Control':'no-store'})
         return route
 
-def create_router(*, authenticate, write_guard, resolve_binding, service=execute):
+def create_router(*, authenticate, write_guard, resolve_binding, service=execute, resolve_creation_binding=None):
     """Unregistered by default. Host must supply trusted auth and scope binding."""
     require(all(callable(x) for x in (authenticate,write_guard,resolve_binding,service)))
+    require(resolve_creation_binding is None or callable(resolve_creation_binding))
     router=APIRouter(prefix='/api/recipe/normalized-budget',dependencies=[Depends(write_guard)],route_class=PrivateValidationRoute)
 
     def run(kind,body,response,user):
         try:
-            binding=resolve_binding(user,body.company_id,body.scenario_id)
+            binding=(resolve_creation_binding(user,body.company_id) if kind=='create'
+                     else resolve_binding(user,body.company_id,body.scenario_id))
             check_binding(binding,body)
             result=check_result(kind,body,service(binding,kind,body))
         except RecipeFailure as exc:
@@ -37,7 +39,8 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
         except Exception:
             raise HTTPException(503,'Recette budgetaire indisponible.') from None
         response.headers['Cache-Control']='no-store'
-        return {'company_id':body.company_id,'scenario_id':body.scenario_id,'recipe_only':True,'result':result}
+        return {'company_id':body.company_id,'scenario_id':result['scenario_id'] if kind=='create' else body.scenario_id,
+                'recipe_only':True,'result':result}
 
     @router.post('/preview')
     def preview(body:Selection,response:Response,user=Depends(authenticate)):
@@ -80,5 +83,10 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
     @router.post('/append-idempotent')
     def append_idempotent(body:IdempotentAppend,response:Response,user=Depends(authenticate)):
         return run('append_idempotent',body,response,user)
+
+    if resolve_creation_binding is not None:
+        @router.post('/create')
+        def create(body:CreateScenario,response:Response,user=Depends(authenticate)):
+            return run('create',body,response,user)
 
     return router

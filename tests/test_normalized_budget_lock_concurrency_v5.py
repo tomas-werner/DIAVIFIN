@@ -475,7 +475,7 @@ def draft_import_service():
         for i in range(1,44):
             admin.execute("INSERT INTO accounting.account(company_id,code,name,account_class,nature) VALUES (%s,%s,%s,'6','expense')",
                           (co,str(6111000000+i),f'Synthetic account {i}'))
-        forecast=scalar(admin,"INSERT INTO planning.scenario(company_id,code,label,scenario_type,start_date,end_date) VALUES (%s,'F','Forecast','base','2028-10-01','2028-12-31') RETURNING id",(co,))
+        forecast=None  # The analyst must create this scenario using the new route.
         other_sc,_=fixture(admin,'draft-import-other')
         other_co,other_org=admin.execute('SELECT c.id,c.organization_id FROM core.company c JOIN planning.scenario s ON s.company_id=c.id WHERE s.id=%s',(other_sc,)).fetchone()
         admin.execute("INSERT INTO accounting.account(company_id,code,name,account_class,nature) VALUES (%s,'6111999999','Other company only','6','expense')",(other_co,))
@@ -531,7 +531,48 @@ def draft_import_service():
         if company_id!=co or scenario_id not in (sc,forecast):return None
         login,pw,_=named[name]
         return api.Binding(co,scenario_id,login,pw,int(os.environ['PGPORT']))
-    app=FastAPI();app.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve))
+    def resolve_create(name,company_id):
+        if company_id!=co:return None
+        login,pw,_=named[name]
+        return api.Binding(co,None,login,pw,int(os.environ['PGPORT']))
+    app=FastAPI();app.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,
+                                                        resolve_creation_binding=resolve_create))
+    creation={'company_id':co,'code':'F','label':'Forecast','scenario_type':'base',
+              'start_date':'2028-10-01','end_date':'2028-12-31'}
+    def create(name,payload,expected=200):
+        with TestClient(app) as client:
+            response=client.post('/api/recipe/normalized-budget/create',json=payload,
+                        headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
+            assert response.status_code==expected,(expected,response.status_code)
+            if expected==200:
+                assert response.headers.get('Cache-Control')=='no-store'
+                return response.json()['result']
+    before=snap()
+    create('reviewer',creation,403)
+    create('director',creation,403)
+    create('analyst',{**creation,'company_id':other_co},403)
+    create('analyst',{**creation,'end_date':'2029-01-31'},422)
+    create('analyst',{**creation,'start_date':'2028-10-02'},422)
+    assert snap()==before
+    from datetime import date
+    with session(outsider) as conn:
+        # Own company but no February calendar row in this separate fixture.
+        expect_rejection(conn,'SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)',
+                         (other_co,'F','Forecast','base',date(2028,1,1),date(2028,2,29)),'23514')
+        expect_rejection(conn,'SELECT budget_v5_recipe.create_scenario(%s,%s,%s,%s,%s,%s)',
+                         (co,'F','Forecast','base',date(2028,10,1),date(2028,12,31)),'42501')
+    created=create('analyst',creation);forecast=int(created['scenario_id'])
+    assert created['revision']==1 and created['status']=='draft' and created['line_count']==0
+    assert created['version']==version(forecast)
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,forecast),'23514')
+    with connect() as admin:
+        assert scalar(admin,'SELECT created_by FROM planning.scenario WHERE id=%s',(forecast,))==analyst[2]
+        assert scalar(admin,'SELECT count(*) FROM planning.budget_line WHERE scenario_id=%s',(forecast,))==0
+    before=snap()
+    create('analyst',creation,409)
+    create('analyst',{**creation,'code':'B'},409)
+    assert snap()==before
     def workbook_body(sid,ver,items):
         wb=Workbook();ws=wb.active;ws.title=excel.SHEET;ws.append(excel.HEADERS)
         for item in items:ws.append([item[k] for k in excel.HEADERS])

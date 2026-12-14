@@ -6,7 +6,7 @@ from decimal import Decimal, localcontext
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DB = 'diavifin_test_rc301_budget_unified'
 GROUP = 'diavifin_v5_budget_recipe_operator'
@@ -95,11 +95,39 @@ class AppendDraft(Selection):
 class IdempotentAppend(AppendDraft):
     request_key: Annotated[str, Field(strict=True,min_length=32,max_length=32,pattern=r'^[0-9a-f]{32}$')]
 
+class CreateScenario(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    company_id: Ident
+    code: Annotated[str, Field(strict=True,min_length=1,max_length=128,pattern=r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$')]
+    label: Annotated[str, Field(strict=True,min_length=1,max_length=2000)]
+    scenario_type: Literal['base','optimistic','pessimistic','stress','custom']
+    start_date: Annotated[str, Field(strict=True,pattern=r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
+    end_date: Annotated[str, Field(strict=True,pattern=r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
+
+    @property
+    def scenario_id(self):
+        # No client-selected scenario exists before creation.
+        return None
+
+    @field_validator('label')
+    @classmethod
+    def explicit_label(cls,value):
+        if not value.strip() or value!=value.strip() or '\x00' in value:
+            raise ValueError('Explicit scenario label required')
+        return value
+
+    @model_validator(mode='after')
+    def complete_months(self):
+        start,end=date.fromisoformat(self.start_date),date.fromisoformat(self.end_date)
+        if start.day!=1 or end.day!=monthrange(end.year,end.month)[1] or not 0<=(end.year-start.year)*12+end.month-start.month<12:
+            raise ValueError('One to twelve complete calendar months required')
+        return self
+
 @dataclass(frozen=True)
 class Binding:
     """Trusted server-side binding, never created from request credentials."""
     company_id: int
-    scenario_id: int
+    scenario_id: int | None
     login: str
     password: str = field(repr=False)
     port: int = 0
@@ -239,6 +267,17 @@ def check_comparison(body, result):
 
 
 def check_result(kind, body, result):
+    if kind=='create':
+        require(isinstance(body,CreateScenario) and isinstance(result,dict) and set(result)=={
+            'company_id','scenario_id','code','label','scenario_type','start_date','end_date',
+            'version','revision','status','line_count','production_authorized'})
+        require(result['company_id']==str(body.company_id) and isinstance(result['scenario_id'],str)
+            and re.fullmatch(r'[1-9][0-9]{0,17}',result['scenario_id']) is not None)
+        require(all(result[k]==getattr(body,k) for k in ('code','label','scenario_type','start_date','end_date')))
+        require(is_int(result['version']) and type(result['revision']) is int and result['revision']==1
+            and type(result['line_count']) is int and result['line_count']==0 and result['status']=='draft'
+            and result['production_authorized'] is False)
+        return result
     if kind=='append_idempotent':
         require(isinstance(body,IdempotentAppend) and isinstance(result,dict) and type(result.get('replayed')) is bool)
         check_result('append',body,{k:v for k,v in result.items() if k!='replayed'})
