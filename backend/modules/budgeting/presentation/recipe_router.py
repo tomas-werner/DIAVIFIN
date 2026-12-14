@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
-    Code, Period, Account, Amount, MonthlyComparison, ComparisonExport, DraftLine,
+    Code, Period, Account, Amount, MonthlyComparison, RevisionComparison, ComparisonExport, DraftLine,
     AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, Binding, RecipeFailure, require, is_int, is_hash,
     check_binding, check_environment, check_dossier, check_comparison, check_result,
 )
@@ -33,6 +33,12 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
             binding=(resolve_creation_binding(user,body.company_id) if kind in ('create','create_idempotent')
                      else resolve_binding(user,body.company_id,body.scenario_id))
             check_binding(binding,body)
+            if kind=='revision_comparison':
+                other=Selection(company_id=body.company_id,scenario_id=body.revised_scenario_id)
+                second=resolve_binding(user,other.company_id,other.scenario_id)
+                check_binding(second,other)
+                if (binding.login,binding.password,binding.port)!=(second.login,second.password,second.port):
+                    raise RecipeFailure(403)
             result=check_result(kind,body,service(binding,kind,body))
         except RecipeFailure as exc:
             raise HTTPException(exc.status,'Recette budgetaire indisponible ou operation refusee.') from None
@@ -57,6 +63,10 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
     @router.post('/comparison')
     def comparison(body:MonthlyComparison,response:Response,user=Depends(authenticate)):
         return run('comparison',body,response,user)
+
+    @router.post('/revision-comparison')
+    def revision_comparison(body:RevisionComparison,response:Response,user=Depends(authenticate)):
+        return run('revision_comparison',body,response,user)
 
     @router.post('/comparison/export')
     def comparison_export(body:ComparisonExport,response:Response,user=Depends(authenticate)):

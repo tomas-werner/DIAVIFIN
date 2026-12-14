@@ -814,6 +814,7 @@ def draft_import_service():
 
 def approved_budget_actual_service():
     """Compare an immutable approved snapshot to newly posted synthetic entries."""
+    from psycopg.types.json import Jsonb
     from fastapi import FastAPI, Header, HTTPException
     from fastapi.testclient import TestClient
     from backend import normalized_budget_api_recipe as api
@@ -1033,6 +1034,66 @@ def approved_budget_actual_service():
     finally:
         book.close()
     with connect() as admin:assert budget_snapshot(admin,co)==before
+    # Create and independently approve a successor, then compare against the
+    # same ledger. Keep the previously checked original receipt immutable.
+    p=preview(analyst)
+    with session(analyst) as conn:
+        rev=scalar(conn,'SELECT budget_v5_recipe.revise(%s,%s,%s,%s,%s,%s,%s)',
+            (co,sc,p['version'],1,approved['fingerprint'],'Revised budget',secrets.token_hex(16)))
+    revised_id=int(rev['scenario_id'])
+    def revised_preview(actor):
+        with session(actor) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.preview(%s,%s)',(co,revised_id))
+    def revised_decide(actor,action):
+        q=revised_preview(actor)
+        with session(actor) as conn:
+            return scalar(conn,'SELECT budget_v5_recipe.transition(%s,%s,%s,%s,%s)',
+                          (co,revised_id,q['version'],action,q['fingerprint']))
+    q=revised_preview(analyst)
+    target=next(r for r in q['dossier']['lines'] if r['account_code']=='6111000000')
+    with session(analyst) as conn:
+        scalar(conn,'SELECT budget_v5_recipe.adjust_draft(%s,%s,%s,%s,%s,%s)',
+            (co,revised_id,q['version'],q['fingerprint'],Jsonb([{'line_id':target['line_id'],
+              'amount':'225.00','reason':'Revised estimate'}]),secrets.token_hex(16)))
+    query='SELECT budget_v5_recipe.compare_revisions(%s,%s,%s,%s,%s,%s,%s)'
+    args=(co,sc,1,revised_id,1,month,'budget')
+    with session(analyst) as conn:
+        expect_rejection(conn,query,args,'P0002')
+    revised_decide(analyst,'submit')
+    with session(analyst) as conn:
+        expect_rejection(conn,query,args,'PBA01')
+    revised_decide(reviewer,'review')
+    revised_decide(director,'approve')
+    with connect() as admin:revision_before=budget_snapshot(admin,co)
+    with session(analyst) as conn:
+        combined=scalar(conn,query,args)
+        expect_rejection(conn,query,(co,revised_id,1,sc,1,month,'budget'),'PBA01')
+    assert combined['source_revision']==1 and combined['revision']==2
+    assert combined['original']==new
+    assert combined['original']['ledger_fingerprint']==combined['revised']['ledger_fingerprint']
+    r=next(r for r in combined['revised']['rows'] if r['account_code']=='6111000000' and r['project_code']=='P')
+    assert (r['budget'],r['actual'],r['delta'])==('225.00','270.00','45.00')
+    with session(outsider) as conn:expect_rejection(conn,query,args,'42501')
+    # The existing resolver denies the revised scenario. Both scopes must
+    # be explicitly granted, even when the SQL company matches.
+    req={**request,'revised_scenario_id':revised_id,'revised_cycle':1}
+    route='/api/recipe/normalized-budget/revision-comparison'
+    with TestClient(app) as client:
+        assert client.post(route,json=req,headers=headers['analyst']).status_code==403
+    def bind_both(user,company_id,scenario_id):
+        if user!='outsider' and (company_id,scenario_id)==(co,revised_id):
+            login,pw,_=actors[user]
+            return api.Binding(company_id,scenario_id,login,pw,int(os.environ['PGPORT']))
+        return bind(user,company_id,scenario_id)
+    app2=FastAPI();app2.include_router(api.create_router(authenticate=auth,write_guard=guard,resolve_binding=bind_both))
+    with TestClient(app2) as client:
+        response=client.post(route,json=req,headers=headers['analyst'])
+        assert response.status_code==200 and response.json()['result']==combined
+        assert response.headers['Cache-Control']=='no-store'
+        assert client.post(route,json=req,headers=headers['outsider']).status_code==403
+        assert client.post(route,json={**req,'revised_scenario_id':sc},headers=headers['analyst']).status_code==422
+    with connect() as admin:assert budget_snapshot(admin,co)==revision_before
+    assert receipt()==approved
     print('PASS approved budget versus physical posted ledger: signed CGNC amounts, zero/null distinction, exact analytic grain, independent fingerprints, scoped access, immutable approval',flush=True)
 
 

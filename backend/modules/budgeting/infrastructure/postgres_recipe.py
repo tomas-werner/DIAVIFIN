@@ -3,7 +3,7 @@ import os
 from datetime import date
 from ..application.recipe_contract import (
     DB, GROUP, RecipeFailure, require, check_binding, check_environment,
-    MonthlyComparison, AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, check_result,
+    MonthlyComparison, RevisionComparison, AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, check_result,
 )
 
 def sql_status(code):
@@ -55,6 +55,11 @@ def execute(binding, kind, body, *, env=None):
         from psycopg.types.json import Jsonb
         queries[kind]=('SELECT budget_v5_recipe.adjust_draft(%s,%s,%s,%s,%s,%s)',
                        (body.company_id,body.scenario_id,body.version,body.fingerprint,Jsonb([r.model_dump() for r in body.rows]),body.request_key))
+    if kind=='revision_comparison':
+        require(isinstance(body,RevisionComparison))
+        queries[kind]=('SELECT budget_v5_recipe.compare_revisions(%s,%s,%s,%s,%s,%s,%s)',
+                       (body.company_id,body.scenario_id,body.cycle,body.revised_scenario_id,
+                        body.revised_cycle,date.fromisoformat(body.period),body.plan_type))
     require(kind in queries)
     try:
         with psycopg.connect(host='127.0.0.1',hostaddr='127.0.0.1',port=binding.port,dbname=DB,

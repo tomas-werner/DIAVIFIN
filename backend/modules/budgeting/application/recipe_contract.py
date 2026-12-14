@@ -45,6 +45,16 @@ class MonthlyComparison(Receipt):
         date.fromisoformat(value)
         return value
 
+class RevisionComparison(MonthlyComparison):
+    revised_scenario_id: Ident
+    revised_cycle: Version
+
+    @model_validator(mode='after')
+    def distinct_scenarios(self):
+        if self.scenario_id==self.revised_scenario_id:
+            raise ValueError('Distinct revisions required')
+        return self
+
 class ComparisonExport(MonthlyComparison):
     file_format: Literal['xlsx', 'csv']
     expected_fingerprint: Hash
@@ -316,7 +326,31 @@ def check_comparison(body, result):
     return result
 
 
+def check_revision_comparison(body,result):
+    require(isinstance(body,RevisionComparison) and isinstance(result,dict)
+        and set(result)=={'source_revision','revision','original','revised','production_authorized','fingerprint'})
+    require(is_int(result['source_revision']) and is_int(result['revision'])
+        and result['revision']==result['source_revision']+1
+        and result['production_authorized'] is False and is_hash(result['fingerprint']))
+    original=check_comparison(MonthlyComparison(company_id=body.company_id,scenario_id=body.scenario_id,
+        cycle=body.cycle,period=body.period,plan_type=body.plan_type),result['original'])
+    revised=check_comparison(MonthlyComparison(company_id=body.company_id,scenario_id=body.revised_scenario_id,
+        cycle=body.revised_cycle,period=body.period,plan_type=body.plan_type),result['revised'])
+    require(original['ledger_fingerprint']==revised['ledger_fingerprint']
+        and original['approved_fingerprint']!=revised['approved_fingerprint']
+        and original['posted_entries']==revised['posted_entries']
+        and original['excluded_opening_closing_entries']==revised['excluded_opening_closing_entries'])
+    def actuals(report):
+        return {(r['account_code'],r['project_code'],r['cost_center_code']):
+                (r['actual'],r['actual_debit'],r['actual_credit'],tuple(r['actual_line_ids']))
+                for r in report['rows'] if r['actual'] is not None}
+    require(actuals(original)==actuals(revised))
+    return result
+
+
 def check_result(kind, body, result):
+    if kind=='revision_comparison':
+        return check_revision_comparison(body,result)
     if kind=='adjust':
         require(isinstance(body,AdjustDraft) and isinstance(result,dict) and set(result)=={
             'version','updated_count','line_count','fingerprint','status','production_authorized','replayed'})
