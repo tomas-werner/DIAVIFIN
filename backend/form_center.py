@@ -58,6 +58,63 @@ WINDOWS = {
 # Additional, explicit pilot workflows; the historical primary links remain.
 # Navigation does not confer any access or write permission on the target.
 RELATED_WINDOWS = {
+    'tax.obligation': (
+        ('fiscal-risk', 'Risques fiscaux documentaires'),
+    ),
+    'tax.return_header': (
+        ('fiscal-risk', 'Risques fiscaux documentaires'),
+    ),
+    'tax.tax_payment': (
+        ('tax-calendar', 'Calendrier fiscal documentaire'),
+        ('fiscal-risk', 'Risques fiscaux documentaires'),
+    ),
+    'accounting.balance_snapshot': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'accounting.statement_snapshot': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+        ('financial-diagnostic', 'Diagnostic financier pluriannuel'),
+        ('financial-scoring', 'Scoring financier interne'),
+    ),
+    'accounting.statement_line': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'accounting.analysis_basis': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'strategy.business_model': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'strategy.assessment': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'planning.assumption': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'planning.revenue_driver': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'planning.cost_driver': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'planning.working_capital_driver': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'planning.capex_plan': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'planning.financing_plan': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'valuation.model': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'valuation.cash_flow': (
+        ('finance-center', 'Poste analyse financiere et FP&A'),
+    ),
+    'reporting.report_snapshot': (
+        ('financial-automation', 'Traçabilite des rapports et dependances'),
+    ),
     'core.fiscal_year': (
         ('accounting-center', 'Poste de travail comptable'),
     ),

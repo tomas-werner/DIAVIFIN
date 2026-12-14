@@ -84,6 +84,10 @@ jobs:
         run: python -m unittest discover -s tests -p test_sage_reference_plans_v5.py
       - name: Test normalized monthly budget and journal numbering
         run: python tests/test_normalized_budget_actual_rc029.py
+      - name: Test form navigation and page authorization
+        run: |
+          python tests/test_form_center_rc04.py
+          python tests/test_v5_form_readiness.py
       - run: python build.py
       - run: python -m tools.prepare_public_recipe
       - run: python tools/package_release.py --public-recipe --check-only

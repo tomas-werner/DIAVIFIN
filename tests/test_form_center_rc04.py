@@ -40,7 +40,7 @@ def run():
         paths={r.path for r in app.routes if hasattr(r,'path')}
         check('all explicit destinations registered',all('/workspace/{workspace_id}/'+p in paths for p,_ in fc.WINDOWS.values()))
         check('FP&A routes retain pilot engine',forms['planning.scenario']['window']['path']=='fpa-review')
-        check('related navigation coverage',s['related_navigation_forms']==23 and s['related_navigation_links']==39 and s['navigation_forms']==50)
+        check('related navigation coverage',s['related_navigation_forms']==41 and s['related_navigation_links']==60 and s['navigation_forms']==59)
         check('scenario related destinations',{x['path'] for x in forms['planning.scenario']['related_windows']}=={'budget-workbench','budget-builder','budget-approval','budget-dashboard'})
         check('line related destinations',{x['path'] for x in forms['planning.budget_line']['related_windows']}=={'budget-builder','budget-approval','budget-dashboard','budget-commitments'})
         expected_related={
@@ -66,6 +66,24 @@ def run():
             'treasury.reconciliation':{'commercial-center'},
             'planning.cash_flow_plan':{'cash-forecast'},
         }
+        expected_related['tax.obligation']={'fiscal-risk'}
+        expected_related['tax.return_header']={'fiscal-risk'}
+        expected_related['tax.tax_payment']={'tax-calendar','fiscal-risk'}
+        expected_related['accounting.balance_snapshot']={'finance-center'}
+        expected_related['accounting.statement_snapshot']={'finance-center','financial-diagnostic','financial-scoring'}
+        expected_related['accounting.statement_line']={'finance-center'}
+        expected_related['accounting.analysis_basis']={'finance-center'}
+        expected_related['strategy.business_model']={'finance-center'}
+        expected_related['strategy.assessment']={'finance-center'}
+        expected_related['planning.assumption']={'finance-center'}
+        expected_related['planning.revenue_driver']={'finance-center'}
+        expected_related['planning.cost_driver']={'finance-center'}
+        expected_related['planning.working_capital_driver']={'finance-center'}
+        expected_related['planning.capex_plan']={'finance-center'}
+        expected_related['planning.financing_plan']={'finance-center'}
+        expected_related['valuation.model']={'finance-center'}
+        expected_related['valuation.cash_flow']={'finance-center'}
+        expected_related['reporting.report_snapshot']={'financial-automation'}
         check('additional métier mappings',all({x['path'] for x in forms[code]['related_windows']}==destinations for code,destinations in expected_related.items()))
         check('market and progress registry-only primary preserved',forms['operations.contract']['window'] is None and forms['sector.project_progress']['window'] is None)
         check('analytic primary preserved',forms['planning.budget_line']['window']['path']=='analytic-budget')
@@ -74,8 +92,12 @@ def run():
         for path in sorted({path for links in fc.RELATED_WINDOWS.values() for path,_ in links}):
             target='/workspace/'+wid+'/'+path
             check('related route authorization '+path,anon.get(target).status_code==401 and o.get(target).status_code==404 and e.get(target).status_code==200)
+        for path in ('financial-automation','financial-diagnostic','financial-scoring','fiscal-risk','tax-calendar'):
+            target='/workspace/'+wid+'/'+path
+            response=v.get(target)
+            check('protected viewer page '+path,response.status_code==200 and response.headers.get('cache-control')=='no-store')
         dv=v.get(api).json();check('viewer read-only',dv['summary']['grid_create_forms']==dv['summary']['grid_edit_forms']==0 and not any(x['pilot_edit'] or x['pilot_create'] for f in dv['forms'] for x in f['fields']))
-        check('viewer related links do not grant writes',dv['summary']['related_navigation_links']==39 and dv['summary']['grid_edit_forms']==0)
+        check('viewer related links do not grant writes',dv['summary']['related_navigation_links']==60 and dv['summary']['grid_edit_forms']==0)
         # Use the exact existing endpoints that the form-center deep link opens.
         query={'form_code':'core.project','details':True,'offset':0,'limit':20,'expected_workspace_revision':rev}
         r=e.post(url+'/records/query',headers=H,json=query);check('project read through grid',r.status_code==200 and r.json()['records'][0]['record']['id']=='proj')
@@ -87,6 +109,8 @@ def run():
         a.put(adm+'/members/'+ids['editor']+'/write-policy',headers=H,json={'restricted':True,'families':{}}).raise_for_status()
         check('policy restriction immediate',e.get(api).json()['summary']['grid_edit_forms']==0)
         grant(a,adm,ids['editor']);check('filtered API denied',e.get(api).status_code==403);check('filtered page denied',e.get(page).status_code==403)
+        for path in ('financial-automation','financial-diagnostic','financial-scoring','fiscal-risk','tax-calendar'):
+            check('filtered denied '+path,e.get('/workspace/'+wid+'/'+path).status_code==403)
         check('filtered original route preserved',e.get('/workspace/'+wid+'/read').status_code==200)
         print(f'PASS RC04 API: {len(checks)} checks; '+', '.join(checks))
 if __name__=='__main__':run()
