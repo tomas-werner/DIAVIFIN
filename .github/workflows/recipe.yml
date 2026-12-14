@@ -82,6 +82,8 @@ jobs:
         run: python tests/test_market_draft_pilot_v5.py
       - name: Test ten-digit accounting reference imports and XLSX round trip
         run: python -m unittest discover -s tests -p test_sage_reference_plans_v5.py
+      - name: Test normalized monthly budget and journal numbering
+        run: python tests/test_normalized_budget_actual_rc029.py
       - run: python build.py
       - run: python -m tools.prepare_public_recipe
       - run: python tools/package_release.py --public-recipe --check-only
@@ -110,6 +112,26 @@ jobs:
           path: |
             /tmp/diavifin-reception/*.json
             /tmp/diavifin-reception/*.log
+          if-no-files-found: error
+      - name: Record verified synthetic source archive provenance
+        if: ${{ success() && steps.public_package.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/v5.1/engineering-standard' }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -s /tmp/diavifin-reception/integrity.json
+          cd /tmp
+          sha256sum diavifin-ci.zip > diavifin-reception/source-archive.sha256
+          printf '%s\n' "$GITHUB_SHA" > diavifin-reception/source-commit.txt
+      - name: Retain verified synthetic source archive
+        if: ${{ success() && steps.public_package.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/v5.1/engineering-standard' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: v51-synthetic-source-${{ github.sha }}
+          path: |
+            /tmp/diavifin-ci.zip
+            /tmp/diavifin-reception/source-archive.sha256
+            /tmp/diavifin-reception/source-commit.txt
+            /tmp/diavifin-reception/integrity.json
           if-no-files-found: error
   postgres-pilot-recipe:
     runs-on: ubuntu-24.04

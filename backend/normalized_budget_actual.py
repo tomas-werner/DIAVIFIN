@@ -78,6 +78,7 @@ def compare(c,company,login,scenario_id,period_id,plan_type='budget'):
             all_line_ids.add(lid);numbers.add(num);k,code=grain(z);db=p.money(z['debit']);cr=p.money(z['credit'])
             if (db>p.ZERO)==(cr>p.ZERO):p.fail('Ligne non unilaterale')
             debit+=db;credit+=cr;movements.append((k,code,db,cr,lid))
+        if numbers!=set(range(1,len(ls)+1)):p.fail('Numerotation des lignes non continue')
         if len(ls)<2 or debit!=credit or debit<=p.ZERO or len({x[0][0] for x in movements})<2:p.fail('Ecriture non equilibree')
         evidence.append(['entry',h,ls,journal])
         if typ in ('opening','closing','result_closing','year_end_closing','result_transfer','result_allocation'):excluded['opening_closing_entries']+=1;continue
