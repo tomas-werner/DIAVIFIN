@@ -52,7 +52,7 @@ WITH targets AS (
  JOIN pg_class c ON c.relnamespace=n.oid AND c.relname=d.target_table
  WHERE NOT d.enabled
 ), roles AS (
- SELECT oid FROM pg_roles WHERE rolname LIKE 'diavifin%' OR rolname LIKE 'rc072_%'
+ SELECT oid FROM pg_roles WHERE (rolname LIKE 'diavifin%' OR rolname LIKE 'rc072_%') AND rolname<>current_user
 ), direct_rights AS (
  SELECT r.oid,t.oid AS target_oid FROM roles r CROSS JOIN targets t
  WHERE has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -66,6 +66,7 @@ WITH targets AS (
 SELECT (SELECT count(*) FROM targets) AS locked_forms,
  (SELECT count(*) FROM configuration.form_field f JOIN targets t ON t.code=f.form_code) AS locked_fields,
  (SELECT count(*) FROM configuration.form_field f JOIN targets t ON t.code=f.form_code WHERE NOT f.read_only) AS writable_fields,
+ (SELECT count(*) FROM targets WHERE relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)) AS owner_locked_tables,
  (SELECT count(*) FROM roles) AS checked_roles,
  (SELECT count(*) FROM roles CROSS JOIN targets) AS combinations,
  (SELECT count(*) FROM direct_rights) AS direct_grants,
@@ -116,12 +117,13 @@ with (root/'locked-form-permissions.csv').open(newline='', encoding='utf-8') as 
     locked = list(csv.DictReader(f))
 assert len(locked) == 1
 locks = locked[0]
+print('Locked-form permission evidence:', json.dumps(locks,sort_keys=True),flush=True)
 expected_locked = {'core.collaborator_directory','core.company_group','core.sector_directory',
                    'reporting.dashboard_template','reporting.group_elimination','reporting.group_package',
                    'workflow.mission','workflow.work_log'}
 assert set(locks['locked_codes'].split(',')) == expected_locked
 assert all(locks[k] == v for k,v in {'locked_forms':'8','locked_fields':'49','writable_fields':'0',
-                                      'direct_grants':'0','public_grants':'0'}.items())
+                                      'direct_grants':'0','public_grants':'0','owner_locked_tables':'8'}.items()), locks
 assert int(locks['checked_roles']) >= 20
 assert int(locks['combinations']) == 8*int(locks['checked_roles'])
 proof = {'commit':manifest['commit'], 'sql_sha256':manifest['sql_sha256'],
@@ -134,6 +136,7 @@ proof = {'commit':manifest['commit'], 'sql_sha256':manifest['sql_sha256'],
          'catalogue_diagnostic_verified':True,
          'locked_form_direct_acl_verified':True,'locked_forms':8,'locked_readonly_fields':49,
          'checked_technical_roles':int(locks['checked_roles']),
+         'excluded_ci_owner': 'diavifin_test','owner_locked_tables':int(locks['owner_locked_tables']),
          'locked_form_role_combinations':int(locks['combinations']),
          'metadata_sql_sha256':hashlib.sha256((root/'02-catalogue-v51-synthetic.sql').read_bytes()).hexdigest(),
          'physical_postgresql_verified':True,'production_authorized':False}
