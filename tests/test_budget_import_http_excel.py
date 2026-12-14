@@ -506,3 +506,93 @@ def test_adjustment_cli_private_output(tmp_path,monkeypatch):
     dest.unlink()
     monkeypatch.setattr(sys,'argv',args[:-2])
     assert x.main()==2 and not dest.exists()
+
+# Forecast and four-series presentation: one ledger, distinct approvals.
+OUTLOOK={'company_id':1,'scenario_id':2,'cycle':1,'revised_scenario_id':3,'revised_cycle':1,
+         'forecast_scenario_id':4,'forecast_cycle':1,'period':'2028-01-01','plan_type':'budget'}
+OUTLOOK_PATH='/api/recipe/normalized-budget/outlook/summary'
+
+def outlook_fixture():
+    from decimal import ROUND_HALF_UP
+    def report(sid,kind,approved,amounts):
+        rows=[]
+        actuals={'6111000000':'270.00','6122000000':'0.00','6144000000':'10.00'}
+        for i,ac in enumerate(sorted(set(amounts)|set(actuals)),1):
+            b=amounts.get(ac);act=actuals.get(ac);delta=pct=None
+            if b is not None and act is not None:
+                d=Decimal(act)-Decimal(b);delta=f'{d:.2f}'
+                pct=str((d/abs(Decimal(b))*100).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)) if Decimal(b) else None
+            rows.append(dict(account_code=ac,account_name=ac,project_code='P',cost_center_code=None,
+                budget_line_id=str(sid*100+i) if b is not None else None,budget=b,actual=act,
+                actual_debit=('10.00' if act=='0.00' else act) if act is not None else None,
+                actual_credit=('10.00' if act=='0.00' else '0.00') if act is not None else None,
+                delta=delta,delta_pct=pct,state='comparable' if delta is not None else 'budget_only' if b is not None else 'actual_only',
+                assessment=('favorable' if Decimal(delta)<0 else 'unfavorable' if Decimal(delta)>0 else 'on_budget') if delta is not None else None,
+                actual_line_ids={'6111000000':['101'],'6122000000':['102','103'],'6144000000':['104']}.get(ac,[])))
+        matched=[r for r in rows if r['state']=='comparable']
+        b=sum(Decimal(r['budget']) for r in matched);act=sum(Decimal(r['actual']) for r in matched)
+        return dict(company_id='1',scenario_id=str(sid),cycle=1,approved_fingerprint=approved,
+                    ledger_fingerprint='f'*64,period=OUTLOOK['period'],plan_type=kind,currency='MAD',
+                    signed_convention='debit_minus_credit',posted_entries=4,excluded_opening_closing_entries=0,
+                    actual_completeness_confirmed=False,source_workflow_certified=False,production_authorized=False,
+                    rows=rows,counts={k:sum(r['state']==k for r in rows) for k in ('comparable','budget_only','actual_only')},
+                    comparable_totals=dict(budget=f'{b:.2f}',actual=f'{act:.2f}',delta=f'{act-b:.2f}'),
+                    fingerprint=str(sid)*64)
+    original=report(2,'budget','a'*64,{'6111000000':'200.00','6122000000':'0.00','6133000000':'50.00'})
+    revised=report(3,'budget','b'*64,{'6111000000':'225.00','6122000000':'0.00','6133000000':'75.00'})
+    forecast=report(4,'forecast','c'*64,{'6111000000':'285.00','6122000000':'0.00','6155000000':'20.00'})
+    return dict(revisions=dict(source_revision=1,revision=2,original=original,revised=revised,
+                               production_authorized=False,fingerprint='e'*64),
+                forecast=forecast,production_authorized=False,fingerprint='d'*64)
+
+def outlook_client(result=None,allowed=(2,3,4),different_login=False):
+    calls=[]
+    def auth(x_test_user:str=Header(default='')):
+        if x_test_user!='synthetic':raise HTTPException(401,'Authentication required')
+        return 'trusted-user'
+    def guard(x_test_csrf:str=Header(default='')):
+        if x_test_csrf!='synthetic':raise HTTPException(403,'Request forbidden')
+    def resolve(user,c,s):
+        if c!=1 or s not in allowed:return None
+        login='v5_approval_'+'3'*16 if different_login and s==4 else B.login
+        return a.Binding(c,s,login,B.password,B.port)
+    def service(binding,kind,body):
+        assert kind=='outlook' and binding==B
+        calls.append(body.model_dump())
+        return deepcopy(outlook_fixture() if result is None else result)
+    app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service))
+    return TestClient(app),calls
+
+def test_outlook_summary_exact_deltas_and_nulls():
+    c,calls=outlook_client()
+    response=c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD)
+    assert response.status_code==200 and calls==[OUTLOOK]
+    assert response.headers['Cache-Control']=='no-store'
+    r=response.json()['result'];rows={v['account_code']:v for v in r['rows']}
+    assert r['grain_count']==5 and r['production_authorized'] is False
+    assert rows['6111000000']['deltas']['revision']=={'amount':'25.00','pct':'12.50'}
+    assert rows['6111000000']['deltas']['actual_revised']=={'amount':'45.00','pct':'20.00'}
+    assert rows['6111000000']['deltas']['forecast_revised']=={'amount':'60.00','pct':'26.67'}
+    assert rows['6122000000']['deltas']['actual_revised']=={'amount':'0.00','pct':None}
+    assert rows['6133000000']['actual'] is None
+    assert rows['6144000000']['budget_initial'] is None
+    assert rows['6155000000']['deltas']['forecast_actual']=={'amount':None,'pct':None}
+    assert r['observed_totals']['actual']=={'grains':3,'amount':'280.00'}
+    assert r['pair_totals']['actual_revised']=={'matched_grains':2,'target':'270.00','base':'225.00','amount':'45.00','pct':'20.00'}
+    assert r['common_totals']=={'matched_grains':2,'budget_initial':'200.00','budget_revised':'225.00','actual':'270.00','forecast':'285.00'}
+    assert c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).json()['result']==r
+
+@pytest.mark.parametrize('allowed,different',[((2,3),False),((2,4),False),((2,3,4),True)])
+def test_outlook_requires_all_three_scopes(allowed,different):
+    c,calls=outlook_client(allowed=allowed,different_login=different)
+    assert c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).status_code==403 and not calls
+
+@pytest.mark.parametrize('change',[{'forecast_scenario_id':2},{'forecast_scenario_id':3},{'forecast_cycle':0},{'plan_type':'forecast'}])
+def test_outlook_bad_selection(change):
+    c,calls=outlook_client()
+    assert c.post(OUTLOOK_PATH,json={**OUTLOOK,**change},headers=HEAD).status_code==422 and not calls
+
+def test_outlook_refuses_different_ledger():
+    report=outlook_fixture();report['forecast']['ledger_fingerprint']='9'*64
+    c,calls=outlook_client(report)
+    assert c.post(OUTLOOK_PATH,json=OUTLOOK,headers=HEAD).status_code==503 and len(calls)==1

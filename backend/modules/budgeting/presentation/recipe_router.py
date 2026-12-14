@@ -7,7 +7,7 @@ from ..application.recipe_contract import (
     DB, GROUP, Hash, Ident, Version, ACTIONS, Selection, Decision, Receipt,
     Code, Period, Account, Amount, MonthlyComparison, RevisionComparison, OutlookComparison, ComparisonExport, DraftLine,
     AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, Binding, RecipeFailure, require, is_int, is_hash,
-    check_binding, check_environment, check_dossier, check_comparison, check_result,
+    check_binding, check_environment, check_dossier, check_comparison, check_result, outlook_summary,
 )
 from ..infrastructure.postgres_recipe import execute, sql_status
 
@@ -74,6 +74,15 @@ def create_router(*, authenticate, write_guard, resolve_binding, service=execute
     @router.post('/outlook')
     def outlook(body:OutlookComparison,response:Response,user=Depends(authenticate)):
         return run('outlook',body,response,user)
+
+    @router.post('/outlook/summary')
+    def outlook_report(body:OutlookComparison,response:Response,user=Depends(authenticate)):
+        envelope=run('outlook',body,response,user)
+        try:
+            envelope['result']=outlook_summary(body,envelope['result'])
+        except Exception:
+            raise HTTPException(503,'Synthese budgetaire indisponible.') from None
+        return envelope
 
     @router.post('/comparison/export')
     def comparison_export(body:ComparisonExport,response:Response,user=Depends(authenticate)):

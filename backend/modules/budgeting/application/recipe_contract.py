@@ -2,7 +2,9 @@
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from calendar import monthrange
-from decimal import Decimal, localcontext
+from decimal import Decimal, localcontext, ROUND_HALF_UP
+import hashlib
+import json
 import re
 from typing import Annotated, Literal
 
@@ -378,6 +380,91 @@ def check_outlook(body,result):
                 for r in report['rows'] if r['actual'] is not None}
     require(actuals(original)==actuals(forecast))
     return result
+
+
+# Presentation projection of three already validated reports, not new SQL writes.
+# All differences use debit-minus-credit; a positive delta raises net expense.
+OUTLOOK_SERIES=('budget_initial','budget_revised','actual','forecast')
+OUTLOOK_PAIRS={
+    'revision':('budget_revised','budget_initial'),
+    'actual_initial':('actual','budget_initial'),
+    'actual_revised':('actual','budget_revised'),
+    'forecast_initial':('forecast','budget_initial'),
+    'forecast_revised':('forecast','budget_revised'),
+    'forecast_actual':('forecast','actual'),
+}
+
+
+def outlook_summary(body,result):
+    """Align full union of grains, preserve nulls and calculate exact deltas.
+
+    Pair totals include only grains with both observations. Coverage of
+    different pairs need not match; the actual ledger is counted only once.
+    """
+    check_outlook(body,result)
+    reports=(result['revisions']['original'],result['revisions']['revised'],result['forecast'])
+    aligned={}
+    def money(value):
+        if value is None:return None
+        rounded=value.quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
+        return format(abs(rounded) if not rounded else rounded,'f')
+    def difference(left,right):
+        if left is None or right is None:return {'amount':None,'pct':None}
+        delta=left-right
+        return {'amount':money(delta),'pct':money(delta/abs(right)*100) if right else None}
+    with localcontext() as ctx:
+        ctx.prec=100
+        for series,report in zip(('budget_initial','budget_revised','forecast'),reports):
+            for source in report['rows']:
+                key=tuple(source[k] for k in ('account_code','project_code','cost_center_code'))
+                row=aligned.setdefault(key,{k:None for k in OUTLOOK_SERIES})
+                row[series]=Decimal(source['budget']) if source['budget'] is not None else None
+                if source['actual'] is not None:
+                    row['actual']=Decimal(source['actual'])
+        rows=[]
+        observed={k:0 for k in OUTLOOK_SERIES}
+        sums={k:Decimal(0) for k in OUTLOOK_SERIES}
+        paired={k:[0,Decimal(0),Decimal(0)] for k in OUTLOOK_PAIRS}
+        common_count=0
+        common={k:Decimal(0) for k in OUTLOOK_SERIES}
+        # Null axis values sort before text; do not merge null and empty.
+        for key,values in sorted(aligned.items(),key=lambda item:tuple((v is not None,v or '') for v in item[0])):
+            for name,value in values.items():
+                if value is not None:
+                    observed[name]+=1;sums[name]+=value
+            if all(v is not None for v in values.values()):
+                common_count+=1
+                for name,value in values.items():common[name]+=value
+            deltas={}
+            for name,(target,base) in OUTLOOK_PAIRS.items():
+                left,right=values[target],values[base]
+                deltas[name]=difference(left,right)
+                if left is not None and right is not None:
+                    entry=paired[name];entry[0]+=1;entry[1]+=left;entry[2]+=right
+            rows.append({'account_code':key[0],'project_code':key[1],'cost_center_code':key[2],
+                         **{name:money(value) for name,value in values.items()},'deltas':deltas})
+        pair_totals={}
+        for name,(n,left,right) in paired.items():
+            a,b=(left,right) if n else (None,None)
+            pair_totals[name]={'matched_grains':n,'target':money(a),'base':money(b),**difference(a,b)}
+        original=reports[0]
+        payload={'company_id':original['company_id'],'period':body.period,'currency':'MAD',
+                 'signed_convention':'debit_minus_credit','percent_denominator':'absolute_base',
+                 'source_revision':result['revisions']['source_revision'],'revision':result['revisions']['revision'],
+                 'scenario_ids':[r['scenario_id'] for r in reports],
+                 'cycles':[r['cycle'] for r in reports],
+                 'approved_fingerprints':[r['approved_fingerprint'] for r in reports],
+                 'source_fingerprint':result['fingerprint'],'ledger_fingerprint':original['ledger_fingerprint'],
+                 'actual_completeness_confirmed':False,'production_authorized':False,
+                 'grain_count':len(rows),'rows':rows,
+                 'observed_totals':{name:{'grains':observed[name],'amount':money(sums[name]) if observed[name] else None}
+                                    for name in OUTLOOK_SERIES},
+                 'pair_totals':pair_totals,
+                 'common_totals':{'matched_grains':common_count,
+                                  **{name:money(common[name]) if common_count else None for name in OUTLOOK_SERIES}}}
+    payload['fingerprint']=hashlib.sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,
+                                                    separators=(',',':')).encode('utf-8')).hexdigest()
+    return payload
 
 
 def check_result(kind, body, result):
