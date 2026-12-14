@@ -320,6 +320,8 @@ REQUIRED.update(["tools/frontend_sources.py","tests/test_frontend_feature_source
 REQUIRED.update(["frontend/presentation/shell/app.js","frontend/config/runtime-config.js","frontend/shared/services/workspace.js","frontend/features/preferences/presentation/customization.js","frontend/features/missions/presentation/board.js","frontend/features/data_entry/presentation/studio.js","frontend/features/accounting/presentation/workspace.js","frontend/features/accounting/presentation/proposals.js","frontend/features/accounting/presentation/reference.js","frontend/features/accounting/presentation/assets.js","frontend/features/accounting/presentation/closing_review.js","frontend/features/accounting/presentation/closing_operations.js","frontend/features/integrations/presentation/sage_exchange.js","frontend/features/business_cycle/presentation/review.js","frontend/features/integrations/presentation/external_adapter.js","frontend/features/financial_analysis/presentation/advanced.js","docs/architecture/LOT_FRONTEND_SHELL_ACCOUNTING_V51.md"])
 REQUIRED.update({'backend/b2_backup.py','backend/requirements-backup-b2.txt','tests/test_b2_backup_recipe.py','deployment/b2-backup.env.example','deployment/BACKUP_BACKBLAZE.md'})
 
+REQUIRED.update({'tools/frontend_consumer_inventory.py','tests/test_frontend_consumer_inventory_v51.py'})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):

@@ -18,6 +18,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify frontend consumer inventory on the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p /tmp/diavifin-reception
+          python tests/test_frontend_consumer_inventory_v51.py
+          python tools/frontend_consumer_inventory.py --sha "$GITHUB_SHA" > /tmp/diavifin-reception/frontend-consumers.json
       - name: Install required system packages (retry transient repository errors)
         shell: bash
         run: |

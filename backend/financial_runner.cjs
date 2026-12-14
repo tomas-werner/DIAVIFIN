@@ -1,9 +1,9 @@
 /* RC3: fixed server entry point. Input via stdin, no dynamic require/eval. */
 'use strict';
 const fs=require('node:fs');
-const FI=require('../frontend/financial_engine.js');
-const RP=require('../frontend/reporting_engine.js');
-const evaluate=require('../frontend/formula_engine.js');
+const FI=require('../frontend/features/financial_analysis/domain/engine.js');
+const RP=require('../frontend/features/reporting/domain/engine.js');
+const evaluate=require('../frontend/shared/domain/formula_engine.js');
 try {
  const request=JSON.parse(fs.readFileSync(0,'utf8'));
  const keys=new Set(FI.inputs.map(x=>x.key));
