@@ -64,3 +64,35 @@ def verify(body,operation,key,row):
         raise RecipeFailure() from None
     return {'scope':'normalized_recipe_sql','encryption':'AES-256-GCM','readback_verified':True,
             'sha256':body.source_sha256,'bytes':body.source_bytes,'cloud_verified':False}
+
+
+def mirror_after_commit(row,env):
+    """Optional recipe-only ciphertext mirror; never send source or SQL metadata.
+
+    The caller invokes this only after verified SQL readback AND commit.
+    A failed or disabled mirror does not invalidate the committed SQL receipt.
+    Replays use the stored nonce/ciphertext, not a fresh encryption.
+    """
+    if env.get('DIAVIFIN_RECIPE_WORKBOOK_CLOUD_MIRROR')!='1':
+        return False
+    try:
+        from backend.infrastructure.providers import cloudinary as provider
+        cfg=provider.config(env)
+        if cfg is None:
+            return False
+        payload=provider.envelope(row[1],row[2])
+        mirror=provider.CloudinaryMirror(cfg)
+        # Read first: an exact existing copy is sufficient, including after
+        # an interrupted response. Never overwrite an existing asset.
+        try:
+            if hmac.compare_digest(mirror.read_verified(payload),payload):
+                return True
+        except provider.MirrorError:
+            pass
+        if mirror.put_verified(payload)!='verified':
+            return False
+        return hmac.compare_digest(mirror.read_verified(payload),payload)
+    except Exception:
+        # The SQL transaction is already committed. Do not expose a provider
+        # exception, signed URL or credentials, or misreport a SQL rollback.
+        return False

@@ -110,6 +110,10 @@ def execute(binding, kind, body, *, env=None):
                     (body.company_id,body.scenario_id,operation,body.request_key,body.source_sha256,body.source_bytes,*archive)).fetchone()
                 result={**result,'archive':workbook_archive.verify(body,operation,key,saved)}
                 check_result(kind,body,result)
+        # Exiting the connection context successfully is the commit boundary.
+        # Only the exact authenticated SQL readback may be mirrored.
+        if archive is not None:
+            result['archive']['cloud_verified']=workbook_archive.mirror_after_commit(saved,env)
         return result
     except psycopg.Error as exc:
         raise RecipeFailure(sql_status(exc.sqlstate)) from None

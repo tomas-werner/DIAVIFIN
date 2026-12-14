@@ -758,7 +758,8 @@ def test_workbook_driver_and_rollback(monkeypatch):
     assert con.rolled_back and not con.committed
 
 
-def test_workbook_archive_transaction(tmp_path,monkeypatch):
+@pytest.mark.parametrize('cloud_mode',['disabled','new','existing','unavailable','bad_readback'])
+def test_workbook_archive_transaction(tmp_path,monkeypatch,cloud_mode):
     from hashlib import sha256
     from backend.modules.budgeting.infrastructure import workbook_archive as archive
     raw=workbook(lines()[:1])
@@ -780,14 +781,48 @@ def test_workbook_archive_transaction(tmp_path,monkeypatch):
                 if self.corrupt:ciphertext=ciphertext[:-1]+bytes([ciphertext[-1]^1])
                 return Cursor([(key_id,nonce,ciphertext)])
             return super().execute(q,args)
+    from backend.infrastructure.providers import cloudinary as provider
+    calls=[]
+    if cloud_mode!='disabled':
+        env['DIAVIFIN_RECIPE_WORKBOOK_CLOUD_MIRROR']='1'
+    def config(received):
+        assert received is env and con.committed and not con.rolled_back
+        calls.append('config')
+        return ('synthetic','test','key','secret')
+    class Mirror:
+        def __init__(self,cfg):
+            assert cfg[0]=='synthetic' and con.committed
+        def check_payload(self,payload):
+            assert con.committed and not con.rolled_back
+            args=con.queries[-1][1]
+            assert payload==provider.envelope(args[-2],args[-1])
+            assert raw not in payload
+        def read_verified(self,payload):
+            self.check_payload(payload);calls.append('read')
+            if cloud_mode=='existing' or (cloud_mode=='new' and 'put' in calls):return payload
+            if cloud_mode=='bad_readback' and 'put' in calls:return b'corrupt'
+            raise provider.MirrorError('synthetic unavailable')
+        def put_verified(self,payload):
+            self.check_payload(payload);calls.append('put')
+            if cloud_mode=='unavailable':raise provider.MirrorError('synthetic unavailable')
+            return 'verified'
+    monkeypatch.setattr(provider,'config',config)
+    monkeypatch.setattr(provider,'CloudinaryMirror',Mirror)
     con=ArchiveConn();driver(monkeypatch,con)
     out=a.execute(B,'workbook_append',body,env=env)
-    assert con.committed and out['archive']['readback_verified'] is True and out['archive']['cloud_verified'] is False
+    assert con.committed and out['archive']['readback_verified'] is True
+    assert out['archive']['cloud_verified'] is (cloud_mode in ('new','existing'))
     assert out['workbook']['storage_verified'] is False
+    expected={'disabled':[],'new':['config','read','put','read'],'existing':['config','read'],
+              'unavailable':['config','read','put'],'bad_readback':['config','read','put','read']}
+    assert calls==expected[cloud_mode]
+    a.check_result('workbook_append',body,out)
     con=ArchiveConn(True);driver(monkeypatch,con)
     with pytest.raises(a.RecipeFailure):a.execute(B,'workbook_append',body,env=env)
     assert con.rolled_back and not con.committed
+    assert calls==expected[cloud_mode]  # no mirror on SQL rollback
     with pytest.raises(a.RecipeFailure):a.execute(B,'workbook_append',body,env=ENV)
+    assert calls==expected[cloud_mode]
     encrypted=archive.encrypt(body,'append',b'k'*32)
     with pytest.raises(a.RecipeFailure):archive.verify(body,'adjust',b'k'*32,encrypted)
     with pytest.raises(a.RecipeFailure):archive.verify(body,'append',b'z'*32,encrypted)

@@ -512,7 +512,7 @@ def check_result(kind, body, result, *, base_only=False):
             archive=result.get('archive')
             require(isinstance(archive,dict) and set(archive)=={'scope','encryption','readback_verified','sha256','bytes','cloud_verified'}
                     and archive['scope']=='normalized_recipe_sql' and archive['encryption']=='AES-256-GCM'
-                    and archive['readback_verified'] is True and archive['cloud_verified'] is False
+                    and archive['readback_verified'] is True and type(archive['cloud_verified']) is bool
                     and archive['sha256']==body.source_sha256 and type(archive['bytes']) is int
                     and archive['bytes']==body.source_bytes)
         else:
