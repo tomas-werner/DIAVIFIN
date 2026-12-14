@@ -92,6 +92,9 @@ class AppendDraft(Selection):
             raise ValueError('Duplicate budget grain')
         return rows
 
+class IdempotentAppend(AppendDraft):
+    request_key: Annotated[str, Field(strict=True,min_length=32,max_length=32,pattern=r'^[0-9a-f]{32}$')]
+
 @dataclass(frozen=True)
 class Binding:
     """Trusted server-side binding, never created from request credentials."""
@@ -236,6 +239,10 @@ def check_comparison(body, result):
 
 
 def check_result(kind, body, result):
+    if kind=='append_idempotent':
+        require(isinstance(body,IdempotentAppend) and isinstance(result,dict) and type(result.get('replayed')) is bool)
+        check_result('append',body,{k:v for k,v in result.items() if k!='replayed'})
+        return result
     require(isinstance(result, dict) and result.get('production_authorized') is False)
     if kind == 'preview':
         require(set(result) == {'version','status','line_count','fingerprint','cycle','cycle_state','submitted_fingerprint','dossier','production_authorized'})

@@ -44,9 +44,11 @@ def client(override=None):
         assert user=='trusted-user'
         return B if (c,s)==(1,2) else None
     def service(binding,kind,body):
-        assert binding==B and kind=='append';seen.append(body.model_dump())
+        assert binding==B and kind in ('append','append_idempotent');seen.append(body.model_dump())
         if isinstance(override,Exception):raise override
-        return deepcopy(override if override is not None else result(len(body.rows)))
+        default=result(len(body.rows))
+        if kind=='append_idempotent':default['replayed']=False
+        return deepcopy(override if override is not None else default)
     app=FastAPI();app.include_router(a.create_router(authenticate=auth,write_guard=guard,resolve_binding=resolve,service=service))
     return TestClient(app),seen
 
@@ -148,7 +150,7 @@ class Conn:
         if 'FROM pg_roles WHERE rolname=session_user' in q:return Cursor([(a.DB,B.login,B.login,True,True,True)])
         if 'pg_has_role(session_user,oid' in q:return Cursor([(a.GROUP,)])
         if 'FROM pg_database WHERE datname=current_database()' in q:return Cursor([(True,)])
-        if q=='SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)':
+        if q in ('SELECT budget_v5_recipe.append_draft(%s,%s,%s,%s)','SELECT budget_v5_recipe.append_idempotent(%s,%s,%s,%s,%s)'):
             if self.err:raise self.err
             return Cursor([(self.out,)])
         raise AssertionError('Unexpected query')
@@ -171,3 +173,34 @@ def test_driver_rollback(monkeypatch,out,err,status):
     con=Conn(out,err);driver(monkeypatch,con)
     with pytest.raises(a.RecipeFailure) as ex:a.execute(B,'append',a.AppendDraft(**S,rows=lines()[:1]),env=ENV)
     assert ex.value.status==status and con.rolled_back and not con.committed
+
+IDEMPOTENT_PATH='/api/recipe/normalized-budget/append-idempotent'
+KEY='a'*32
+
+@pytest.mark.parametrize('bad',[None,'','A'*32,'a'*31,'a'*33,'g'*32,123,True])
+def test_bad_request_key(bad):
+    c,calls=client()
+    r=c.post(IDEMPOTENT_PATH,json={**S,'rows':lines()[:1],'request_key':bad},headers=HEAD)
+    assert r.status_code==422 and not calls
+
+@pytest.mark.parametrize('replayed',[True,False])
+def test_idempotent_http_contract(replayed):
+    payload={**S,'rows':lines()[:1],'request_key':KEY}
+    c,calls=client({**result(1),'replayed':replayed})
+    r=c.post(IDEMPOTENT_PATH,json=payload,headers=HEAD)
+    assert r.status_code==200 and r.json()['result']['replayed'] is replayed and calls==[payload]
+    assert r.headers['Cache-Control']=='no-store'
+
+@pytest.mark.parametrize('bad',[{}, {'replayed':None},{'replayed':1},{'replayed':'true'},{'replayed':True,'version':10}])
+def test_invalid_receipt_response(bad):
+    c,calls=client({**result(1),**bad})
+    r=c.post(IDEMPOTENT_PATH,json={**S,'rows':lines()[:1],'request_key':KEY},headers=HEAD)
+    assert r.status_code==503 and len(calls)==1
+
+def test_idempotent_driver(monkeypatch):
+    out={**result(1),'replayed':True}
+    con=Conn(out);driver(monkeypatch,con)
+    body=a.IdempotentAppend(**S,rows=lines()[:1],request_key=KEY)
+    assert a.execute(B,'append_idempotent',body,env=ENV)==out and con.committed
+    q,args=con.queries[-1]
+    assert q.endswith('append_idempotent(%s,%s,%s,%s,%s)') and args[:3]==(1,2,10) and args[3].obj==lines()[:1] and args[4]==KEY

@@ -539,10 +539,12 @@ def draft_import_service():
         body=excel.prepare(raw.getvalue(),co,sid,ver)
         assert body['rows']==items
         return body
-    def http_batch(name,sid,ver,items,expected=200):
+    def http_batch(name,sid,ver,items,expected=200,request_key=None):
         body=workbook_body(sid,ver,items)
+        endpoint='append' if request_key is None else 'append-idempotent'
+        if request_key is not None:body['request_key']=request_key
         with TestClient(app) as client:
-            r=client.post('/api/recipe/normalized-budget/append',json=body,
+            r=client.post('/api/recipe/normalized-budget/'+endpoint,json=body,
                           headers={'x-recipe-auth':token_by_name[name],'x-recipe-csrf':'synthetic-only'})
             assert r.status_code==expected,(expected,r.status_code)
             for login,pw,_ in named.values():assert pw not in r.text and login not in r.text
@@ -568,7 +570,17 @@ def draft_import_service():
         assert snap()==before
     http_batch('reviewer',sc,ver,all_rows[:1],403)
     assert snap()==before
-    done=http_batch('analyst',sc,ver,all_rows)
+    key=secrets.token_hex(16)
+    http_batch('analyst',sc,ver,[all_rows[0],{**all_rows[1],'project_code':'MISSING'}],422,request_key=key)
+    assert snap()==before
+    done=http_batch('analyst',sc,ver,all_rows,request_key=key)
+    assert done['replayed'] is False
+    before=snap()
+    assert http_batch('analyst',sc,ver,all_rows,request_key=key)=={**done,'replayed':True}
+    http_batch('analyst',sc,ver,[{**all_rows[0],'amount':'1.00'}],409,request_key=key)
+    http_batch('reviewer',sc,ver,all_rows,403,request_key=key)
+    http_batch('analyst',sc,ver,all_rows,409,request_key=secrets.token_hex(16))
+    assert snap()==before
     p=preview(analyst,sc)
     assert done['inserted_count']==done['line_count']==p['line_count']==528
     assert done['fingerprint']==p['fingerprint'] and done['version']==p['version']
@@ -587,7 +599,12 @@ def draft_import_service():
     assert decision(director,sc,'approve',preview(director,sc))['status']=='validated'
     before=snap()
     http_batch('analyst',sc,version(sc),all_rows[:1],409)
+    assert http_batch('analyst',sc,ver,all_rows,request_key=key)=={**done,'replayed':True}
     assert snap()==before
+    with session(analyst) as conn:
+        expect_rejection(conn,'SELECT * FROM budget_v5_recipe.import_receipt',None,'42501')
+    with connect() as admin:
+        assert scalar(admin,'SELECT count(*) FROM budget_v5_recipe.import_receipt WHERE company_id=%s',(co,))==1
     with connect() as admin:
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE company_id=%s AND source_type='import' AND created_by=%s AND deleted_at IS NULL",(co,analyst[2]))==660
         assert scalar(admin,"SELECT count(*) FROM planning.budget_line WHERE (company_id,scenario_id)=(%s,%s) AND validation_status='draft' AND deleted_at IS NULL",(co,forecast))==132

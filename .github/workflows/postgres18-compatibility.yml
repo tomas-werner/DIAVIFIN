@@ -8,6 +8,8 @@ on:
       - '.github/workflows/postgres18-compatibility.yml'
       - 'tools/recipe_postgres_rc301.py'
       - 'backend/normalized_budget_api_recipe.py'
+      - 'backend/modules/budgeting/**'
+      - 'tests/test_budget_import_http_excel.py'
       - 'backend/normalized_budget_export_recipe.py'
       - 'database/RC_V5_normalized_budget_approval_PROTOTYPE.sql'
       - 'database/RC_V5_normalized_budget_actual_PROTOTYPE.sql'

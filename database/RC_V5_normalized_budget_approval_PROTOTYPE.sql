@@ -372,3 +372,47 @@ END $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA budget_v5_recipe FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.preview(bigint,bigint),budget_v5_recipe.transition(bigint,bigint,integer,text,text),budget_v5_recipe.receipt(bigint,bigint,integer),budget_v5_recipe.append_draft(bigint,bigint,integer,jsonb) TO diavifin_v5_budget_recipe_operator;
+
+-- Idempotent import: only in the same disposable local recipe.
+CREATE TABLE budget_v5_recipe.import_receipt (
+ company_id bigint NOT NULL, scenario_id bigint NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[0-9a-f]{32}$'),
+ actor_id bigint NOT NULL REFERENCES core.app_user(id),
+ request_fingerprint text NOT NULL CHECK(request_fingerprint ~ '^[0-9a-f]{64}$'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(company_id,scenario_id,request_key),
+ FOREIGN KEY(company_id,scenario_id) REFERENCES planning.scenario(company_id,id)
+);
+REVOKE ALL ON budget_v5_recipe.import_receipt FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+
+CREATE FUNCTION budget_v5_recipe.append_idempotent(p_company bigint,p_scenario bigint,p_version integer,p_rows jsonb,p_key text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC' SET DateStyle='ISO, YMD' AS $$
+DECLARE who bigint; fp text; previous budget_v5_recipe.import_receipt%ROWTYPE; out_json jsonb;
+BEGIN
+ IF p_key IS NULL OR length(p_key)<>32 OR p_key !~ '^[0-9a-f]{32}$'
+ OR p_version IS NULL OR p_version<1 OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'Invalid import request' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(p_rows) NOT BETWEEN 1 AND 1200
+ THEN RAISE EXCEPTION 'Invalid batch size' USING ERRCODE='22023'; END IF;
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM core.rc261_lock(p_company);
+ who:=budget_v5_recipe.actor(p_company,ARRAY['analyst']);
+ PERFORM 1 FROM planning.scenario
+ WHERE (company_id,id)=(p_company,p_scenario) AND deleted_at IS NULL FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Scenario unavailable' USING ERRCODE='P0002'; END IF;
+ fp:=budget_v5_recipe.fingerprint(jsonb_build_object('version',p_version,'rows',p_rows));
+ SELECT * INTO previous FROM budget_v5_recipe.import_receipt
+ WHERE (company_id,scenario_id,request_key)=(p_company,p_scenario,p_key);
+ IF FOUND THEN
+  IF previous.actor_id<>who THEN RAISE EXCEPTION 'Import receipt scope denied' USING ERRCODE='42501'; END IF;
+  IF previous.request_fingerprint<>fp THEN RAISE EXCEPTION 'Import key already used' USING ERRCODE='PBA01'; END IF;
+  RETURN previous.result || jsonb_build_object('replayed',true);
+ END IF;
+ out_json:=budget_v5_recipe.append_draft(p_company,p_scenario,p_version,p_rows);
+ INSERT INTO budget_v5_recipe.import_receipt(company_id,scenario_id,request_key,actor_id,request_fingerprint,result)
+ VALUES(p_company,p_scenario,p_key,who,fp,out_json);
+ RETURN out_json || jsonb_build_object('replayed',false);
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.append_idempotent(bigint,bigint,integer,jsonb,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.append_idempotent(bigint,bigint,integer,jsonb,text) TO diavifin_v5_budget_recipe_operator;
