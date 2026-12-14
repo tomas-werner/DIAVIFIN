@@ -29,6 +29,22 @@ fi
 grep -F 'Existing objects: installation refused' "$root/reinstall.log"
 "${q[@]}" --csv < docs/v5_rc06_1/00_DIAGNOSTIC_STRUCTURE.sql > "$root/structure-after-refusal.csv"
 cmp "$root/structure.csv" "$root/structure-after-refusal.csv"
+# Complete the catalogue after the cumulative physical installation, only in this CI container.
+counts_sql="SELECT (SELECT count(*) FROM configuration.form_definition)||'|'||(SELECT count(*) FROM configuration.form_field)||'|'||(SELECT count(*) FROM configuration.form_definition WHERE enabled)"
+fingerprint_sql="SELECT md5((SELECT jsonb_agg(to_jsonb(d) ORDER BY code) FROM configuration.form_definition d)::text || (SELECT jsonb_agg(to_jsonb(f) ORDER BY form_code,field_name) FROM configuration.form_field f)::text || (SELECT jsonb_agg(to_jsonb(l) ORDER BY form_code,family_code) FROM configuration.form_family_link l)::text)"
+[[ "$("${q[@]}" -Atc "$counts_sql")" = '107|1593|107' ]]
+before_catalogue="$("${q[@]}" -Atc "$fingerprint_sql")"
+[[ "$before_catalogue" =~ ^[0-9a-f]{32}$ ]]
+"${q[@]}" < integrations/neutral/rc22_catalogue/01_SIMULATION_CATALOGUE_ROLLBACK.sql > "$root/catalogue-rollback.log" 2>&1 || { tail -n 25 "$root/catalogue-rollback.log"; exit 1; }
+[[ "$("${q[@]}" -Atc "$fingerprint_sql")" = "$before_catalogue" ]]
+cp integrations/neutral/rc22_catalogue/02_INSTALLATION_CATALOGUE_RECETTE.sql "$root/02-catalogue-v51-synthetic.sql"
+"${q[@]}" < "$root/02-catalogue-v51-synthetic.sql" > "$root/catalogue-install.log" 2>&1 || { tail -n 25 "$root/catalogue-install.log"; exit 1; }
+[[ "$("${q[@]}" -Atc "$counts_sql")" = '115|1645|107' ]]
+after_catalogue="$("${q[@]}" -Atc "$fingerprint_sql")"
+[[ "$after_catalogue" =~ ^[0-9a-f]{32}$ && "$after_catalogue" != "$before_catalogue" ]]
+"${q[@]}" < "$root/02-catalogue-v51-synthetic.sql" > "$root/catalogue-replay.log" 2>&1 || { tail -n 25 "$root/catalogue-replay.log"; exit 1; }
+[[ "$("${q[@]}" -Atc "$fingerprint_sql")" = "$after_catalogue" ]]
+"${q[@]}" --csv < integrations/neutral/v5_rc022_forms/00_DIAGNOSTIC_FORMULAIRES.sql > "$root/form-catalogue.csv"
 python - <<'PY'
 import csv, hashlib, json, os
 from pathlib import Path
@@ -61,11 +77,23 @@ with (root/'permissions-inventory.csv').open(newline='', encoding='utf-8') as f:
     permissions = list(csv.DictReader(f))
 assert len(permissions) == len({row['table_name'] for row in permissions}) == counts['tables']
 assert all(row['table_present'] == 't' for row in permissions)
+with (root/'form-catalogue.csv').open(newline='', encoding='utf-8') as f:
+    reader = csv.DictReader(f)
+    assert reader.fieldnames == ['form_code','field_key','sql_form','sql_field','definition_state','field_state','column_state','primary_link_state','extra_fields','extra_forms']
+    catalogue = list(reader)
+assert len(catalogue) == len({(row['form_code'],row['field_key']) for row in catalogue}) == 1645
+assert len({row['form_code'] for row in catalogue}) == 115
+assert len({(row['sql_form'],row['sql_field']) for row in catalogue}) == 1645
+assert all(all(row[k] == 'ok' for k in ('definition_state','field_state','column_state','primary_link_state')) and row['extra_fields'] == row['extra_forms'] == '0' for row in catalogue)
 proof = {'commit':manifest['commit'], 'sql_sha256':manifest['sql_sha256'],
          'scope':'isolated_postgresql16_cumulative_recipe','counts':{**counts,'schemas':20},
          'missing_opt_in_refused':True,'nonempty_reinstall_refused':True,
          'structure_unchanged_after_refusal':True,
          'rc262_trigger_security_verified':True,'permissions_inventory_only':True,
+         'catalogue_forms':115,'catalogue_fields':1645,'catalogue_enabled_forms':107,
+         'catalogue_rollback_verified':True,'catalogue_replay_idempotent':True,
+         'catalogue_diagnostic_verified':True,
+         'metadata_sql_sha256':hashlib.sha256((root/'02-catalogue-v51-synthetic.sql').read_bytes()).hexdigest(),
          'physical_postgresql_verified':True,'production_authorized':False}
 with (root/'physical-proof.json').open('x',encoding='utf-8') as f:
     f.write(json.dumps(proof,indent=2)+'\n')

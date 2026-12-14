@@ -23,3 +23,12 @@ Rapprochement de docs/v5_rc06_1/CARTOGRAPHIE.json avec configuration.form_defini
 database/recipe_v51_cumulative_ci.sh utilise uniquement le conteneur PostgreSQL 16 déclaré par le job GitHub Actions postgres-cumulative-v51, sans port hôte ni DSN externe. Il génère le SQL depuis le SHA exact, contrôle le refus sans opt-in et l'absence de DDL résiduel, installe sur une base vierge, compare le catalogue, inspecte les droits (inventaire uniquement), vérifie le correctif RC262 et le refus de réinstallation. Il produit le SQL, son manifeste et, uniquement si toutes les vérifications passent, la preuve physique. Les tests locaux du générateur et de l'inventaire ont été réexécutés (16/16) et la syntaxe shell ainsi que la configuration YAML du job ont été contrôlées. La recette physique du nouveau SHA reste à confirmer par CI.
 
 Ne pas confondre la preuve Neon en lecture seule et la preuve d'installation neuve, ni les recettes synthétiques et la validation MPI. NO-GO production.
+
+
+## Complément catalogue V5.1
+
+La recette physique du SHA 19f5dfa3dde2d0ec356c490cc189c976a6b9ec52 est réussie (job 151463016660, SHA-256 SQL f7aa895edbbb4571ea37d8a9c589851bcd92f85474b38056db0fbc39db78e545). Elle valide la structure, les refus et le correctif RC262, pas la réception métier.
+
+Le diagnostic détaillé du catalogue existant sur Neon, intégrations/neutral/v5_rc022_forms/00_DIAGNOSTIC_FORMULAIRES.sql (blob a8c1f9f04a6f3d68ed4ae04d59dd1464fe56b68b), a rendu 1645 lignes non tronquées pour 115 formulaires : toutes les définitions, métadonnées (type, requis, lecture seule, ordre, mode), colonnes et liens primaires aux familles sont conformes. Aucun surplus. Les huit formulaires désactivés (49 champs) restent verrouillés. Les trois autres ajouts de champs historiques concernent workflow.task.
+
+L'installation cumulative de 33 sources initialise seulement les 107 définitions et 1593 champs historiques. Le script de recette utilise désormais les scripts RC22 existants pour simuler avec ROLLBACK, installer les métadonnées complémentaires puis vérifier la réapplication idempotente et les 1645 lignes du diagnostic. La seconde étape SQL figure séparément dans l'artefact, avec son empreinte dans la preuve. Aucun SQL n'a été exécuté en écriture sur Neon. Contrôles locaux du fragment shell (bash -n) et du validateur CSV sur neuf scénarios synthétiques réussis ; exécution physique du complément à confirmer sur le nouveau SHA. Aucun nouveau droit ni activation des huit formulaires.

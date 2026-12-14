@@ -578,6 +578,7 @@ jobs:
           name: v51-cumulative-sql-${{ github.sha }}
           path: |
             /tmp/diavifin-v51-cumulative/installation-v51-synthetic.sql
+            /tmp/diavifin-v51-cumulative/02-catalogue-v51-synthetic.sql
             /tmp/diavifin-v51-cumulative/manifest.json
             /tmp/diavifin-v51-cumulative/physical-proof.json
             /tmp/diavifin-v51-cumulative/*.csv
