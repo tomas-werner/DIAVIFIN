@@ -40,7 +40,17 @@ def run():
         paths={r.path for r in app.routes if hasattr(r,'path')}
         check('all explicit destinations registered',all('/workspace/{workspace_id}/'+p in paths for p,_ in fc.WINDOWS.values()))
         check('FP&A routes retain pilot engine',forms['planning.scenario']['window']['path']=='fpa-review')
+        check('budget navigation coverage',s['related_navigation_forms']==2 and s['related_navigation_links']==8)
+        check('scenario related destinations',{x['path'] for x in forms['planning.scenario']['related_windows']}=={'budget-workbench','budget-builder','budget-approval','budget-dashboard'})
+        check('line related destinations',{x['path'] for x in forms['planning.budget_line']['related_windows']}=={'budget-builder','budget-approval','budget-dashboard','budget-commitments'})
+        check('analytic primary preserved',forms['planning.budget_line']['window']['path']=='analytic-budget')
+        check('no unrelated extra links',all(not f['related_windows'] for k,f in forms.items() if k not in fc.RELATED_WINDOWS))
+        check('related routes registered',all('/workspace/{workspace_id}/'+path in paths for links in fc.RELATED_WINDOWS.values() for path,_ in links))
+        for path in sorted({path for links in fc.RELATED_WINDOWS.values() for path,_ in links}):
+            target='/workspace/'+wid+'/'+path
+            check('related route authorization '+path,anon.get(target).status_code==401 and o.get(target).status_code==404 and e.get(target).status_code==200)
         dv=v.get(api).json();check('viewer read-only',dv['summary']['grid_create_forms']==dv['summary']['grid_edit_forms']==0 and not any(x['pilot_edit'] or x['pilot_create'] for f in dv['forms'] for x in f['fields']))
+        check('viewer related links do not grant writes',dv['summary']['related_navigation_links']==8 and dv['summary']['grid_edit_forms']==0)
         # Use the exact existing endpoints that the form-center deep link opens.
         query={'form_code':'core.project','details':True,'offset':0,'limit':20,'expected_workspace_revision':rev}
         r=e.post(url+'/records/query',headers=H,json=query);check('project read through grid',r.status_code==200 and r.json()['records'][0]['record']['id']=='proj')

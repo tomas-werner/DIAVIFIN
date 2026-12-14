@@ -15,10 +15,13 @@ def main():
     assert s['historical_explicit_service_forms']==25
     assert s['dedicated_windows']==42
     assert s['declared_window_routes']<=s['dedicated_windows']
+    assert (s['related_navigation_forms'],s['related_navigation_links'],s['declared_related_navigation_routes'])==(2,8,8)
     assert s['pilot_grid_create_forms']<=6 and s['pilot_grid_edit_forms']<=6
     assert not r['production_authorized'] and not r['physical_postgresql_verified'] and not r['runtime_verified']
     assert s['runtime_verified_forms']==0
     forms={x['form_code']:x for x in r['forms']}
+    assert {x['path'] for x in forms['planning.scenario']['related_windows']}=={'budget-workbench','budget-builder','budget-approval','budget-dashboard'}
+    assert {x['path'] for x in forms['planning.budget_line']['related_windows']}=={'budget-builder','budget-approval','budget-dashboard','budget-commitments'}
     review=next(x for x in forms['workflow.review_event']['fields'] if x['field_key']=='record_id')
     assert review['relation_state']=='polymorphic_reference_review' and not review['foreign_keys']
     assert 'verify_reference_integrity_and_scope' in forms['workflow.review_event']['remaining_checks']

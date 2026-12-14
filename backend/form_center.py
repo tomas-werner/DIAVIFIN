@@ -55,6 +55,23 @@ WINDOWS = {
     'workflow.work_log': ('team', 'Travail en equipe'),
 }
 
+# Additional, explicit pilot workflows; the historical primary links remain.
+# Navigation does not confer any access or write permission on the target.
+RELATED_WINDOWS = {
+    'planning.scenario': (
+        ('budget-workbench', 'Poste de travail budgetaire'),
+        ('budget-builder', 'Construction budgetaire'),
+        ('budget-approval', 'Validation budgetaire'),
+        ('budget-dashboard', 'Pilotage Budget / Realise / Forecast'),
+    ),
+    'planning.budget_line': (
+        ('budget-builder', 'Construction budgetaire'),
+        ('budget-approval', 'Validation budgetaire'),
+        ('budget-dashboard', 'Pilotage Budget / Realise / Forecast'),
+        ('budget-commitments', 'Engagements et budget disponible'),
+    ),
+}
+
 @lru_cache(maxsize=1)
 def reference():
     # The immutable contract is supplied by the RC02.2 catalogue audit, not HTTP.
@@ -87,7 +104,8 @@ def center(wid:str,user=Depends(c.require_user)):
           'normalized_service_count':len(ref['explicit_services']) if ref else 0,
           'pilot_can_create':f['can_create'],'pilot_can_edit':f['can_edit'],
           'requires_year':f['company'] and not f['permanent'], 'fields':fields,
-          'window':{'path':window[0],'label':window[1]} if window else None})
+          'window':{'path':window[0],'label':window[1]} if window else None,
+          'related_windows':[{'path':path,'label':label} for path,label in RELATED_WINDOWS.get(f['code'],())] if ref else []})
     if {r['code'] for r in rows if r['standard']}!=set(refs):
         raise HTTPException(503,'Catalogue du pilote divergent du referentiel.')
     standard=[r for r in rows if r['standard']]
@@ -97,6 +115,8 @@ def center(wid:str,user=Depends(c.require_user)):
       'summary':{'standard_forms':len(standard),'standard_reference_fields':sum(len(f['fields']) for f in refs.values()),
          'custom_forms':len(rows)-len(standard),'grid_create_forms':sum(r['pilot_can_create'] for r in rows),
          'grid_edit_forms':sum(r['pilot_can_edit'] for r in rows),'specialized_navigation_forms':sum(r['window'] is not None for r in rows),
+         'related_navigation_forms':sum(bool(r['related_windows']) for r in rows),
+         'related_navigation_links':sum(len(r['related_windows']) for r in rows),
          'normalized_metadata_missing_forms':sum(r['sql_metadata_missing'] is True for r in standard),
          'normalized_metadata_missing_fields':sum(x['seed_missing'] for f in refs.values() for x in f['fields'])},
       'physical_postgresql_verified':False,'v5_normalized_runtime_connected':False,'production_authorized':False}
