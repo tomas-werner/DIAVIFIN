@@ -40,6 +40,18 @@ def main():
         for sql in ["UPDATE planning.scenario SET validation_status='draft' WHERE id=1","UPDATE planning.scenario SET end_date='2026-02-28' WHERE id=1","UPDATE planning.budget_line SET amount='1.001' WHERE id=1","UPDATE planning.budget_line SET currency_code='EUR' WHERE id=1","UPDATE planning.budget_line SET account_id=99 WHERE id=1","UPDATE planning.budget_line SET project_id=99 WHERE id=1","UPDATE planning.budget_line SET cost_center_id=99 WHERE id=1","UPDATE planning.budget_line SET project_id=1 WHERE id=4","UPDATE accounting.account SET account_class='7' WHERE id=5","UPDATE accounting.journal_entry SET validation_status='draft' WHERE id=1","UPDATE accounting.journal_line SET validation_status='draft' WHERE entry_id=1 AND line_number=2","UPDATE accounting.journal_line SET credit='99.00' WHERE entry_id=1 AND line_number=2","UPDATE accounting.journal_line SET project_id=99 WHERE entry_id=1 AND line_number=2","UPDATE accounting.journal_entry SET accounting_date='2026-04-01' WHERE id=1","UPDATE accounting.journal_entry SET deleted_at='2026-03-20' WHERE id=1","UPDATE accounting.journal SET journal_type='unknown' WHERE id=1"]:reject(sql=sql)
         reject(sql="UPDATE accounting.journal_line SET line_number=99 WHERE entry_id=1 AND line_number=2")
         reject(sql="UPDATE accounting.journal_line SET line_number=99 WHERE entry_id=1 AND line_number=1")
+        # Full calendar months only; all fixture ledger dates still fit these malformed periods.
+        reject(sql="UPDATE core.period SET start_date='2026-03-02' WHERE id=1")
+        reject(sql="UPDATE core.period SET end_date='2026-03-30' WHERE id=1")
+        reject(sql="INSERT INTO core.period SELECT 999,company_id,fiscal_year_id,start_date,end_date,closed,period_type FROM core.period WHERE id=1")
+        with c.begin_nested() as sp:
+            c.exec_driver_sql("INSERT INTO core.fiscal_year SELECT 999,company_id,start_date,end_date,closed FROM core.fiscal_year WHERE id=1")
+            reject(sql="INSERT INTO core.period SELECT 999,company_id,999,start_date,end_date,closed,period_type FROM core.period WHERE id=1")
+            sp.rollback()
+        with c.begin_nested() as sp:
+            # An unrelated company may use the same calendar month.
+            c.exec_driver_sql("INSERT INTO core.period SELECT 999,999,fiscal_year_id,start_date,end_date,closed,period_type FROM core.period WHERE id=1")
+            ck(report()==rep);sp.rollback()
         with c.begin_nested() as sp:
             # Reclassifying sales journal as closing excludes its balanced rows.
             c.exec_driver_sql("UPDATE accounting.journal SET journal_type='result_closing' WHERE id=1");closed=report();ck(closed['excluded']['opening_closing_entries']==3 and closed['counts']['budget_only']==3);sp.rollback()
