@@ -210,3 +210,39 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION budget_v5_recipe.compare_revisions(bigint,bigint,integer,bigint,integer,date,text) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
 GRANT EXECUTE ON FUNCTION budget_v5_recipe.compare_revisions(bigint,bigint,integer,bigint,integer,date,text) TO diavifin_v5_budget_recipe_operator;
+
+-- Explicitly selected independent forecast, never substituted for a budget.
+-- Same requested month and observed ledger; no automatic forecast selection.
+CREATE FUNCTION budget_v5_recipe.compare_outlook(
+ p_company bigint,p_source bigint,p_source_cycle integer,p_revised bigint,p_revised_cycle integer,
+ p_forecast bigint,p_forecast_cycle integer,p_month date
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog SET TimeZone='UTC'
+ SET DateStyle='ISO, YMD' AS $$
+DECLARE revisions jsonb; forecast_proof jsonb; forecast_report jsonb; payload jsonb;
+ source_code text;
+BEGIN
+ IF p_forecast IS NULL OR p_forecast=p_source OR p_forecast=p_revised
+ OR p_forecast_cycle IS NULL OR p_forecast_cycle<1
+ THEN RAISE EXCEPTION 'Independent forecast required' USING ERRCODE='22023'; END IF;
+ PERFORM budget_v5_recipe.actor(p_company,ARRAY['analyst','reviewer','director']);
+ PERFORM core.rc261_lock(p_company);
+ PERFORM budget_v5_recipe.actor(p_company,ARRAY['analyst','reviewer','director']);
+ revisions:=budget_v5_recipe.compare_revisions(p_company,p_source,p_source_cycle,p_revised,p_revised_cycle,p_month,'budget');
+ source_code:=budget_v5_recipe.receipt(p_company,p_source,p_source_cycle)->'dossier'->>'code';
+ forecast_proof:=budget_v5_recipe.receipt(p_company,p_forecast,p_forecast_cycle);
+ IF forecast_proof->>'state'<>'approved'
+ OR forecast_proof->'dossier'->>'code' IS NOT DISTINCT FROM source_code
+ THEN RAISE EXCEPTION 'Independent approved forecast required' USING ERRCODE='PBA01'; END IF;
+ forecast_report:=budget_v5_recipe.compare_month(p_company,p_forecast,p_forecast_cycle,p_month,'forecast');
+ IF forecast_report->>'ledger_fingerprint' IS DISTINCT FROM revisions->'original'->>'ledger_fingerprint'
+ OR forecast_report->>'approved_fingerprint' IS DISTINCT FROM forecast_proof->>'fingerprint'
+ THEN RAISE EXCEPTION 'Comparison snapshots diverged; reload' USING ERRCODE='PBA01'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(forecast_report->'rows') r
+               WHERE r->>'budget' IS NOT NULL)
+ THEN RAISE EXCEPTION 'No forecast lines for selected month' USING ERRCODE='23514'; END IF;
+ payload:=jsonb_build_object('revisions',revisions,'forecast',forecast_report,'production_authorized',false);
+ RETURN payload||jsonb_build_object('fingerprint',budget_v5_recipe.fingerprint(payload));
+END $$;
+REVOKE ALL ON FUNCTION budget_v5_recipe.compare_outlook(bigint,bigint,integer,bigint,integer,bigint,integer,date) FROM PUBLIC,diavifin_v5_budget_recipe_operator;
+GRANT EXECUTE ON FUNCTION budget_v5_recipe.compare_outlook(bigint,bigint,integer,bigint,integer,bigint,integer,date) TO diavifin_v5_budget_recipe_operator;

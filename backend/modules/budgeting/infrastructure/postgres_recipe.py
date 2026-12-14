@@ -3,7 +3,7 @@ import os
 from datetime import date
 from ..application.recipe_contract import (
     DB, GROUP, RecipeFailure, require, check_binding, check_environment,
-    MonthlyComparison, RevisionComparison, AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, check_result,
+    MonthlyComparison, RevisionComparison, OutlookComparison, AppendDraft, IdempotentAppend, CreateScenario, IdempotentCreateScenario, ReviseScenario, AdjustDraft, check_result,
 )
 
 def sql_status(code):
@@ -60,6 +60,11 @@ def execute(binding, kind, body, *, env=None):
         queries[kind]=('SELECT budget_v5_recipe.compare_revisions(%s,%s,%s,%s,%s,%s,%s)',
                        (body.company_id,body.scenario_id,body.cycle,body.revised_scenario_id,
                         body.revised_cycle,date.fromisoformat(body.period),body.plan_type))
+    if kind=='outlook':
+        require(isinstance(body,OutlookComparison))
+        queries[kind]=('SELECT budget_v5_recipe.compare_outlook(%s,%s,%s,%s,%s,%s,%s,%s)',
+                       (body.company_id,body.scenario_id,body.cycle,body.revised_scenario_id,
+                        body.revised_cycle,body.forecast_scenario_id,body.forecast_cycle,date.fromisoformat(body.period)))
     require(kind in queries)
     try:
         with psycopg.connect(host='127.0.0.1',hostaddr='127.0.0.1',port=binding.port,dbname=DB,

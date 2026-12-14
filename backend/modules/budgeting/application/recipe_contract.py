@@ -55,6 +55,17 @@ class RevisionComparison(MonthlyComparison):
             raise ValueError('Distinct revisions required')
         return self
 
+class OutlookComparison(RevisionComparison):
+    plan_type: Literal['budget'] = 'budget'
+    forecast_scenario_id: Ident
+    forecast_cycle: Version
+
+    @model_validator(mode='after')
+    def independent_forecast(self):
+        if self.forecast_scenario_id in (self.scenario_id,self.revised_scenario_id):
+            raise ValueError('Independent forecast required')
+        return self
+
 class ComparisonExport(MonthlyComparison):
     file_format: Literal['xlsx', 'csv']
     expected_fingerprint: Hash
@@ -348,7 +359,30 @@ def check_revision_comparison(body,result):
     return result
 
 
+def check_outlook(body,result):
+    require(isinstance(body,OutlookComparison) and isinstance(result,dict)
+        and set(result)=={'revisions','forecast','production_authorized','fingerprint'})
+    require(result['production_authorized'] is False and is_hash(result['fingerprint']))
+    revisions=check_revision_comparison(body,result['revisions'])
+    forecast=check_comparison(MonthlyComparison(company_id=body.company_id,scenario_id=body.forecast_scenario_id,
+        cycle=body.forecast_cycle,period=body.period,plan_type='forecast'),result['forecast'])
+    original=revisions['original']
+    require(forecast['ledger_fingerprint']==original['ledger_fingerprint']
+        and forecast['approved_fingerprint'] not in (original['approved_fingerprint'],revisions['revised']['approved_fingerprint'])
+        and forecast['posted_entries']==original['posted_entries']
+        and forecast['excluded_opening_closing_entries']==original['excluded_opening_closing_entries']
+        and any(r['budget'] is not None for r in forecast['rows']))
+    def actuals(report):
+        return {(r['account_code'],r['project_code'],r['cost_center_code']):
+                (r['actual'],r['actual_debit'],r['actual_credit'],tuple(r['actual_line_ids']))
+                for r in report['rows'] if r['actual'] is not None}
+    require(actuals(original)==actuals(forecast))
+    return result
+
+
 def check_result(kind, body, result):
+    if kind=='outlook':
+        return check_outlook(body,result)
     if kind=='revision_comparison':
         return check_revision_comparison(body,result)
     if kind=='adjust':
