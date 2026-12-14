@@ -2,37 +2,9 @@ name: DIAVIFIN PostgreSQL 18 compatibility (isolated; no deployment)
 on:
   workflow_dispatch:
   push:
-    # Validate the engineering branch against the Neon-compatible major before merge.
+    # Exact-SHA evidence is required even for infrastructure-only and docs-only changes.
+    # Do not reuse compatibility reports from a different release candidate.
     branches: [main, 'v5.1/engineering-standard']
-    paths:
-      - '.github/workflows/postgres18-compatibility.yml'
-      - 'tools/recipe_postgres_rc301.py'
-      - 'backend/normalized_budget_api_recipe.py'
-      - 'backend/modules/budgeting/**'
-      - 'tests/test_budget_import_http_excel.py'
-      - 'backend/normalized_budget_export_recipe.py'
-      - 'database/RC_V5_normalized_budget_approval_PROTOTYPE.sql'
-      - 'database/RC_V5_normalized_budget_actual_PROTOTYPE.sql'
-      - 'database/RC_V5_normalized_budget_lock_PROTOTYPE.sql'
-      - 'database/RC_V5_normalized_budget_lock_rehearsal.sql'
-      - 'tests/test_normalized_budget_lock_concurrency_v5.py'
-      - 'tools/cloud8_recipe.py'
-      - 'tests/test_reception_v4rc14.py'
-      - 'tests/test_postgres_orchestrator_rc301.py'
-      - 'tests/test_cloud8_recipe.py'
-      - '.github/workflows/final-reception.yml'
-      - 'backend/group_budget_schema.py'
-      - 'tests/test_group_budget_schema_v5.py'
-      - 'tests/test_group_budget_v5.py'
-      - 'backend/pg_recipe_url.py'
-      - 'backend/pilot_reconciliation.py'
-      - 'tests/test_pilot_transfer_rc14.py'
-      - 'tests/test_pilot_reconciliation_rc316.py'
-      - 'database/recipe_pilot_transfer_rc14.sh'
-      - 'tools/v5_rc065_pg.py'
-      - 'tools/v5_rc065_pg_recovery_drill.py'
-      - 'backend/encrypted_backup.py'
-      - 'backend/backup_job.py'
 permissions:
   contents: read
 jobs:
