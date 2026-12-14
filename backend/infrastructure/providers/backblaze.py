@@ -13,7 +13,7 @@ import re
 import stat
 import tempfile
 
-from backend.backup_job import exclusive, validate_paths
+from backend.backup_job import exclusive, fsync_dir, validate_paths
 from tools.v5_rc065_pg import verify_dump
 from backend.commissioning import inspect_sqlite
 from backend.encrypted_backup import open_backup
@@ -57,11 +57,15 @@ def client(env):
                                       request_checksum_calculation='when_required', response_checksum_validation='when_required'))
 
 
-def inventory(s3, bucket, cap, key=None):
+def require_private_bucket(s3, bucket):
     acl = s3.get_bucket_acl(Bucket=bucket)
     owner = acl['Owner']['ID']
     grants = acl.get('Grants', [])
     require(owner and len(grants) == 1 and grants[0]['Permission'] == 'FULL_CONTROL' and grants[0]['Grantee'].get('Type') == 'CanonicalUser' and grants[0]['Grantee'].get('ID') == owner, 'Bucket must be private')
+
+
+def inventory(s3, bucket, cap, key=None):
+    require_private_bucket(s3, bucket)
     cfg = s3.get_object_lock_configuration(Bucket=bucket)['ObjectLockConfiguration']
     retention = cfg.get('Rule', {}).get('DefaultRetention', {})
     require(cfg.get('ObjectLockEnabled') == 'Enabled' and retention.get('Mode') in ('GOVERNANCE', 'COMPLIANCE') and 1 <= retention.get('Days', 0) <= 30, 'Set default Object Lock retention between 1 and 30 days')
@@ -88,18 +92,72 @@ def readback(s3, bucket, key, version, size, digest):
     args = dict(Bucket=bucket, Key=key, VersionId=version)
     retention = s3.get_object_retention(**args)['Retention']
     require(retention.get('Mode') in ('GOVERNANCE', 'COMPLIANCE') and retention['RetainUntilDate'] > datetime.now(timezone.utc), 'Uploaded version is not protected by active retention')
-    response = s3.get_object(**args)
+    read_verified_bytes(s3, bucket, key, version, size, digest)
+
+
+def read_verified_bytes(s3, bucket, key, version, size, digest, destination=None):
+    """Read only the requested version; bound the stream before writing."""
+    response = s3.get_object(Bucket=bucket, Key=key, VersionId=version)
     body = response['Body']
     total, check = 0, hashlib.sha256()
     try:
+        require(response.get('VersionId', version) == version, 'Remote version differs')
         require(response.get('ContentLength') == size, 'Remote length differs')
         for block in iter(lambda: body.read(CHUNK), b''):
             total += len(block)
             require(total <= size, 'Remote length exceeds expected size')
             check.update(block)
+            if destination is not None:
+                destination.write(block)
         require(total == size and check.hexdigest() == digest, 'Remote SHA-256 differs')
     finally:
         body.close()
+
+
+def recover(s3, bucket, key, version, size, archive, scratch):
+    """Independent offsite recovery, without the original local source or SQL writes.
+
+    A retained exact version may be recovered even after its lock expires or
+    the bucket exceeds the upload cap. The bucket must still be private.
+    Publish only authenticated encrypted bytes to a new private local path.
+    """
+    match = re.fullmatch(re.escape(PREFIX) + r'([0-9a-f]{64})([.]dfb|[.]pgdfb)', key or '')
+    require(match is not None, 'Exact content-addressed recipe key required')
+    digest, suffix = match.groups()
+    require(isinstance(version, str) and 0 < len(version) <= 1024 and version != 'null'
+            and not any(c.isspace() or ord(c) < 32 for c in version), 'Exact immutable version identifier required')
+    require(type(size) is int and 0 < size <= MAX_ARCHIVE, 'Invalid expected recovery size')
+    archive = Path(archive)
+    require(archive.is_absolute() and archive.suffix == suffix and not archive.is_symlink()
+            and not archive.exists(), 'New encrypted recovery destination required')
+    repo, scratch, _ = validate_paths(archive.parent, scratch)
+    archive = repo / archive.name
+    native = suffix == '.pgdfb'
+    require_private_bucket(s3, bucket)
+    with exclusive(scratch), tempfile.TemporaryDirectory(prefix='b2-recovery-', dir=scratch) as td, tempfile.TemporaryDirectory(prefix='.b2-recovery-', dir=repo) as sd:
+        work = Path(td)
+        staged = Path(sd) / ('snapshot' + suffix)
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as dst:
+            read_verified_bytes(s3, bucket, key, version, size, digest, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if native:
+            checked = verify_dump(staged, work)
+            require(checked.get('authenticated') and checked.get('toc_readable'), 'Invalid native PostgreSQL dump')
+        else:
+            candidate = work / 'restored.sqlite3'
+            open_backup(staged, candidate, scratch=work)
+            require(inspect_sqlite(candidate)['schema']['tables_checked'] == 19, 'Canonical pilot schema required')
+        # Same-filesystem exclusive publication; never overwrite another archive.
+        os.link(staged, archive)
+        fsync_dir(repo)
+    return {'status': 'verified_offsite_recovery_recipe', 'key': key, 'version_id': version,
+            'sha256': digest, 'bytes': size, 'remote_readback_verified': True,
+            'archive_authenticated': True, 'archive_kind': 'native_postgresql_dump' if native else 'pilot_19_tables',
+            'local_restore_verified': not native, 'native_dump_toc_verified': native,
+            'physical_postgresql_restore_verified': False,
+            'full_normalized_database_covered': False, 'production_authorized': False}
 
 
 def upload(s3, bucket, cap, archive, scratch):
@@ -163,10 +221,13 @@ def upload(s3, bucket, cap, archive, scratch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['check', 'upload'])
+    parser.add_argument('action', choices=['check', 'upload', 'recover'])
     parser.add_argument('--recipe-only', action='store_true', required=True)
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--scratch', type=Path)
+    parser.add_argument('--key')
+    parser.add_argument('--version-id')
+    parser.add_argument('--size', type=int)
     args = parser.parse_args()
     try:
         require(os.name == 'posix', 'Private POSIX host required')
@@ -175,11 +236,15 @@ def main():
         if args.action == 'check':
             result, _ = inventory(s3, bucket, cap)
             result.update(status='bucket_checked', production_authorized=False)
-        else:
+        elif args.action == 'upload':
             require(args.archive is not None and args.scratch is not None, 'Archive and encrypted private scratch required')
             result = upload(s3, bucket, cap, args.archive, args.scratch)
+        else:
+            require(args.archive is not None and args.scratch is not None and args.key
+                    and args.version_id and args.size is not None, 'Recovery receipt and private destination/scratch required')
+            result = recover(s3, bucket, args.key, args.version_id, args.size, args.archive, args.scratch)
         print(json.dumps(result, indent=2))
-        return 0 if result.get('within_cap') else 1
+        return 0 if args.action == 'recover' or result.get('within_cap') else 1
     except Exception as exc:
         # Never log credentials, driver details or private paths.
         print(json.dumps({'status': 'failed', 'error_type': type(exc).__name__,
