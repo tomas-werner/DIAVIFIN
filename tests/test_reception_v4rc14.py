@@ -54,7 +54,16 @@ assert len(PY)==len(set(PY)) and len(UI)==len(set(UI)), 'Duplicate test registra
 assert set(V5_PY)<=set(PY) and set(V5_PY)<=actual
 browser_files={p.name for p in (Path(__file__).resolve().parents[1]/'tests').glob('smoke_*.py') if p.is_file()}
 assert set(V5_UI)<=set(UI) and set(V5_UI)<=browser_files
-unknown_browser=browser_files-set(PY+UI+PRIVATE_UI+['smoke_shared_browser.py'])
+# Hosted browser runs in the dedicated Docker/TLS workflow, not the generic
+# network browser runner: it requires the ephemeral container and CI fixture.
+# Keep it mandatory and verify its actual invocation, rather than silently
+# excluding a newly discovered browser script.
+hosted_browser={'smoke_hosted_https_v51.py'}
+assert hosted_browser<=browser_files and not hosted_browser&set(PY+UI+PRIVATE_UI)
+cloud_workflow=(Path(__file__).resolve().parents[1]/'.github/workflows/cloud6-recipe.yml').read_text(encoding='utf-8')
+assert cloud_workflow.count('python tests/smoke_hosted_https_v51.py --fixture ')==1
+assert 'Verify the hosted web UI through trusted HTTPS' in cloud_workflow
+unknown_browser=browser_files-set(PY+UI+PRIVATE_UI+['smoke_shared_browser.py'])-hosted_browser
 assert not unknown_browser, ('Unregistered browser tests',sorted(unknown_browser))
 assert postgres_skip_check('annual:tests/test_annual_close_rc313.py','SKIP SQLite-only restoration in PostgreSQL profile','')==(1,True)
 assert postgres_skip_check('bridge:tests/test_normalized_bridge.py','SKIP PostgreSQL apply: no disposable server configured','')==(1,False)

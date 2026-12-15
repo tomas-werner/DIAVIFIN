@@ -95,3 +95,5 @@ smoke_hosted_https_v51.py utilise la base jetable CI, un profil Chromium
 avec CA de recette temporaire, login MFA, navigation société, isolation,
 session, rechargement, affichage mobile et déconnexion. Il ne valide pas
 le serveur acheté par l'utilisateur ni les comptes de production.
+
+La recette HTTPS Docker et la recette Windows sont des workflows obligatoires distincts de final-reception. Le rapport consolidé ne les atteste pas automatiquement : vérifier leurs résultats sur le même SHA, sans reprendre les succès d'un commit précédent. Le test HTTPS fait ses appels API dans le navigateur, avec la CA temporaire et sans désactiver les erreurs TLS.

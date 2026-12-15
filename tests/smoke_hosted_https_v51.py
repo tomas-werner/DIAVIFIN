@@ -48,6 +48,17 @@ def trust_ci_certificate(home, cert):
             "-i", str(cert))
 
 
+def browser_api(page, path):
+    # Execute through Chromium's real origin and trust store, not Playwright's
+    # Node APIRequestContext, which has a separate certificate trust store.
+    if not path.startswith("/api/") or path.startswith("//"):
+        raise ValueError("Same-origin API path required")
+    return page.evaluate("""async path => {
+        const response = await fetch(path, {credentials: 'same-origin', cache: 'no-store'});
+        return {status: response.status, body: await response.json()};
+    }""", path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", required=True, type=Path)
@@ -73,8 +84,8 @@ def main():
             response = page.goto(ORIGIN + "/collaboration", wait_until="domcontentloaded")
             assert response and response.status == 200
             assert page.evaluate("window.isSecureContext") is True
-            assert ctx.request.get(ORIGIN + "/api/health").json()["release"] == RELEASE
-            assert ctx.request.get(ORIGIN + "/api/collab/workspaces").status == 401
+            assert browser_api(page, "/api/health")["body"]["release"] == RELEASE
+            assert browser_api(page, "/api/collab/workspaces")["status"] == 401
             expect(page.locator("#loginForm")).to_be_visible()
             page.locator("#loginName").fill("editor-a")
             page.locator("#loginPassword").fill("Synthetic-cloud6-only!")
@@ -92,8 +103,8 @@ def main():
             expect(page.locator("#spaces article")).to_have_count(1)
             expect(page.locator("#spaces")).to_contain_text("Synthetic editor-a")
             expect(page.locator("#admin")).to_be_hidden()
-            assert ctx.request.get(ORIGIN + "/api/collab/workspaces/" + denied).status in (403,404)
-            assert ctx.request.get(ORIGIN + "/api/ops/status").status == 403
+            assert browser_api(page, "/api/collab/workspaces/" + denied)["status"] in (403,404)
+            assert browser_api(page, "/api/ops/status")["status"] == 403
             cookies = ctx.cookies(ORIGIN)
             assert any(c["secure"] and c["httpOnly"] and c["sameSite"] == "Strict"
                        for c in cookies), "Secure session cookie missing"
@@ -113,7 +124,7 @@ def main():
                 page.locator("#logout").click()
             assert logout.value.status == 200
             expect(page.locator("#loginForm")).to_be_visible()
-            assert ctx.request.get(ORIGIN + "/api/collab/me").status == 401
+            assert browser_api(page, "/api/collab/me")["status"] == 401
             assert not errors, "Browser JavaScript errors observed"
             ctx.close()
         finally:

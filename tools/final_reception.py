@@ -35,6 +35,8 @@ EXTERNAL = {
     'security': 'Audit independant, protection des donnees et revue des habilitations.',
     'runtime': 'Concevoir et recetter le profil de production explicite, sans transformer le mode synthetique ni contourner les gardes de base, de reseau ou de secrets.',
     'hosting': 'Serveur cible, domaine, HTTPS, supervision, capacite, exercice de retour arriere.',
+    'hosted_browser_ci': 'Recette navigateur HTTPS Docker obligatoire dans cloud6-recipe.yml sur le meme SHA; verifier separement son resultat et le serveur cible.',
+    'windows_distribution': 'Recette Windows sur le meme SHA, essai sur serveur prive reel, signature Authenticode, mises a jour signees et distribution IT.' ,
     'approval': 'Recette utilisateurs, formation et autorisation formelle de production.'
 }
 

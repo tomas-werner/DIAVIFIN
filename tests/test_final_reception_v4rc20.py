@@ -43,7 +43,7 @@ assert p.env_for({},'db-runtime',55431,'a'*48,'/tmp')['PGDATABASE']=='diavifin_t
 result = check(reports)
 assert all(result['checks'].values()) and result['production_authorized'] is False
 assert all(g['status']=='not_validated_by_this_tool' for g in result['external_gates'].values())
-assert {'group_budget_history','budget_mpi','runtime','normalized_cutover','hosting'} <= set(result['external_gates'])
+assert {'group_budget_history','budget_mpi','runtime','normalized_cutover','hosting','hosted_browser_ci','windows_distribution'} <= set(result['external_gates'])
 assert set(result['external_gates']) == set(f.external_requirements())
 assert 'historical_register' not in f.external_requirements()
 assert 'historical_register' in f.external_requirements(public_recipe=True)
