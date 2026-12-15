@@ -3,6 +3,7 @@ import csv, io, json, re, sys, tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from tools import v5_form_contract as m
+from tools import v51_catalog_proof as proof
 
 
 def rows(c, corrected=False):
@@ -19,6 +20,50 @@ def rows(c, corrected=False):
 def read(c, data):
     stream=io.StringIO();w=csv.DictWriter(stream,fieldnames=m.HEADERS);w.writeheader();w.writerows(data);stream.seek(0)
     return m.reconcile(c,stream)
+
+
+def test_compact_proof(c):
+    expected = proof.expected(c)
+    assert len(expected) == 24
+    assert sum(expected[f'{n:02d}']['records'] for n in range(1, 21)) == 1645
+    assert expected['forms']['records'] == 115
+    assert expected['fields']['records'] == 1645
+    assert expected['disabled_forms']['records'] == 8
+    assert expected['historical_readonly_fields']['records'] == 52
+    observations = [dict(scope=scope, **item) for scope, item in expected.items()]
+    result = proof.verify(c, list(reversed(observations)))
+    assert result['scopes_matched'] == 24 and not result['runtime_verified']
+    assert not result['production_authorized']
+    assert result['source'] == 'operator_supplied_observation'
+    # Reject missing scopes, repeated scopes, wrong counts or hashes, and extra fields.
+    mutations = (
+        lambda r: r.pop(),
+        lambda r: r.__setitem__(1, dict(r[0])),
+        lambda r: r[0].update(scope='unknown'),
+        lambda r: r[0].update(records=True),
+        lambda r: r[0].update(records=0),
+        lambda r: r[0].update(signature='0'*64),
+        lambda r: r[0].update(extra=True),
+        lambda r: r[0].update(scope=[]),
+    )
+    for mutate in mutations:
+        bad = [dict(item) for item in observations]
+        mutate(bad)
+        try:
+            proof.verify(c, bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Invalid compact proof accepted')
+    query = proof.sql(c)
+    assert query == proof.sql(c)
+    assert "left(current_database(),14)='diavifin_test_'" in query
+    assert 'LEFT JOIN configuration.form_field f USING(form_code,field_name)' in query
+    assert not re.search(r'(?im)^\s*(INSERT|UPDATE|DELETE|TRUNCATE|ALTER|DROP|CREATE|GRANT|REVOKE|COMMIT|DO|CALL)\b', query)
+    assert query.count(';') == 1
+    assert all("('" + f['sql_form'] + "','" + x['sql_field'] + "')" in query
+               for f in c['forms'] for x in f['fields'] if x['seed_missing'])
+    print('PASS compact catalogue proof: 24 scopes; 8 invalid observations rejected; no runtime certification')
 
 
 def main():
@@ -52,5 +97,6 @@ def main():
         sql=a['00_DIAGNOSTIC_FORMULAIRES.sql'].decode();assert 'READ ONLY;' in sql and sql.rstrip().endswith('ROLLBACK;')
         assert not re.search(r'(?im)^\s*(INSERT|UPDATE|DELETE|TRUNCATE|ALTER|DROP|CREATE|GRANT|REVOKE|COMMIT|DO|CALL)\b',sql)
         assert all(f['sql_form'] in sql for f in c['forms'])
+    test_compact_proof(c)
     print('PASS 115 forms / 1645 fields, original and repaired metadata simulations, 8 invalid CSV rejected, deterministic read-only SQL; no physical PostgreSQL')
 if __name__=='__main__':main()
