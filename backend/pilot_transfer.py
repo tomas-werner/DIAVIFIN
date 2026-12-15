@@ -132,6 +132,63 @@ def plan(path):
                 'production_authorized':False}
 
 
+def verify_migration_login(conn, metadata):
+    """Hosted preinstalled copy: a dedicated restricted LOGIN, never runtime/owner.
+    PostgreSQL 18 uses MAINTAIN; PostgreSQL 16 needs UPDATE for the same lock.
+    This checks the current database, not permissions in other databases.
+    """
+    version = conn.execute(text("SELECT current_setting('server_version_num')::int")).scalar_one()
+    if not supported_recipe_version(version):
+        raise ValueError('Version PostgreSQL de recette non prise en charge.')
+    safe = conn.execute(text("""
+        SELECT current_user = session_user AND r.rolcanlogin
+            AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication)
+            AND NOT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_roles p
+                WHERE (p.rolsuper OR p.rolbypassrls OR p.rolcreatedb OR p.rolcreaterole
+                       OR p.rolreplication OR left(p.rolname,3)='pg_')
+                  AND pg_has_role(current_user,p.oid,'MEMBER')
+            )
+            AND NOT pg_has_role(current_user,d.datdba,'MEMBER')
+            AND NOT (has_schema_privilege(current_user,'public','CREATE')
+                     OR has_database_privilege(current_user,current_database(),'CREATE')
+                     OR has_database_privilege(current_user,current_database(),'TEMP'))
+            AND NOT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='public' AND c.relkind IN ('r','p')
+                  AND pg_has_role(current_user,c.relowner,'MEMBER')
+            )
+        FROM pg_catalog.pg_roles r, pg_catalog.pg_database d
+        WHERE r.rolname=current_user AND d.datname=current_database()
+    """)).scalar_one()
+    if not safe:
+        raise ValueError('Compte de migration LOGIN non proprietaire et restreint requis.')
+    lock_privilege = 'MAINTAIN' if version >= 170000 else 'UPDATE'
+    allowed = {'SELECT', 'INSERT', lock_privilege}
+    privileges = ('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER')
+    if version >= 170000:
+        privileges += ('MAINTAIN',)
+    acl = text("""
+        SELECT has_table_privilege(current_user,:table_name,:privilege),
+               has_table_privilege(current_user,:table_name,:grant_privilege)
+    """)
+    for table in metadata.sorted_tables:
+        name = 'public.' + table.name
+        for privilege in privileges:
+            actual, grantable = conn.execute(acl, {
+                'table_name':name, 'privilege':privilege,
+                'grant_privilege':privilege+' WITH GRANT OPTION',
+            }).one()
+            if bool(actual) != (privilege in allowed) or grantable:
+                raise ValueError('Habilitations du compte de migration non conformes.')
+        # Refuse column-only UPDATE/REFERENCES that table-level checks may miss.
+        for privilege in ('UPDATE','REFERENCES'):
+            if privilege not in allowed and conn.execute(text(
+                "SELECT has_any_column_privilege(current_user,:table_name,:privilege)"
+            ), {'table_name':name,'privilege':privilege}).scalar_one():
+                raise ValueError('Habilitations de colonne non conformes.')
+
+
 def verify_preinstalled_empty(dst, metadata):
     """Lock and inspect an existing offline recipe; no schema or ACL changes."""
     exact_schema(dst,metadata=metadata)
@@ -201,6 +258,8 @@ def copy_into(src, target, expected_database=None, *, metadata=None, preinstalle
         else:
             raise ValueError('Dialecte non pris en charge.')
         if preinstalled_empty:
+            if target.url.host not in {'localhost','127.0.0.1','::1'}:
+                verify_migration_login(dst,metadata)
             verify_preinstalled_empty(dst,metadata)
         else:
             inspector=inspect(dst)

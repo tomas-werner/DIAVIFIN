@@ -13,7 +13,7 @@ from backend import collaboration as c,mfa
 from backend.archive_key import init_key
 from backend.backup import backup
 from backend.restore_copy import verify
-from backend.pilot_transfer import plan,verified_source,copy_into,recipe_url,transfer
+from backend.pilot_transfer import plan,verified_source,copy_into,recipe_url,transfer,verify_migration_login
 from tests.test_records import row
 from backend.pilot_reconciliation import reconcile
 from backend.pg_recipe_url import supported_recipe_version
@@ -128,8 +128,35 @@ def main():
             with prepared.connect() as con:
                 assert len(inspect(con).get_table_names(schema='public'))==19
                 assert all(con.execute(select(t).limit(1)).first() is None for t in c.meta.sorted_tables)
-            actual=transfer(source,pg,preinstalled_empty=True)
+            # Keep the application role append-only on workflow policies.
+            # Prepare a separate direct LOGIN for migration, with version-specific
+            # lock privilege, in this disposable cluster only.
+            from psycopg import connect,sql
+            u=recipe_url(pg)
+            owner_dsn=u.set(drivername='postgresql').render_as_string(hide_password=False)
+            migration_role='diavifin_rc14_loader'
+            migration_pw=secrets.token_urlsafe(32)
+            with prepared.begin() as con:
+                refuse(lambda:verify_migration_login(con,c.meta))
+                version=con.execute(text("SELECT current_setting('server_version_num')::int")).scalar_one()
+            lock_privilege='MAINTAIN' if version>=170000 else 'UPDATE'
+            with connect(owner_dsn,autocommit=True) as owner:
+                owner.execute((Path(__file__).resolve().parents[1]/'database/RC14_pilot_runtime_grants.sql').read_text(),prepare=False)
+                owner.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(migration_role),sql.Literal(migration_pw)))
+                owner.execute(sql.SQL('GRANT CONNECT ON DATABASE {} TO {}').format(sql.Identifier(u.database),sql.Identifier(migration_role)))
+                owner.execute(sql.SQL('GRANT USAGE ON SCHEMA public TO {}').format(sql.Identifier(migration_role)))
+                owner.execute(sql.SQL('GRANT SELECT, INSERT, {} ON ALL TABLES IN SCHEMA public TO {}').format(sql.SQL(lock_privilege),sql.Identifier(migration_role)))
+            migration_url=u.set(username=migration_role,password=migration_pw)
+            migration_engine=create_engine(migration_url,hide_parameters=True)
+            try:
+                with migration_engine.begin() as con:
+                    verify_migration_login(con,c.meta)
+                    assert con.execute(text("SELECT current_user=session_user")).scalar_one()
+                actual=transfer(source,migration_url.render_as_string(hide_password=False),preinstalled_empty=True)
+            finally:
+                migration_engine.dispose()
             assert actual['tables']==report['tables'] and actual['target_dialect']=='postgresql' and actual['preinstalled_empty_target']
+            print('PASS: dedicated restricted migration LOGIN, version-specific exclusive lock and exact readback',flush=True)
             with prepared.connect() as con:
                 assert before==con.execute(text("SELECT oid FROM pg_class WHERE oid='public.pilot_users'::regclass")).scalar_one()
             refuse(lambda:transfer(source,pg,preinstalled_empty=True))
@@ -144,10 +171,11 @@ def main():
         # script, then create a distinct non-privileged LOGIN with random secret.
         role='diavifin_rc14_app';pw=secrets.token_urlsafe(32)
         with connect(owner_dsn,autocommit=True) as owner:
-            owner.execute((Path(__file__).resolve().parents[1]/'database/RC14_pilot_runtime_grants.sql').read_text(),prepare=False)
             owner.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(role),sql.Literal(pw)))
             owner.execute(sql.SQL('GRANT diavifin_pilot_runtime TO {}').format(sql.Identifier(role)))
         target=create_engine(u.set(username=role,password=pw),hide_parameters=True,pool_pre_ping=True)
+        with target.begin() as conn:
+            refuse(lambda:verify_migration_login(conn,c.meta))
         with target.begin() as conn:
             diag=inspect_runtime(conn,u.database);assert diag['recipe_runtime_ready'],diag
             version=conn.execute(text("SELECT current_setting('server_version_num')::int")).scalar_one()

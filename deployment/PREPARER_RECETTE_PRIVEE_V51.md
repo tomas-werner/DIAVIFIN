@@ -53,6 +53,28 @@ Configurer `DIAVIFIN_MIGRATION_TARGET_URL` et `DIAVIFIN_ARCHIVE_KEY_FILE` dans
 l'environnement prive, avec la cle originale du dossier genere. Ne jamais
 utiliser la base normalisee ou un identifiant administrateur.
 
+### Compte de transfert distinct
+
+Le transfert distant preinstalle exige un LOGIN de migration non proprietaire,
+avec les seuls droits de table SELECT, INSERT et MAINTAIN sur PostgreSQL 18.
+PostgreSQL 16 exige UPDATE au lieu de MAINTAIN pour le verrou exclusif : ce
+privilege est temporaire, reserve au chargeur de recette, jamais au compte
+applicatif sur la table des politiques. Pas de DELETE, TRUNCATE, TRIGGER,
+REFERENCES, delegation de droits, CREATE ou TEMP. Aucun role privilegie herite.
+
+Pour le projet Neon de recette, le groupe NOLOGIN
+`diavifin_v51_pilot_migration` doit etre distinct de `rc072_pilot_runtime`.
+Un exploitant habilite cree un LOGIN temporaire non proprietaire sur la branche
+de recette, lui attribue ce groupe avec heritage (sans SET ROLE) et definit son
+mot de passe par un canal prive, hors Git/CI/chat. Le groupe doit etre limite
+aux 19 tables de la base de recette vide. Verifier aussi les autres bases
+accessibles et l'absence de droits provenant de PUBLIC. Ne jamais utiliser un
+compte proprietaire pour executer le transfert. Le test `current_user =
+session_user` reste obligatoire. La cle originale du coffre reste sur l'hote.
+Une fois le rapprochement termine, desactiver le LOGIN et retirer les droits
+et appartenances temporaires avec l'exploitant avant le lancement applicatif.
+Le compte de service permanent conserve exactement ses propres droits.
+
 ```sh
 export DIAVIFIN_RECIPE_NO_DOTENV=1 DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST=1
 python -m backend.pilot_transfer --source /srv/diavifin-private/synthetic-v51/data/recipe.sqlite3
