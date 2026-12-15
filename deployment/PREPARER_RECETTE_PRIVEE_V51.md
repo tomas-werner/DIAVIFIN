@@ -78,11 +78,24 @@ Le compte de service permanent conserve exactement ses propres droits.
 ```sh
 export DIAVIFIN_RECIPE_NO_DOTENV=1 DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST=1
 python -m backend.pilot_transfer --source /srv/diavifin-private/synthetic-v51/data/recipe.sqlite3
+python -m backend.pilot_transfer --check-target
 # Seulement apres controle de la cible vide et accord de recette :
 python -m backend.pilot_transfer --source /srv/diavifin-private/synthetic-v51/data/recipe.sqlite3 --apply-synthetic --preinstalled-empty
 ```
 
-Verifier le rapprochement exact des 19 tables et zero session transferee.
+Le diagnostic --check-target doit retourner empty_target_preflight_passed.
+Il utilise une transaction READ ONLY et ne reserve pas la base : aucune
+ecriture, aucun verrou exclusif, aucune validation de la source. Il refuse
+un proprietaire, un compte applicatif, une base non vide ou un schema different.
+Pour une cible distante, l'URL doit inclure sslmode=verify-full et
+channel_binding=require, sans pooler. Le transfert repete ensuite les
+controles sous verrous exclusifs. Conserver les rapports sans URL ni secrets.
+Verifier le rapprochement exact des 19 tables et zero session transferee
+avant l'ouverture, avec le controle independant suivant :
+
+```sh
+python -m backend.pilot_reconciliation --source /srv/diavifin-private/synthetic-v51/data/recipe.sqlite3
+```
 Configurer les cles originales et les certificats dans les chemins prives
 attendus par `deployment/neon-host.env.example`. Executer ensuite les controles
 et le lancement prive de [DEPLOIEMENT_V5.md](DEPLOIEMENT_V5.md), sans port public.

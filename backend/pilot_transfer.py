@@ -189,12 +189,13 @@ def verify_migration_login(conn, metadata):
                 raise ValueError('Habilitations de colonne non conformes.')
 
 
-def verify_preinstalled_empty(dst, metadata):
-    """Lock and inspect an existing offline recipe; no schema or ACL changes."""
+def verify_preinstalled_empty(dst, metadata, *, exclusive=True):
+    """Inspect an offline recipe; actual transfer MUST hold exclusive locks."""
     exact_schema(dst,metadata=metadata)
-    names=', '.join('public."'+t.name+'"' for t in metadata.sorted_tables)
-    dst.execute(text('LOCK TABLE '+names+' IN ACCESS EXCLUSIVE MODE'))
-    exact_schema(dst,metadata=metadata)
+    if exclusive:
+        names=', '.join('public."'+t.name+'"' for t in metadata.sorted_tables)
+        dst.execute(text('LOCK TABLE '+names+' IN ACCESS EXCLUSIVE MODE'))
+        exact_schema(dst,metadata=metadata)
     unsafe=dst.execute(text("""
         SELECT EXISTS (
             SELECT 1 FROM pg_catalog.pg_class c
@@ -218,6 +219,53 @@ def verify_preinstalled_empty(dst, metadata):
             raise ValueError('La cible preinstallee doit etre integralement vide.')
 
 
+def verify_direct_recipe_transport(conn, url):
+    """Local disposable CI is allowed; hosted access requires verified TLS."""
+    if url.host not in {'localhost','127.0.0.1','::1'}:
+        if ('-pooler' in url.host.lower() or url.query.get('sslmode')!='verify-full'
+                or url.query.get('channel_binding')!='require'
+                or not conn.connection.driver_connection.pgconn.ssl_in_use):
+            raise ValueError('Connexion directe TLS et channel binding verifies requis.')
+
+
+def check_preinstalled_target(target_url):
+    """Read-only preflight of the exact 19-table target using the loader LOGIN.
+
+    This is a snapshot, not an exclusive reservation or a test of the source.
+    Transfer repeats the checks with exclusive locks in its write transaction.
+    """
+    if os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1':
+        raise ValueError('Accord explicite de recette synthetique requis.')
+    u=recipe_url(target_url)
+    engine=create_engine(u, pool_pre_ping=True, hide_parameters=True, connect_args={'connect_timeout':5})
+    try:
+        with engine.begin() as conn:
+            conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+            conn.execute(text('SET LOCAL search_path TO public, pg_catalog'))
+            conn.execute(text('SET LOCAL row_security = off'))
+            conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+            conn.execute(text("SET LOCAL statement_timeout = '120s'"))
+            verify_direct_recipe_transport(conn,u)
+            info=conn.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding'), current_user=session_user, current_setting('transaction_read_only'), current_schema()")).one()
+            if (info[0]!=u.database or not supported_recipe_version(info[1])
+                    or tuple(info[2:])!=('UTF8',True,'on','public')):
+                raise ValueError('Identite de recette incompatible.')
+            if any(not s.startswith('pg_') for s in set(inspect(conn).get_schema_names())-{'public','information_schema'}):
+                raise ValueError('Cible pilote distincte requise.')
+            if len(meta.tables)!=EXPECTED:
+                raise ValueError('Version du modele pilote inattendue.')
+            verify_migration_login(conn,meta)
+            verify_preinstalled_empty(conn,meta,exclusive=False)
+            return {'status':'empty_target_preflight_passed','tables_checked':EXPECTED,
+                    'server_version_num':info[1], 'read_only':True,
+                    'restricted_migration_login':True,'empty_target':True,
+                    'remote_tls_verified':u.host not in {'localhost','127.0.0.1','::1'},
+                    'exclusive_locks_tested':False,'transfer_executed':False,
+                    'production_authorized':False}
+    finally:
+        engine.dispose()
+
+
 def copy_into(src, target, expected_database=None, *, metadata=None, preinstalled_empty=False):
     """Internal testable core. Target must be a new, exclusively reserved DB.
     SQLite target is only a local algorithm test; CLI refuses SQLite targets.
@@ -231,10 +279,7 @@ def copy_into(src, target, expected_database=None, *, metadata=None, preinstalle
             if preinstalled_empty:
                 dst.execute(text('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'))
                 dst.execute(text('SET LOCAL row_security = off'))
-                if target.url.host not in {'localhost','127.0.0.1','::1'}:
-                    if ('-pooler' in target.url.host.lower() or target.url.query.get('sslmode')!='verify-full'
-                            or not dst.connection.driver_connection.pgconn.ssl_in_use):
-                        raise ValueError('Connexion directe TLS verifiee requise.')
+                verify_direct_recipe_transport(dst,target.url)
             if not expected_database or not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}',expected_database):
                 raise ValueError('Cible PostgreSQL de recette requise.')
             info = dst.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding'), current_user = session_user")).one()
@@ -304,14 +349,25 @@ def transfer(path, target_url, *, preinstalled_empty=False):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description='RC14 : transfert verifie du pilote, source synthetique et cible jetable uniquement')
-    p.add_argument('--source',required=True,type=Path)
-    p.add_argument('--apply-synthetic',action='store_true',help='Copier dans une base de recette vide (aucune activation)')
+    p.add_argument('--source',type=Path)
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument('--apply-synthetic',action='store_true',help='Copier dans une base de recette vide (aucune activation)')
+    mode.add_argument('--check-target',action='store_true',help='Controler la cible preinstallee vide en lecture seule, sans transfert')
     p.add_argument('--preinstalled-empty',action='store_true',help='Registre de recette deja installe, vide et arrete; aucune DDL')
     a=p.parse_args()
     if a.preinstalled_empty and not a.apply_synthetic:
         p.error('--preinstalled-empty exige --apply-synthetic')
+    if a.check_target and a.source is not None:
+        p.error('--check-target ne prend pas de source')
+    if not a.check_target and a.source is None:
+        p.error('--source est obligatoire pour le plan ou le transfert')
     try:
-        r=transfer(a.source,os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL',''),preinstalled_empty=a.preinstalled_empty) if a.apply_synthetic else plan(a.source)
+        if a.check_target:
+            r=check_preinstalled_target(os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL',''))
+        elif a.apply_synthetic:
+            r=transfer(a.source,os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL',''),preinstalled_empty=a.preinstalled_empty)
+        else:
+            r=plan(a.source)
         print(json.dumps(r,indent=2,ensure_ascii=False))
     except Exception as e:
         # Do not log SQLAlchemy exception strings, DSNs, SQL values or source rows.

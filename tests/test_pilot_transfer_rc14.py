@@ -13,7 +13,7 @@ from backend import collaboration as c,mfa
 from backend.archive_key import init_key
 from backend.backup import backup
 from backend.restore_copy import verify
-from backend.pilot_transfer import plan,verified_source,copy_into,recipe_url,transfer,verify_migration_login
+from backend.pilot_transfer import plan,verified_source,copy_into,recipe_url,transfer,verify_migration_login,check_preinstalled_target
 from tests.test_records import row
 from backend.pilot_reconciliation import reconcile
 from backend.pg_recipe_url import supported_recipe_version
@@ -147,12 +147,21 @@ def main():
                 owner.execute(sql.SQL('GRANT USAGE ON SCHEMA public TO {}').format(sql.Identifier(migration_role)))
                 owner.execute(sql.SQL('GRANT SELECT, INSERT, {} ON ALL TABLES IN SCHEMA public TO {}').format(sql.SQL(lock_privilege),sql.Identifier(migration_role)))
             migration_url=u.set(username=migration_role,password=migration_pw)
+            migration_dsn=migration_url.render_as_string(hide_password=False)
+            refuse(lambda:check_preinstalled_target(pg))
+            preflight=check_preinstalled_target(migration_dsn)
+            assert preflight['status']=='empty_target_preflight_passed' and preflight['tables_checked']==19
+            assert preflight['read_only'] and preflight['empty_target'] and preflight['restricted_migration_login']
+            assert not preflight['exclusive_locks_tested'] and not preflight['transfer_executed']
+            with prepared.connect() as con:
+                assert all(con.execute(select(t).limit(1)).first() is None for t in c.meta.sorted_tables)
             migration_engine=create_engine(migration_url,hide_parameters=True)
             try:
                 with migration_engine.begin() as con:
                     verify_migration_login(con,c.meta)
                     assert con.execute(text("SELECT current_user=session_user")).scalar_one()
-                actual=transfer(source,migration_url.render_as_string(hide_password=False),preinstalled_empty=True)
+                actual=transfer(source,migration_dsn,preinstalled_empty=True)
+                refuse(lambda:check_preinstalled_target(migration_dsn))
             finally:
                 migration_engine.dispose()
             assert actual['tables']==report['tables'] and actual['target_dialect']=='postgresql' and actual['preinstalled_empty_target']
