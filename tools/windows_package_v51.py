@@ -133,7 +133,12 @@ def self_test():
         f = io.BytesIO()
         with zipfile.ZipFile(f, 'w') as z:
             for n, d in files:
-                z.writestr(n, d)
+                # ZipInfo normalizes backslashes on Windows. Preserve the raw
+                # malicious member name so the reader sees identical bytes on
+                # every OS (including its orig_filename before normalization).
+                info = zipfile.ZipInfo(n)
+                info.filename = n
+                z.writestr(info, d)
         return f.getvalue()
 
     class Test(unittest.TestCase):
@@ -182,6 +187,18 @@ def self_test():
                          'a./bad', 'foo//bad', 'server-origin.txt', 'Sub/Server-Origin.TXT', 'DIAVIFIN.exe/x'):
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     verify(self.package(extra=[(name, b'bad')]), sha)
+
+        def test_raw_backslash_under_windows_normalization(self):
+            from unittest.mock import patch
+            raw_name = 'foo\\bad'
+            with patch.object(zipfile.os, 'sep', '\\'), patch.object(zipfile.os, 'altsep', '/'):
+                payload = zipped([(raw_name, b'fixture')])
+                with zipfile.ZipFile(io.BytesIO(payload)) as inner:
+                    member = inner.infolist()[0]
+                    self.assertEqual(member.orig_filename, raw_name)
+                    self.assertEqual(member.filename, 'foo/bad')
+                    with self.assertRaises(ValueError):
+                        inventory(inner)
 
         def test_pe(self):
             for args in ({'exe': pe(machine=0x14c)}, {'exe': pe(certificate=1)},
