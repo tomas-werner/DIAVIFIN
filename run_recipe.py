@@ -145,7 +145,7 @@ PY.append("test_operations_boundaries_v51.py")
 PY.append("test_identity_boundaries_v51.py")
 PY.append("test_governance_boundaries_v51.py")
 PY.append("test_frontend_feature_sources_v51.py")
-PY.extend(["test_frontend_consumer_inventory_v51.py","test_sql_kit_inventory_v51.py","test_sql_cumulative_v51.py"])
+PY.extend(["test_frontend_consumer_inventory_v51.py","test_sql_kit_inventory_v51.py","test_sql_cumulative_v51.py","test_v51_cloud4_history.py"])
 UI.append("smoke_frontend_feature_sources_v51.py")
 UI.extend(V5_UI+V5_BROWSER_TESTS)
 

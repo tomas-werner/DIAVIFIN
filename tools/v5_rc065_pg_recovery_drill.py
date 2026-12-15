@@ -49,7 +49,10 @@ def main():
     args_parser.add_argument('--client-bin', type=Path, required=True,
                              help='PostgreSQL 18 client bin directory')
     args_parser.add_argument('--cumulative-sha', help='Exact checkout SHA for the 162-table cumulative recipe')
+    args_parser.add_argument('--populated-history', action='store_true', help='Replay the isolated Cloud4 transaction fixtures before backup')
     args = args_parser.parse_args()
+    if args.populated_history and not args.cumulative_sha:
+        args_parser.error('Populated history requires an exact cumulative SHA.')
     if not __debug__ or os.name != 'posix' or os.geteuid() == 0:
         args_parser.error('Run on POSIX as a non-root user without Python optimization.')
     os.umask(0o077)
@@ -68,6 +71,10 @@ def main():
         SRC = DATABASE
     else:
         SRC='diavifin_test_normalized_recovery'
+    history = None
+    if args.populated_history:
+        from tools import v51_cloud4_history as historical
+        history = historical.prepare(ROOT, args.cumulative_sha, cumulative[2]['sql_sha256'])
     DST='diavifin_test_restore_recovery'
     MIGRATIONS=('DIAVIFIN_database.sql','migrations/0002_collaboration_DRAFT.sql','migrations/009_reporting_dashboard.sql','migrations/010_group_review.sql','migrations/016_normalized_integrity_RC12.sql','migrations/017_accounting_relations_RC24.sql','migrations/018_sage_security_RC25.sql','migrations/019_ledger_bridge_RC26.sql','migrations/020_integrity_RC261.sql','migrations/021_business_relations_RC262.sql','migrations/022_legacy_normalization_RC311.sql','migrations/023_journal_analytic_RC321D.sql','migrations/024_budget_grain_RC321E.sql')
     for k in tuple(os.environ):
@@ -206,25 +213,33 @@ def main():
         init_key(); provision()
         archive=temp/'backup'/'synthetic.pgdfb'
         with cluster(temp/'source',SRC) as (port,pw,url):
+            if history:
+                history_steps = historical.populate(history, port, pw, temp/'fixture', CLIENT)
             with connect(port,pw,SRC) as c:
                 if cumulative:
                     payload,catalogue,plan=cumulative
-                    c.execute('SET diavifin.v51_isolated_recipe = 1')
-                    c.execute(payload.decode('utf-8'))
+                    if not history:
+                        c.execute('SET diavifin.v51_isolated_recipe = 1')
+                        c.execute(payload.decode('utf-8'))
                     c.execute(catalogue.decode('utf-8'))
-                    role_rows=c.execute("SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname LIKE 'diavifin_%' AND rolname<>current_user ORDER BY rolname").fetchall()
+                    if history:
+                        role_rows=c.execute("SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=ANY(%s) ORDER BY rolname",(list(plan['roles']),)).fetchall()
+                    else:
+                        role_rows=c.execute("SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname LIKE 'diavifin_%' AND rolname<>current_user ORDER BY rolname").fetchall()
                     assert tuple(r[0] for r in role_rows)==plan['roles'] and all(not any(r[1:]) for r in role_rows)
                 else:
                     for m in MIGRATIONS: c.execute((ROOT/'database'/m).read_text())
                 expected_scopes=[seed(c,1,Decimal('123.45')),seed(c,2,Decimal('98.76'))]
                 for i,co in enumerate(expected_scopes,1):
                     c.execute('INSERT INTO accounting.sage_reader_scope(role_name,company_id) VALUES (%s,%s)',(f'synthetic_reader_{i}',co))
-                if cumulative:
+                if cumulative and not history:
                     # A non-login synthetic identity only; no real user or business data.
                     uid=scalar(c,"INSERT INTO core.app_user(external_subject,email,display_name) VALUES ('recovery_fixture','recovery@example.invalid','Synthetic recovery') RETURNING id")
                     c.execute("INSERT INTO cloud4.login_scope(login_name,user_id) VALUES ('recovery_fixture',%s)",(uid,))
                 before=snapshot(c)
-                if cumulative:
+                if history:
+                    historical.snapshot(before['tables'])
+                elif cumulative:
                     assert before['tables']['cloud4.login_scope'][0]==1
                 assert len(before['tables'])>100 and len(before['policy'])>0
             start=time.monotonic()
@@ -259,7 +274,11 @@ def main():
                 left={k:v for k,v in before.items() if k!='view_text'}
                 right={k:v for k,v in after.items() if k!='view_text'}
                 assert left==right,[(key,len(left[key]),len(right[key])) for key in left if left[key]!=right[key]]
-                assert [r[1:] for r in after['totals']]==[(Decimal('123.45'),Decimal('123.45')),(Decimal('98.76'),Decimal('98.76'))]
+                assert [r[1:] for r in after['totals'] if r[0] in expected_scopes]==[(Decimal('123.45'),Decimal('123.45')),(Decimal('98.76'),Decimal('98.76'))]
+                if not history:
+                    assert len(after['totals'])==2
+                else:
+                    history_comparison=historical.compare(before['tables'],after['tables'])
                 grants=[]
                 for n in (1,2):
                     login=f'synthetic_reader_{n}'; lgpw=secrets.token_hex(24)
@@ -309,6 +328,13 @@ def main():
                          'columns_compared':len(after['columns']),
                          'foreign_keys_compared':len(after['foreign_keys']),
                          'catalogue_counts':after['catalogue_counts']})
+    if history:
+        evidence.update({'scope':'populated_cloud4_disposable_recipe',
+                         'ordered_sources_sha256':history['ordered_sources_sha256'],
+                         'ordered_profile_sha256':history['ordered_profile_sha256'],
+                         'historical_fixture_steps_passed':history_steps,
+                         'historical_market_recipe_excluded':True,
+                         'history_comparison':history_comparison})
     print(json.dumps(evidence,default=str,indent=2))
 
 
