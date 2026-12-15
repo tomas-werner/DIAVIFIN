@@ -16,6 +16,10 @@ qui imposent un port public nécessiteront une adaptation de réseau validée.
 Le serveur final, domaine, certificats, règles de pare-feu, capacité et coûts
 restent à déterminer par l'exploitant. Ne pas ouvrir de port public.
 
+## 1 bis. Précontrôle de l'hôte V5.1
+
+Voir [PRECONTROLE_HOTE_PRIVE_V51.md](PRECONTROLE_HOTE_PRIVE_V51.md). Le précontrôle opérateur et la vérification administrative des métadonnées sont séparés ; ils ne lisent pas les secrets et ne démarrent aucun service.
+
 ## 2. Préparer les paramètres privés
 
 - Figer le SHA Git et contrôler sa réception consolidée ; conserver un package

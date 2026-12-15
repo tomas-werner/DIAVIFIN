@@ -26,6 +26,7 @@ jobs:
           mkdir -p /tmp/diavifin-reception
           python tests/test_frontend_consumer_inventory_v51.py
           python tests/test_v51_private_recipe_runner.py
+          python tests/test_v51_host_preflight.py
           python tools/frontend_consumer_inventory.py --sha "$GITHUB_SHA" > /tmp/diavifin-reception/frontend-consumers.json
           python tests/test_sql_kit_inventory_v51.py
           python tools/sql_kit_inventory_v51.py --sha "$GITHUB_SHA" > /tmp/diavifin-reception/sql-kit-inventory.json
