@@ -101,3 +101,42 @@ attendus par `deployment/neon-host.env.example`. Executer ensuite les controles
 et le lancement prive de [DEPLOIEMENT_V5.md](DEPLOIEMENT_V5.md), sans port public.
 Le transfert effectif, le TLS depuis l'hote, la recette metier, les restaurations
 reelles et la decision de production restent des portes independantes.
+
+## Lanceur de reprise integre (V5.1)
+
+Le lanceur `tools.v51_private_recipe_runner` encapsule les quatre etapes
+existantes. Il ne provisionne aucun serveur, ne cree aucun compte SQL,
+n'active aucun role, ne modifie aucun ACL et ne lance pas l'application.
+Utiliser un checkout Git propre (aucun fichier non suivi hors fichiers
+ignores), un compte non-root et un venv Python 3.11+ sur volume chiffre.
+
+L'exploitant renseigne **independamment** le SHA complet valide par CI, le
+hostname direct de la branche Neon de recette, la base `diavifin_test_*`
+et le LOGIN temporaire. Ces identifiants de cible ne sont pas figes dans Git.
+Le mot de passe reste dans `DIAVIFIN_MIGRATION_TARGET_URL` injecte par le
+gestionnaire de secrets de l'hote, jamais sur la ligne de commande. Les
+variables ci-dessous ne contiennent pas le mot de passe.
+
+```bash
+# Variables CANDIDATE_SHA, RECIPE_HOST, RECIPE_DB et LOADER_ROLE :
+# renseigner depuis le candidat approuve et la console Neon de recette.
+# Le parent de RECIPE_DIR doit exister, appartenir a l'operateur et etre 0700.
+RECIPE_DIR=/srv/diavifin-private/synthetic-v51
+args=(--candidate-sha "$CANDIDATE_SHA" --destination "$RECIPE_DIR" --confirm-encrypted-volume)
+target=(--expected-host "$RECIPE_HOST" --expected-database "$RECIPE_DB" --expected-role "$LOADER_ROLE")
+
+python -m tools.v51_private_recipe_runner prepare "${args[@]}"
+# Apres validation de l'isolation du LOGIN et injection privee du DSN :
+python -m tools.v51_private_recipe_runner check-target "${args[@]}" "${target[@]}"
+# Uniquement apres succes des recettes du SHA, accord operateur et cible arretee :
+python -m tools.v51_private_recipe_runner transfer "${args[@]}" "${target[@]}" --approve-transfer
+# Rapprochement independant, sans nouveau transfert :
+python -m tools.v51_private_recipe_runner reconcile "${args[@]}" "${target[@]}"
+```
+
+La confirmation du chiffrement et l'accord de transfert sont des attestations
+de l'exploitant, pas des controles automatiques de l'hote ou des ACL d'autres
+bases. La commande transfer effectue aussi le rapprochement. En cas d'echec
+apres le commit, inspecter et rapprocher la cible sans reessayer le transfert.
+Les sorties JSON agregees n'incluent ni DSN ni cle. Conserver les preuves dans
+le volume prive. Aucun GO production n'est emis par ce lanceur.
