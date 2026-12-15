@@ -337,6 +337,7 @@ REQUIRED.update(DESKTOP_SOURCE_ASSETS | {'.github/workflows/windows-desktop.yml'
 
 REQUIRED.update({'tests/smoke_hosted_https_v51.py','deployment/ESSAI_WEB_PRIVE_V51.md'})
 REQUIRED.update({'tools/windows_package_v51.py','docs/architecture/WINDOWS_SIGNED_CHANNEL_V51.md'})
+REQUIRED.update({'tools/v51_cumulative_recovery.py','tools/v5_rc065_pg_recovery_drill.py'})
 
 def safe_files(public_recipe=False):
     files=[]

@@ -62,6 +62,21 @@ jobs:
           path: /tmp/pg18-recovery.json
           if-no-files-found: warn
           retention-days: 14
+      - name: Verify cumulative 162-table recovery on a separate disposable instance
+        if: matrix.shard == 0
+        run: |
+          set -euo pipefail
+          python tools/v5_rc065_pg_recovery_drill.py --execute --cumulative-sha "$GITHUB_SHA" \
+            --server-bin /usr/lib/postgresql/18/bin \
+            --server-share /usr/share/postgresql/18 \
+            --client-bin /usr/lib/postgresql/18/bin | tee /tmp/pg18-cumulative-recovery.json
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.shard == 0
+        with:
+          name: pg18-cumulative-recovery-evidence
+          path: /tmp/pg18-cumulative-recovery.json
+          if-no-files-found: warn
+          retention-days: 14
       - run: python tests/test_postgres_orchestrator_rc301.py
       - run: python tests/test_cloud8_recipe.py
       - run: python tools/cloud8_recipe.py run --execute --runner native18 --shard ${{ matrix.shard }} --commit "$GITHUB_SHA" --report /tmp/cloud8-shard-${{ matrix.shard }}.json

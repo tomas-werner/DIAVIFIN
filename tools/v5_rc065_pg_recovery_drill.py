@@ -48,6 +48,7 @@ def main():
                              help='Optional library directory for an isolated server installation')
     args_parser.add_argument('--client-bin', type=Path, required=True,
                              help='PostgreSQL 18 client bin directory')
+    args_parser.add_argument('--cumulative-sha', help='Exact checkout SHA for the 162-table cumulative recipe')
     args = args_parser.parse_args()
     if not __debug__ or os.name != 'posix' or os.geteuid() == 0:
         args_parser.error('Run on POSIX as a non-root user without Python optimization.')
@@ -60,7 +61,13 @@ def main():
     for d,names in ((PG_SERVER, ('initdb','pg_ctl','postgres')), (CLIENT, ('psql','pg_dump','pg_restore'))):
         if any(not (d/n).is_file() or not os.access(d/n,os.X_OK) for n in names):
             args_parser.error('Missing or non-executable PostgreSQL binaries.')
-    SRC='diavifin_test_normalized_recovery'
+    cumulative = None
+    if args.cumulative_sha:
+        from tools.v51_cumulative_recovery import DATABASE, build
+        cumulative = build(ROOT, args.cumulative_sha)
+        SRC = DATABASE
+    else:
+        SRC='diavifin_test_normalized_recovery'
     DST='diavifin_test_restore_recovery'
     MIGRATIONS=('DIAVIFIN_database.sql','migrations/0002_collaboration_DRAFT.sql','migrations/009_reporting_dashboard.sql','migrations/010_group_review.sql','migrations/016_normalized_integrity_RC12.sql','migrations/017_accounting_relations_RC24.sql','migrations/018_sage_security_RC25.sql','migrations/019_ledger_bridge_RC26.sql','migrations/020_integrity_RC261.sql','migrations/021_business_relations_RC262.sql','migrations/022_legacy_normalization_RC311.sql','migrations/023_journal_analytic_RC321D.sql','migrations/024_budget_grain_RC321E.sql')
     for k in tuple(os.environ):
@@ -140,7 +147,43 @@ def main():
                 options=c.execute("SELECT reloptions FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE (n.nspname,c.relname)=(%s,%s)",(s,v)).fetchone()[0]
                 views[f'{s}.{v}']=(rows,catalog,sorted(options or []))
             totals=c.execute("""SELECT e.company_id, sum(l.debit),sum(l.credit) FROM accounting.journal_entry e JOIN accounting.journal_line l ON (l.company_id,l.entry_id)=(e.company_id,e.id) WHERE e.posting_state='posted' GROUP BY e.company_id ORDER BY e.company_id""").fetchall()
-            return dict(tables=tables,seq=seq,policy=policy,views=views,totals=totals,view_text=view_text)
+            result = dict(tables=tables,seq=seq,policy=policy,views=views,totals=totals,view_text=view_text)
+            if cumulative:
+                # Compare structural inventories independently of the table contents.
+                result['columns'] = c.execute("""
+                    SELECT n.nspname,t.relname,a.attname,format_type(a.atttypid,a.atttypmod),
+                           a.attnotnull,a.attidentity,a.attgenerated
+                    FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace
+                    JOIN pg_attribute a ON a.attrelid=t.oid
+                    WHERE t.relkind IN ('r','p') AND n.nspname !~ '^pg_'
+                      AND n.nspname NOT IN ('information_schema','public')
+                      AND a.attnum>0 AND NOT a.attisdropped
+                    ORDER BY n.nspname,t.relname,a.attname""").fetchall()
+                result['foreign_keys'] = c.execute("""
+                    SELECT n.nspname,t.relname,x.conname,rn.nspname,rt.relname,
+                           x.conkey,x.confkey,x.confupdtype,x.confdeltype,x.condeferrable,
+                           x.condeferred,x.convalidated
+                    FROM pg_constraint x JOIN pg_class t ON t.oid=x.conrelid
+                    JOIN pg_namespace n ON n.oid=t.relnamespace
+                    JOIN pg_class rt ON rt.oid=x.confrelid
+                    JOIN pg_namespace rn ON rn.oid=rt.relnamespace
+                    WHERE x.contype='f' AND n.nspname !~ '^pg_'
+                      AND n.nspname NOT IN ('information_schema','public')
+                    ORDER BY n.nspname,t.relname,x.conname""").fetchall()
+                result['rls_flags'] = c.execute("""
+                    SELECT n.nspname,t.relname,t.relrowsecurity,t.relforcerowsecurity
+                    FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace
+                    WHERE t.relkind IN ('r','p') AND n.nspname !~ '^pg_'
+                      AND n.nspname NOT IN ('information_schema','public')
+                    ORDER BY n.nspname,t.relname""").fetchall()
+                result['catalogue_counts'] = c.execute("""
+                    SELECT (SELECT count(*) FROM configuration.form_definition),
+                           (SELECT count(*) FROM configuration.form_field),
+                           (SELECT count(*) FROM configuration.form_definition WHERE enabled)""").fetchone()
+                assert set(tables)==set(cumulative[2]['tables'])
+                assert len(result['columns'])==2507 and len(result['foreign_keys'])==778
+                assert len(views)==28 and result['catalogue_counts']==(115,1645,107)
+            return result
 
     def login_role(c,name,pw):
         c.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(name),sql.Literal(pw)))
@@ -164,11 +207,25 @@ def main():
         archive=temp/'backup'/'synthetic.pgdfb'
         with cluster(temp/'source',SRC) as (port,pw,url):
             with connect(port,pw,SRC) as c:
-                for m in MIGRATIONS: c.execute((ROOT/'database'/m).read_text())
+                if cumulative:
+                    payload,catalogue,plan=cumulative
+                    c.execute('SET diavifin.v51_isolated_recipe = 1')
+                    c.execute(payload.decode('utf-8'))
+                    c.execute(catalogue.decode('utf-8'))
+                    role_rows=c.execute("SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname LIKE 'diavifin_%' AND rolname<>current_user ORDER BY rolname").fetchall()
+                    assert tuple(r[0] for r in role_rows)==plan['roles'] and all(not any(r[1:]) for r in role_rows)
+                else:
+                    for m in MIGRATIONS: c.execute((ROOT/'database'/m).read_text())
                 expected_scopes=[seed(c,1,Decimal('123.45')),seed(c,2,Decimal('98.76'))]
                 for i,co in enumerate(expected_scopes,1):
                     c.execute('INSERT INTO accounting.sage_reader_scope(role_name,company_id) VALUES (%s,%s)',(f'synthetic_reader_{i}',co))
+                if cumulative:
+                    # A non-login synthetic identity only; no real user or business data.
+                    uid=scalar(c,"INSERT INTO core.app_user(external_subject,email,display_name) VALUES ('recovery_fixture','recovery@example.invalid','Synthetic recovery') RETURNING id")
+                    c.execute("INSERT INTO cloud4.login_scope(login_name,user_id) VALUES ('recovery_fixture',%s)",(uid,))
                 before=snapshot(c)
+                if cumulative:
+                    assert before['tables']['cloud4.login_scope'][0]==1
                 assert len(before['tables'])>100 and len(before['policy'])>0
             start=time.monotonic()
             created=native.create(archive,temp/'scratch',url)
@@ -183,7 +240,8 @@ def main():
             else: raise AssertionError('Missing roles should fail the restore')
             with connect(port,pw,DST) as c:
                 require_empty(c)
-                for role in ('diavifin_sage_reader','diavifin_ledger_projection_reader'):
+                roles = cumulative[2]['roles'] if cumulative else ('diavifin_sage_reader','diavifin_ledger_projection_reader')
+                for role in roles:
                     c.execute(sql.SQL('CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(role)))
             copy=temp/'backup'/'altered.pgdfb'
             data=bytearray(archive.read_bytes()); data[-17] ^= 1; copy.write_bytes(data)
@@ -209,6 +267,11 @@ def main():
                 with connect(port,grants[0][1],DST,user=grants[0][0]) as viewer:
                     denied(viewer,'SELECT count(*) FROM accounting.account')
                 c.execute('REVOKE ALL ON SCHEMA accounting FROM PUBLIC')
+                if cumulative:
+                    # pg_restore --no-acl is not an ACL restoration. Remove implicit
+                    # PUBLIC routine execution before exposing even the recipe reader.
+                    for namespace in ('accounting','cloud4'):
+                        c.execute(sql.SQL('REVOKE EXECUTE ON ALL ROUTINES IN SCHEMA {} FROM PUBLIC').format(sql.Identifier(namespace)))
                 c.execute('GRANT USAGE ON SCHEMA accounting TO diavifin_sage_reader')
                 c.execute('GRANT SELECT ON accounting.account,accounting.sage_reader_scope TO diavifin_sage_reader')
                 for n,(login,lgpw) in enumerate(grants,1):
@@ -219,6 +282,9 @@ def main():
                         assert viewer.execute('SELECT company_id FROM accounting.sage_reader_scope').fetchall()==[(expected_scopes[n-1],)]
                         denied(viewer,"UPDATE accounting.account SET name='wrong'")
                         denied(viewer,'SELECT count(*) FROM accounting.journal_line')
+                        if cumulative:
+                            denied(viewer,'SELECT count(*) FROM cloud4.login_scope')
+                            assert not viewer.execute("SELECT has_schema_privilege(session_user,'cloud4','USAGE')").fetchone()[0]
             try: native.restore(archive,temp/'scratch',url)
             except ValueError as e: assert 'not empty' in str(e)
             else: raise AssertionError('Restore overwrote non-empty DB')
@@ -230,6 +296,19 @@ def main():
                   'missing_roles_atomic_rollback':True,'modified_archive_rejected':True,'nonempty_target_rejected':True,
                   'minimal_grants_restored_manually_for_test':True,'non_owner_company_isolation_passed':True,'reader_write_and_official_ledger_denied':True,
                   'scratch_plaintext_removed':True,'stopped_both_instances':True,'production_authorized':False}
+    if cumulative:
+        evidence.update({'commit':cumulative[2]['commit'],
+                         'scope':'cumulative 162-table synthetic disposable PostgreSQL only',
+                         'sql_sha256':cumulative[2]['sql_sha256'],
+                         'catalogue_sha256':cumulative[2]['catalogue_sha256'],
+                         'technical_nologin_roles_recreated':len(cumulative[2]['roles']),
+                         'preflight_checks':cumulative[2]['preflight_checks'],
+                         'full_acl_replay_verified':False,
+                         'cloud4_tables_compared':15,
+                         'cloud4_nonempty_tables':sum(v[0]>0 for k,v in after['tables'].items() if k.startswith('cloud4.')),
+                         'columns_compared':len(after['columns']),
+                         'foreign_keys_compared':len(after['foreign_keys']),
+                         'catalogue_counts':after['catalogue_counts']})
     print(json.dumps(evidence,default=str,indent=2))
 
 
