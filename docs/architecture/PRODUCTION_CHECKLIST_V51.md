@@ -59,3 +59,13 @@ Ce document est un plan de clôture proposé, pas un PV de recette, une autorisa
 - Le connecteur GitHub a expiré; le patch local reste à appliquer sur la branche et à valider en CI. Ne pas fusionner main ni ouvrir la production sur cette seule preuve.
 
 Sources internes : `docs/V5.0_CHECKLIST.md`, `docs/V5.0_PRODUCTION_HANDOFF.md`, `docs/RECETTE_BUDGET_MPI_V5.md`, `docs/reception_2026-12-13/BILAN_V5.md`. Le document historique de réception date du 13 décembre 2026.
+
+## Phase supplementaire - Distribution hybride Windows et serveur (15 decembre 2026)
+
+- [x] Architecture a moteur serveur unique, client Windows HTTPS et sources de l'installateur integres dans le candidat.
+- [ ] W01 : CI Windows sur le SHA exact, artefacts et empreintes verifies.
+- [ ] W02-W03 : recette Windows reelle sur serveur prive autorise, equivalence navigateur, MFA, droits, exports, TLS et securite.
+- [ ] W04-W05 : signature Authenticode, distribution privee, mises a jour signees et rollback, installation et support IT.
+- [ ] W06 : recette serveur/metier et GO formel, aucun contournement des gardes de production.
+
+Voir [ADR-002](ADR-002-WINDOWS-SERVER.md). Aucun certificat, secret, domaine reel ni donnees MPI dans les artefacts de recette. Les nouvelles portes completent et ne remplacent pas les 47 criteres existants.

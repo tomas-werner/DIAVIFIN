@@ -59,3 +59,10 @@ node_modules/
 /diavifin-neon-private/
 /deployment/neon.env*
 !/deployment/neon-host.env.example
+
+# Windows desktop: generated binaries, configuration and build output.
+/desktop/windows/publish/
+/desktop/windows/artifacts/
+/desktop/windows/**/bin/
+/desktop/windows/**/obj/
+/desktop/windows/**/server-origin.txt

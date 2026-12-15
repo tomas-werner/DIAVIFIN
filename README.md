@@ -8,6 +8,8 @@
 - Le package public de recette se construit avec `python -m tools.prepare_public_recipe`, puis `python tools/package_release.py --public-recipe --output diavifin-public.zip`. Le package complet strict exige le registre historique prive original.
 - [Plan de stabilisation](docs/v5_rc07_1/PLAN_STABILISATION_MAIN.md) · [Recette publique](docs/v5_rc07_1/RECETTE_PUBLIQUE.md) · [Checklist finale V5.0](docs/V5.0_CHECKLIST.md) · [Dossier de mise en service V5](docs/V5.0_PRODUCTION_HANDOFF.md).
 
+- V5.1 hybride : [client Windows et installateur](docs/architecture/ADR-002-WINDOWS-SERVER.md) complementaires du mode serveur, recette CI Windows sans deploiement ni signature. Le meme backend HTTPS et ses autorisations restent obligatoires.
+
 **Aucun passage en production automatique.** Les tests locaux, les recettes PostgreSQL physiques, les controles de securite des dependances et la validation metier restent distincts.
 
 ---

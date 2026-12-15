@@ -332,6 +332,9 @@ REQUIRED.update({'tools/sql_kit_inventory_v51.py','tests/test_sql_kit_inventory_
 
 REQUIRED.update({'database/recipe_v51_cumulative_ci.sh','docs/architecture/LOT_SQL_PHYSICAL_RECIPE_V51.md'})
 
+DESKTOP_SOURCE_ASSETS={'desktop/windows/app/DIAVIFIN.csproj','desktop/windows/app/OriginPolicy.cs','desktop/windows/app/Program.cs','desktop/windows/app/MainForm.cs','desktop/windows/tests/OriginTests.csproj','desktop/windows/tests/Program.cs','desktop/windows/installer.iss','desktop/windows/server-origin.example'}
+REQUIRED.update(DESKTOP_SOURCE_ASSETS | {'.github/workflows/windows-desktop.yml','docs/architecture/ADR-002-WINDOWS-SERVER.md'})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):
@@ -342,6 +345,7 @@ def safe_files(public_recipe=False):
         if any(x=='.env' or x.startswith('.env.') or x.endswith('.env') for x in parts) and r.as_posix() not in {'.env.example','.env.neon.example'}:continue
         if len(parts)==1:
             if p.name in ROOT_NAMES or p.suffix in {'.bat','.sh'}:files.append(r)
+        elif r.as_posix() in DESKTOP_SOURCE_ASSETS:files.append(r)
         elif parts[0] in DIRS:
             if p.suffix in EXTS or r.as_posix() in RC01_ASSETS or r.as_posix() in {'integrations/neutral/sage_return_v4.csv','integrations/neutral/v5_preflight/03_RECETTE_115_FORMULAIRES.csv','integrations/neutral/v5_chart_batch/01_PLAN_FICTIF.csv'} or (parts[0]=='backend' and p.name in {'requirements.txt','requirements-postgres.txt','requirements-cloud.txt','requirements-backup-b2.txt'}) or (parts[0]=='database' and p.name in {'recipe_normalized.sh','recipe_pilot_rc12.sh','recipe_projection_rc13.sh','recipe_pilot_transfer_rc14.sh','recipe_commercial_rc21.sh','recipe_sage_rc25.sh','recipe_ledger_rc26.sh','recipe_v5_actual_allocation.sh','recipe_v51_cumulative_ci.sh'}):files.append(r)
     names={x.as_posix() for x in files};missing=(REQUIRED-({REGISTRY_PATH} if public_recipe else set()))-names

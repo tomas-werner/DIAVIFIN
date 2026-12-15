@@ -1,0 +1,77 @@
+name: DIAVIFIN Windows desktop recipe (unsigned; no deployment)
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run origin policy regression tests
+        run: dotnet run --project desktop/windows/tests/OriginTests.csproj -c Release
+      - name: Compile self-contained x64 client
+        run: |
+          dotnet publish desktop/windows/app/DIAVIFIN.csproj -c Release -r win-x64 --self-contained true -o desktop/windows/publish
+          if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+          if (!(Test-Path desktop/windows/publish/DIAVIFIN.exe)) { throw 'Executable missing' }
+          if (Test-Path desktop/windows/publish/server-origin.txt) { throw 'Active configuration must not be distributed' }
+      - name: Build unsigned Windows installer
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($iscc) { $compiler = $iscc.Source }
+          else { $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+          if (!(Test-Path $compiler)) { throw 'Inno Setup unavailable' }
+          & $compiler desktop/windows/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - name: Smoke test installation, configuration guard and uninstall
+        run: |
+          $setup = (Resolve-Path desktop/windows/artifacts/DIAVIFIN_SETUP.exe).Path
+          $install = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Installer failed' }
+          $dir = Join-Path $env:ProgramFiles 'DIAVIFIN'
+          $exe = Join-Path $dir 'DIAVIFIN.exe'
+          $config = Join-Path $dir 'server-origin.txt'
+          try {
+            if (!(Test-Path $exe) -or (Test-Path $config)) { throw 'Installed file inventory invalid' }
+            $p = Start-Process -FilePath $exe -ArgumentList '--check-config' -Wait -PassThru
+            if ($p.ExitCode -ne 2) { throw 'Missing configuration was not refused' }
+            Set-Content -Path $config -Value 'http://portal.example.invalid'
+            $p = Start-Process -FilePath $exe -ArgumentList '--check-config' -Wait -PassThru
+            if ($p.ExitCode -ne 2) { throw 'HTTP configuration was not refused' }
+            Set-Content -Path $config -Value 'https://portal.example.invalid'
+            $p = Start-Process -FilePath $exe -ArgumentList '--check-config' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw 'Valid HTTPS configuration refused' }
+          } finally {
+            Remove-Item -Path $config -ErrorAction SilentlyContinue
+            $uninstall = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($uninstall.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
+          }
+      - name: Prepare neutral artifacts and SHA-256 manifest
+        run: |
+          Compress-Archive -Path desktop/windows/publish/* -DestinationPath desktop/windows/artifacts/DIAVIFIN_WINDOWS_x64.zip
+          $metadata = @{ commit = $env:GITHUB_SHA; version = '5.1.0'; scope = 'unsigned_recipe_only'; architecture = 'win-x64'; production_authorized = $false; live_server_tested = $false }
+          $metadata | ConvertTo-Json | Set-Content desktop/windows/artifacts/BUILD_INFO.json
+          Get-ChildItem desktop/windows/artifacts -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content desktop/windows/artifacts/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DIAVIFIN-Windows-x64-unsigned-recipe
+          path: desktop/windows/artifacts/
+          if-no-files-found: error
+          retention-days: 14
