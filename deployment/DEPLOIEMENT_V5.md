@@ -109,3 +109,7 @@ restauration réelle, profil de production dédié et réseau, revue sécurité,
 PV et GO explicite. Le profil de recette refuse les bases de production.
 Aucune activation, aucun hébergement acheté ou configuré, aucune publication
 d'une URL réelle ni aucun transfert MPI officiel.
+
+## Premier essai Web sans Neon
+
+Pour une première prise en main sur une VM privée, suivre [ESSAI_WEB_PRIVE_V51.md](ESSAI_WEB_PRIVE_V51.md) : SQLite synthétique, tunnel SSH et HTTPS, sans transfert cloud ni exposition publique. La recette navigateur via le conteneur est distincte de la validation de ton hébergeur.

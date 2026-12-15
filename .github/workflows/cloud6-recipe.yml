@@ -8,7 +8,7 @@ permissions:
 jobs:
   https-docker:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +28,7 @@ jobs:
             fi
           done
           sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
-          sudo apt-get -o Acquire::Retries=3 install -y nginx openssl tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra
+          sudo apt-get -o Acquire::Retries=3 install -y nginx openssl libnss3-tools tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra
       - run: python -m pip install -r backend/requirements-cloud.txt httpx
       - run: python tests/test_cloud6_deployment.py
       - run: python tests/test_private_host_v4rc13.py
@@ -38,8 +38,13 @@ jobs:
           mkdir -m 755 cloud6-recipe-tls
           python - <<'PY'
           from pathlib import Path
+          import json, os
           from tests.test_cloud6_deployment import seed
-          seed(Path('cloud6-recipe-data').resolve())
+          workspaces, secrets = seed(Path('cloud6-recipe-data').resolve())
+          path = Path(os.environ['RUNNER_TEMP']) / 'diavifin-browser-fixture.json'
+          fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+          with os.fdopen(fd, 'w', encoding='utf-8') as out:
+              json.dump({'workspaces': workspaces, 'otp_secret': secrets['editor-a'].hex()}, out)
           PY
           chmod 600 cloud6-recipe-data/*
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout cloud6-recipe-tls/server.key -out cloud6-recipe-tls/server.pem
@@ -54,8 +59,17 @@ jobs:
           curl --fail --cacert cloud6-recipe-tls/ca.pem https://localhost:8443/api/health
           test "$(curl -s -o /dev/null -w '%{http_code}' --cacert cloud6-recipe-tls/ca.pem https://localhost:8443/api/collab/workspaces)" = 401
           docker inspect "$(docker compose -f compose.cloud6.yaml ps -q recipe)" --format '{{json .NetworkSettings.Ports}}' | python -c 'import json,sys; p=json.load(sys.stdin); assert not p.get("8080/tcp"); assert p["8443/tcp"]==[{"HostIp":"127.0.0.1","HostPort":"8443"}]'
+      - name: Install Chromium browser recipe
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Verify the hosted web UI through trusted HTTPS
+        run: |
+          python tests/smoke_hosted_https_v51.py --fixture "$RUNNER_TEMP/diavifin-browser-fixture.json" --ca cloud6-recipe-tls/ca.pem
       - if: always()
-        run: docker compose -f compose.cloud6.yaml down --remove-orphans
+        run: |
+          rm -f -- "$RUNNER_TEMP/diavifin-browser-fixture.json"
+          docker compose -f compose.cloud6.yaml down --remove-orphans
   postgres-readonly:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

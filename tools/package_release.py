@@ -335,6 +335,8 @@ REQUIRED.update({'database/recipe_v51_cumulative_ci.sh','docs/architecture/LOT_S
 DESKTOP_SOURCE_ASSETS={'desktop/windows/app/DIAVIFIN.csproj','desktop/windows/app/OriginPolicy.cs','desktop/windows/app/Program.cs','desktop/windows/app/MainForm.cs','desktop/windows/tests/OriginTests.csproj','desktop/windows/tests/Program.cs','desktop/windows/installer.iss','desktop/windows/server-origin.example'}
 REQUIRED.update(DESKTOP_SOURCE_ASSETS | {'.github/workflows/windows-desktop.yml','docs/architecture/ADR-002-WINDOWS-SERVER.md'})
 
+REQUIRED.update({'tests/smoke_hosted_https_v51.py','deployment/ESSAI_WEB_PRIVE_V51.md'})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):

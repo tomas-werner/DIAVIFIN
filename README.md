@@ -10,6 +10,8 @@
 
 - V5.1 hybride : [client Windows et installateur](docs/architecture/ADR-002-WINDOWS-SERVER.md) complementaires du mode serveur, recette CI Windows sans deploiement ni signature. Le meme backend HTTPS et ses autorisations restent obligatoires.
 
+- [Premier essai Web privé V5.1](deployment/ESSAI_WEB_PRIVE_V51.md) : Docker HTTPS, données fictives générées et accès par tunnel SSH ; pas d'hébergement statique ou de port public.
+
 **Aucun passage en production automatique.** Les tests locaux, les recettes PostgreSQL physiques, les controles de securite des dependances et la validation metier restent distincts.
 
 ---
