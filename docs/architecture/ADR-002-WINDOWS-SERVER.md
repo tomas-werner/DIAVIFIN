@@ -37,6 +37,8 @@ L'installateur se trouve dans desktop/windows/artifacts. Le fichier exe seul ne 
 
 Le frontend et le backend sont actualises centralement; le binaire Windows est mis a jour par distribution IT d'un installateur signe, puis par un canal automatique signe et authentifie a concevoir/recetter. Aucun telechargement automatique ni execution d'un binaire non signe n'est implemente. Un checksum seul ne remplace pas Authenticode.
 
+Voir [politique de distribution Windows signée (W04)](WINDOWS_SIGNED_CHANNEL_V51.md) pour le contrôle hors ligne du package et les exigences du canal futur, non activé.
+
 - W01 : recette CI Windows sur le SHA exact, verification des artefacts et de leurs dependances.
 - W02 : parcours WebView2 sur Windows 11 reel avec serveur prive de recette : login/MFA, droits, changement de societe, navigation, telechargements, impressions, exports, sessions, deconnexion/revocation, panne et reconnexion; comparer au navigateur.
 - W03 : tests adverses TLS, redirections, popups, fichiers locaux, permissions, sessions, proxy/VPN, absence de secrets et audit du client; aucune regression des gardes serveur.

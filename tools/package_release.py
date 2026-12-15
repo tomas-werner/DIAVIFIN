@@ -336,6 +336,7 @@ DESKTOP_SOURCE_ASSETS={'desktop/windows/app/DIAVIFIN.csproj','desktop/windows/ap
 REQUIRED.update(DESKTOP_SOURCE_ASSETS | {'.github/workflows/windows-desktop.yml','docs/architecture/ADR-002-WINDOWS-SERVER.md'})
 
 REQUIRED.update({'tests/smoke_hosted_https_v51.py','deployment/ESSAI_WEB_PRIVE_V51.md'})
+REQUIRED.update({'tools/windows_package_v51.py','docs/architecture/WINDOWS_SIGNED_CHANNEL_V51.md'})
 
 def safe_files(public_recipe=False):
     files=[]

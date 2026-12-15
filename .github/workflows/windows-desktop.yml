@@ -21,6 +21,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test offline Windows package verifier
+        run: python tools/windows_package_v51.py --self-test
       - name: Run origin policy regression tests
         run: dotnet run --project desktop/windows/tests/OriginTests.csproj -c Release
       - name: Compile self-contained x64 client
@@ -37,6 +42,13 @@ jobs:
           if (!(Test-Path $compiler)) { throw 'Inno Setup unavailable' }
           & $compiler desktop/windows/installer.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - name: Confirm unsigned recipe status using Windows Authenticode
+        run: |
+          foreach ($path in @('desktop/windows/publish/DIAVIFIN.exe', 'desktop/windows/artifacts/DIAVIFIN_SETUP.exe')) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            Write-Host "$path Authenticode: $($signature.Status)"
+            if ($signature.Status -ne 'NotSigned' -or $null -ne $signature.SignerCertificate) { throw 'Unexpected signature state for unsigned recipe' }
+          }
       - name: Smoke test installation, configuration guard and uninstall
         run: |
           $setup = (Resolve-Path desktop/windows/artifacts/DIAVIFIN_SETUP.exe).Path
@@ -69,6 +81,13 @@ jobs:
             $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
             "$hash  $($_.Name)"
           } | Set-Content desktop/windows/artifacts/SHA256SUMS.txt -Encoding ascii
+      - name: Verify Windows package before upload (no installation)
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'diavifin-windows-recipe-audit.zip'
+          Compress-Archive -Path desktop/windows/artifacts/* -DestinationPath $zip
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          python tools/windows_package_v51.py $zip --commit $env:GITHUB_SHA --sha256 $digest
+          if ($LASTEXITCODE -ne 0) { throw 'Package audit failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: DIAVIFIN-Windows-x64-unsigned-recipe
