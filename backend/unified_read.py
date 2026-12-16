@@ -55,6 +55,10 @@ def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal
     if ids[plan['legacy']['company_links']['company_source_id']] != company:
         raise ValueError('Societe cible divergente.')
     evidence = proof.verify(conn, plan, c.record_map(state), ids, workspace, revision, company)
+    if (not isinstance(marker.get('exact_readback', {}), dict)
+            or marker.get('account_code_policy') != plan['report'].get('account_code_policy')
+            or marker.get('exact_readback', {}).get('account_code_policy') != evidence.get('account_code_policy')):
+        raise ValueError('Preuve de numérotation du manifeste divergente.')
     evidence['analytic'] = analytic.verify(conn, plan['analytic'], ids, company)
     evidence['budget'] = budget.verify(conn, plan['budget'], ids, company, workspace, revision)
     evidence['migration_readback'] = migration.verify(conn, plan, ids, company)

@@ -342,6 +342,9 @@ REQUIRED.update({'tools/v51_cloud4_history.py','tests/test_v51_cloud4_history.py
 REQUIRED.update({'tools/verify_budget_bi.py','tests/test_verify_budget_bi.py','integrations/powerbi/Normalized_Budget_Comparison.pq'})
 REQUIRED.update({'tests/recipe_storage_v51.py','tests/test_sage_ten_digit_roundtrip_v51.py','docs/architecture/RECETTE_SAGE_10_CHIFFRES_V51.md'})
 
+REQUIRED.update({'backend/code_policy_projection.py','backend/modules/accounting/infrastructure/project_code_policy.sql',
+                 'tests/code_policy_projection_v51.py'})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):

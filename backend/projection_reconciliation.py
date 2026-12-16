@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from .accounting_ledger import AXES
 from .migration_readback import mapped_rows
+from . import code_policy_projection as codes
 
 
 ENTRY_FIELDS = ('source_entry_id','journal_code','fiscal_year_label','accounting_date',
@@ -76,4 +77,8 @@ def verify(conn, plan, records, ids, workspace, revision, company):
     binding=conn.execute(text('SELECT company_id,source_company_id FROM ledger_projection.binding WHERE workspace_id=:w'),params).all()
     if len(binding)!=1 or tuple(binding[0])!=(company,q['company_links']['company_source_id']):
         raise ValueError('RC32.1 : liaison société non réconciliée')
-    return {'source_map_rows':len(expected_map),'entry_rows':len(expected_entries),'line_rows':len(expected_lines),'journal_analytic_links_verified':sum(row[k] is not None for row in expected_lines for k in AXES),'snapshot_verified':True,'seal_verified':True,'binding_verified':True}
+    evidence = {'source_map_rows':len(expected_map),'entry_rows':len(expected_entries),'line_rows':len(expected_lines),'journal_analytic_links_verified':sum(row[k] is not None for row in expected_lines for k in AXES),'snapshot_verified':True,'seal_verified':True,'binding_verified':True}
+    proof = codes.verify(conn, plan.get('code_policy_rows', []), ids, company, workspace, revision)
+    if proof is not None:
+        evidence['account_code_policy'] = proof
+    return evidence

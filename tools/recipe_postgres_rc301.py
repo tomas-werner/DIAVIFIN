@@ -450,7 +450,16 @@ def execute_profiles(report,profiles,timeout,base,port,password,td):
                        "JOIN ledger_projection.seal z USING(workspace_id,company_id,revision) "
                        "JOIN pilot_bridge.projection_manifest m ON (m.workspace_id,m.company_id,m.source_revision,m.source_state_sha256)="
                        "(s.workspace_id,s.company_id,s.revision,s.source_sha256) "
-                       "WHERE s.entry_count=1 AND s.line_count=2 AND s.total_debit=1234.56 AND s.total_credit=1234.56 "
+                       "JOIN pilot_bridge.account_code_policy p ON (p.workspace_id,p.company_id,p.projected_revision)="
+                       "(m.workspace_id,m.company_id,m.source_revision) "
+                       "JOIN pilot_bridge.source_map sm ON sm.workspace_id=p.workspace_id AND sm.source_id=p.source_id "
+                       "AND sm.source_revision=p.projected_revision AND sm.target_id=p.id "
+                       "AND sm.target_table='pilot_bridge.account_code_policy' "
+                       "WHERE p.general_length=10 AND p.party_length=10 AND p.source_revision<s.revision "
+                       "AND EXISTS (SELECT 1 FROM imports.batch b WHERE b.company_id=p.company_id "
+                       "AND b.target_code='integration.sage_package.rc281' "
+                       "AND b.mapping->'auxiliary_mapping'->>'policy_digest'=p.receipt_digest) "
+                       "AND s.entry_count=1 AND s.line_count=2 AND s.total_debit=1234.56 AND s.total_credit=1234.56 "
                        "AND (SELECT count(*) FROM imports.batch WHERE company_id=s.company_id)=2 "
                        "AND NOT EXISTS (SELECT 1 FROM accounting.journal_entry WHERE company_id=s.company_id)")
             elif profile == 'security-admin':

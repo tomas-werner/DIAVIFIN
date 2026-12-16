@@ -16,6 +16,7 @@ from openpyxl import load_workbook
 from backend import collaboration as c, sage_exchange as sx, sage_supervision as ss
 from backend.server import app
 from tests.test_records import H, row
+from tests import code_policy_projection_v51 as policy_tests
 from tests.recipe_storage_v51 import isolated_pilot, checked_target, PROJECTION
 from backend import account_code_policy, unified_projection as unified
 
@@ -52,6 +53,7 @@ def verify_projection(target, snapshot, wid, plan, receipts, check):
                     "AND to_regnamespace('pilot_bridge') IS NULL"
                 ).scalar_one(),
             )
+        policy_tests.extra_fixture(engine, target, snapshot, wid, check)
         outcome = unified.apply_synthetic(state, wid, revision, target)
         check(
             "committed_synthetic_projection",
@@ -65,6 +67,7 @@ def verify_projection(target, snapshot, wid, plan, receipts, check):
                 ),
                 dict(w=wid, r=revision, d=digest),
             ).scalar_one()
+            policy_tests.readback(conn, snapshot, wid, cid, check)
             book = ledger_bridge.read_snapshot(conn, wid, revision, digest, cid, 0, 10, plan=plan["ledger"])
             proof = book["reconciliation"]
             check(
@@ -93,6 +96,7 @@ def verify_projection(target, snapshot, wid, plan, receipts, check):
             check("both_receipts_exact_after_commit", len(rows) == 2 and dict(rows) == receipts)
             replay = ledger_bridge.publish(conn, wid, "co", revision, digest, plan["ledger"])
             check("same_revision_already_published", replay["status"] == "already_published")
+        policy_tests.constraints(engine, snapshot, wid, cid, check)
         with engine.connect() as conn:
             check(
                 "single_snapshot_no_official_posting",
@@ -442,14 +446,16 @@ def main(output=None, postgres=False, projection=False):
         coverage = plan["report"]["coverage"]
         policy = account_code_policy.current(records, "co")["values"]
         check(
-            "policy_remains_pilot_only",
+            "policy_mapped_for_disposable_projection",
             coverage["active"] == 13
-            and coverage["projected"] == 12
-            and coverage["unmapped"] == 1
-            and coverage["by_form"][account_code_policy.FORM]["unmapped"] == 1
+            and coverage["projected"] == 13
+            and coverage["unmapped"] == 0
+            and coverage["by_form"][account_code_policy.FORM]["projected"] == 1
+            and plan["report"]["account_code_policy"]["production_authorized"] is False
             and policy["receipt_digest"] == package["auxiliary_mapping"]["policy_digest"]
             and plan["report"]["cutover"]["production_cutover"] is False,
         )
+        policy_tests.preview(snapshot, wid, check)
         if projection:
             verify_projection(
                 target, snapshot, wid, plan, {pid: packages[pid][1], result["id"]: saved_ack}, check

@@ -77,7 +77,7 @@ def business_rows(plan):
 
 
 def mapped_rows(plan):
-    return business_rows(plan) + plan['analytic']['dimensions'] + plan['budget']['rows']
+    return business_rows(plan) + plan['analytic']['dimensions'] + plan['budget']['rows'] + plan.get('code_policy_rows', [])
 
 
 def verify(conn, plan, ids, company, *, organization=None):
