@@ -48,7 +48,7 @@ def main():
             candidate=copy.deepcopy(orig['state']);candidate['rows']['core.establishment'][1]['values']['name']='Not saved'
             return a.put(url,headers=H,json={'revision':2,'state':candidate})
         def reject_all():
-            for response in (a.get(url),a.get(url+'/records'),v.get(url+'/filtered/records',params={'form_code':'core.establishment'}),save_attempt()):
+            for response in (a.get(url),a.get(url+'/records'),a.get(url+'/records/one/history'),v.get(url+'/filtered/records',params={'form_code':'core.establishment'}),save_attempt()):
                 assert response.status_code==503,(response.status_code,response.text)
                 assert 'CONFIDENTIAL' not in response.text
             with db.connect() as conn:
@@ -67,6 +67,17 @@ def main():
         corrupt(ev,re,{'payload':'{}'})
         corrupt(cp,(cp.c.workspace_id==wid,),{'revision':1})
         corrupt(vs,(vs.c.workspace_id==wid,vs.c.revision==2),{'state':'{}'})
+        # A valid account can still be the wrong author, even for an old event.
+        corrupt(ev,re,{'actor_id':uid})
+        older=(ev.c.workspace_id==wid,ev.c.record_id=='one',ev.c.revision==1)
+        corrupt(ev,older,{'actor_id':uid})
+        cond=(vs.c.workspace_id==wid,vs.c.revision==1)
+        with db.begin() as conn:
+            saved=dict(conn.execute(select(vs).where(*cond)).mappings().one())
+            conn.execute(delete(vs).where(*cond))
+        try:reject_all()
+        finally:
+            with db.begin() as conn:conn.execute(insert(vs).values(**saved))
         # Missing current index row.
         with db.begin() as conn:
             old=dict(conn.execute(select(idx).where(*ri)).mappings().one());conn.execute(delete(idx).where(*ri))
@@ -93,6 +104,15 @@ def main():
         try:assert save_attempt().status_code==503
         finally:c.index_changes=original
         assert a.get(url).json()==orig
+        def faulty_actor(conn,*args,**kwargs):
+            original(conn,*args,**kwargs)
+            conn.execute(update(ev).where(ev.c.workspace_id==wid,ev.c.revision==3).values(actor_id=uid))
+        c.index_changes=faulty_actor
+        try:assert save_attempt().status_code==503
+        finally:c.index_changes=original
+        assert a.get(url).json()==orig
+        history=a.get(url+'/records/one/history').json()
+        assert [(h['revision'],h['actor']) for h in history]==[(2,'Synthetic admin'),(1,'Synthetic admin')]
         with db.connect() as conn:
             assert conn.execute(select(func.count()).select_from(vs).where(vs.c.workspace_id==wid,vs.c.revision==3)).scalar_one()==0
             assert conn.execute(select(func.count()).select_from(ev).where(ev.c.workspace_id==wid,ev.c.revision==3)).scalar_one()==0
@@ -100,6 +120,6 @@ def main():
         save_attempt().raise_for_status();assert a.get(url).json()['revision']==3
         from backend.migrate_records import verify_all
         assert verify_all()['records']==3
-        print('PASS: nine preexisting corruptions rejected, one post-write fault rolled back, filtered draft protection, revision-bound pagination, clean recovery; '+db.dialect.name)
+        print('PASS: twelve preexisting corruptions rejected, two post-write faults rolled back, filtered draft protection, revision-bound pagination, clean recovery; '+db.dialect.name)
         db.dispose();c._engine=None
 if __name__=='__main__':main()

@@ -18,8 +18,8 @@ def _canonical(value):
 def verify_head(conn, space):
     """Check the complete current snapshot, index, latest events and checkpoint.
 
-    Set-oriented reads (not one query per record); events before the latest
-    are not audited here. The trusted workspace serialization lock is required.
+    Check authors across all revisions and payloads at the latest revision.
+    The trusted workspace serialization lock is required.
     Return the verified row revisions; never modify or reconstruct records.
     """
     from . import collaboration as c
@@ -39,6 +39,19 @@ def verify_head(conn, space):
         if not head or head['revision'] != rev or (head['state'] != space['state'] and _canonical(json.loads(head['state'])) != canonical_state):
             _reject()
         ev = c.record_events
+        # History exposes older events too. Match the author at each original
+        # revision, including baseline events, without loading past snapshots.
+        versions = c.versions
+        origin = select(versions.c.revision).where(
+            versions.c.workspace_id == ev.c.workspace_id,
+            versions.c.revision == ev.c.revision,
+            versions.c.actor_id == ev.c.actor_id,
+        ).exists()
+        orphan = select(ev.c.record_id).where(
+            ev.c.workspace_id == wid, ~origin
+        ).limit(1)
+        if conn.execute(orphan).first() is not None:
+            _reject()
         latest = select(ev.c.record_id, func.max(ev.c.revision).label('latest_revision')).where(ev.c.workspace_id == wid).group_by(ev.c.record_id).subquery()
         q = select(ev.c.record_id, ev.c.revision, ev.c.form_code, ev.c.payload).join(latest, and_(ev.c.record_id == latest.c.record_id, ev.c.revision == latest.c.latest_revision)).where(ev.c.workspace_id == wid)
         events = {r['record_id']: r for r in conn.execute(q).mappings()}
