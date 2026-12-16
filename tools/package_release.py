@@ -339,6 +339,7 @@ REQUIRED.update({'tests/smoke_hosted_https_v51.py','deployment/ESSAI_WEB_PRIVE_V
 REQUIRED.update({'tools/windows_package_v51.py','docs/architecture/WINDOWS_SIGNED_CHANNEL_V51.md'})
 REQUIRED.update({'tools/v51_cumulative_recovery.py','tools/v5_rc065_pg_recovery_drill.py'})
 REQUIRED.update({'tools/v51_cloud4_history.py','tests/test_v51_cloud4_history.py'})
+REQUIRED.update({'tools/verify_budget_bi.py','tests/test_verify_budget_bi.py','integrations/powerbi/Normalized_Budget_Comparison.pq'})
 
 def safe_files(public_recipe=False):
     files=[]
