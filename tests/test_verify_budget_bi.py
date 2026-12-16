@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.modules.budgeting.application.recipe_contract import check_comparison, RecipeFailure
 from backend.modules.budgeting.infrastructure.report_export import export_comparison
 from tests.test_budget_dossier_contract import comparison_fixture
-from tools.verify_budget_bi import verify
+from tools.verify_budget_bi import verify, verify_series
 
 
 def digest(b):
@@ -53,6 +53,40 @@ class Test(unittest.TestCase):
         self.assertEqual(r['journal_links'],5)
         self.assertEqual(r['comparable_totals_MAD'], {'budget':'-100.00','actual':'-120.00','delta':'-20.00'})
         self.assertFalse(r['production_authorized'])
+
+    def month(self, period, offset, reuse=None, **changes):
+        _, report = comparison_fixture()
+        report.update(period=period, fingerprint=digest(str(offset).encode()), **changes)
+        for row in report['rows']:
+            if row['budget_line_id'] and reuse != 'budget':
+                row['budget_line_id'] = str(int(row['budget_line_id']) + offset)
+            if reuse != 'journal':
+                row['actual_line_ids'] = [str(int(v) + offset) for v in row['actual_line_ids']]
+        _, raw = export_comparison(report, 'csv')
+        path = self.path.with_name(f'{offset}.zip')
+        path.write_bytes(raw)
+        return path, digest(raw), report['fingerprint']
+
+    def test_year_boundary_and_unmatched(self):
+        result = verify_series([self.month('2027-12-01', 0), self.month('2028-01-01', 100)])
+        self.assertEqual(result['comparable_totals_MAD'],
+                         dict(budget='-200.00', actual='-240.00', delta='-40.00'))
+        self.assertEqual(result['unmatched_totals_MAD'], dict(budget_only='100.00', actual_only='14.00'))
+        self.assertEqual(result['journal_links'], 8)
+        self.assertFalse(result['production_authorized'])
+
+    def test_series_rejections(self):
+        first = self.month('2028-01-01', 0)
+        for changes in [dict(reuse='budget'), dict(reuse='journal'), dict(company_id='2'),
+                        dict(scenario_id='3'), dict(cycle=2), dict(approved_fingerprint='d'*64),
+                        dict(plan_type='forecast')]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                verify_series([first, self.month('2028-02-01', 100, **changes)])
+        for period in ('2028-01-01', '2028-03-01', '2027-12-01'):
+            with self.subTest(period=period), self.assertRaises(ValueError):
+                verify_series([first, self.month(period, 100)])
+        with self.assertRaises(ValueError):
+            verify_series([])
 
     def test_digest(self):
         with self.assertRaises(ValueError): self.run_verify(sha256='d'*64)
