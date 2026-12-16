@@ -16,6 +16,12 @@ CREATE={**BASE,'data':{'code':'PRJ-001','name':'Projet synthétique','establishm
 LIST={**BASE,'after_id':0,'limit':30,'code':None}
 RENAME={**BASE,'id':1,'expected_version':1,'name':'Nom corrigé'}
 
+def bundle(company, project='BUNDLE-P'):
+    return dict(company_id=company, establishment=dict(code='BUNDLE-E', name='Agence Nord'),
+                cost_center=dict(code='BUNDLE-C', name='Centre Nord'),
+                project=dict(code=project, name='Projet Nord'))
+
+
 def offline():
     n=0
     def reject(fn):
@@ -23,6 +29,13 @@ def offline():
         try:fn()
         except (ValueError,TypeError):n+=1;return
         raise AssertionError('Invalid input accepted')
+    draft = bundle(1)
+    assert r.parse('create-project', json.dumps(draft)) == draft
+    for invalid in [dict(draft, company_id=True), dict(draft, actor_id=2),
+                    dict(draft, cost_center=None), dict(draft, establishment={'name':'No code'}),
+                    dict(draft, project=dict(draft['project'], establishment_id=3)),
+                    dict(draft, project=dict(draft['project'], code='not valid'))]:
+        reject(lambda: r.parse('create-project', json.dumps(invalid)))
     for action,obj in [('create',CREATE),('list',LIST),('rename',RENAME)]:
         assert r.parse(action,json.dumps(obj))==obj
     for form in ('core.establishment','core.cost_center'):
@@ -163,6 +176,42 @@ def postgres():
         c.execute("UPDATE core.project SET validation_status='validated' WHERE company_id=%s AND id=%s",(co,p['id']))
     denied(lambda:create(P,{'code':'BAD','name':'Inactive relation','establishment_id':e2['id'],'cost_center_id':None}))
     denied(lambda:rename(P,p['id'],4,'Approved mutation'));assert listing(P,code='PRJ-001')['rows']==[]
+    # A conflict on the last insert must roll back both earlier inserts and their audit.
+    def audit_count():
+        with psycopg.connect(**admin) as c:
+            return one(c,'SELECT count(*) FROM audit.change_log WHERE company_id=%s',(co,))
+    before = audit_count()
+    try:
+        r.execute('create-project',bundle(co,'PRJ-001'),env('alice'))
+    except DBAPIError as exc:
+        assert exc.orig.sqlstate=='23505'
+    else:
+        raise AssertionError('Duplicate project accepted')
+    # Simulate a wrong project link after SQL has performed all three writes.
+    original_check=r.check_row
+    def altered_link(row,form):
+        if form==P:
+            row['cost_center_id']=None
+        return original_check(row,form)
+    with patch.object(r,'check_row',side_effect=altered_link):
+        try:
+            r.execute('create-project',bundle(co),env('alice'))
+        except ValueError as exc:
+            assert str(exc)=='Unexpected created values'
+        else:
+            raise AssertionError('Invalid readback committed')
+    denied(lambda:r.execute('create-project',bundle(co),env('outside')))
+    assert audit_count()==before
+    assert not listing(E,code='BUNDLE-E')['rows'] and not listing(C,code='BUNDLE-C')['rows']
+    saved=r.execute('create-project',bundle(co),env('alice'))
+    assert saved['project']['establishment_id']==saved['establishment']['id']
+    assert saved['project']['cost_center_id']==saved['cost_center']['id']
+    for form,key in [(E,'establishment'),(C,'cost_center'),(P,'project')]:
+        code=saved[key]['code']
+        assert listing(form,code=code)['rows']==[saved[key]]
+        assert not listing(form,'bob',code=code)['rows']
+    assert audit_count()==before+3
+    print('PASS atomic project creation, linked drafts, rollback, audit and isolation.')
     print('PASS physical synthetic reference recipe: creation, links, pagination, actor, company, duplicates, version race, audit, inactive/approved refusal.')
 
 if __name__=='__main__':

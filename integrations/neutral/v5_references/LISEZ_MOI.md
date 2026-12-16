@@ -25,3 +25,26 @@ Remplacer les identifiants fictifs par ceux de la société synthétique du comp
 ## Suite
 
 Valider la recette PostgreSQL physique. Etendre les opérations avec des services spécialisés, les droits et identités réels, la gestion des références approuvées, l'idempotence de bout en bout, le contrat HTTP et l'interface. Relire le diagnostic V5 et la checklist de 47 critères. Ne pas basculer le registre opérationnel avant migration rapprochée et GO signé.
+
+## V5.1 — Créer un projet avec deux nouveaux référentiels
+
+L’action `create-project` crée trois brouillons liés dans une transaction PostgreSQL. Pour utiliser des référentiels déjà enregistrés, conserver l’action `create` avec leurs identifiants.
+
+Exemple de fichier `projet.json` avec une société de recette fictive
+
+```json
+{
+  "company_id": 1,
+  "establishment": {"code": "AG-NORD", "name": "Agence Nord"},
+  "cost_center": {"code": "CC-NORD", "name": "Centre Nord"},
+  "project": {"code": "P-NORD", "name": "Résidence Nord"}
+}
+```
+
+Depuis la racine du projet, avec le lecteur et opérateur Cloud4 autorisé pour cette société de recette
+
+```sh
+python -m backend.normalized_references --recipe-only create-project --input projet.json
+```
+
+Le service utilise les deux identifiants renvoyés par PostgreSQL pour rattacher le projet. Il vérifie les valeurs retournées avant de confirmer la transaction. Un conflit de code ou un rattachement incohérent annule les trois créations et leurs traces de modification. En cas de perte de connexion, vérifier les trois codes par l’action `list` avant de réessayer. Cette commande ne valide aucune pièce comptable.

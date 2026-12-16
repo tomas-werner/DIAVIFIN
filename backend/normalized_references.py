@@ -32,6 +32,16 @@ def parse(action, raw):
     if not isinstance(raw, str) or len(raw.encode('utf-8')) > MAX_BYTES:
         raise ValueError('Invalid input size')
     obj = json.loads(raw, object_pairs_hook=cloud_journal.unique_object, parse_constant=cloud_journal.bad_constant)
+    if action == 'create-project':
+        if (not isinstance(obj, dict) or set(obj) != {'company_id', 'establishment', 'cost_center', 'project'}
+                or not integer(obj['company_id'])):
+            raise ValueError('Invalid project scope')
+        for field in ('establishment', 'cost_center', 'project'):
+            data = obj[field]
+            if (not isinstance(data, dict) or set(data) != {'code', 'name'}
+                    or not code_ok(data['code']) or not name_ok(data['name'])):
+                raise ValueError('Invalid project component')
+        return obj
     extras = {'list': {'after_id', 'limit', 'code'}, 'create': {'data'}, 'rename': {'id', 'expected_version', 'name'}}
     if action not in extras or not isinstance(obj, dict) or set(obj) != {'company_id', 'form_code'} | extras[action]:
         raise ValueError('Invalid contract')
@@ -63,6 +73,26 @@ def check_row(row, form):
     return row
 
 
+def _create(conn, company_id, form, data):
+    params = dict(company_id=company_id, form_code=form, data=json.dumps(data, ensure_ascii=False))
+    result = conn.execute(text('SELECT cloud4.ref_create(:company_id,:form_code,CAST(:data AS jsonb))'),
+                          params).scalar_one()
+    check_row(result, form)
+    if result['row_version'] != 1 or any(result[k] != v for k, v in data.items()):
+        raise ValueError('Unexpected created values')
+    return result
+
+
+def _create_project(conn, args):
+    """Use only IDs returned by the restricted functions in this transaction."""
+    company = args['company_id']
+    site = _create(conn, company, 'core.establishment', args['establishment'])
+    center = _create(conn, company, 'core.cost_center', args['cost_center'])
+    data = dict(args['project'], establishment_id=site['id'], cost_center_id=center['id'])
+    project = _create(conn, company, 'core.project', data)
+    return dict(establishment=site, cost_center=center, project=project)
+
+
 def execute(action, params, env=None):
     args = parse(action,json.dumps(params,ensure_ascii=False))
     target = cloud_journal.target_url(env)
@@ -86,9 +116,9 @@ def execute(action, params, env=None):
                 cursor=result['next_after_id']
                 if cursor is not None and (not ids or len(ids)!=args['limit'] or cursor!=ids[-1]):raise ValueError('Invalid SQL cursor')
             elif action=='create':
-                result=conn.execute(text('SELECT cloud4.ref_create(:company_id,:form_code,CAST(:data AS jsonb))'),{**args,'data':json.dumps(args['data'],ensure_ascii=False)}).scalar_one()
-                check_row(result,args['form_code'])
-                if result['row_version']!=1 or any(result[k]!=v for k,v in args['data'].items()):raise ValueError('Unexpected created values')
+                result = _create(conn, args['company_id'], args['form_code'], args['data'])
+            elif action=='create-project':
+                result = _create_project(conn, args)
             else:
                 result=conn.execute(text('SELECT cloud4.ref_rename(:company_id,:form_code,:id,:expected_version,:name)'),args).scalar_one()
                 check_row(result,args['form_code'])
@@ -101,7 +131,7 @@ def execute(action, params, env=None):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True)
-    p.add_argument('action',choices=['list','create','rename']);p.add_argument('--input',type=Path,required=True);a=p.parse_args()
+    p.add_argument('action',choices=['list','create','rename','create-project']);p.add_argument('--input',type=Path,required=True);a=p.parse_args()
     try:
         load_project_env(ROOT/'.env')
         if not a.input.is_file() or a.input.stat().st_size>MAX_BYTES:raise ValueError('Invalid recipe file')
