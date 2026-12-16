@@ -177,6 +177,11 @@ PROFILES = {
     'group-budget-api': (True, (('python','tests/test_group_budget_v5.py','--postgres'),)),
     'v5-sage-incremental': (True, (('python','tests/test_sage_incremental_commit_v5.py'),)),
     'v5-actual-allocation': (True, (('bash','database/recipe_v5_actual_allocation.sh'),)),
+    'v51-load': (True, (('python','tests/test_load_rc303.py','--postgres'),)),
+    'v51-sage': (True, (('python','tests/test_sage_ten_digit_roundtrip_v51.py','--postgres'),)),
+    'v51-sage-projection': (True, (('bash','database/recipe_normalized.sh'),
+        *NORMALIZED_UPGRADES,
+        ('python','tests/test_sage_ten_digit_roundtrip_v51.py','--projection'))),
 }
 
 
@@ -430,6 +435,24 @@ def execute_profiles(report,profiles,timeout,base,port,password,td):
                 sql = "SELECT count(*) FROM public.pilot_group_budget_snapshots s JOIN public.pilot_admin_events a ON a.action='group_budget_snapshot_created' AND a.target=s.scope_key||':'||s.version_no::text||':'||s.receipt_digest AND a.actor_id=s.actor_id WHERE (SELECT count(*) FROM public.pilot_group_budget_snapshots)=2 AND (SELECT count(*) FROM public.pilot_admin_events WHERE action='group_budget_snapshot_created')=2 AND (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE')=20"
             elif profile in ('v5-sage-incremental','v5-actual-allocation'):
                 sql = 'SELECT count(*) FROM public.pilot_records'
+            elif profile == 'v51-load':
+                sql = ("SELECT count(*) FROM public.pilot_workspaces w "
+                       "JOIN public.pilot_record_checkpoints c ON c.workspace_id=w.id AND c.revision=w.revision "
+                       "WHERE w.revision=18 AND (SELECT count(*) FROM public.pilot_records WHERE workspace_id=w.id)=501 "
+                       "AND (SELECT count(*) FROM public.pilot_record_events WHERE workspace_id=w.id AND action='update')=17")
+            elif profile == 'v51-sage':
+                sql = ("SELECT count(*) FROM public.pilot_workspaces w WHERE "
+                       "(SELECT count(*) FROM public.pilot_records WHERE workspace_id=w.id AND form_code='imports.batch')=2 "
+                       "AND (SELECT count(*) FROM public.pilot_records WHERE workspace_id=w.id AND form_code='accounting.journal_entry' AND status='approved')=1 "
+                       "AND (SELECT count(*) FROM public.pilot_records WHERE workspace_id=w.id AND form_code='accounting.journal_line')=2")
+            elif profile == 'v51-sage-projection':
+                sql = ("SELECT count(*) FROM ledger_projection.snapshot s "
+                       "JOIN ledger_projection.seal z USING(workspace_id,company_id,revision) "
+                       "JOIN pilot_bridge.projection_manifest m ON (m.workspace_id,m.company_id,m.source_revision,m.source_state_sha256)="
+                       "(s.workspace_id,s.company_id,s.revision,s.source_sha256) "
+                       "WHERE s.entry_count=1 AND s.line_count=2 AND s.total_debit=1234.56 AND s.total_credit=1234.56 "
+                       "AND (SELECT count(*) FROM imports.batch WHERE company_id=s.company_id)=2 "
+                       "AND NOT EXISTS (SELECT 1 FROM accounting.journal_entry WHERE company_id=s.company_id)")
             elif profile == 'security-admin':
                 sql = 'SELECT count(*) FROM public.pilot_admin_events'
             else:

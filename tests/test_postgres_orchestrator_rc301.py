@@ -88,6 +88,29 @@ with tempfile.TemporaryDirectory() as td:
     assert alloc['DIAVIFIN_ALLOCATION_NORMALIZED_TEST_URL'].endswith('@127.0.0.1:55439/diavifin_test_allocation_normalized')
     assert 'DIAVIFIN_ALLOCATION_PROJECTION_TEST_URL' not in env2
     assert ('bash','database/recipe_v5_actual_allocation.sh') in r.PROFILES['v5-actual-allocation'][1]
+    from tests.recipe_storage_v51 import local_url
+    for name, file, option in (
+        ('v51-load','test_load_rc303.py','--postgres'),
+        ('v51-sage','test_sage_ten_digit_roundtrip_v51.py','--postgres'),
+        ('v51-sage-projection','test_sage_ten_digit_roundtrip_v51.py','--projection'),
+    ):
+        assert r.PROFILES[name][1][-1] == ('python','tests/'+file,option)
+        case = r.env_for({},name,55439,'a'*48,td)
+        url = case['DIAVIFIN_TEST_DATABASE_URL']
+        with patch.dict(os.environ,case,clear=True):
+            assert local_url(name).database == case['PGDATABASE']
+        for change in (
+            {'DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'0'},
+            {'DIAVIFIN_TEST_DATABASE_URL':''},
+            {'DIAVIFIN_TEST_DATABASE_URL':url.replace('127.0.0.1','localhost')},
+            {'DIAVIFIN_TEST_DATABASE_URL':url.replace(case['PGDATABASE'],'diavifin_test_other')},
+            {'DIAVIFIN_TEST_DATABASE_URL':url+'?sslmode=disable'},
+            {'PGHOSTADDR':'192.0.2.1'}, {'PGSERVICE':'other'}, {'PGOPTIONS':'-c search_path=test'},
+        ):
+            with patch.dict(os.environ,{**case,**change},clear=True):
+                try: local_url(name)
+                except (RuntimeError, ValueError): pass
+                else: raise AssertionError('Unexpected PostgreSQL recipe target')
     for name in ['production','../../x']:
         try:r.env_for({},name,55439,'a'*48,td);raise AssertionError('unsafe profile')
         except ValueError:pass

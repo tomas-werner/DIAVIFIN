@@ -340,7 +340,7 @@ REQUIRED.update({'tools/windows_package_v51.py','docs/architecture/WINDOWS_SIGNE
 REQUIRED.update({'tools/v51_cumulative_recovery.py','tools/v5_rc065_pg_recovery_drill.py'})
 REQUIRED.update({'tools/v51_cloud4_history.py','tests/test_v51_cloud4_history.py'})
 REQUIRED.update({'tools/verify_budget_bi.py','tests/test_verify_budget_bi.py','integrations/powerbi/Normalized_Budget_Comparison.pq'})
-REQUIRED.update({'tests/test_sage_ten_digit_roundtrip_v51.py','docs/architecture/RECETTE_SAGE_10_CHIFFRES_V51.md'})
+REQUIRED.update({'tests/recipe_storage_v51.py','tests/test_sage_ten_digit_roundtrip_v51.py','docs/architecture/RECETTE_SAGE_10_CHIFFRES_V51.md'})
 
 def safe_files(public_recipe=False):
     files=[]
