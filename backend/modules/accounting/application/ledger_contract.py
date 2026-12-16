@@ -68,3 +68,61 @@ def check_result(args,r):
     if any(a[1]!=a[6] or a[2]!=a[4] or a[3]!=a[5] for a in by.values()) or any(e[0]!=e[1] or len(e[3])<2 for e in entries.values()):raise ValueError('Ledger/balance reconciliation failed')
     if any(totals[i]!=totals[i+1] for i in (0,2,4)):raise ValueError('Global balance mismatch')
     return r
+
+
+def _money(value):
+    """Format non-negative integer centimes without floating point conversion."""
+    return f'{value // 100}.{value % 100:02d}'
+
+
+def monthly_balance(args, report):
+    """Split one reconciled ledger snapshot into up to twelve calendar months.
+
+    Preserve partial first/last intervals and all accounts, including dormant ones.
+    Derive movements exclusively from ledger lines, never from repeated openings.
+    """
+    from calendar import monthrange
+    from datetime import timedelta
+
+    check_result(args, report)
+    start, end = iso(args['start_date']), iso(args['end_date'])
+    if (end.year - start.year) * 12 + end.month - start.month not in range(12):
+        raise ValueError('Expected one to twelve calendar months')
+    movements = {}
+    for line in report['ledger']:
+        key = (line['accounting_date'][:7], line['account_id'])
+        pair = movements.setdefault(key, [0, 0])
+        pair[0] += cents(line['debit'])
+        pair[1] += cents(line['credit'])
+
+    carry = {b['account_id']: cents(b['opening_debit']) - cents(b['opening_credit'])
+             for b in report['balance']}
+    months = []
+    while start <= end:
+        stop = min(end, start.replace(day=monthrange(start.year, start.month)[1]))
+        month = start.isoformat()[:7]
+        rows = []
+        totals = [0] * len(AMOUNTS)
+        for account in report['balance']:
+            aid = account['account_id']
+            opening = carry[aid]
+            debit, credit = movements.pop((month, aid), (0, 0))
+            closing = opening + debit - credit
+            carry[aid] = closing
+            values = (max(opening, 0), max(-opening, 0), debit, credit,
+                      max(closing, 0), max(-closing, 0))
+            totals = [a + b for a, b in zip(totals, values)]
+            rows.append(dict(account_id=str(aid), account_code=account['account_code'],
+                             account_name=account['account_name'],
+                             **dict(zip(AMOUNTS, map(_money, values)))))
+        if any(totals[i] != totals[i+1] for i in (0, 2, 4)):
+            raise ValueError('Monthly debit/credit mismatch')
+        months.append(dict(start_date=start.isoformat(), end_date=stop.isoformat(),
+                           balance=rows, totals=dict(zip(AMOUNTS, map(_money, totals)))))
+        start = stop + timedelta(days=1)
+    if movements or any(carry[b['account_id']] != cents(b['closing_debit']) - cents(b['closing_credit'])
+                        for b in report['balance']):
+        raise ValueError('Monthly closing balance mismatch')
+    return dict(company_id=str(report['company_id']), fiscal_year_id=str(report['fiscal_year_id']),
+                fiscal_year_start=report['fiscal_year_start'], currency=report['currency'],
+                recipe_only=True, production_authorized=False, months=months)

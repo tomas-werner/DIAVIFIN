@@ -9,12 +9,12 @@ from sqlalchemy.pool import NullPool
 from backend import cloud_journal as base
 from backend.cloud_config import ROOT, load_project_env
 
-from ..application.ledger_contract import FIELDS, AMOUNTS, B_FIELDS, L_FIELDS, ident, iso, parse, cents, check_result
+from ..application.ledger_contract import FIELDS, AMOUNTS, B_FIELDS, L_FIELDS, ident, iso, parse, cents, check_result, monthly_balance
 
 ROLE='diavifin_v5_ledger_reader'
 
 
-def execute(raw,env=None,opening_columns=False):
+def execute(raw,env=None,opening_columns=False, *, monthly=False):
     args=parse(raw);target=base.target_url(env)
     engine=create_engine(target,poolclass=NullPool,hide_parameters=True,connect_args={'connect_timeout':5})
     try:
@@ -25,15 +25,20 @@ def execute(raw,env=None,opening_columns=False):
             if conn.execute(text("SELECT to_regclass('public.pilot_records') IS NOT NULL")).scalar_one():raise ValueError('Pilot database forbidden')
             query='SELECT cloud4.ledger_report_opening(:company_id,:fiscal_year_id,CAST(:start_date AS date),CAST(:end_date AS date))' if opening_columns else 'SELECT cloud4.ledger_report(:company_id,:fiscal_year_id,CAST(:start_date AS date),CAST(:end_date AS date))'
             result=conn.execute(text(query),args).scalar_one()
+            if monthly:
+                return dict(monthly_balance(args, result), opening_columns=opening_columns)
             return check_result(args,result)
     finally:engine.dispose()
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);p.add_argument('--opening-columns',action='store_true',help='Use approved opening reclassification from continuity recipe');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--recipe-only',action='store_true',required=True);p.add_argument('--input',type=Path,required=True);p.add_argument('--opening-columns',action='store_true',help='Use approved opening reclassification from continuity recipe')
+    p.add_argument('--monthly-balance', action='store_true',
+                   help='Split a single verified report into monthly balances (1–12 calendar months)')
+    a=p.parse_args()
     try:
         if not a.input.is_file() or a.input.stat().st_size>4096:raise ValueError('Invalid recipe file')
-        load_project_env(ROOT/'.env');r=execute(a.input.read_text(encoding='utf-8'),opening_columns=a.opening_columns)
+        load_project_env(ROOT/'.env');r=execute(a.input.read_text(encoding='utf-8'),opening_columns=a.opening_columns, monthly=a.monthly_balance)
         print(json.dumps(r,ensure_ascii=False));return 0
     except Exception:
         print(json.dumps({'status':'blocked_or_failed','production_authorized':False}));return 2

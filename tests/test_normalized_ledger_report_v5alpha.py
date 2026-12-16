@@ -45,6 +45,35 @@ def offline():
     assert r.cents('9999999999999999.99')==999999999999999999
     assert r.cents('-9999999999999999.99',True)==-999999999999999999
     assert r.check_result(a,{**valid,'balance':[],'ledger':[]})['balance']==[]
+    # Same snapshot, partial endpoints, idle months, leap day and sign changes.
+    span = dict(a, start_date='2028-01-20', end_date='2028-03-05')
+    report = expected(span)
+    before = deepcopy(report)
+    jan, feb, mar = r.monthly_balance(span, report)['months']
+    assert report == before
+    assert jan['start_date']=='2028-01-20' and jan['end_date']=='2028-01-31'
+    assert feb['end_date']=='2028-02-29' and mar['end_date']=='2028-03-05'
+    assert jan['totals']['movement_debit']==mar['totals']['movement_credit']=='0.00'
+    assert feb['totals']['movement_credit']==feb['totals']['movement_debit']=='25.10'
+    for left,right in ((jan,feb),(feb,mar)):
+        for prev,nxt in zip(left['balance'],right['balance']):
+            assert prev['account_id']==nxt['account_id']
+            for side in ('debit','credit'):
+                assert prev['closing_'+side]==nxt['opening_'+side]
+    assert mar['balance'][1]['closing_credit']=='125.35'
+    report['ledger'][0]['debit']='25.11'
+    reject(lambda:r.monthly_balance(span,report))
+    long_span=dict(span,end_date='2029-01-01')
+    reject(lambda:r.monthly_balance(long_span,expected(long_span)))
+    crossing=expected(span)
+    for i,side in enumerate(('debit','credit')):
+        opposite='credit' if side=='debit' else 'debit'
+        row=crossing['balance'][i]
+        row['opening_'+side]='0.00'
+        row['opening_'+opposite]='10.00'
+        row['closing_'+side]='15.10'
+        crossing['ledger'][i]['running_balance']=('-' if i else '')+'15.10'
+    assert r.monthly_balance(span,crossing)['months'][2]['balance'][0]['opening_debit']=='15.10'
     target=URL.create('postgresql+psycopg',username='fixture',password='fake',host='127.0.0.1',database='diavifin_test_normalized_cloud4')
     class Result:
         def __init__(self,val):self.val=val
@@ -71,6 +100,12 @@ def offline():
             else:reject(lambda:r.execute(raw));assert not c.committed
         assert e.disposed
         if not role or pilot or privileged:assert not any('cloud4.ledger_report' in q for q in c.calls)
+    c=Conn(valid,True,False,False)
+    with patch.object(r.base,'target_url',return_value=target),patch.object(r,'create_engine',return_value=Engine(c)):
+        monthly=r.execute(raw,opening_columns=True,monthly=True)
+        assert monthly['opening_columns'] and monthly['production_authorized'] is False
+        assert monthly['months'][0]['totals']['closing_credit']=='125.35'
+        assert sum('cloud4.ledger_report_opening' in q for q in c.calls)==1
     sql=(ROOT/'integrations/neutral/v5_ledger_report/01_INSTALL_RECETTE.sql').read_text()
     for marker in ('SECURITY DEFINER SET search_path=pg_catalog','PERFORM cloud4.lock_company(p_company)','e.posting_state=\'posted\'','l.validation_status=\'validated\'','Incomplete or unbalanced posted entry','Alpha report capacity exceeded','ROWS UNBOUNDED PRECEDING','REVOKE ALL ON FUNCTION','GRANT EXECUTE ON FUNCTION'):
         assert marker in sql,marker
@@ -121,6 +156,12 @@ def postgres():
     args={**SAMPLE,'company_id':co,'fiscal_year_id':fy}
     env={'DIAVIFIN_DB_MODE':'sqlite','DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'1','DIAVIFIN_CLOUD4_DATABASE_URL':URL.create('postgresql+psycopg',username='v5ledger_reader',password=password,host='127.0.0.1',port=port,database=db).render_as_string(hide_password=False)}
     result=r.execute(json.dumps(args),env)
+    series=r.execute(json.dumps(dict(args,start_date='2028-01-01')),env,monthly=True)
+    first,second=series['months']
+    assert first['totals']['movement_debit']==second['totals']['opening_debit']=='100.25'
+    assert second['totals']['movement_debit']=='25.10'
+    assert second['totals']['closing_credit']=='125.35'
+    assert len(first['balance'])==len(second['balance'])==3
     by={b['account_id']:b for b in result['balance']}
     assert len(result['ledger'])==2 and len(by)==3
     assert by[a1]['opening_debit']=='100.25' and by[a1]['movement_debit']=='25.10' and by[a1]['closing_debit']=='125.35'

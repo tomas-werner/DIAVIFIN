@@ -30,3 +30,15 @@ La dernière commande exige une connexion de recette individuelle et des identif
 - Test Python local de numérotation existant : PASS (46 cas invalides rejetés).
 - PostgreSQL physique : NON EXÉCUTÉ (pas de serveur PostgreSQL ni de Docker accessible ici). Les scripts PL/pgSQL ne sont donc pas validés par un moteur réel et le scénario physique est fourni, pas certifié. Pas de recette frontend ni HTTP pour ce lot.
 - Étape suivante : recette physique, contrepassation liée à l'original (écriture opposée, approbation séparée, protection contre l'amendement divergent et doubles annulations), clôtures et à-nouveaux, raccordement frontend, puis validation globale Neon/GitHub avant mise en production.
+
+## V5.1 — Balance mensuelle issue du grand livre
+
+Depuis la racine du projet, sur une base Cloud4 de recette déjà configurée avec un lecteur habilité, exécuter
+
+    python -m backend.normalized_ledger_report --recipe-only --input integrations/neutral/v5_ledger_report/02_REPORT.example.json --monthly-balance
+
+Adapter la copie du fichier de demande à la société et à l’exercice de test. Pour obtenir janvier et février 2028, utiliser les dates 2028-01-01 et 2028-02-29. L’option accepte de 1 à 12 mois civils d’un même exercice. Les premier et dernier mois respectent les dates inclusives demandées. Sans cette option, le format historique reste inchangé.
+
+Le résultat JSON contient une liste months. Chaque période contient les lignes balance et les totaux totals. Les montants sont des chaînes en MAD à deux décimales. Conserver les identifiants et les codes de comptes en texte. Les comptes sans mouvement restent visibles. Pour cumuler plusieurs mois, additionner uniquement les mouvements et reprendre l’ouverture du premier mois et la clôture du dernier.
+
+Le calcul utilise une seule lecture du grand livre rapproché. Les plafonds du rapport source restent applicables à l’ensemble de la demande. L’option --opening-columns conserve le traitement des à-nouveaux validés. Cette commande de recette ne modifie aucune écriture.
