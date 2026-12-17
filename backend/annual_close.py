@@ -4,7 +4,7 @@ No fiscal certification, automatic closing entry, Sage posting or other-module l
 from collections import defaultdict
 from decimal import Decimal
 import json
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request as HttpRequest
 from pydantic import Field, StrictInt
 from . import collaboration as c, accounting_ledger as l, statement_builder as s
 from .closing_review import receipt as preclose_receipt
@@ -153,9 +153,9 @@ def preview(wid:str,b:Preview,user=Depends(c.require_user)):
         sp,_=c.indexed_read(conn,wid,user);s.ensure_revision(sp,b);return plan(json.loads(sp['state']),sp['company_id'],b)
 
 @router.post('/workspaces/{wid}/annual-close/commit',dependencies=[Depends(c.write_guard)])
-def commit(wid:str,b:Commit,user=Depends(c.require_user)):
+def commit(wid:str,b:Commit,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,b.revision);c.indexed_read(conn,wid,user)
+        sp,role,state,rec=l.locked(conn,wid,user,b.revision,request=request);c.indexed_read(conn,wid,user)
         if role!='reviewer':l.fail('Verrouillage reserve au controleur habilite.',403)
         enforce_special(conn,wid,user,'imports');cid=sp['company_id'];p=plan(state,cid,b)
         if p['preview_sha256']!=b.preview_sha256:l.fail('Previsualisation obsolete : recalculer.',409)

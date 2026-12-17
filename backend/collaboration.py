@@ -995,14 +995,27 @@ def _records_page(wid,user,*,form_code=None,year_id=None,status=None,include_del
         fields=None
         if typed_query or details:
             if not form_code:raise HTTPException(422,'Sélectionner un formulaire pour les colonnes détaillées, le filtre ou le tri.')
-            fields=grid_query.form_fields(json.loads(space['state']),form_code)
+            state=json.loads(space['state'])
+            fields=grid_query.form_fields(state,form_code)
         if descending and not sort_field:raise HTTPException(422,'Sélectionner une colonne de tri.')
         if typed_query:
             total,result=grid_query.select_page(c,record_index,cond,fields=fields,field=field,operator=operator,value=value,sort_field=sort_field,descending=descending,offset=offset,limit=limit,filters=filters,filter_mode=filter_mode)
         else:
             total=c.execute(select(func.count()).select_from(record_index).where(*cond)).scalar_one()
             result=c.execute(select(record_index).where(*cond).order_by(record_index.c.form_code,record_index.c.record_id).offset(offset).limit(limit)).mappings()
-        return {'workspace_revision':space['revision'],'total':total,'offset':offset,'limit':limit,'records':[grid_query.serialize_record(r,fields if details else None) for r in result]}
+        page=[grid_query.serialize_record(r,fields if details else None) for r in result]
+        if details and form_code == 'operations.party':
+            # Only project the referenced code for this authorized page. Keep
+            # the stored relation ID and all record fields byte-for-byte intact.
+            from .modules.accounting.domain.account_codes import exact
+            codes={a['id']:a['values']['code'] for a in state['rows'].get('accounting.account', [])
+                   if a.get('company') == space['company_id'] and not a.get('year') and not a.get('deleted')
+                   and exact(a['values'].get('code'), 10)}
+            for item in page:
+                aid=item['record']['values'].get('account_id')
+                if isinstance(aid,str) and aid in codes:
+                    item['collective_code']=codes[aid]
+        return {'workspace_revision':space['revision'],'total':total,'offset':offset,'limit':limit,'records':page}
 
 
 class GridRelated(BaseModel):

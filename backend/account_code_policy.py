@@ -49,6 +49,19 @@ def current(records,cid):
         b.fail('Politique de numerotation incoherente.',503)
     return r
 
+def collective_role(account, cid):
+    """Use the existing CGNC mapping. Never choose an account for the user."""
+    from .party_account_links import ROLES
+    code = l.val(account, 'code')
+    if (not cid or account.get('company') != cid or account.get('year') not in ('', None)
+            or not l.active(account) or not l.truth(l.val(account, 'active')) or not exact(code, 10)):
+        return None
+    for prefix, role in ROLES.values():
+        if code.startswith(prefix) and l.val(account, 'auxiliary_type') in (None, '', role):
+            return role
+    return None
+
+
 def inspect(records,cid,g,t):
     accounts={};parties={};counts=Counter();lengths=Counter();issues=[]
     def issue(form,r,why):
@@ -104,9 +117,12 @@ def inspect(records,cid,g,t):
         aid=l.val(r,'account_id');a=accounts.get(aid) if isinstance(aid,str) else None
         if not a or aid in groups or not exact(l.val(a,'code'),g) or not l.truth(l.val(a,'active')):
             issue(PARTY,r,'party_collective_account_invalid')
-        elif l.val(a,'auxiliary_type') in ('customer','supplier') and not l.truth(
-                l.val(r,'is_customer' if l.val(a,'auxiliary_type')=='customer' else 'is_supplier')):
-            issue(PARTY,r,'party_role_incompatible')
+        else:
+            role = collective_role(a, cid) if g == t == 10 else l.val(a, 'auxiliary_type')
+            if g == t == 10 and not role:
+                issue(PARTY,r,'party_collective_account_invalid')
+            elif role in ('customer','supplier') and not l.truth(l.val(r, 'is_' + role)):
+                issue(PARTY,r,'party_role_incompatible')
     from .party_account_links import links
     extra=links(records,cid)
     for pid,items in extra.items():
@@ -168,6 +184,9 @@ def guard(previous,records,cid,authorized=None):
             changed=True
             if prior and now and prior[0] in (ACCOUNT,PARTY) and l.val(prior[1],'code')!=l.val(now[1],'code'):
                 b.fail('Code historique immuable : reprise explicite requise.',409)
+            if (prior and now and prior[0] == PARTY and p['values']['general_length'] == p['values']['party_length'] == 10
+                    and l.val(prior[1], 'account_id') != l.val(now[1], 'account_id')):
+                b.fail('Compte principal du tiers immuable. Utiliser le service de rattachement complémentaire.',409)
         if not changed:return
     v=p['values'];assert_compatible(records,cid,v['general_length'],v['party_length'])
 

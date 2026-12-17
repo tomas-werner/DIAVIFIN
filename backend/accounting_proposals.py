@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 from typing import Literal
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request as HttpRequest
 from pydantic import Field
 from . import collaboration as c, accounting_ledger as l, business_cycle as b
 
@@ -149,9 +149,9 @@ def list_sources(wid:str,user=Depends(c.require_user)):
         refs=l.report(rec,cid,limit=1);periods=[dict(id=r['id'],year_id=r['year'],**{k:l.val(r,k) for k in ('label','start_date','end_date','closed')}) for code,r in rec.values() if code==l.PERIOD and l.active(r) and r['company']==cid]
         return {'revision':space['revision'],'role':role,'sources':items,'accounts':refs['accounts'],'journals':refs['journals'],'periods':periods}
 
-def preview_or_create(wid,req,user,create=False):
+def preview_or_create(wid,req,user,request,create=False):
     with c.engine().begin() as conn:
-        space,role,state,rec=l.locked(conn,wid,user,req.revision);cid=space['company_id']
+        space,role,state,rec=l.locked(conn,wid,user,req.revision,request=request);cid=space['company_id']
         if used(rec,req.source_kind,req.source_id):l.fail('Cette pièce a déjà une proposition active.',409)
         body,proof=plan(rec,cid,req)
         if not create:return {'proof':proof,'entry':body.model_dump(),'official_posting':False}
@@ -160,6 +160,6 @@ def preview_or_create(wid,req,user,create=False):
         return {'id':entry['id'],'revision':l.commit(conn,space,role,user,state,entry['id'],'create_proposal'),'status':'draft','official_posting':False}
 
 @router.post('/workspaces/{wid}/accounting-proposals/preview',dependencies=[Depends(c.write_guard)])
-def preview(wid:str,req:Request,user=Depends(c.require_user)):return preview_or_create(wid,req,user)
+def preview(wid:str,req:Request,request: HttpRequest, user=Depends(c.require_user)):return preview_or_create(wid,req,user,request)
 @router.post('/workspaces/{wid}/accounting-proposals',dependencies=[Depends(c.write_guard)])
-def create(wid:str,req:Create,user=Depends(c.require_user)):return preview_or_create(wid,req,user,True)
+def create(wid:str,req:Create,request: HttpRequest, user=Depends(c.require_user)):return preview_or_create(wid,req,user,request,True)

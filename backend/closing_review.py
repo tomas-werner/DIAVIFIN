@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 import json
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request as HttpRequest
 from pydantic import Field, StrictInt
 from . import collaboration as c, accounting_ledger as l, statement_builder as s
 from .accounting_review import KEYS, LIMIT
@@ -171,9 +171,9 @@ def preview(wid:str,b:Preview,user=Depends(c.require_user)):
         space,_=c.indexed_read(conn,wid,user);s.ensure_revision(space,b);return plan(json.loads(space['state']),space['company_id'],b)
 
 @router.post('/workspaces/{wid}/closing-review/commit',dependencies=[Depends(c.write_guard)])
-def commit(wid:str,b:Commit,user=Depends(c.require_user)):
+def commit(wid:str,b:Commit,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,role,state,rec=l.locked(conn,wid,user,b.revision)
+        space,role,state,rec=l.locked(conn,wid,user,b.revision,request=request)
         if role!='reviewer':l.fail('Figer une balance est réservé au contrôleur.',403)
         enforce_special(conn,wid,user,'imports');cid=space['company_id'];p=plan(state,cid,b)
         if b.preview_id!=p['preview_id']:l.fail('Prévisualisation modifiée : recalculer.',409)

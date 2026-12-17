@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictInt, StrictStr
 from . import collaboration as c
 from . import grid_query as g
+from . import account_code_policy as codes_policy
 from .write_access import get_policy
 
 router = APIRouter(prefix='/api/collab', tags=['remote-grid'])
@@ -29,10 +30,11 @@ CREATE_ONLY = {
     'operations.party': ('is_customer', 'is_supplier'),
     'operations.item': ('item_type', 'unit'),
 }
-TYPED_FIELDS = {'parent_id': 'relation', 'establishment_id': 'relation', 'cost_center_id': 'relation',
+TYPED_FIELDS = {'account_id': 'relation', 'parent_id': 'relation', 'establishment_id': 'relation', 'cost_center_id': 'relation',
                 'start_date': 'date', 'end_date': 'date', 'budget': 'amount', 'item_type': 'select',
                 'is_customer': 'checkbox', 'is_supplier': 'checkbox'}
 RELATION_TARGETS = {
+    'operations.party': {'account_id': 'accounting.account'},
     'core.cost_center': {'parent_id': 'core.cost_center'},
     'core.project': {'establishment_id': 'core.establishment', 'cost_center_id': 'core.cost_center'},
     'operations.warehouse': {'establishment_id': 'core.establishment'},
@@ -60,7 +62,14 @@ def editable_row(row, company):
             and not v.get('source_document_id'))
 
 
-def field_contract(state, form):
+def primary_account_required(state, company):
+    if not state.get('rows', {}).get(codes_policy.FORM):
+        return False
+    policy = codes_policy.current(c.record_map(state), company)
+    return policy['values']['general_length'] == policy['values']['party_length'] == 10
+
+
+def field_contract(state, form, company=None):
     fields = g.form_fields(state, form['code'])
     code = form['code']
     def available(k):
@@ -68,6 +77,10 @@ def field_contract(state, form):
     edit = [k for k in REFERENCE_FIELDS.get(code, ()) if available(k)]
     create = ['code', *edit, *(k for k in CREATE_ONLY.get(code, ()) if available(k))] if edit and available('code') else []
     required = {'code', 'legal_name' if code == 'operations.party' else 'name'} | set(CREATE_ONLY.get(code, ()))
+    if code == codes_policy.PARTY and primary_account_required(state, company):
+        required.add('account_id')
+        if available('account_id'):
+            create.append('account_id')
     if not required <= set(create) or any(f.get('required') and k not in create for k, f in fields.items()):
         create = []
     return fields, edit, create
@@ -105,6 +118,11 @@ def validate_structure(code, row, records):
             target_record(records, rid, target, company)
             if target == 'core.cost_center':
                 validate_center_chain(records, rid, company, row['id'] if code == target else None)
+    if code == codes_policy.PARTY and v.get('account_id'):
+        account = records[v['account_id']][1]
+        role = codes_policy.collective_role(account, company)
+        if not role or v.get('is_' + role) is not True:
+            raise HTTPException(422, 'Choisir un compte collectif compatible avec le rôle du tiers.')
     if code == 'core.project':
         dates = [v.get('start_date'), v.get('end_date')]
         for d in dates:
@@ -170,14 +188,16 @@ def workspace_schema(wid, user, *, include_activity=False):
         activity = _activity(conn, wid) if include_activity else {}
         forms = []
         for form in [*g.catalog()['forms'], *state['customForms']]:
-            fields, edit, create = field_contract(state, form)
+            fields, edit, create = field_contract(state, form, space['company_id'])
             rights = permissions(policy, role, form)
             forms.append({'code': form['code'], 'label': form['label'], 'family': form['family'],
                 'company': bool(form.get('company')), 'permanent': form['code'] in c.PERMANENT_FORMS,
                 'fields': [{'key': k, 'label': f['label'], 'type': f['type'], 'required': bool(f.get('required')),
                             'editable': k in edit, 'creatable': k in create,
-                            'create_required': bool(f.get('required')) or (form['code'] == 'operations.party' and k in CREATE_ONLY['operations.party']), 'operators': sorted(g.operations(f['type'])),
-                            'reference_target': RELATION_TARGETS.get(form['code'], {}).get(k),
+                            'create_required': bool(f.get('required')) or (form['code'] == codes_policy.PARTY
+                                and (k in CREATE_ONLY[codes_policy.PARTY] or k == 'account_id' and k in create)),
+                            'operators': sorted(g.operations(f['type'])),
+                            'reference_target': RELATION_TARGETS.get(form['code'], {}).get(k) if k in create or k in edit else None,
                             'structural': k in STRUCTURAL_FIELDS,
                             'options': list(ITEM_TYPES) if form['code'] == 'operations.item' and k == 'item_type' else None} for k, f in fields.items()],
                 'can_create': bool(space['company_id']) and rights['can_create'] and bool(create),
@@ -258,9 +278,11 @@ class ReferenceQuery(BaseModel):
 
 
 @router.post('/workspaces/{wid}/remote-grid/references')
-def references(wid: str, body: ReferenceQuery, user=Depends(c.require_user)):
+def references(wid: str, body: ReferenceQuery, request: Request, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         space, role = c.indexed_read(conn, wid, user)
+        c.lock_accounts(conn, user['id'])
+        c.live_session(conn, request, user)
         if space['revision'] != body.expected_workspace_revision:
             raise HTTPException(409, 'Dossier modifie : actualiser avant de choisir une reference.')
         target = RELATION_TARGETS.get(body.form_code, {}).get(body.field)
@@ -268,7 +290,7 @@ def references(wid: str, body: ReferenceQuery, user=Depends(c.require_user)):
             raise HTTPException(422, 'Relation hors contrat.')
         state = json.loads(space['state'])
         form = next(f for f in g.catalog()['forms'] if f['code'] == body.form_code)
-        _, edit, create = field_contract(state, form)
+        _, edit, create = field_contract(state, form, space['company_id'])
         rights = permissions(get_policy(conn, wid, user['id']), role, form)
         if not ((body.field in edit and rights['can_edit']) or (body.field in create and rights['can_create'])):
             raise HTTPException(403, 'Choix de reference non autorise.')
@@ -285,7 +307,13 @@ def references(wid: str, body: ReferenceQuery, user=Depends(c.require_user)):
                 continue
             if q and not any(q in g.normalize(x) for x in (code, name, row['id'])):
                 continue
-            items.append({'id': row['id'], 'code': code, 'label': name, 'status': row['status']})
+            item = {'id': row['id'], 'code': code, 'label': name, 'status': row['status']}
+            if target == codes_policy.ACCOUNT:
+                party_role = codes_policy.collective_role(row, space['company_id'])
+                if not party_role:
+                    continue
+                item['party_role'] = party_role
+            items.append(item)
         items.sort(key=lambda r: (g.normalize(r['code']), r['id']))
         return {'workspace_revision': space['revision'], 'target': target, 'total': len(items),
                 'offset': body.offset, 'limit': body.limit, 'items': items[body.offset:body.offset+body.limit]}
@@ -306,7 +334,7 @@ def batch(wid: str, body: Batch, request: Request, user=Depends(c.require_user))
         form = next((f for f in g.catalog()['forms'] if f['code'] == body.form_code), None)
         if form is None or body.form_code not in REFERENCE_FIELDS or not space['company_id']:
             raise HTTPException(422, 'Utiliser le formulaire ou service spécialisé existant.')
-        fields, edit, create = field_contract(state, form)
+        fields, edit, create = field_contract(state, form, space['company_id'])
         rights = permissions(get_policy(conn, wid, user['id']), role, form)
         items = state['rows'].setdefault(body.form_code, [])
         current = c.record_map(state)
@@ -330,6 +358,11 @@ def batch(wid: str, body: Batch, request: Request, user=Depends(c.require_user))
                 codes.add(values['code'].casefold())
                 if body.form_code == 'operations.party' and (not all(k in values for k in CREATE_ONLY[body.form_code]) or not (values['is_customer'] or values['is_supplier'])):
                     raise HTTPException(422, 'Choisir explicitement les roles et au moins un role pour le tiers.')
+                if body.form_code == codes_policy.PARTY and 'account_id' in create:
+                    if not codes_policy.exact(values['code'], 10):
+                        raise HTTPException(422, 'Le code tiers doit contenir exactement dix chiffres en texte.')
+                    if not values.get('account_id'):
+                        raise HTTPException(422, 'Choisir le compte collectif principal du tiers.')
                 if body.form_code == 'operations.item' and not values.get('unit'):
                     values['unit'] = 'unit'
                 rid = str(uuid4())

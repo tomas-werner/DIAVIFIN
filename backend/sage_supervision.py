@@ -5,7 +5,7 @@ from collections import defaultdict, Counter
 from decimal import Decimal
 import csv, io, json
 from hashlib import sha256
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request as HttpRequest
 from pydantic import Field, StrictBool, StrictInt, StrictStr, ValidationError
 from . import collaboration as c, accounting_ledger as l, sage_exchange as sx
 
@@ -294,16 +294,16 @@ def get_supervision(wid:str,user=Depends(c.require_user)):
 
 
 @router.post('/workspaces/{wid}/sage-exchange/return-preview',dependencies=[Depends(c.write_guard)])
-def preview_return(wid:str,req:ReturnPreview,user=Depends(c.require_user)):
+def preview_return(wid:str,req:ReturnPreview,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision,request=request);sx.permission(conn,wid,user,role,True)
         return return_preview(rec,sp['company_id'],user['id'],req)
 
 
 @router.post('/workspaces/{wid}/sage-exchange/balance-preview',dependencies=[Depends(c.write_guard)])
-def preview_balance(wid:str,req:BalancePreview,user=Depends(c.require_user)):
+def preview_balance(wid:str,req:BalancePreview,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision,request=request);sx.permission(conn,wid,user,role,True)
         return balance_preview(rec,sp['company_id'],req)
 
 
@@ -319,17 +319,17 @@ def file_preview(rec,cid,actor,req):
 
 
 @router.post('/workspaces/{wid}/sage-exchange/return-file-preview',dependencies=[Depends(c.write_guard)])
-def preview_return_file(wid:str,req:ReturnFilePreview,user=Depends(c.require_user)):
+def preview_return_file(wid:str,req:ReturnFilePreview,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision,request=request);sx.permission(conn,wid,user,role,True)
         report,_=file_preview(rec,sp['company_id'],user['id'],req)
         return report
 
 
 @router.post('/workspaces/{wid}/sage-exchange/return-file-reconcile',dependencies=[Depends(c.write_guard)])
-def reconcile_return_file(wid:str,req:ReturnFileCommit,user=Depends(c.require_user)):
+def reconcile_return_file(wid:str,req:ReturnFileCommit,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,req.revision);sx.permission(conn,wid,user,role,True)
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision,request=request);sx.permission(conn,wid,user,role,True)
         report,rows=file_preview(rec,sp['company_id'],user['id'],req)
         if not report['ready_for_independent_attestation'] or report['preview_sha256']!=req.preview_sha256:
             l.fail('Retour divergent ou apercu obsolete : refaire le diagnostic.',409)

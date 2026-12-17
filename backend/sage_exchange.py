@@ -5,7 +5,7 @@ No connector, credentials, official posting, or automatic transmission.
 from collections import Counter, defaultdict
 from typing import Literal
 import csv, io, json, re
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request as HttpRequest
 from fastapi.responses import Response
 from pydantic import Field, StrictInt
 from . import collaboration as c, accounting_ledger as l, accounting_reference as ref
@@ -262,15 +262,15 @@ def options(wid:str,user=Depends(c.require_user)):
         return {'revision':sp['revision'],'role':role,'actor_id':user['id'],'target_dossier':targets.get(cid),'mapped_accounts':{k:v for r,m in packages.values() if r['company']==cid for k,v in m['accounts']},'mapped_journals':{k:v for r,m in packages.values() if r['company']==cid for k,v in m['journals']},'candidates':candidates[:1000],'candidate_count':len(candidates),'packages':[{'id':i,'sha256':p['sha256'],'actor_id':p['actor_id'],'target_dossier':p['target_dossier'],'source_revision':p['source_revision'],'entries':len(p['entry_hashes']),'lines':len(p['lines']),'state':'reconciled_attested' if i in acks else 'prepared','ack_id':acks[i][0]['id'] if i in acks else None} for i,(r,p) in packages.items() if r['company']==cid], 'note':'Format neutre ; aucun envoi ni comptabilisation Sage.'}
 
 @router.post('/workspaces/{wid}/sage-exchange/preview',dependencies=[Depends(c.write_guard)])
-def preview(wid:str,p:Request,user=Depends(c.require_user)):
+def preview(wid:str,p:Request,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role)
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision,request=request);permission(conn,wid,user,role)
         return plan(rec,sp['company_id'],p,user['id'])
 
 @router.post('/workspaces/{wid}/sage-exchange/packages',dependencies=[Depends(c.write_guard)])
-def create(wid:str,p:Create,user=Depends(c.require_user)):
+def create(wid:str,p:Create,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role);m=plan(rec,sp['company_id'],p,user['id'])
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision,request=request);permission(conn,wid,user,role);m=plan(rec,sp['company_id'],p,user['id'])
         if p.preview_sha256!=m['sha256']:fail('Apercu obsolete ou modifie.',409)
         return create_receipt(conn,sp,role,user,state,m)
 
@@ -329,7 +329,7 @@ def reconcile_locked(conn,sp,role,user,state,rec,p,file_sha256=None):
     return create_receipt(conn,sp,role,user,state,seal(m))
 
 @router.post('/workspaces/{wid}/sage-exchange/reconcile',dependencies=[Depends(c.write_guard)])
-def reconcile(wid:str,p:Reconcile,user=Depends(c.require_user)):
+def reconcile(wid:str,p:Reconcile,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role,True)
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision,request=request);permission(conn,wid,user,role,True)
         return reconcile_locked(conn,sp,role,user,state,rec,p)

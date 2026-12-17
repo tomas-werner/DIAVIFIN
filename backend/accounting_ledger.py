@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import uuid4
 import csv, io, json, re
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request as HttpRequest
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from . import collaboration as c
@@ -184,8 +184,12 @@ def stamp():return datetime.now(timezone.utc).isoformat()
 def mk(cid,y,v,**extra):return dict(id=str(uuid4()),company=cid,year=y,values=v,status='draft',version=1,created=stamp(),updated=stamp(),**extra)
 def touch(r):r['updated']=stamp();r['version']=r.get('version',0)+1
 
-def locked(conn,wid,user,revision):
+def locked(conn,wid,user,revision,*,request:HttpRequest):
+    # A membership or session may expire while the request waits for the
+    # workspace. Always recheck the cookie and MFA under the account lock.
     space,role=c.lock_workspace(conn,wid,user)
+    c.lock_accounts(conn,user['id'])
+    c.live_session(conn,request,user)
     if role not in ('editor','reviewer'):fail('Lecture seule.',403)
     if space['revision']!=revision:fail('Dossier modifié : actualiser avant de continuer.',409)
     state=json.loads(space['state']);return space,role,state,c.record_map(state)
@@ -209,9 +213,9 @@ def build_entry(state,rec,cid,b,old=None,orig=None):
     return e
 
 @router.post('/workspaces/{wid}/accounting-ledger/references',dependencies=[Depends(c.write_guard)])
-def references(wid:str,b:Reference,user=Depends(c.require_user)):
+def references(wid:str,b:Reference,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,role,state,rec=locked(conn,wid,user,b.revision)
+        space,role,state,rec=locked(conn,wid,user,b.revision,request=request)
         if role!='reviewer':fail('Référentiel réservé au contrôleur.',403)
         cid=space['company_id'];row(COMPANY,rec,cid,cid)
         made=0
@@ -235,22 +239,22 @@ def references(wid:str,b:Reference,user=Depends(c.require_user)):
         result=c.commit_workspace(conn,space,role,user,state);return {'created':made,'revision':result['revision']}
 
 @router.post('/workspaces/{wid}/accounting-ledger/entries',dependencies=[Depends(c.write_guard)])
-def create(wid:str,b:EntryInput,user=Depends(c.require_user)):
+def create(wid:str,b:EntryInput,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,role,state,rec=locked(conn,wid,user,b.revision);e=build_entry(state,rec,space['company_id'],b)
+        space,role,state,rec=locked(conn,wid,user,b.revision,request=request);e=build_entry(state,rec,space['company_id'],b)
         return {'id':e['id'],'revision':commit(conn,space,role,user,state,e['id'],'create')}
 
 @router.put('/workspaces/{wid}/accounting-ledger/entries/{eid}',dependencies=[Depends(c.write_guard)])
-def edit(wid:str,eid:str,b:EntryInput,user=Depends(c.require_user)):
+def edit(wid:str,eid:str,b:EntryInput,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,role,state,rec=locked(conn,wid,user,b.revision);e=group(rec)[0].get(eid)
+        space,role,state,rec=locked(conn,wid,user,b.revision,request=request);e=group(rec)[0].get(eid)
         if not e:fail('Écriture contrôlée introuvable.',404)
         build_entry(state,rec,space['company_id'],b,e);return {'id':eid,'revision':commit(conn,space,role,user,state,eid,'edit')}
 
 @router.post('/workspaces/{wid}/accounting-ledger/entries/{eid}/action',dependencies=[Depends(c.write_guard)])
-def act(wid:str,eid:str,b:Action,user=Depends(c.require_user)):
+def act(wid:str,eid:str,b:Action,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,role,state,rec=locked(conn,wid,user,b.revision);es,ls=group(rec);e=es.get(eid)
+        space,role,state,rec=locked(conn,wid,user,b.revision,request=request);es,ls=group(rec);e=es.get(eid)
         if not e:fail('Écriture contrôlée introuvable.',404)
         status=e['status'];action=b.action
         if action=='retire':
@@ -264,9 +268,9 @@ def act(wid:str,eid:str,b:Action,user=Depends(c.require_user)):
         return {'id':eid,'revision':commit(conn,space,role,user,state,eid,action)}
 
 @router.post('/workspaces/{wid}/accounting-ledger/entries/{eid}/reverse',dependencies=[Depends(c.write_guard)])
-def reverse(wid:str,eid:str,b:Reversal,user=Depends(c.require_user)):
+def reverse(wid:str,eid:str,b:Reversal,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,role,state,rec=locked(conn,wid,user,b.revision);es,ls=group(rec);orig=es.get(eid)
+        space,role,state,rec=locked(conn,wid,user,b.revision,request=request);es,ls=group(rec);orig=es.get(eid)
         if not orig or orig['status']!='approved' or orig.get('ledger_reversal_of'):fail('Contrepassation d’une écriture comptabilisée ordinaire uniquement.')
         body=EntryInput(**b.model_dump(),lines=[EntryLine(account_id=val(l,'account_id'),label='Contrepassation : '+sid(val(l,'label'))[:230],debit=val(l,'credit'),credit=val(l,'debit'),auxiliary_code=val(l,'auxiliary_code') or '',cheque_number=val(l,'cheque_number') or '',matching_code=val(l,'matching_code') or '',**{k:val(l,k) or '' for k in AXES}) for l in sorted(ls[eid],key=lambda r:val(r,'line_number'))]);e=build_entry(state,rec,space['company_id'],body,orig=eid)
         return {'id':e['id'],'revision':commit(conn,space,role,user,state,e['id'],'reverse')}

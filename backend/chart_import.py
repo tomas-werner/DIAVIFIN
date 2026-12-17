@@ -4,7 +4,7 @@ Existing accounts are never overwritten. The receipt is historical, not a certif
 from collections import defaultdict
 from typing import Literal
 import csv,io,re,json
-from fastapi import APIRouter,Depends
+from fastapi import APIRouter,Depends, Request as HttpRequest
 from pydantic import Field,StrictInt
 from . import collaboration as c, accounting_ledger as l, accounting_reference as ref
 from .statement_builder import digest
@@ -111,9 +111,9 @@ def preview(wid:str,b:Preview,user=Depends(c.require_user)):
         return plan(json.loads(sp['state']),sp['company_id'],b)
 
 @router.post('/workspaces/{wid}/accounting-reference/chart-commit',dependencies=[Depends(c.write_guard)])
-def commit(wid:str,b:Commit,user=Depends(c.require_user)):
+def commit(wid:str,b:Commit,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,b.revision);c.indexed_read(conn,wid,user)
+        sp,role,state,rec=l.locked(conn,wid,user,b.revision,request=request);c.indexed_read(conn,wid,user)
         if role!='reviewer':l.fail('Import de plan reserve au controleur.',403)
         enforce_special(conn,wid,user,'configuration');enforce_special(conn,wid,user,'imports')
         cid=sp['company_id'];p=plan(state,cid,b)

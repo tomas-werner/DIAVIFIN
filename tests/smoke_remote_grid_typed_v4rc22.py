@@ -55,6 +55,66 @@ with tempfile.TemporaryDirectory() as tmp:
         assert pg.locator('select[data-row][data-field="item_type"]').count()==0
         assert all(path!=url for path,_,_ in calls),calls
         assert not errors,errors
+        # A separate company has activated its ten-digit general and auxiliary plan.
+        old_wid=wid
+        wid=t.post(BASE+'/admin/workspaces',headers=H,json={'label':'Synthetic collective'}).raise_for_status().json()['id']
+        url=BASE+'/workspaces/'+wid
+        state=c.empty_state()
+        state['rows']={
+            'core.company':[row('co',dict(code='TC',legal_name='Synthetic',currency_code='MAD',accounting_standard='CGNC'))],
+            'accounting.account':[row(rid,dict(code=code,name=rid,account_class=code[0],active=True),'co')
+                                  for rid,code in [('client','3421000000'),('supplier','4411000000'),('bank','5141000000')]]}
+        t.put(url,headers=H,json=dict(revision=0,state=state)).raise_for_status()
+        rule=dict(revision=1,general_length=10,party_length=10,source_reference='Test')
+        preview=t.post(url+'/account-code-policy/preview',headers=H,json=rule).raise_for_status().json()
+        t.post(url+'/account-code-policy/activate',headers=H,json=dict(
+            rule,preview_digest=preview['digest'],confirm=True)).raise_for_status()
+        pg.close()
+        pg=b.new_page(viewport={'width':1440,'height':900})
+        pg.set_default_timeout(12000)
+        pg.on('pageerror',lambda e:errors.append(str(e)))
+        pg.on('dialog',lambda d:d.accept())
+        pg.expose_function('testTransport',request)
+        pg.set_content(html.replace(old_wid,wid))
+        pg.wait_for_selector('#results tbody tr')
+        pg.locator('#form').select_option('operations.party')
+        pg.wait_for_selector('#formNote:has-text("collectif")')
+        pg.locator('#add').click()
+        code=pg.locator('input[data-new][data-field="code"]')
+        code.fill('000C')
+        pg.locator('input[data-new][data-field="legal_name"]').fill('Client test')
+        pg.locator('select[data-new][data-field="is_customer"]').select_option('true')
+        pg.locator('select[data-new][data-field="is_supplier"]').select_option('false')
+        pg.locator('#save').click()
+        pg.wait_for_selector('#message.error:has-text("dix chiffres")')
+        code.fill('0000000101')
+        pg.locator('#save').click()
+        pg.wait_for_selector('#message.error:has-text("Compléter")')
+        assert not any(path==url+'/remote-grid/batch' for path,_,_ in calls)
+        pick=pg.locator('tr.new button[data-reference="account_id"]')
+        pick.click()
+        pg.wait_for_selector('#refList button[data-reference-id="supplier"]')
+        assert pg.locator('#refList button').count()==2 and pg.locator('#refClear').is_disabled()
+        pg.locator('#refList button[data-reference-id="supplier"]').click()
+        pg.locator('#save').click()
+        pg.wait_for_selector('#message.error:has-text("compatible")')
+        assert t.get(url).json()['revision']==2 and code.input_value()=='0000000101'
+        pick.click()
+        pg.locator('#refSearch').fill('3421')
+        pg.locator('#refApply').click()
+        pg.wait_for_selector('#refSummary:has-text("1 ligne(s)")')
+        pg.locator('#refList button[data-reference-id="client"]').click()
+        pg.locator('#allFields').check()
+        assert pg.locator('input[data-new][data-field="account_id"]').input_value()=='3421000000'
+        pg.locator('#save').click()
+        pg.wait_for_selector('#message:has-text("révision 3.")')
+        assert '3421000000' in pg.locator('#results tbody').inner_text()
+        assert not pg.locator('input[data-row][data-field="account_id"]').count()
+        party=t.get(url).json()['state']['rows']['operations.party'][0]['values']
+        assert party['code']=='0000000101' and party['account_id']=='client' and 'collectiveCode' not in party
+        assert not errors and not any(path==url for path,_,_ in calls)
+        print('PASS Chromium ten-digit party, explicit collective, incompatible role refused, server readback')
+
         b.close()
     c._engine.dispose();c._engine=None
 print('PASS Chromium typed remote grid: exact amount and dates, paged reference chooser and search, nullable link, party roles, article enum and default unit; no snapshot transfer')

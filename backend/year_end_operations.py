@@ -2,7 +2,7 @@
 from collections import Counter
 from typing import Annotated, Literal
 import json
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request as HttpRequest
 from pydantic import Field, StrictInt, StrictBool, TypeAdapter
 from . import collaboration as c, accounting_ledger as l, annual_close as ac, closing_operations as co, statement_builder as s, asset_register as ar
 from .accounting_reference import require_general_model
@@ -183,14 +183,14 @@ def options(wid:str,user=Depends(c.require_user)):
         entries=[{'id':e['id'],'year_id':e['year'],'number':l.val(e,'entry_number'),'date':l.val(e,'accounting_date'),'opening':isinstance(e.get(co.MARK),dict) and e[co.MARK].get('kind')=='opening'} for e in es.values() if e['company']==cid and e['status']=='approved' and e['id'] not in reversed_ids(es) and not e.get('ledger_reversal_of')]
         return {'revision':sp['revision'],'role':role,'years':items(l.FY,['label','start_date','end_date','closed']),'periods':items(l.PERIOD,['label','start_date','end_date','closed']),'accounts':refs['accounts'],'journals':refs['journals'],'entries':entries,'movements':[x for x in items(ar.MOVEMENT,['asset_id','movement_type','movement_date','period_id','amount','sale_proceeds']) if x['status']=='approved' and x['movement_type']=='disposal'],'proposals':[{'id':e['id'],'number':l.val(e,'entry_number'),'status':e['status'],'kind':e[MARK]['kind'],'summary':e[MARK]['summary']} for e in es.values() if e['company']==cid and MARK in e]}
 
-def execute(wid,b,user,preview_hash=None):
+def execute(wid,b,user,request,preview_hash=None):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,b.revision);c.indexed_read(conn,wid,user);body,proof=plan(rec,sp['company_id'],b);h=s.digest({'revision':b.revision,'proof':proof})
+        sp,role,state,rec=l.locked(conn,wid,user,b.revision,request=request);c.indexed_read(conn,wid,user);body,proof=plan(rec,sp['company_id'],b);h=s.digest({'revision':b.revision,'proof':proof})
         if preview_hash is None:return {'entry':body.model_dump(),'proof':proof,'preview_sha256':h,'official_posting':False}
         if preview_hash!=h:l.fail('Previsualisation obsolete ou modifiee.',409)
         e=l.build_entry(state,rec,sp['company_id'],body);e[MARK]=proof
         return {'id':e['id'],'revision':l.commit(conn,sp,role,user,state,e['id'],'create_year_end_proposal'),'status':'draft','official_posting':False}
 @router.post('/workspaces/{wid}/year-end-operations/preview',dependencies=[Depends(c.write_guard)])
-def preview(wid:str,b:Request,user=Depends(c.require_user)):return execute(wid,b,user)
+def preview(wid:str,b:Request,request: HttpRequest, user=Depends(c.require_user)):return execute(wid,b,user,request)
 @router.post('/workspaces/{wid}/year-end-operations/proposals',dependencies=[Depends(c.write_guard)])
-def create(wid:str,b:Create,user=Depends(c.require_user)):return execute(wid,b.request,user,b.preview_sha256)
+def create(wid:str,b:Create,request: HttpRequest, user=Depends(c.require_user)):return execute(wid,b.request,user,request,b.preview_sha256)

@@ -13,7 +13,7 @@ from typing import Literal
 from types import SimpleNamespace
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, Request as HttpRequest
 from pydantic import Field, StrictBool, StrictInt, StrictStr
 from sqlalchemy import select
 
@@ -601,9 +601,11 @@ def verified_source(body):
 
 
 @router.post('/workspaces/{wid}/import-center/preview', dependencies=[Depends(c.write_guard)])
-def preview(wid: str, body: Preview, user=Depends(c.require_user)):
+def preview(wid: str, body: Preview, request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
         sp, role = c.indexed_read(conn, wid, user)
+        c.lock_accounts(conn, user['id'])
+        c.live_session(conn, request, user)
         permission(conn, wid, user, role)
         if body.revision != sp['revision']:
             fail('Revision obsolete : actualiser le dossier.', 409)
@@ -614,12 +616,12 @@ def preview(wid: str, body: Preview, user=Depends(c.require_user)):
 
 
 @router.post('/workspaces/{wid}/import-center/commit', dependencies=[Depends(c.write_guard)])
-def commit(wid: str, body: Commit, user=Depends(c.require_user)):
+def commit(wid: str, body: Commit, request: HttpRequest, user=Depends(c.require_user)):
     if not body.confirm_source:
         fail('Attestation de la source obligatoire.')
     archive_blob=None
     with c.engine().begin() as conn:
-        sp, role, state, records = ledger.locked(conn, wid, user, body.revision)
+        sp, role, state, records = ledger.locked(conn, wid, user, body.revision,request=request)
         permission(conn, wid, user, role)
         source,raw=verified_source(body)
         if source and source['archive']:

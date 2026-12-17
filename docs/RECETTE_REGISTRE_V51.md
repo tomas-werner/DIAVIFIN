@@ -55,3 +55,47 @@ auraient été remplacés ensemble. Conserver séparément les empreintes du lot
 
 Commencer la recette fonctionnelle par [le budget MPI](RECETTE_BUDGET_MPI_V5.md).
 Les essais fictifs ne valent pas accord de production.
+
+## Tiers avec compte collectif principal
+
+Sur le dossier fictif CGNC en MAD, activer la politique des dix chiffres pour
+le plan général et le plan tiers après contrôle de compatibilité. Le centre des
+formulaires indique les champs requis pour la création en grille. Rechercher
+`operations.party`, ouvrir le registre et ajouter un brouillon. Saisir le code
+tiers comme texte de dix chiffres, par exemple `0000000101`. Renseigner le
+nom et les deux indicateurs client et fournisseur, avec au moins un rôle actif.
+
+Choisir le compte principal dans la liste paginée. Le code affiché correspond
+à la référence sélectionnée. Le serveur vérifie le compte, le rôle et la
+révision au moment de l'enregistrement. Un seul refus annule le lot. Le
+client garde les valeurs locales en cas de refus. Relire la page avant de
+reprendre une modification en conflit.
+
+| Rôle de la fiche | Préfixes reconnus par les parcours comptables de l’application |
+|---|---|
+| Client | `3421` et `4421` |
+| Fournisseur | `4411` et `3411` |
+
+La règle des dix chiffres utilise ces correspondances pour le diagnostic, la
+prévisualisation des imports et le contrôle des écritures du registre. Vérifier
+tout plan spécifique avec le responsable comptable. Un compte d'une autre
+société, limité à un exercice, inactif, archivé, de regroupement ou dont le
+type auxiliaire contredit le rôle ne doit pas être sélectionné. Le sélecteur
+propose les comptes actifs, permanents, en brouillon ou approuvés. Aucun
+compte n'est créé, renommé ou choisi automatiquement. Le compte principal
+est immuable sous cette règle. Les rattachements complémentaires conservent
+leur procédure d'administration dédiée. L'import Sage reste disponible.
+
+### Vérification technique des tiers
+
+- Lancer `python tests/test_remote_grid_typed_v4rc22.py` pour SQLite et
+  `python tests/smoke_remote_grid_typed_v4rc22.py` pour Chromium.
+- Dans une autre base PostgreSQL isolée et neuve répondant aux mêmes critères
+  que le test des 115 formulaires, lancer
+  `python tests/test_remote_grid_typed_v4rc22.py --postgres`. Deux créations
+  fictives sont relues après reconnexion. Les refus vérifient le compte, le
+  type de tiers, les droits, la révision et la session après verrouillage.
+- Les opérations qui utilisent le verrou comptable, notamment le journal,
+  les imports, Sage, les immobilisations et les clôtures, recontrôlent la
+  session sur le serveur après le verrou du dossier puis celui du compte.
+  En cas d'expiration, se reconnecter et contrôler la dernière révision.

@@ -1,4 +1,4 @@
-"""Synthetic typed remote-entry contract; no actual PostgreSQL or official posting."""
+"""Synthetic draft entry and isolated ten-digit party creation. No official posting."""
 import os, sys, tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -86,4 +86,148 @@ def main():
         assert verify_all()['workspaces']==1
         c._engine.dispose();c._engine=None
         print('PASS typed remote grid: six reference forms, paged lookup, exact decimal, date and link checks, archived/inactive/foreign-type rejection, cycles, referenced-row locks, atomic rollback, explicit roles, enum, permissions')
-if __name__=='__main__':main()
+
+
+def check_collective_grid(postgres=False):
+    """Exercise the same workspace checks on isolated SQLite or PostgreSQL."""
+    from copy import deepcopy
+    from unittest.mock import patch
+    from sqlalchemy import update
+    from backend import account_code_policy as policy
+    from tests.recipe_storage_v51 import isolated_pilot
+
+    with isolated_pilot('v51-forms', postgres) as engine:
+        clients = {}
+        ids = {}
+        for role in ('admin', 'editor', 'viewer', 'outside'):
+            login = 'collective-' + role
+            ids[role] = c.create_account(login, 'Synthetic '+role, PW, role=='admin')
+            clients[role] = TestClient(app)
+            clients[role].post(BASE+'/login', headers=H, json=dict(login=login,password=PW)).raise_for_status()
+        admin, editor, viewer, outside = clients.values()
+        wid = admin.post(BASE+'/admin/workspaces', headers=H, json={'label':'Collective test'}).json()['id']
+        url = BASE+'/workspaces/'+wid
+        adm = BASE+'/admin/workspaces/'+wid
+        for role in ('editor','viewer'):
+            admin.put(adm+'/members',headers=H,json=dict(user_id=ids[role],role=role)).raise_for_status()
+
+        def post(client, route, data, expected=200):
+            r = client.post(url+route,headers=H,json=data)
+            assert r.status_code == expected, (route,expected,r.status_code,r.text[:250])
+            return r.json()
+
+        def snapshot():
+            return admin.get(url).raise_for_status().json()
+
+        def account(rid, code, active=True, **extra):
+            return row(rid,dict(code=code,name='Test '+rid,account_class=code[0],active=active,**extra),'co')
+
+        state = c.empty_state()
+        state['rows'] = {
+            'core.company':[row('co',dict(code='TC',legal_name='Synthetic',currency_code='MAD',
+                                          country_code='MA',accounting_standard='CGNC'))],
+            'core.fiscal_year':[row('fy',dict(label='2026',start_date='2026-01-01',end_date='2026-12-31'),'co')],
+            'accounting.account':[account('group','34'),account('customer','3421000001',parent_id='group'),
+                account('supplier','4411000001',auxiliary_type='supplier'),account('advance','4421000002'),
+                account('bank','5141000000'),account('inactive','4411000002',False),
+                account('conflict','4411000003',auxiliary_type='customer'),account('retired','4411000004'),
+                account('waiting','4411000005')]}
+        admin.put(url,headers=H,json=dict(revision=0,state=state)).raise_for_status()
+        state['rows']['accounting.account'][-2]['deleted']='2026-01-01'
+        state['rows']['accounting.account'][-1]['status']='submitted'
+        admin.put(url,headers=H,json=dict(revision=1,state=state)).raise_for_status()
+        form='operations.party'
+        route='/remote-grid/batch'
+        def field(who):
+            f=next(f for f in who.get(url+'/form-center').json()['forms'] if f['code']==form)
+            return next(x for x in f['fields'] if x['key']=='account_id')
+        assert not field(editor)['pilot_create']
+        new=dict(code='0000000123',legal_name='Synthetic client',is_customer='true',is_supplier='false',account_id='customer')
+        def batch(*values,rev=3):
+            return dict(form_code=form,expected_workspace_revision=rev,changes=[dict(values=v) for v in values])
+        post(editor,route,batch(new,rev=2),422)
+        rule=dict(revision=2,general_length=10,party_length=10,source_reference='Synthetic plan')
+        preview=post(admin,'/account-code-policy/preview',rule)
+        post(admin,'/account-code-policy/activate',dict(rule,preview_digest=preview['digest'],confirm=True))
+        assert field(editor)['pilot_create_required'] and not field(editor)['pilot_edit']
+        assert not field(viewer)['pilot_create']
+        original=snapshot()
+        lookup='/remote-grid/references'
+        request=dict(form_code=form,field='account_id',expected_workspace_revision=3)
+        available=post(editor,lookup,request)
+        assert [(x['id'],x['party_role']) for x in available['items']]==[
+            ('customer','customer'),('supplier','supplier'),('advance','customer')]
+        assert post(editor,lookup,dict(request,q='4411'))['items'][0]['id']=='supplier'
+        assert post(editor,lookup,dict(request,offset=1,limit=1))['items']==available['items'][1:2]
+        assert not policy.collective_role(dict(account('bad','3421000000'),company='other'),'co')
+        assert not policy.collective_role(dict(account('bad','3421000000'),year='fy'),'co')
+        for who,status in ((viewer,403),(outside,404)):
+            post(who,lookup,request,status)
+            post(who,route,batch(new),status)
+        post(editor,lookup,dict(request,expected_workspace_revision=2),409)
+        post(editor,route,dict(batch(new),actor_id=ids['admin']),422)
+        for bad in (None,'','group','bank','supplier','inactive','conflict','retired','waiting','co','unknown'):
+            post(editor,route,batch(dict(new,account_id=bad)),422)
+        post(editor,route,batch({k:v for k,v in new.items() if k!='account_id'}),422)
+        for bad in ('123',1234567890,'01234567890','０００００００１２３','000000012 '):
+            post(editor,route,batch(dict(new,code=bad)),422)
+        post(editor,route,batch(new,dict(new,code='0000000124',account_id='bank')),422)
+        post(editor,route,batch(new,new),422)
+        assert original==snapshot()
+        # Simulate expiry after the workspace lock. A refusal must roll back
+        # the transaction, including the test-only expiry, and all domain data.
+        lock=c.lock_accounts
+        def expired(conn,*uids):
+            lock(conn,*uids)
+            conn.execute(update(c.sessions).where(c.sessions.c.user_id.in_(uids)).values(expires=1))
+        source=dict(revision=3,kind='sage_parties',year_id='fy',source_reference='Synthetic plan',
+                    csv_text='code;legal_name;is_customer;is_supplier;ice;account_code\n0000000123;Synthetic client;1;0;;3421000001\n')
+        candidate=post(editor,'/import-center/preview',source)
+        assert candidate['eligible']
+        commit=dict(source,confirm_source=True,preview_sha256=candidate['preview_sha256'])
+        with patch.object(c,'lock_accounts',expired):
+            post(editor,lookup,request,401)
+            post(editor,route,batch(new),401)
+            post(editor,'/import-center/preview',source,401)
+            post(editor,'/import-center/commit',commit,401)
+            post(admin,'/accounting-ledger/references',dict(revision=3,kind='journal',code='OD',name='Synthetic'),401)
+        assert original==snapshot()
+        restrict=adm+'/members/'+ids['editor']+'/write-policy'
+        def rights(actions):
+            admin.put(restrict,headers=H,json=dict(restricted=True,families={'04':actions},special=[])).raise_for_status()
+        rights(['edit'])
+        post(editor,lookup,request,403)
+        post(editor,route,batch(new),403)
+        rights(['create'])
+        post(editor,'/import-center/commit',commit,403)
+        supplier=dict(new,code='0000000124',legal_name='Synthetic supplier',is_customer='false',
+                      is_supplier='true',account_id='supplier')
+        result=post(editor,route,batch(new,supplier))
+        assert len(result['created'])==2 and result['revision']==4
+        post(editor,route,batch(new),409)
+        post(editor,lookup,request,409)
+        rid=result['created'][0]
+        rights(['create','edit'])
+        change=dict(record_id=rid,expected_revision=4,values=dict(account_id='advance'))
+        post(editor,route,dict(form_code=form,expected_workspace_revision=4,changes=[change]),422)
+        saved=snapshot()
+        for key,val in [('account_id','advance'),('is_customer',False)]:
+            st=deepcopy(saved['state'])
+            st['rows'][form][0]['values'][key]=val
+            assert editor.put(url,headers=H,json=dict(revision=4,state=st)).status_code in (409,422)
+        assert snapshot()==saved
+        c.engine().dispose()
+        c._engine=None
+        page=post(viewer,'/records/query',dict(form_code=form,details=True,expected_workspace_revision=4))
+        assert {x['record']['values']['code']:x['collective_code'] for x in page['records']}=={
+            '0000000123':'3421000001','0000000124':'4411000001'}
+        for created in result['created']:
+            hist=viewer.get(url+'/records/'+created+'/history').raise_for_status().json()
+            assert len(hist)==1 and hist[0]['actor']=='Synthetic editor' and hist[0]['revision']==4
+        print('PASS',engine,'primary collectives, ten digits, roles, immutable link, atomic batch, policy and session expiry, restart and authors')
+
+if __name__=='__main__':
+    if '--postgres' not in sys.argv:
+        main()
+    check_collective_grid('--postgres' in sys.argv)
+

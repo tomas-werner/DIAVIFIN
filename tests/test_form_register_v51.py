@@ -269,6 +269,20 @@ def exercise():
     for code, originals in state['rows'].items():
         stored = {r['id']: r['values'] for r in cur['state']['rows'][code]}
         assert stored == {r['id']: r['values'] for r in originals}, code
+    # Same negative matrix on each engine. Reject the whole batch before
+    # journal, history or counters can diverge from the version just reloaded.
+    request = dict(form_code='operations.party', field='account_id', expected_workspace_revision=13)
+    choices = post(editor, '/remote-grid/references', request)
+    assert [(item['code'], item['party_role']) for item in choices['items']] == [('3421000000', 'customer')]
+    post(viewer, '/remote-grid/references', request, 403)
+    post(outside, '/remote-grid/references', request, 404)
+    post(editor, '/remote-grid/references', dict(request, expected_workspace_revision=12), 409)
+    party = dict(code='0000000234', legal_name='Test', is_customer='true', is_supplier='false', account_id='client')
+    for account in ('bank', 'cost', 'absent', None):
+        body = dict(form_code='operations.party', expected_workspace_revision=13,
+                    changes=[dict(values=party),dict(values=dict(party,code='0000000235',account_id=account))])
+        post(editor, '/remote-grid/batch', body, 422)
+    assert current() == cur
     counts = {}
     locked = set()
     for form in catalogue['forms']:

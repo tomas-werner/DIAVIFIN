@@ -5,7 +5,7 @@ Never writes a business row or journal, and never makes a network request.
 from typing import Literal
 from decimal import Decimal, InvalidOperation
 import json, re
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request as HttpRequest
 from pydantic import Field, StrictBool, StrictInt, StrictStr
 from . import collaboration as c, accounting_ledger as l, sage_exchange as sx
 from .sage_intake import new_row
@@ -196,9 +196,9 @@ def plan_event(rec,cid,year_id,e,registry):
     return {'replay_id':None,'local':local,'differences':compare(local,e)}
 
 @router.post('/workspaces/{wid}/external-adapter/events',dependencies=[Depends(c.write_guard)])
-def receive(wid:str,p:Intake,user=Depends(c.require_user)):
+def receive(wid:str,p:Intake,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role);cid=sp['company_id'];e=clean(p.event);l.row(l.FY,rec,p.year_id,cid)
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision,request=request);permission(conn,wid,user,role);cid=sp['company_id'];e=clean(p.event);l.row(l.FY,rec,p.year_id,cid)
         plan=plan_event(rec,cid,p.year_id,e,receipts(rec))
         if plan['replay_id']:
             return {'id':plan['replay_id'],'revision':sp['revision'],'sha256':plan['receipt_sha256'],'replayed':True,'business_write':False,'native_transfer':False}
@@ -230,9 +230,9 @@ def batch_plan(sp,p,user,rec):
     return report,events
 
 @router.post('/workspaces/{wid}/external-adapter/batches/preview',dependencies=[Depends(c.write_guard)])
-def preview_batch(wid:str,p:BatchPreview,user=Depends(c.require_user)):
+def preview_batch(wid:str,p:BatchPreview,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role)
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision,request=request);permission(conn,wid,user,role)
         report,_=batch_plan(sp,p,user,rec)
         if report['counts']['conflict'] or report['counts']['pending_review']:
             policy=get_policy(conn,wid,user['id'])
@@ -240,10 +240,10 @@ def preview_batch(wid:str,p:BatchPreview,user=Depends(c.require_user)):
         return report
 
 @router.post('/workspaces/{wid}/external-adapter/batches',dependencies=[Depends(c.write_guard)])
-def commit_batch(wid:str,p:BatchCommit,user=Depends(c.require_user)):
+def commit_batch(wid:str,p:BatchCommit,request: HttpRequest, user=Depends(c.require_user)):
     if not p.confirm_receipts:fail('Confirmation explicite obligatoire.')
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role)
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision,request=request);permission(conn,wid,user,role)
         report,events=batch_plan(sp,p,user,rec)
         if not report['ready'] or report['preview_sha256']!=p.preview_sha256:fail('Lot bloque ou apercu obsolete : refaire le controle.',409)
         new=[x for x in events if not x['plan']['replay_id']];ids=[];out=[];position=0
@@ -261,9 +261,9 @@ def commit_batch(wid:str,p:BatchCommit,user=Depends(c.require_user)):
         return {'revision':revision,'preview_sha256':p.preview_sha256,'receipts':out,'created':len(ids),'replayed':len(out)-len(ids),'business_write':False,'native_transfer':False}
 
 @router.post('/workspaces/{wid}/external-adapter/reviews',dependencies=[Depends(c.write_guard)])
-def review(wid:str,p:Review,user=Depends(c.require_user)):
+def review(wid:str,p:Review,request: HttpRequest, user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,p.revision);permission(conn,wid,user,role,True);cid=sp['company_id'];ev,dec,bnd,rev,_=receipts(rec);m=ev.get(p.event_id)
+        sp,role,state,rec=l.locked(conn,wid,user,p.revision,request=request);permission(conn,wid,user,role,True);cid=sp['company_id'];ev,dec,bnd,rev,_=receipts(rec);m=ev.get(p.event_id)
         if not m or m['company_id']!=cid:fail('Evenement introuvable.',404)
         if p.event_id in dec or m['sha256']!=p.event_sha256:fail('Evenement deja traite ou empreinte differente.',409)
         if user['id']==m['actor_id'] or not p.confirm_independent or not l.text(p.evidence,500):fail('Controleur distinct et preuve independante requis.',403)

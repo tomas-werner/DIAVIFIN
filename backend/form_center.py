@@ -296,6 +296,7 @@ def center(wid:str,user=Depends(c.require_user)):
         for x in f['fields']:
             k=by_key.get(x['key'])
             fields.append({'key':x['key'],'label':x['label'],'type':x['type'],'required':x['required'],
+               'pilot_create_required':bool(f['can_create'] and x['creatable'] and x['create_required']),
                'pilot_create':bool(f['can_create'] and x['creatable']), 'pilot_edit':bool(f['can_edit'] and x['editable']),
                'sql_field':k['sql_field'] if k else None,'sql_type':k['sql_type'] if k else None,
                'sql_metadata_missing':k['seed_missing'] if k else None})
