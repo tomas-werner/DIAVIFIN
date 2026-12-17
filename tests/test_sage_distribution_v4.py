@@ -39,6 +39,20 @@ def main():
         db,ids,cl,wid,url,adm=setup(td);e=cl['editor'];a=cl['admin'];v=cl['viewer'];o=cl['outside']
         p=request(e,url,raw=RAW).json();assert p['summary']['eligible'] and not p['distribution']['eligible'];assert 'JOURNAL_PRECISION' in {x['code'] for x in p['distribution']['issues']};post(e,url,RAW,p,422)
         p=request(e,url,raw=RAW_CENTS).json();assert p['distribution']['eligible'] and p['distribution']['entries']==3
+        # A late group rejection must still be counted after 100 line errors.
+        from backend.sage_distribution import plan
+        from backend.sage_intake import parse
+        from datetime import date
+        lines = []
+        parse(RAW_CENTS,'cp850',date(2026,1,1),date(2026,2,28),detail=lines)
+        state=e.get(url).json()['state']
+        clean,_=plan(state,p['summary'],p['balance'],lines)
+        assert clean['issue_counts']=={} and clean['omitted_issue_count']==0
+        invalid = [dict(lines[0],piece='',source_line=i) for i in range(1,106)]
+        blocked,_=plan(state,p['summary'],p['balance'],invalid)
+        assert not blocked['eligible'] and len(blocked['issues'])==100
+        assert blocked['issue_counts']=={'GROUP_FIELDS':105,'UNBALANCED_GROUP':1}
+        assert blocked['omitted_issue_count']==6
         post(e,url,RAW_CENTS,p,422,confirm_groups='false')
         # Initial balance-only receipt as produced by earlier versions.
         old=post(e,url,RAW_CENTS,p,detailed='false');assert old['balance_created'] and old['journal_entries']==0

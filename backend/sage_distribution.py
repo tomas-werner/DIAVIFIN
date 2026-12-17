@@ -1,7 +1,7 @@
 """V4 controlled distribution of Sage source groups into existing journal drafts.
 No inferred invoices, bank statement lines, fiscal declarations or official postings.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 import re
 from hashlib import sha256
 from . import accounting_ledger as ledger
@@ -23,7 +23,9 @@ def plan(state, summary, balance, source):
     co = active(state, 'core.company')[0]
     cid, year = co['id'], summary['year_id']
     issues = []
+    issue_counts = Counter()
     def issue(code, detail):
+        issue_counts[code] += 1
         if len(issues) < 100:
             issues.append({'code': code, 'detail': detail})
     same = [(r, m) for r in active(state, 'imports.batch') if (m:=receipt(r)) and m.get('sha256') == summary['sha256'] and r.get('year') == year]
@@ -100,7 +102,9 @@ def plan(state, summary, balance, source):
     for (day,j,piece),ls in groups.items():
         if not 2<=len(ls)<=200 or len({x['account_code'] for x in ls})<2 or sum(x['debit']-x['credit'] for x in ls)!=0:
             issue('UNBALANCED_GROUP',f'Groupe {day} / {j} / {piece or "sans piece"} non equilibrable ou incomplet.')
-    return {'eligible':bool(groups) and not issues, 'issues':issues,'entries':len(groups),'lines':len(source),'missing_journals':sorted(missing),'journal_types':missing,'recovery_batch_id':recovery,'provisional_classes':provisional_classes}, groups
+    return {'eligible':bool(groups) and not issues, 'issues':issues,
+            'issue_counts':dict(issue_counts), 'omitted_issue_count':sum(issue_counts.values())-len(issues),
+            'entries':len(groups),'lines':len(source),'missing_journals':sorted(missing),'journal_types':missing,'recovery_batch_id':recovery,'provisional_classes':provisional_classes}, groups
 
 
 def materialize(state, summary, distribution, groups, batch_id, *, period_by_group=None):
