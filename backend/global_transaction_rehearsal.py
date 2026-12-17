@@ -14,8 +14,8 @@ TABLES = (*ref.TABLES, interco.FORM, reports.FORM)
 ANCHORS = ('core.organization','core.company','core.fiscal_year','core.period')
 
 
-def _baseline(conn):
-    return {t: [tuple(r) for r in conn.execute(text('SELECT * FROM '+t+' ORDER BY id'))] for t in (*ANCHORS,*TABLES)}
+def _baseline(conn, tables=(*ANCHORS,*TABLES)):
+    return {t: [tuple(r) for r in conn.execute(text('SELECT * FROM '+t+' ORDER BY id'))] for t in tables}
 
 
 def _check_empty(conn):
@@ -54,6 +54,10 @@ def rehearse(conn,snap,binding):
         org,companies,periods=interco._synthetic_targets(conn,inter_plan,additional_workspaces=participants)
         if set(companies)!=set(order) or len(set(companies.values()))!=len(companies):
             raise ValueError('Global anchor coverage mismatch')
+        # The rollback check alone cannot catch a late change that leaves
+        # foreign keys intact. Freeze all four shared tables before staging
+        # dependent rows, including existing anchors outside this fixture.
+        anchors=_baseline(conn, ANCHORS)
         ref_ids=ref._insert_synthetic(conn,ref_plan)
         inter_vals=interco._expected(conn,inter_plan,org,{w:companies[w] for w in inter_used},periods)
         inter_expected={interco._insert(conn,interco.FORM,v):v for v in inter_vals}
@@ -72,6 +76,9 @@ def rehearse(conn,snap,binding):
         for t,expected in ((interco.FORM,inter_expected),(reports.FORM,report_expected)):
             if conn.execute(text('SELECT count(*) FROM '+t)).scalar_one()!=len(expected):
                 raise ValueError('Unexpected rows outside synthetic organization')
+        for table,rows in _baseline(conn, ANCHORS).items():
+            if rows!=anchors[table]:
+                raise ValueError('Shared anchor changed: '+table)
         if interco.digest(workspaces)!=digest:
             raise ValueError('Global source inventory changed')
     finally:

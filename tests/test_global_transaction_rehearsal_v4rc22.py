@@ -76,6 +76,22 @@ def exercise(conn,snap,binding,*,faults=True):
             return verify(connection,org,expected)
         with patch.object(rm,'verify',side_effect=corrupt):reject(g.rehearse,conn,snap,binding)
         assert g._baseline(conn)==baseline
+        # A late change to a shared anchor must invalidate the proof even if
+        # every dependent row still references the original primary key.
+        for table,field in zip(g.ANCHORS,('name','legal_name','label','label')):
+            def change_anchor(connection,org,expected):
+                checked=verify(connection,org,expected)
+                scope=('id=:org' if table=='core.organization' else 'organization_id=:org'
+                       if table=='core.company' else
+                       'company_id IN (SELECT id FROM core.company WHERE organization_id=:org)')
+                affected=connection.execute(text(f"UPDATE {table} SET {field}='altered' WHERE "+scope),{'org':org})
+                assert affected.rowcount>0
+                return checked
+            with patch.object(rm,'verify',side_effect=change_anchor):
+                try:g.rehearse(conn,snap,binding)
+                except ValueError as exc:assert 'Shared anchor changed: '+table in str(exc),exc
+                else:raise AssertionError('Undetected change in '+table)
+            assert g._baseline(conn)==baseline and snap==original
         insert=im._insert
         def fail(connection,t,v):
             value=insert(connection,t,v)
@@ -113,10 +129,11 @@ def main():
             try:
                 with e.connect() as conn:
                     tx=conn.begin()
-                    try:assert exercise(conn,snap,binding,faults=False)['postgresql_executed']
+                    try:assert exercise(conn,snap,binding,faults=True)['postgresql_executed']
                     finally:tx.rollback()
             finally:e.dispose()
         else:print('SKIP PostgreSQL global combined transaction: run isolated v4-migration profile')
+    print('PASS late changes rejected in all four shared anchors, rollback and retry verified')
     print('PASS global reference, intercompany and report shared anchors; four business tables, four anchor tables; late and mid-stage failures rolled back; report-only and occupied-target controls.')
 
 if __name__=='__main__':main()

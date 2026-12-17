@@ -405,11 +405,11 @@ def run():
                             uid=conn.execute(text("INSERT INTO core.app_user(external_subject,email,display_name) VALUES(:s,:e,'Synthetic combined recipe actor') RETURNING id"),{'s':subject,'e':subject+'@example.invalid'}).scalar_one()
                             conn.execute(text("INSERT INTO core.organization_member(organization_id,user_id,role_code) VALUES(:o,:u,'analyst')"),{'o':org,'u':uid})
                             conn.execute(text("INSERT INTO core.company_access(organization_id,company_id,user_id,role_code) VALUES(:o,:c,:u,'analyst')"),{'o':org,'c':co,'u':uid})
-                        result=combined_exercise(conn,snap,wid,bindings,faults=False)
+                        result=combined_exercise(conn,snap,wid,bindings,faults=True)
                         assert result['postgresql_executed'] and result['rollback_verified']
                         from tests.test_federated_transaction_rehearsal_v4rc22 import overlay,exercise as federated_exercise
                         joined,global_binding=overlay(snap,wid,secondary,other)
-                        fed=federated_exercise(conn,joined,wid,bindings,global_binding,faults=False)
+                        fed=federated_exercise(conn,joined,wid,bindings,global_binding,faults=True)
                         assert fed['postgresql_executed'] and fed['rollback_verified']
                     finally:tx.rollback()
                 with engine.connect() as conn:
