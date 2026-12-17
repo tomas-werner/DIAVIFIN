@@ -25,7 +25,7 @@ def main():
             elif u.endswith('/budget-approval/preview'):
                 q=r.request.post_data_json;assert q['scenario_id']=='s1'
                 r.fulfill(json=dict(revision=state['revision'],status=state['status'],role=state['role'],
-                    policy_configured=True,policy_version=1,scenario_code='B',scenario_label='Budget',
+                    routed_action=state.get('route'),policy_configured=True,policy_version=1,scenario_code='B',scenario_label='Budget',
                     scenario_revision=1,line_count=2,totals=[dict(plan_type='budget',account_class='6',amount='100')],
                     missing_months=[],history=[],fingerprint='a'*64,digest='b'*64,note='Synthetic'))
             elif u.endswith('/budget-approval/action'):
@@ -45,6 +45,16 @@ def main():
         assert page.locator('#receipt').is_disabled()
         assert page.locator('[data-action=approve]').is_disabled()
         for act,stage in [('submit','Soumis'),('review','Contrôlé'),('approve','Approuvé')]:
+            if act!='submit':
+                button=page.locator('[data-action='+act+']')
+                assert button.is_disabled()
+                assert 'autre intervenant' in page.locator('#routing').inner_text()
+                assert page.locator('[data-action=return]').is_enabled()
+                state['route']=act
+                with page.expect_response('**/budget-approval/preview'):
+                    page.locator('#load').click()
+                page.wait_for_function("(a)=>!document.querySelector('[data-action='+a+']').disabled",arg=act)
+                assert 'Votre compte' in page.locator('#routing').inner_text()
             page.locator('[data-action='+act+']').click()
             page.wait_for_function("(s)=>document.querySelector('#summary').textContent.startsWith(s)&&!document.querySelector('#result').hidden&&!document.querySelector('#load').disabled",arg=stage)
         assert [x['action'] for x in requests]==['submit','review','approve']

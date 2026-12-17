@@ -447,9 +447,14 @@ def main():
         q,p=preview(v)
         assert v.post(url+'/budget-approval/receipt',headers=H,json=q).status_code==409
         transition(e,'submit')
+        assert preview(d)[1]['routed_action'] is None
+        assert preview(v)[1]['routed_action'] is None
+        assert preview(r)[1]['routed_action']=='review'
         transition(d,'review',403)
         assert a.put(wp,headers=H,json=dict(expected_version=1,rules={},reason='Synthetic withdrawal')).status_code==409
         transition(r,'review')
+        assert preview(r)[1]['routed_action'] is None
+        assert preview(d)[1]['routed_action']=='approve'
         transition(r,'approve',403)
         raw=a.get(url).json();candidate=copy.deepcopy(raw['state'])
         candidate['rows']['accounting.account'][0]['values']['name']='Changed reference'

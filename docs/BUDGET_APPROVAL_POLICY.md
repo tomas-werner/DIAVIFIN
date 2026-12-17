@@ -11,3 +11,9 @@ Nouvel écran depuis contrôle de gestion et budget. Tests API SQLite/PostgreSQL
 ## Justificatif historique
 
 Export JSON du dossier approuvé à partir des trois révisions historiques, avec les acteurs, les versions et empreintes des politiques actives, les lignes approuvées et les totaux de l'époque. Chaque transition de ligne doit être retrouvée au même numéro de révision et avec le même acteur que le scénario. L'empreinte doit être identique depuis soumission. Les approbations anciennes sans circuit configuré ne reçoivent pas ce justificatif. L'export est en lecture seule ; il ne constitue ni signature électronique ni certification de l'exhaustivité. Une révision indépendante ne modifie pas le justificatif de la version précédente. Tests API et navigateur ajoutés, résultats à confirmer.
+
+## Boutons de contrôle et d’approbation
+
+La prévisualisation renvoie `routed_action` pour la session en cours. Après soumission, le bouton Contrôler exige `review`. Après contrôle, Approuver exige `approve`. Si cette information manque, ces deux boutons restent désactivés. Le serveur prend en compte les délégations actives et les habilitations du membre sans transmettre la liste des personnes du circuit. Actualiser le dossier après un changement de délégation.
+
+Cette indication ne vaut pas autorisation de signature. À chaque écriture, le serveur vérifie à nouveau la révision, le circuit, les droits et la séparation des tâches. Le retour en brouillon conserve ses propres règles.

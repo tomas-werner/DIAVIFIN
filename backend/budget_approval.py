@@ -5,6 +5,7 @@ workspace transaction, permissions, history, and separation of duties apply.
 """
 from collections import Counter
 import json
+import time
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictInt, StrictStr
@@ -136,7 +137,15 @@ def preview_data(conn,wid,state,cid,body,user,role):
     ev=c.record_events.c
     history=conn.execute(select(ev.action,ev.actor_id,ev.created,ev.revision).where(
             ev.workspace_id==wid,ev.record_id==s['id']).order_by(ev.revision.desc()).limit(30)).mappings()
-    result=dict(engine='diavifin.budget-approval.v1',revision=body.revision,
+    # A routing hint for this session only. commit_workspace still checks
+    # rights, delegation, contributors and separation of duties on every write.
+    routed_action=None
+    route={'submitted':('review','reviewers'),'reviewed':('approve','approvers')}.get(s['status'])
+    if route and p and role=='reviewer':
+        action,slot=route
+        if wf.routing_principal(conn,wid,user['id'],SCENARIO,p,slot,int(time.time())) is not None:
+            routed_action=action
+    result=dict(engine='diavifin.budget-approval.v1',revision=body.revision,routed_action=routed_action,
         scenario_id=s['id'],scenario_code=l.val(s,'code'),scenario_label=l.val(s,'label'),
         scenario_revision=int(l.val(s,'revision')),status=s['status'],role=role,
         policy_configured=p is not None,policy_version=rule['version'],
