@@ -678,6 +678,8 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     previous_records=record_map(prev)
     from .write_access import enforce_state
     enforce_state(c,wid,user,prev,state,records,ledger_operation)
+    from .entry_controls import validate_entry_controls, validate_record_authors
+    validate_record_authors(previous_records, records)
     if role!='reviewer' and any(state[k]!=prev[k] for k in ['customFields','customForms','customModules','formulas']): raise HTTPException(403,'Configuration réservée au contrôleur.')
     from .customization_controls import validate_configuration
     validate_configuration(prev,state,previous_records,records)
@@ -716,7 +718,6 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
     from .party_account_links import guard as party_link_guard
     party_link_guard(previous_records,records,company,server_party_account_link_id)
     account_code_policy_guard(previous_records,records,company,server_account_code_policy_id)
-    from .entry_controls import validate_entry_controls
     validate_entry_controls(previous_records,records)
     from .reporting_controls import validate_reporting
     validate_reporting(previous_records,records,role)

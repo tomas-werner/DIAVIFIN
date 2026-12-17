@@ -15,6 +15,26 @@ sur six référentiels selon le rôle. Les traitements spécialisés, la sauvega
 du dossier et le catalogue SQL normalisé ont chacun leur périmètre. Le centre
 ne crée aucun droit et ne branche pas une seconde base.
 
+## Auteur des sauvegardes
+
+L’auteur d’une révision et de ses événements est déterminé par la session du
+serveur. Lors d’une sauvegarde complète ou d’une modification par lot, conserver
+l’identifiant de la fiche et sa révision. Ne pas ajouter de champ d’auteur tel
+que `actor_id`, `authorId` ou `created_by` à la racine d’une ligne. En cas de
+rejet, le lot entier est annulé. Relire le dossier avant de reprendre la saisie.
+
+Les anciennes métadonnées peuvent être relues et retransmises à l’identique.
+La référence d’origine `workflow.review_event.values.actor_id` appartient au
+contenu de la fiche. Elle ne sert jamais à désigner l’auteur de la sauvegarde.
+Aucune réécriture de l’historique ni modification des droits n’est nécessaire.
+
+Le test du registre tente pour chacun des 115 formulaires une sauvegarde
+complète avec un identifiant d’auteur ajouté, un lot contenant aussi une
+modification légitime et un accès extérieur à l’historique. La société et
+l’exercice restent réservés aux sauvegardes complètes. Vérifier le refus des
+deux lots de contexte, les 113 autres refus de lots, l’absence de changement
+de révision et la concordance des auteurs dans les événements persistés.
+
 ## Essai synthétique
 
 Depuis la racine du paquet de recette, installer les dépendances du projet

@@ -186,7 +186,62 @@ def fixture(forms):
     return state
 
 
-def exercise():
+def check_author_boundaries(admin, editor, viewer, outside, url, current, forms):
+    """One full save and one mixed batch per form, on a fresh synthetic workspace."""
+    from backend.entry_controls import validate_record_authors
+    from fastapi import HTTPException
+
+    # An unmodified legacy attribute can survive an unrelated value edit. Source
+    # references in values never supply the author of the current transaction.
+    prior = dict(id='legacy', actor_id=True, values={'actor_id': 'source'})
+    legacy = {'legacy': ('workflow.review_event', prior)}
+    validate_record_authors(legacy, {'legacy': ('workflow.review_event', dict(prior, values={'actor_id':'other'}))})
+    validate_record_authors({}, {'event': ('workflow.review_event', {'values': {'actor_id': 'source'}})})
+    for altered in (dict(prior, actor_id=1), dict(prior, author_id=None), {'id':'legacy', 'values':{}}):
+        try:
+            validate_record_authors(legacy, {'legacy': ('workflow.review_event', altered)})
+        except HTTPException as error:
+            assert error.status_code == 422
+        else:
+            raise AssertionError('Changed historical author metadata was accepted')
+    before = current()
+    rev = before['revision']
+    def change(code):
+        item = deepcopy(before['state']['rows'][code][0])
+        item['version'] += 1
+        return dict(form_code=code, record=item, expected_revision=before['row_revisions'][item['id']])
+    def refused(response, code):
+        assert response.status_code == 422, (code, response.status_code)
+        assert response.json()['detail'] == 'Auteur de la ligne réservé au serveur.', code
+    # New rows, including a null identity, must not acquire client metadata.
+    new = row('new-office', {'code':'E9','name':'Fictif'}, 'co')
+    new['created_by'] = None
+    create = dict(form_code='core.establishment', record=new)
+    body = dict(base_revision=rev, changes=[create])
+    refused(editor.patch(url+'/records', headers=H, json=body), 'create')
+    assert viewer.patch(url+'/records', headers=H, json=body).status_code == 403
+    assert outside.patch(url+'/records', headers=H, json=body).status_code == 404
+    snapshot = deepcopy(before['state'])
+    for code in forms:
+        target = snapshot['rows'][code][0]
+        assert 'actor_id' not in target
+        target['actor_id'] = before['user_id']
+        refused(admin.put(url, headers=H, json=dict(revision=rev, state=snapshot)), code)
+        del target['actor_id']
+        primary = change('core.cost_center' if code == 'core.establishment' else 'core.establishment')
+        primary['record']['values']['name'] = 'Cette modification doit être annulée'
+        secondary = change(code)
+        secondary['record']['authorId'] = before['user_id']
+        response = editor.patch(url+'/records', headers=H, json=dict(base_revision=rev, changes=[primary, secondary]))
+        if code in ('core.company','core.fiscal_year'):
+            assert response.status_code == 422 and 'sauvegarde complète' in response.json()['detail']
+        else:
+            refused(response, code)
+        assert outside.get(url+'/records/'+target['id']+'/history').status_code == 404
+    assert current() == before
+
+
+def exercise(*, verify_authors=False):
     forms = {f['code']: f for f in grid_query.catalog()['forms']}
     assert len(forms) == 115
     users, clients = {}, {}
@@ -306,6 +361,8 @@ def exercise():
                  changes=[dict(values={'name': 'Forbidden'})]), 422)
     assert len(locked) == 8
     assert counts.keys() == forms.keys() and cur == current()
+    if verify_authors:
+        check_author_boundaries(admin, editor, viewer, outside, url, current, forms)
     post(viewer, '/records/query', dict(query, expected_workspace_revision=0), 409)
     post(outside, '/records/query', query, 404)
     with c.engine().connect() as conn:
@@ -326,4 +383,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--postgres', action='store_true')
     with isolated_pilot('v51-forms', parser.parse_args().postgres) as engine:
-        print(json.dumps(dict(engine=engine, **exercise()), sort_keys=True))
+        result = exercise(verify_authors=True)
+        print(json.dumps(dict(engine=engine, author_checks=dict(full_saves=115, mixed_batches=115,
+              context_only=2, outside_history=115, unchanged=True), **result), sort_keys=True))

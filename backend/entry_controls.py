@@ -1,6 +1,7 @@
 """Focused V0.5 data-entry guards, run inside the existing workspace transaction.
 Not a substitute for full normalized financial schema validation.
 """
+import json
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 from fastapi import HTTPException
@@ -16,6 +17,33 @@ KEYS={
  'workflow.mission':('code',),
  'treasury.bank_account':('code',),'treasury.bank_transaction':('statement_id','line_number'),
 }
+
+# Row metadata and business fields have different trust boundaries. In
+# particular, workflow.review_event.values.actor_id is a source reference.
+_AUTHOR_KEYS = frozenset({
+    'actor', 'actorid', 'author', 'authorid', 'editor', 'editorid',
+    'lasteditor', 'lasteditorid', 'userid', 'createdby', 'updatedby',
+    'submittedby', 'reviewedby', 'approvedby',
+})
+
+
+def _author_metadata(row):
+    return {key: value for key, value in row.items()
+            if key.casefold().replace('_', '').replace('-', '') in _AUTHOR_KEYS}
+
+
+def validate_record_authors(previous, records):
+    """Allow round-tripping historical metadata, never a new client attribution."""
+    for rid, (_, row) in records.items():
+        old = previous.get(rid)
+        before = _author_metadata(old[1]) if old else {}
+        after = _author_metadata(row)
+        if not before and not after:
+            continue
+        # Exact JSON types matter for historical values (True and 1 compare equal).
+        if json.dumps(before, sort_keys=True) != json.dumps(after, sort_keys=True):
+            raise HTTPException(422, 'Auteur de la ligne réservé au serveur.')
+
 
 def business_key(code,row):
     fields=KEYS.get(code);v=row['values']
