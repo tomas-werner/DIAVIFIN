@@ -73,6 +73,8 @@ jobs:
         run: python -m unittest discover -s tests -p test_pilot_cost_price_v5.py
       - name: Test conditional project forecast on pilot
         run: python -m unittest discover -s tests -p test_pilot_project_forecast_v5.py
+      - name: Verify SQLite restore and historical journal completeness
+        run: python tests/test_restore_copy.py
       - name: Test native cash forecast and documentary controls
         run: python -m unittest discover -s tests -p test_pilot_cash_forecast_v5.py
       - name: Test Excel and BI planning exports

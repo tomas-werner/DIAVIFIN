@@ -54,3 +54,30 @@ with tempfile.TemporaryDirectory() as td:
         assert not candidate.exists() and altered.read_bytes()==original
     assert restore_copy(current,d/'valid.sqlite3')['revoked_sessions']==1
     print('PASS restore: prior and current event attribution, version author, missing revision, older payload and form, source preserved')
+
+    # The latest record remains correct even if a superseded change disappears.
+    s['rows']['core.company'][0]['values']['legal_name']='Troisième état'
+    t.put('/api/collab/workspaces/'+wid,headers=H,json={'revision':2,'state':s}).raise_for_status()
+    for rev in (2,1):
+        gap=d/f'gap-{rev}.sqlite3'
+        backup(src,gap)
+        with sqlite3.connect(gap) as conn:
+            assert conn.execute('DELETE FROM pilot_record_events WHERE revision=?',(rev,)).rowcount==1
+        before=gap.read_bytes()
+        candidate=d/f'gap-copy-{rev}.sqlite3'
+        try:
+            restore_copy(gap,candidate)
+        except ValueError as exc:
+            assert 'Historique incomplet' in str(exc)
+        else:
+            raise AssertionError('Missing historical event accepted')
+        assert not candidate.exists() and gap.read_bytes()==before
+
+    # Pre-migration versions can legitimately predate the first indexed batch.
+    migrated=d/'migration.sqlite3'
+    backup(src,migrated)
+    with sqlite3.connect(migrated) as conn:
+        conn.execute('DELETE FROM pilot_record_events WHERE revision=1')
+        conn.execute("UPDATE pilot_record_events SET action='baseline' WHERE revision=2")
+    assert restore_copy(migrated,d/'migration-copy.sqlite3')['records']==1
+    print('PASS restore: missing first and intermediate changes rejected, migration baseline accepted')
