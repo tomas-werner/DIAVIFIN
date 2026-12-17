@@ -15,6 +15,8 @@ def policy_workspace(admin):
     state=collaboration.empty_state()
     state['rows']={'core.company':[row('co',dict(code='POLICY51', legal_name='Codes fictifs',
                   currency_code='MAD', country_code='MA', accounting_standard='CGNC'))]}
+    state['rows']['reference.exchange_rate']=[row('fx',dict(base_currency='EUR',quote_currency='MAD',
+        rate='10',rate_date='2026-01-06',source_reference='Fictif confidentiel'))]
     admin.put(url,headers=H,json={'revision':0,'state':state}).raise_for_status()
     rev=admin.get(url).raise_for_status().json()['revision']
     selection=dict(revision=rev,general_length=10,party_length=6,source_reference='Reference not for display')
@@ -32,6 +34,8 @@ with tempfile.TemporaryDirectory() as td:
    r=actor[0].get(path);return {'status':r.status_code,'text':r.text}
   page.expose_function('transport',transport);html=a.get('/workspace/'+wid+'/normalized').text.replace("parts=location.pathname.split('/')",'parts='+json.dumps(['','workspace',wid,'normalized']));html=html.replace('<script>',"<script>window.fetch=async(path)=>{let r=await window.transport(path);return new Response(r.text,{status:r.status,headers:{'Content-Type':'application/json'}})};</script><script>",1)
   page.set_content(html);page.locator('#unifiedRun').click();page.locator('#unifiedStatus:has-text("contrôle commun terminé")').wait_for(timeout=15000)
+  for label in ('Statuts de tiers à conserver','Origines de règlements à conserver','Origines d’avoirs à conserver'):
+   assert page.locator('#unifiedMetrics .metric').filter(has_text=label).locator('b').inner_text()=='0'
   assert 'Axes analytiques' in page.locator('#unifiedMetrics').inner_text() and 'Affectations factures' in page.locator('#unifiedMetrics').inner_text()
   assert page.locator('#unifiedRows tr').count()>10
   assert 'Scénarios projetables' in page.locator('#unifiedMetrics').inner_text() and 'Lignes budget / forecast projetables' in page.locator('#unifiedMetrics').inner_text()
@@ -66,9 +70,18 @@ with tempfile.TemporaryDirectory() as td:
   assert 'Reference not for display' not in other.locator('body').inner_text()
   assert 'Bascule bloquée' in other.locator('#cutoverStatus').inner_text()
   assert other.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')
+  assert 'Fictif confidentiel' not in other.locator('body').inner_text()
+  before=other.locator('#unifiedRows tr:visible').count()
+  other.locator('#onlyGaps').check()
+  visible=other.locator('#unifiedRows tr:visible')
+  assert before>1 and visible.count()==1 and 'couple de devises' in visible.inner_text()
+  other.locator('#onlyGaps').uncheck()
+  assert visible.count()==before
+  other.locator('#onlyGaps').check()
   actor[0]=o
   other.locator('#unifiedRun').click()
   other.locator('#unifiedMetrics .metric').first.wait_for(state='detached')
   assert other.locator('#unifiedRows tr').count()==0
+  assert not other.locator('#onlyGaps').is_visible() and not other.locator('#onlyGaps').is_checked()
   assert not errors,errors;browser.close()
  print('PASS RC31.2 common diagnostic browser, actual API, mobile, clearing after denial')

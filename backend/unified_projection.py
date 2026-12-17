@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import text
 from . import collaboration as c, normalized_bridge as b, legacy_normalization as legacy, accounting_ledger as l, ledger_bridge as ledger, accounting_proposals as ap
 
-from . import code_policy_projection as code_rules
+from . import code_policy_projection as code_rules, source_provenance
 from . import projection_reconciliation as reconciliation, analytic_projection as analytic, budget_projection as budget, migration_readback as migration, asset_projection as assets, import_projection as imports, treasury_projection as treasury, analysis_projection as analysis, market_projection as markets
 
 router=APIRouter(prefix='/api/collab',tags=['unified-projection'])
@@ -17,6 +17,7 @@ JOURNAL_TYPES={'purchase','sale','bank','cash','general','opening'}
 def prepare(state,wid,revision):
     p=legacy.prepare(state,wid,revision)
     cid=p['company_links']['company_source_id']; rec=c.record_map(state)
+    origins=source_provenance.prepare(rec,p['base']['rows'],cid)
     analytic_plan=analytic.prepare(state,p['base'],cid)
     budget_plan=budget.prepare(state,p['base'],analytic_plan['dimensions'],cid,revision)
     asset_plan=assets.prepare(state,p['base'],analytic_plan['dimensions'],cid)
@@ -68,6 +69,9 @@ def prepare(state,wid,revision):
         if omitted.get(field,0)<count:raise ValueError('Couverture des liens marchés incohérente.')
         omitted[field]-=count
         if not omitted[field]:del omitted[field]
+    origin_fields=source_provenance.counts(origins)
+    if any(omitted.get(field)!=count for field,count in origin_fields.items()):
+        raise ValueError('Couverture des origines de saisie incohérente.')
     from . import allocation_migration
     report['allocation_migration']=allocation_migration.prepare(state,cid,revision,mapped=projected,ledger_lines={x['source_line_id'] for x in lp['lines']})
     if policy_rows:report['account_code_policy']=code_rules.summary(policy_rows)
@@ -85,6 +89,8 @@ def prepare(state,wid,revision):
         'import_receipt_rows_outside_projection':coverage['import_receipt_rows_outside_projection'],
         'base_nonempty_fields_not_projected':omitted,
         'base_nonempty_field_occurrences':sum(omitted.values()),
+        'source_provenance_candidates':origin_fields,
+        'base_fields_without_preservation':{k:v for k,v in omitted.items() if k not in origin_fields},
         'ledger_excluded_entries':report['ledger_excluded_entries'],
         'ledger_excluded_lines':report['ledger_excluded_lines'],
         'journal_dimension_fields_not_projected':analytic_plan['report']['journal_dimension_fields_not_projected'],
@@ -92,7 +98,7 @@ def prepare(state,wid,revision):
         'production_cutover':False,'exact_readback':'required_on_disposable_target'}
     p['base']['summary']['rc312_unified']=report
     p['base']['summary']['rc312_lineage']=links
-    return {'legacy':p,'code_policy_rows':policy_rows,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'markets':market_plan,'report':report}
+    return {'legacy':p,'provenance_rows':origins,'code_policy_rows':policy_rows,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'markets':market_plan,'report':report}
 
 
 def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
@@ -116,6 +122,7 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
             ids[r['source_id']]=out['id']
             conn.execute(text('INSERT INTO pilot_bridge.source_map VALUES (:wid,:rev,:sid,:tab,:tid,:status,:sha)'),{'wid':wid,'rev':revision,'sid':r['source_id'],'tab':l.JOURNAL,'tid':out['id'],'status':r['source_status'],'sha':r['sha256']})
         conn.execute(text('INSERT INTO ledger_projection.binding(workspace_id,source_company_id,company_id) VALUES (:w,:s,:c)'),{'w':wid,'s':cid,'c':company})
+        source_provenance.insert(conn,p['provenance_rows'],ids,company,wid,revision)
         ledger.publish(conn,wid,cid,revision,report['source_state_sha256'],p['ledger'],dimension_ids=ids)
         code_rules.insert(conn,p['code_policy_rows'],ids,company,wid,revision)
         # Exact independent readback, still in the target transaction.

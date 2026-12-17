@@ -38,6 +38,66 @@ def add_market_fixture(state):
     return state
 
 
+def with_origins(state):
+    # Stand-alone synthetic dossier. Do not alter the authenticated pilot.
+    state=copy.deepcopy(state)
+    rows=state['rows']
+    rows['operations.party'][0]['values'].update(active=False,source_type='import')
+    rows['operations.party'][1]['values']['active']=True
+    commercial=fixture('ORIGIN')['rows']
+    for form,origin in [('operations.payment_allocation','manual'),('operations.credit_allocation','api')]:
+        rows[form]=commercial[form]
+        rows[form][0]['values']['source_type']=origin
+    rows['operations.payment_allocation'][1]['values']['source_type']='matching_v4'
+    return state
+
+
+def check_origins(conn,state,wid,rev):
+    from backend.unified_read import read_verified
+    proof=read_verified(conn,state,wid,rev)['evidence']['source_provenance']
+    accounts=len(state['rows']['accounting.account'])
+    assert accounts>0
+    assert proof=={'rows_checked':5+accounts,'fields':{'accounting.account.source_type':accounts,
+            'operations.party.active':2,'operations.party.source_type':1,
+            'operations.payment_allocation.source_type':2,'operations.credit_allocation.source_type':1}}
+    values=conn.execute(text('SELECT source_id,party_active,original_kind FROM pilot_bridge.source_provenance WHERE target_table != :t ORDER BY source_id'),{'t':'accounting.account'}).all()
+    assert [tuple(r) for r in values]==[
+        ('a1',None,'manual'),('a2',None,'matching_v4'),('ca',None,'api'),
+        ('cust',False,'import'),('supp',True,None)]
+    assert conn.scalar(text("SELECT count(*) FROM pilot_bridge.source_provenance WHERE target_table='accounting.account' AND original_kind='manual'"))==accounts
+    for table in ('operations.payment_allocation','operations.credit_allocation'):
+        assert set(conn.execute(text('SELECT source_type,validation_status FROM '+table)).all())=={('import','draft')}
+    sp=conn.begin_nested()
+    try:
+        marker=conn.execute(text('SELECT summary FROM pilot_bridge.projection_manifest')).scalar_one()
+        if isinstance(marker,str):marker=json.loads(marker)
+        marker['rc312_unified']['exact_readback']['source_provenance']['rows_checked']+=1
+        literal='CAST(:m AS jsonb)' if conn.dialect.name=='postgresql' else ':m'
+        conn.execute(text('UPDATE pilot_bridge.projection_manifest SET summary='+literal),{'m':json.dumps(marker)})
+        try:read_verified(conn,state,wid,rev)
+        except ValueError as exc:assert 'provenance source' in str(exc)
+        else:raise AssertionError('Incorrect provenance manifest accepted')
+    finally:sp.rollback()
+    for statement in ORIGIN_FAULTS:
+        sp=conn.begin_nested()
+        try:
+            assert conn.execute(text(statement)).rowcount==1
+            try:read_verified(conn,state,wid,rev)
+            except ValueError as exc:assert 'provenance source' in str(exc)
+            else:raise AssertionError('Post-commit commercial corruption accepted')
+        finally:sp.rollback()
+    assert read_verified(conn,state,wid,rev)['evidence']['source_provenance']==proof
+
+
+ORIGIN_FAULTS=(
+    "UPDATE pilot_bridge.source_provenance SET party_active=TRUE WHERE source_id='cust'",
+    "UPDATE pilot_bridge.source_provenance SET original_kind='calculated' WHERE source_id='a1'",
+    "UPDATE pilot_bridge.source_provenance SET source_revision=source_revision+1 WHERE source_id='ca'",
+    "UPDATE pilot_bridge.source_provenance SET target_id=target_id+10000 WHERE source_id='supp'",
+    "DELETE FROM pilot_bridge.source_provenance WHERE source_id='ca'",
+)
+
+
 def setup(td,analytic=False):
     os.environ.pop('DIAVIFIN_TEST_DATABASE_URL',None)
     os.environ['DIAVIFIN_DATABASE_URL']='sqlite:///'+str(Path(td)/'source.sqlite3')
@@ -71,7 +131,7 @@ def setup(td,analytic=False):
     return admin,editor,outside,wid,url,eid
 
 
-def local_transaction_adapter(state,wid,rev,readback=None):
+def local_transaction_adapter(state,wid,rev,readback=None,origin_faults=()):
     """Exercise the shared extension with real SQLite transactions and toy target schema.
     Only the outer PG base loader is substituted, not the journal publisher/readback.
     This does NOT test PostgreSQL DDL, RLS or constraint triggers.
@@ -92,6 +152,7 @@ def local_transaction_adapter(state,wid,rev,readback=None):
         for ddl in ('ALTER TABLE core.company ADD COLUMN group_id INTEGER','ALTER TABLE core.company ADD COLUMN local_sector_id INTEGER','ALTER TABLE accounting.journal ADD COLUMN name TEXT','ALTER TABLE accounting.journal ADD COLUMN journal_type TEXT','ALTER TABLE accounting.journal ADD COLUMN source_type TEXT','ALTER TABLE accounting.journal ADD COLUMN validation_status TEXT','CREATE TABLE core.establishment(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,address TEXT,city TEXT,active BOOLEAN,source_type TEXT,validation_status TEXT)','CREATE TABLE core.cost_center(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,parent_id INTEGER,active BOOLEAN,source_type TEXT,validation_status TEXT)','CREATE TABLE core.project(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,establishment_id INTEGER,cost_center_id INTEGER,start_date TEXT,end_date TEXT,budget TEXT,status TEXT,source_type TEXT,validation_status TEXT)','CREATE TABLE operations.invoice(id INTEGER PRIMARY KEY,company_id INTEGER,project_id INTEGER,cost_center_id INTEGER)','CREATE TABLE operations.invoice_line(id INTEGER PRIMARY KEY,company_id INTEGER,project_id INTEGER,cost_center_id INTEGER)','CREATE TABLE accounting.journal_entry(company_id INTEGER)','CREATE TABLE reporting.v_group_elimination_control(company_id INTEGER,within_limit BOOLEAN)','CREATE TABLE pilot_bridge.source_map(workspace_id TEXT,source_revision INTEGER,source_id TEXT,target_table TEXT,target_id INTEGER,source_status TEXT,row_sha256 TEXT,PRIMARY KEY(workspace_id,source_id))'):
             conn.exec_driver_sql(ddl)
     with engine.begin() as conn:
+        conn.exec_driver_sql('CREATE TABLE pilot_bridge.source_provenance(workspace_id TEXT, source_id TEXT, source_revision INTEGER, company_id INTEGER, target_table TEXT, target_id INTEGER, party_active BOOLEAN, original_kind TEXT)')
         conn.exec_driver_sql('CREATE TABLE pilot_bridge.projection_manifest(workspace_id TEXT PRIMARY KEY,company_id INTEGER,source_revision INTEGER,source_state_sha256 TEXT,summary TEXT)')
         conn.exec_driver_sql('CREATE TABLE planning.scenario(id INTEGER PRIMARY KEY, company_id INTEGER, code TEXT, label TEXT, scenario_type TEXT, revision INTEGER, start_date TEXT, end_date TEXT, notes TEXT, base_period_id INTEGER, source_type TEXT, validation_status TEXT, deleted_at TEXT)')
         conn.exec_driver_sql('CREATE TABLE planning.budget_line(id INTEGER PRIMARY KEY, company_id INTEGER, scenario_id INTEGER, period_id INTEGER, account_id INTEGER, project_id INTEGER, cost_center_id INTEGER, plan_type TEXT, amount TEXT, currency_code TEXT, fx_rate_to_base TEXT, justification TEXT, source_type TEXT, validation_status TEXT, deleted_at TEXT)')
@@ -143,7 +204,7 @@ def local_transaction_adapter(state,wid,rev,readback=None):
             try:u.apply_synthetic(state,wid,rev,'sqlite://');raise AssertionError('Expected rollback')
             except ValueError as ex:assert 'Synthetic rollback' in str(ex)
         with engine.connect() as conn:
-            for t in ('core.company','pilot_bridge.source_map','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line','imports.batch','imports.row_error'):
+            for t in ('core.company','pilot_bridge.source_map','pilot_bridge.source_provenance','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line','imports.batch','imports.row_error'):
                 assert conn.execute(text('SELECT count(*) FROM '+t)).scalar_one()==0,t
         # RC32.1: content corruption preserving row counts must also roll back.
         corruptions=[
@@ -171,6 +232,7 @@ def local_transaction_adapter(state,wid,rev,readback=None):
             corruptions.extend([("UPDATE ledger_projection.line SET project_id=NULL WHERE project_id IS NOT NULL",'line.project_id'),("UPDATE ledger_projection.line SET cost_center_id=999 WHERE cost_center_id IS NOT NULL",'line.cost_center_id'),("UPDATE ledger_projection.line SET establishment_id=NULL WHERE establishment_id IS NOT NULL",'line.establishment_id')])
         if expected['budget']['budget_rows']:
             corruptions.extend([("UPDATE planning.budget_line SET amount='999'",'Contenu budgetaire'),("UPDATE planning.budget_line SET project_id=NULL WHERE project_id IS NOT NULL",'Contenu budgetaire'),("UPDATE planning.scenario SET validation_status='approved'",'Contenu budgetaire'),("UPDATE planning.budget_line SET deleted_at='2026-01-01'",'Contenu budgetaire'),("UPDATE core.period SET start_date='2026-04-01'",'Rapprochement budget/journal SQL divergent'),("UPDATE pilot_bridge.source_map SET source_status='approved' WHERE target_table='planning.budget_line' AND source_status='draft'",'source_map.source_status')])
+        corruptions.extend((sql,'provenance source') for sql in origin_faults)
         for statement,expected_error in corruptions:
             def corrupt(conn,*args,**kwargs):
                 r=publish(conn,*args,**kwargs);conn.execute(text(statement));return r
@@ -178,7 +240,7 @@ def local_transaction_adapter(state,wid,rev,readback=None):
                 try:u.apply_synthetic(state,wid,rev,'sqlite://');raise AssertionError('Corruption accepted: '+expected_error)
                 except ValueError as ex:assert expected_error in str(ex),str(ex)
             with engine.connect() as conn:
-                for t in ('core.company','pilot_bridge.source_map','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line','imports.batch','imports.row_error'):
+                for t in ('core.company','pilot_bridge.source_map','pilot_bridge.source_provenance','accounting.journal','ledger_projection.snapshot','ledger_projection.line','ledger_projection.seal','core.establishment','core.cost_center','core.project','operations.invoice','operations.invoice_line','planning.scenario','planning.budget_line','imports.batch','imports.row_error'):
                     assert conn.execute(text('SELECT count(*) FROM '+t)).scalar_one()==0,t
         print('PASS injected corruptions rejected with atomic rollback:',len(corruptions))
         result=u.apply_synthetic(state,wid,rev,'sqlite://');assert result['status']=='synthetic_import_committed'
@@ -237,7 +299,15 @@ def main():
         print('PASS eight invalid analytic source cases rejected')
         try:b.apply_test(p['legacy']['base'],'sqlite://','REFUSE');raise AssertionError('Extension dropped')
         except ValueError as ex:assert 'Extension RC31.1' in str(ex)
-        market_state=add_market_fixture(s)
+        market_state=with_origins(add_market_fixture(s))
+        for form,field,value in (('operations.party','active',1),('operations.party','active','false'),
+                ('operations.credit_allocation','source_type','matching_v4'),
+                ('operations.credit_allocation','source_type','invalid'),('operations.payment_allocation','source_type',True)):
+            bad=copy.deepcopy(market_state)
+            bad['rows'][form][0]['values'][field]=value
+            try:u.prepare(bad,wid,rev)
+            except ValueError as exc:assert 'booléen' in str(exc) or 'Origine' in str(exc)
+            else:raise AssertionError('Malformed commercial origin accepted')
         market_plan=u.prepare(market_state,wid,rev)
         assert market_plan['report']['markets']['contract_rows']==1
         assert market_plan['report']['markets']['invoice_links']==1
@@ -250,14 +320,17 @@ def main():
         excluded=u.prepare(bad,wid,rev)['report']
         assert excluded['markets']['contract_rows']==0 and excluded['markets']['preserved_contracts']
         assert excluded['markets']['invoice_links']==0 and excluded['cutover']['base_nonempty_fields_not_projected']['operations.invoice.contract_id']==1
+        assert not market_plan['report']['cutover']['base_fields_without_preservation']
+        assert market_plan['report']['cutover']['base_nonempty_field_occurrences']==6+len(s['rows']['accounting.account'])
         def market_readback(engine):
             with engine.connect() as conn:
+                check_origins(conn,market_state,wid,rev)
                 assert conn.execute(text("SELECT c.reference,c.validation_status,c.amount FROM operations.contract c JOIN operations.invoice i ON i.company_id=c.company_id AND i.contract_id=c.id WHERE i.invoice_number='A-01'")).one()==('M-SYNTHETIC','draft','1000.1234')
-        local_transaction_adapter(market_state,wid,rev,readback=market_readback)
+        local_transaction_adapter(market_state,wid,rev,readback=market_readback,origin_faults=ORIGIN_FAULTS)
         if pg:
             from tests.test_journal_analytic_rc321d import exercise
             s,rev,p=exercise(a,e,o,url,wid)
-            s=add_market_fixture(s);p=u.prepare(s,wid,rev)
+            s=with_origins(add_market_fixture(s));p=u.prepare(s,wid,rev)
             # Inject an exception AFTER all ledger inserts, before commit; both parts must roll back.
             eng=create_engine(target,hide_parameters=True)
             publish=u.ledger.publish
@@ -269,8 +342,21 @@ def main():
                 assert conn.execute(text('SELECT count(*) FROM core.organization')).scalar_one()==0
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.snapshot')).scalar_one()==0
                 assert conn.execute(text("SELECT to_regclass('pilot_bridge.projection_manifest') IS NULL")).scalar_one()
+            def wrong_origin(conn,*args,**kwargs):
+                result=publish(conn,*args,**kwargs)
+                assert conn.execute(text(ORIGIN_FAULTS[1])).rowcount==1
+                return result
+            with patch.object(u.ledger,'publish',side_effect=wrong_origin):
+                try:u.apply_synthetic(s,wid,rev,target)
+                except ValueError as exc:assert 'provenance source' in str(exc)
+                else:raise AssertionError('Wrong origin committed')
+            with eng.connect() as conn:
+                assert conn.scalar(text('SELECT count(*) FROM core.organization'))==0
+                assert conn.scalar(text("SELECT to_regnamespace('pilot_bridge') IS NULL"))
+                assert conn.scalar(text('SELECT count(*) FROM ledger_projection.snapshot'))==0
             result=u.apply_synthetic(s,wid,rev,target);assert result['report']['analytic_readback']['dimension_rows_verified']==4
             with eng.connect() as conn:
+                check_origins(conn,s,wid,rev)
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.seal')).scalar_one()==1
                 assert conn.execute(text('SELECT count(*) FROM accounting.journal_entry')).scalar_one()==0
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.line')).scalar_one()==7

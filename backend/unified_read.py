@@ -59,6 +59,15 @@ def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal
             or marker.get('account_code_policy') != plan['report'].get('account_code_policy')
             or marker.get('exact_readback', {}).get('account_code_policy') != evidence.get('account_code_policy')):
         raise ValueError('Preuve de numérotation du manifeste divergente.')
+    # JSON counters must remain integers. Python would equate True with 1.
+    gap = marker.get('cutover')
+    current = plan['report']['cutover']
+    if (not isinstance(gap, dict)
+            or b.state_digest(marker.get('exact_readback', {}).get('source_provenance')) != b.state_digest(evidence.get('source_provenance'))
+            or b.state_digest(gap.get('source_provenance_candidates', {})) != b.state_digest(current['source_provenance_candidates'])
+            or b.state_digest(gap.get('base_fields_without_preservation', gap.get('base_nonempty_fields_not_projected')))
+            != b.state_digest(current['base_fields_without_preservation'])):
+        raise ValueError('Preuve de provenance source divergente.')
     evidence['analytic'] = analytic.verify(conn, plan['analytic'], ids, company)
     evidence['budget'] = budget.verify(conn, plan['budget'], ids, company, workspace, revision)
     evidence['migration_readback'] = migration.verify(conn, plan, ids, company)
