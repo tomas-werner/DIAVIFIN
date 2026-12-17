@@ -17,7 +17,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 from sqlalchemy import (Boolean, Column, ForeignKey, Integer, MetaData, String,
                         Table, Text, Index, LargeBinary, ForeignKeyConstraint, func, case, create_engine, delete, insert, select, update, event)
 from sqlalchemy.exc import IntegrityError
@@ -366,7 +366,8 @@ class ActiveChange(BaseModel):
 class SessionRevocation(BaseModel):
     confirm: StrictBool
 class Save(BaseModel):
-    revision: int=Field(ge=0,le=2147483646)
+    model_config = {'extra': 'forbid'}
+    revision: StrictInt=Field(ge=0,le=2147483646)
     state: dict
 
 @router.post('/login',dependencies=[Depends(write_guard)])
@@ -742,13 +743,15 @@ def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_bat
 
 
 class RecordChange(BaseModel):
+    model_config = {'extra': 'forbid'}
     form_code:str=Field(min_length=1,max_length=200)
-    expected_revision:int|None=Field(default=None,ge=0,le=2147483646)
+    expected_revision:StrictInt|None=Field(default=None,ge=0,le=2147483646)
     record:dict
 
 
 class RecordBatch(BaseModel):
-    base_revision:int=Field(ge=0,le=2147483646)
+    model_config = {'extra': 'forbid'}
+    base_revision:StrictInt=Field(ge=0,le=2147483646)
     changes:list[RecordChange]=Field(min_length=1,max_length=500)
 
 
@@ -775,9 +778,11 @@ def saved_review_summary(wid: str,year_id: str=Query(min_length=1,max_length=128
         return dict(revision=space['revision'],**review_summary(json.loads(space['state']),year_id,period_id,group_code))
 
 @router.put('/workspaces/{wid}',dependencies=[Depends(write_guard)])
-def save_workspace(wid: str,body: Save,user=Depends(require_user)):
+def save_workspace(wid: str,body: Save,request:Request,user=Depends(require_user)):
     with engine().begin() as c:
         old,role=lock_workspace(c,wid,user)
+        lock_accounts(c,user['id'])
+        live_session(c,request,user)
         if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
         if old['revision']!=body.revision: raise HTTPException(409,'Conflit de version : recharger le dossier avant de poursuivre.')
         result=commit_workspace(c,old,role,user,body.state)
@@ -786,9 +791,11 @@ def save_workspace(wid: str,body: Save,user=Depends(require_user)):
 
 
 @router.patch('/workspaces/{wid}/records',dependencies=[Depends(write_guard)])
-def patch_records(wid:str,body:RecordBatch,user=Depends(require_user)):
+def patch_records(wid:str,body:RecordBatch,request:Request,user=Depends(require_user)):
     with engine().begin() as c:
         old,role=lock_workspace(c,wid,user)
+        lock_accounts(c,user['id'])
+        live_session(c,request,user)
         if role not in ('editor','reviewer'):raise HTTPException(403,'Lecture seule.')
         indexed=ensure_record_index(c,old)
         if body.base_revision>old['revision']:raise HTTPException(409,'Version de départ inconnue.')
@@ -1020,23 +1027,26 @@ def record_history(wid:str,rid:str,offset:int=Query(0,ge=0),limit:int=Query(50,g
         indexed_read(c,wid,user)
         if not c.execute(select(record_index.c.record_id).where(record_index.c.workspace_id==wid,record_index.c.record_id==rid)).scalar_one_or_none():raise HTTPException(404,'Ligne introuvable.')
         q=select(record_events,users.c.name.label('actor')).join(users,record_events.c.actor_id==users.c.id).where(record_events.c.workspace_id==wid,record_events.c.record_id==rid).order_by(record_events.c.revision.desc()).offset(offset).limit(limit)
-        return [{'revision':r['revision'],'created':r['created'],'action':r['action'],'actor':r['actor'],'form_code':r['form_code'],'record':json.loads(r['payload'])} for r in c.execute(q).mappings()]
+        from .pilot_repository import read_revision
+        page = c.execute(q).mappings().all()
+        for event in page:
+            read_revision(c, wid, event['revision'], [event])
+        return [{'revision':r['revision'],'created':r['created'],'action':r['action'],'actor':r['actor'],'form_code':r['form_code'],'record':json.loads(r['payload'])} for r in page]
 
 
 @router.get('/workspaces/{wid}/history')
 def history(wid: str,user=Depends(require_user)):
-    with engine().connect() as c:
-        access(c,wid,user)
+    with engine().begin() as c:
+        indexed_read(c,wid,user)
         q=select(versions.c.revision,versions.c.created,versions.c.summary,users.c.name.label('actor')).join(users,versions.c.actor_id==users.c.id).where(versions.c.workspace_id==wid).order_by(versions.c.revision.desc()).limit(100)
         return [dict(r) for r in c.execute(q).mappings()]
 
 @router.get('/workspaces/{wid}/history/{revision}')
 def historical_snapshot(wid: str,revision:int,user=Depends(require_user)):
-    with engine().connect() as c:
-        access(c,wid,user)
-        result=c.execute(select(versions.c.state).where(versions.c.workspace_id==wid,versions.c.revision==revision)).scalar_one_or_none()
-        if result is None: raise HTTPException(404,'Version inconnue.')
-        return {'revision':revision,'state':json.loads(result)}
+    with engine().begin() as c:
+        indexed_read(c,wid,user)
+        from .pilot_repository import read_revision
+        return {'revision':revision,'state':read_revision(c,wid,revision)}
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description='Initialiser un administrateur local DIAVIFIN')

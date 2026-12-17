@@ -24,3 +24,33 @@ with tempfile.TemporaryDirectory() as td:
     except ValueError:pass
     assert not (d/'bad_candidate.sqlite3').exists();assert dest.exists()
     print('PASS restore: verified backup/candidate, original untouched, sessions revoked, no overwrite, logical mismatch rejected.')
+
+    # Author checks must include superseded events and the originating workspace.
+    other=c.create_account('restore-other','Other','Restore-synthetic-2!')
+    s['rows']['core.company'][0]['values']['legal_name']='Fictif révisé'
+    t.put('/api/collab/workspaces/'+wid,headers=H,json={'revision':1,'state':s}).raise_for_status()
+    current=d/'current.sqlite3'
+    backup(src,current)
+    for i, (sql, params) in enumerate([
+        ('UPDATE pilot_record_events SET actor_id=? WHERE revision=1',(other,)),
+        ('UPDATE pilot_record_events SET actor_id=? WHERE revision=2',(other,)),
+        ('UPDATE pilot_versions SET actor_id=? WHERE revision=1',(other,)),
+        ('DELETE FROM pilot_versions WHERE revision=1',()),
+        ("UPDATE pilot_record_events SET payload='{}' WHERE revision=1",()),
+        ("UPDATE pilot_record_events SET form_code='other' WHERE revision=1",()),
+    ]):
+        candidate=d/f'rejected-{i}.sqlite3'
+        altered=d/f'altered-{i}.sqlite3'
+        backup(current,altered)
+        with sqlite3.connect(altered) as conn:
+            assert conn.execute(sql,params).rowcount==1
+        original=altered.read_bytes()
+        try:
+            restore_copy(altered,candidate)
+        except ValueError as exc:
+            assert ('auteur' if i < 4 else 'Contenu historique') in str(exc) and other not in str(exc)
+        else:
+            raise AssertionError('Inconsistent event authorship accepted')
+        assert not candidate.exists() and altered.read_bytes()==original
+    assert restore_copy(current,d/'valid.sqlite3')['revoked_sessions']==1
+    print('PASS restore: prior and current event attribution, version author, missing revision, older payload and form, source preserved')

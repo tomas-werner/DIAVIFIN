@@ -285,7 +285,7 @@ def reference():
 def center(wid:str,user=Depends(c.require_user)):
     # Reuse the full-access guard and the exact existing server-side field/role
     # contract. Filtered readers are directed to their existing /read screen.
-    schema=grid.schema(wid,user)
+    schema=grid.workspace_schema(wid,user,include_activity=True)
     try: refs=reference()
     except (OSError,ValueError,KeyError,TypeError):
         raise HTTPException(503,'Contrat de reference indisponible.') from None
@@ -303,7 +303,7 @@ def center(wid:str,user=Depends(c.require_user)):
           'sql_form':ref['sql_form'] if ref else None,'sql_metadata_missing':ref['seed_missing'] if ref else None,
           'normalized_service_count':len(ref['explicit_services']) if ref else 0,
           'pilot_can_create':f['can_create'],'pilot_can_edit':f['can_edit'],
-          'requires_year':f['company'] and not f['permanent'], 'fields':fields,
+          'requires_year':f['company'] and not f['permanent'], 'fields':fields,'activity':f['activity'],
           'navigation_mode':navigation_mode(f['code']) if ref else 'custom',
           'register_only_reason':REGISTER_ONLY.get(f['code']) if ref else None,
           'window':{'path':window[0],'label':window[1]} if window else None,

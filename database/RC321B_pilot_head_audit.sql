@@ -16,6 +16,26 @@ BEGIN
    WHERE cp.revision IS DISTINCT FROM w.revision OR v.revision IS DISTINCT FROM w.revision OR v.state::jsonb IS DISTINCT FROM w.state::jsonb
  ) THEN RAISE EXCEPTION 'Workspace head/checkpoint mismatch'; END IF;
  IF EXISTS (
+   SELECT 1 FROM pilot_record_events e
+   WHERE NOT EXISTS (
+     SELECT 1 FROM pilot_versions v
+     WHERE v.workspace_id=e.workspace_id AND v.revision=e.revision AND v.actor_id=e.actor_id
+   )
+ ) THEN RAISE EXCEPTION 'Missing revision or event author mismatch'; END IF;
+ IF EXISTS (
+   WITH historical AS MATERIALIZED (
+      SELECT v.workspace_id,v.revision,f.key AS form_code,r->>'id' AS record_id,r AS payload
+      FROM pilot_versions v CROSS JOIN LATERAL jsonb_each(v.state::jsonb->'rows') f
+      CROSS JOIN LATERAL jsonb_array_elements(f.value) AS x(r)
+   )
+   SELECT 1 FROM pilot_record_events e
+   LEFT JOIN historical h USING(workspace_id,revision,record_id)
+   WHERE h.record_id IS NULL OR h.form_code IS DISTINCT FROM e.form_code
+      OR h.payload IS DISTINCT FROM e.payload::jsonb
+   UNION ALL
+   SELECT 1 FROM historical GROUP BY workspace_id,revision,record_id HAVING count(*)<>1
+ ) THEN RAISE EXCEPTION 'Historical event content mismatch'; END IF;
+ IF EXISTS (
    WITH source AS (
       SELECT w.id AS workspace_id,w.revision AS head_revision,f.key AS form_code,r->>'id' AS record_id,r AS payload
       FROM pilot_workspaces w CROSS JOIN LATERAL jsonb_each(w.state::jsonb->'rows') f

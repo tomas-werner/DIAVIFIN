@@ -48,7 +48,7 @@ def main():
             candidate=copy.deepcopy(orig['state']);candidate['rows']['core.establishment'][1]['values']['name']='Not saved'
             return a.put(url,headers=H,json={'revision':2,'state':candidate})
         def reject_all():
-            for response in (a.get(url),a.get(url+'/records'),a.get(url+'/records/one/history'),v.get(url+'/filtered/records',params={'form_code':'core.establishment'}),save_attempt()):
+            for response in (a.get(url),a.get(url+'/records'),a.get(url+'/records/one/history'),a.get(url+'/history'),a.get(url+'/history/1'),v.get(url+'/filtered/records',params={'form_code':'core.establishment'}),save_attempt()):
                 assert response.status_code==503,(response.status_code,response.text)
                 assert 'CONFIDENTIAL' not in response.text
             with db.connect() as conn:
@@ -71,6 +71,19 @@ def main():
         corrupt(ev,re,{'actor_id':uid})
         older=(ev.c.workspace_id==wid,ev.c.record_id=='one',ev.c.revision==1)
         corrupt(ev,older,{'actor_id':uid})
+        # The current row is sound, but a superseded payload cannot be returned.
+        with db.begin() as conn:
+            saved_payload=conn.execute(select(ev.c.payload).where(*older)).scalar_one()
+            conn.execute(update(ev).where(*older).values(payload='{}'))
+        try:
+            for path in ('/records/one/history','/history/1'):
+                assert a.get(url+path).status_code==503
+            assert a.get(url+'/history/2').status_code==200
+            assert a.get(url+'/history/999').status_code==404
+        finally:
+            with db.begin() as conn:
+                conn.execute(update(ev).where(*older).values(payload=saved_payload))
+        print('PASS: historical payload checked at its originating revision')
         cond=(vs.c.workspace_id==wid,vs.c.revision==1)
         with db.begin() as conn:
             saved=dict(conn.execute(select(vs).where(*cond)).mappings().one())
@@ -117,6 +130,28 @@ def main():
             assert conn.execute(select(func.count()).select_from(vs).where(vs.c.workspace_id==wid,vs.c.revision==3)).scalar_one()==0
             assert conn.execute(select(func.count()).select_from(ev).where(ev.c.workspace_id==wid,ev.c.revision==3)).scalar_one()==0
         assert v.get(url+'/filtered/records',params={'form_code':'core.establishment'}).json()['rows']==[]
+        from unittest.mock import patch
+        record=copy.deepcopy(orig['state']['rows']['core.establishment'][1])
+        record['values']['name']='Rejected edit'
+        change=dict(form_code='core.establishment',record=record,expected_revision=1)
+        batch=dict(base_revision=2,changes=[change])
+        for bad in (dict(batch,base_revision='2'),dict(batch,actor_id=uid),
+                    dict(batch,changes=[dict(change,expected_revision=True)]),
+                    dict(batch,changes=[dict(change,actor_id=uid)])):
+            assert a.patch(url+'/records',headers=H,json=bad).status_code==422
+        for bad in (dict(revision=2,state=orig['state'],actor_id=uid),
+                    dict(revision='2',state=orig['state'])):
+            assert a.put(url,headers=H,json=bad).status_code==422
+        # Simulate session expiry between dependency authentication and lock acquisition.
+        original_lock=c.lock_accounts
+        def expire(conn,*ids):
+            original_lock(conn,*ids)
+            conn.execute(update(c.sessions).where(c.sessions.c.user_id==admin).values(expires=0))
+        with patch.object(c,'lock_accounts',side_effect=expire):
+            assert save_attempt().status_code==401
+            assert a.patch(url+'/records',headers=H,json=batch).status_code==401
+        assert a.get(url).json()==orig
+        print('PASS authenticated PUT and PATCH: expiry after lock, strict revisions and author override rejection')
         save_attempt().raise_for_status();assert a.get(url).json()['revision']==3
         from backend.migrate_records import verify_all
         assert verify_all()['records']==3

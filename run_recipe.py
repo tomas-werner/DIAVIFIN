@@ -68,6 +68,7 @@ V5_PY=[
  'test_commercial_center_rc042.py',
  'test_finance_center_rc044.py',
  'test_form_center_rc04.py',
+ 'test_form_register_v51.py',
  'test_integration_center_rc055.py',
  'test_management_center_rc043.py',
  'test_market_certificate_rc073.py',

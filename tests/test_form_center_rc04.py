@@ -24,6 +24,10 @@ def run():
         before=a.get(url).json();state=before['state'];state['rows']['core.project']=[row('proj',{'code':'P1','name':'Projet fictif','budget':'1000.0001','source_type':'manual'},'co')];a.put(url,headers=H,json={'revision':before['revision'],'state':state}).raise_for_status()
         rev=a.get(url).json()['revision'];d=e.get(api).json();s=d['summary'];forms={f['code']:f for f in d['forms']}
         check('115 standard forms',s['standard_forms']==115 and len(forms)==115)
+        check('year counts',forms['accounting.statement_line']['activity']==[{
+            'year':'fy','active':3,'archived':0,'last_revision':1,'draft':3,'submitted':0,'reviewed':0,'approved':0}])
+        check('permanent counts',forms['core.project']['activity'][0]['year'] is None and forms['core.project']['activity'][0]['active']==1)
+        check('no client activity switch',all('activity' not in f for f in e.get(url+'/remote-grid/schema?include_activity=true').json()['forms']))
         check('1645 reference fields',s['standard_reference_fields']==1645)
         check('8 missing definitions and 52 fields',s['normalized_metadata_missing_forms']==8 and s['normalized_metadata_missing_fields']==52)
         locked={'local.group','local.sector','local.collaborator','workflow.mission','workflow.work_log','reporting.dashboard_template','local.group_package','local.group_elimination'}
@@ -116,6 +120,20 @@ def run():
         check('editor write',e.post(url+'/remote-grid/batch',headers=H,json=payload).status_code==200)
         check('readback',a.get(url).json()['state']['rows']['core.project'][0]['values']['budget']=='1250.25')
         check('stale revision rejected',e.post(url+'/remote-grid/batch',headers=H,json=payload).status_code==409)
+        saved=a.get(url).json()
+        def counts(code):
+            response=v.get(api).json()
+            assert response['workspace_revision']==a.get(url).json()['revision']
+            return next(f['activity'] for f in response['forms'] if f['code']==code)
+        check('revision on edit',counts('core.project')[0]['last_revision']==rev+1)
+        rows=saved['state']['rows']
+        rows['core.fiscal_year'].append(row('next',{'label':'2027','start_date':'2027-01-01','end_date':'2027-12-31'},'co'))
+        rows['core.period'].append(row('next-period',{'fiscal_year_id':'next','period_type':'year','label':'2027','start_date':'2027-01-01','end_date':'2027-12-31'},'co','next'))
+        rows['core.project'][0]['deleted']='2026-03-01'
+        a.put(url,headers=H,json={'revision':rev+1,'state':saved['state']}).raise_for_status()
+        check('year separation',[(i['year'],i['active']) for i in counts('core.period')]==[('fy',1),('next',1)])
+        check('archived excluded',counts('core.project')[0]=={
+            'year':None,'active':0,'archived':1,'last_revision':rev+2,'draft':0,'submitted':0,'reviewed':0,'approved':0})
         a.put(adm+'/members/'+ids['editor']+'/write-policy',headers=H,json={'restricted':True,'families':{}}).raise_for_status()
         check('policy restriction immediate',e.get(api).json()['summary']['grid_edit_forms']==0)
         grant(a,adm,ids['editor']);check('filtered API denied',e.get(api).status_code==403);check('filtered page denied',e.get(page).status_code==403)

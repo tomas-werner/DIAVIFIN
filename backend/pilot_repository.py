@@ -80,3 +80,40 @@ def verify_head(conn, space):
         return revisions
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         _reject()
+
+
+def check_revision(snapshot, events):
+    """Compare the requested events to one historical version, including JSON types."""
+    from . import collaboration as c
+    try:
+        state = json.loads(snapshot)
+        records = c.record_map(state)
+        if len(records) != sum(map(len, state['rows'].values())):
+            raise ValueError
+        for event in events:
+            code, row = records[event['record_id']]
+            if code != event['form_code'] or _canonical(row) != _canonical(json.loads(event['payload'])):
+                raise ValueError
+        return state
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise ValueError('Contenu historique incohérent.') from None
+
+
+def read_revision(conn, wid, revision, events=None):
+    """Caller has already locked and checked access to this workspace."""
+    from . import collaboration as c
+    versions = c.versions.c
+    snapshot = conn.execute(select(versions.state).where(
+        versions.workspace_id == wid, versions.revision == revision)).scalar_one_or_none()
+    if snapshot is None:
+        if events is not None:
+            _reject()
+        raise HTTPException(404, 'Version inconnue.')
+    if events is None:
+        ev = c.record_events.c
+        events = conn.execute(select(ev.record_id, ev.form_code, ev.payload).where(
+            ev.workspace_id == wid, ev.revision == revision)).mappings()
+    try:
+        return check_revision(snapshot, events)
+    except ValueError:
+        _reject()

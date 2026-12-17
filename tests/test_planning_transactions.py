@@ -20,7 +20,9 @@ with tempfile.TemporaryDirectory() as td:
     s=c.empty_state();s['rows']={'core.company':[row('co',{'code':'C','legal_name':'Synthetic','currency_code':'MAD'})],
         'core.fiscal_year':[rr('fy',{'label':'2025','start_date':'2025-01-01','end_date':'2025-12-31'},''),rr('fy2',{'label':'2026','start_date':'2026-01-01','end_date':'2026-12-31'},'')],
         'core.period':[rr('p',{'fiscal_year_id':'fy','period_type':'year','label':'2025','start_date':'2025-01-01','end_date':'2025-12-31'}),rr('p2',{'fiscal_year_id':'fy2','period_type':'year','label':'2026','start_date':'2026-01-01','end_date':'2026-12-31'},'fy2')],
-        'planning.scenario':[sc],'accounting.account':[rr('ca',{'code':'7111','name':'Sales'},'')]}
+        'planning.scenario':[sc],'accounting.account':[rr('ca',{'code':'7111000000','name':'Sales'},'')],
+        'core.cost_center':[rr('cc',{'code':'CC','name':'Centre'},'')],
+        'core.project':[rr('pr',{'code':'P','name':'Projet'},''),rr('off',{'code':'S','name':'Inactif','active':False},'')]}
     r=editor.put(url,headers=H,json={'revision':0,'state':s});assert r.status_code==200,r.text
     def change(code,r,rev=None):return {'form_code':code,'record':r,'expected_revision':rev}
     def patch(t,rev,changes,expected):
@@ -32,7 +34,19 @@ with tempfile.TemporaryDirectory() as td:
     patch(editor,1,[change('planning.assumption',assumption('a'))],200)
     patch(admin,1,[change('planning.assumption',assumption('a2'))],422)
     bud=rr('b',{'scenario_id':'s','period_id':'p2','account_id':'ca','plan_type':'budget','amount':'-120','currency_code':'MAD','fx_rate_to_base':'1'},'fy2')
+    bud['values'].update(project_id='pr',cost_center_id='cc')
+    for key,bad in [('cost_center_id',False),('project_id',0),('project_id','off'),('project_id',[])]:
+        invalid=copy.deepcopy(bud);invalid['values'][key]=bad
+        patch(editor,2,[change('planning.budget_line',invalid)],422)
     patch(editor,2,[change('planning.budget_line',bud)],200)
+    for code in ('core.project','core.cost_center','accounting.account'):
+        for archive in (True,False):
+            invalid=copy.deepcopy(s['rows'][code][0])
+            if archive:invalid['deleted']='2026-03-01'
+            else:invalid['values']['active']=False
+            patch(editor,3,[change(code,invalid,1)],422)
+    assert editor.get(url).json()['revision']==3
+    print('PASS: 10 invalid budget dimensions and linked reference changes rejected atomically')
     f=rr('f',{'scenario_id':'s','period_id':'p2','expected_date':'2025-12-31','flow_class':'operating','direction':'incoming','label':'Cash','amount':'120','currency_code':'MAD','fx_rate_to_base':'1'},'fy2')
     patch(editor,3,[change('planning.cash_flow_plan',f)],422);f['values']['expected_date']='2026-01-05';patch(editor,3,[change('planning.cash_flow_plan',f)],200)
     sc2=copy.deepcopy(sc);sc2['values']['end_date']='2025-12-31';patch(editor,4,[change('planning.scenario',sc2,1)],422)

@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from backend import collaboration as c
 from backend.pg_recipe_url import recipe_url, supported_recipe_version
 
-PILOTS = {"v51-load", "v51-sage"}
+PILOTS = {"v51-load", "v51-sage", "v51-forms"}
 PROJECTION = "v51-sage-projection"
 
 

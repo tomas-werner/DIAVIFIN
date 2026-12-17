@@ -4,6 +4,7 @@ No new persistence, no direct SQL business writes. Every mutation uses the
 existing serialized workspace transaction and its original validators.
 """
 import json
+from sqlalchemy import func, select
 from datetime import datetime, timezone
 from decimal import Decimal
 import re
@@ -136,10 +137,37 @@ def referenced_rows(records, ids):
 
 @router.get('/workspaces/{wid}/remote-grid/schema')
 def schema(wid: str, user=Depends(c.require_user)):
+    return workspace_schema(wid, user)
+
+
+def _activity(conn, wid):
+    # Only for the full-access form centre. No values, account names or row IDs.
+    col = c.record_index.c
+    group = (col.form_code, col.fiscal_year_id, col.deleted, col.status)
+    query = select(*group, func.count(), func.max(col.revision)).where(
+        col.workspace_id == wid).group_by(*group)
+    counts = {}
+    for code, year, deleted, status, count, revision in conn.execute(query):
+        if code in c.PERMANENT_FORMS:
+            year = None
+        entry = counts.setdefault(code, {}).setdefault(year, {
+            'year': year, 'active': 0, 'archived': 0, 'last_revision': 0,
+            'draft': 0, 'submitted': 0, 'reviewed': 0, 'approved': 0})
+        if deleted:
+            entry['archived'] += count
+        else:
+            entry['active'] += count
+            entry[status] += count
+        entry['last_revision'] = max(entry['last_revision'], revision)
+    return counts
+
+
+def workspace_schema(wid, user, *, include_activity=False):
     with c.engine().begin() as conn:
         space, role = c.indexed_read(conn, wid, user)
         state = json.loads(space['state'])
         policy = get_policy(conn, wid, user['id'])
+        activity = _activity(conn, wid) if include_activity else {}
         forms = []
         for form in [*g.catalog()['forms'], *state['customForms']]:
             fields, edit, create = field_contract(state, form)
@@ -154,6 +182,9 @@ def schema(wid: str, user=Depends(c.require_user)):
                             'options': list(ITEM_TYPES) if form['code'] == 'operations.item' and k == 'item_type' else None} for k, f in fields.items()],
                 'can_create': bool(space['company_id']) and rights['can_create'] and bool(create),
                 'can_edit': bool(space['company_id']) and rights['can_edit'] and bool(edit)})
+            if include_activity:
+                forms[-1]['activity'] = sorted(activity.get(form['code'], {}).values(),
+                                                key=lambda x: x['year'] or '')
         years = [{'id': r['id'], 'label': str(r['values'].get('label') or r['id'])} for r in state['rows'].get('core.fiscal_year', [])
                  if not r.get('deleted') and r.get('company') == space['company_id']]
         return {'workspace_revision': space['revision'], 'label': space['label'], 'role': role,

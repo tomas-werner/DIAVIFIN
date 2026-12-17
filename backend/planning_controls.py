@@ -40,7 +40,36 @@ def keys(records):
         if code=='planning.budget_line':yield (code,c,str(v.get('scenario_id')),str(v.get('period_id')),str(v.get('account_id')),str(v.get('cost_center_id') or ''),str(v.get('project_id') or ''),str(v.get('plan_type')))
         if code=='valuation.model':yield (code,c,str(v.get('code')),str(v.get('version_no')))
 
+BUDGET_REFERENCES = {'account_id':'accounting.account',
+                     'cost_center_id':'core.cost_center','project_id':'core.project'}
+
+
+def _enabled(row):
+    return not row.get('deleted') and row['values'].get('active', True) in (True, 'true', '1')
+
+
+def _budget_references(previous, records):
+    # Validate the resulting graph, including changes to just the parent.
+    # An unrelated edit must not rewrite or revalidate untouched legacy rows.
+    disabled = {rid for rid, (code, ref) in records.items()
+                if code in BUDGET_REFERENCES.values() and rid in previous
+                and _enabled(previous[rid][1]) and not _enabled(ref)}
+    for rid, (code, line) in records.items():
+        if code != 'planning.budget_line' or line.get('deleted'):
+            continue
+        changed = previous.get(rid) != (code, line)
+        for key, target in BUDGET_REFERENCES.items():
+            value = line['values'].get(key)
+            if key != 'account_id' and value in (None, ''):
+                continue
+            if changed or (isinstance(value, str) and value in disabled):
+                ref = active_ref(records, value, target, line, year=False)
+                if not _enabled(ref):
+                    fail('Un compte, centre ou projet inactif ne peut pas porter une ligne budgétaire.')
+
+
 def validate_planning_controls(previous,records):
+    _budget_references(previous, records)
     before=Counter(keys(previous));after=Counter(keys(records))
     if any(n>1 and n>before[k] for k,n in after.items()):fail('Clé de scénario, hypothèse, budget ou valorisation en double.')
     for rid,(code,r) in records.items():
@@ -92,9 +121,7 @@ def validate_planning_controls(previous,records):
                 amount(v.get('numeric_value'),kind)
             elif code=='planning.budget_line':
                 if not p or v.get('plan_type') not in ('budget','forecast'):fail('Période et type de budget obligatoires.')
-                active_ref(records,v.get('account_id'),'accounting.account',r,year=False);same_unit(v,company);amount(v.get('amount'))
-                for field,ref in [('cost_center_id','core.cost_center'),('project_id','core.project')]:
-                    if v.get(field):active_ref(records,v[field],ref,r,year=False)
+                same_unit(v,company);amount(v.get('amount'))
             else:
                 if not p or v.get('direction') not in ('incoming','outgoing') or v.get('flow_class') not in ('operating','investing','financing','internal_transfer') or not str(v.get('label') or '').strip():fail('Période, sens, classe et libellé du flux requis.')
                 dt=when(v.get('expected_date'))

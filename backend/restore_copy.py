@@ -1,5 +1,5 @@
 """Restore a SQLite backup to a NEW candidate file; never replace production.
-Check the database, workspace snapshots, register and latest audit events.
+Check the database, workspace snapshots, register and historical audit events.
 Revoke restored sessions in the candidate to require a fresh login.
 """
 import argparse, json, sqlite3
@@ -15,6 +15,26 @@ def verify(conn):
     if conn.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('Clés étrangères incohérentes')
     tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not REQUIRED<=tables:raise ValueError('Schéma pilote absent ou migration préalable nécessaire')
+    # Foreign keys on actor and workspace alone cannot establish who wrote a
+    # specific revision. Check every event, including superseded and baseline rows.
+    orphan=conn.execute('''
+        SELECT 1 FROM pilot_record_events e
+        WHERE NOT EXISTS (
+            SELECT 1 FROM pilot_versions v
+            WHERE v.workspace_id=e.workspace_id AND v.revision=e.revision
+              AND v.actor_id=e.actor_id
+        ) LIMIT 1
+    ''').fetchone()
+    if orphan:
+        raise ValueError('Historique incohérent : révision absente ou auteur différent.')
+    # Stream one revision at a time instead of retaining the whole history.
+    from itertools import groupby
+    from .pilot_repository import check_revision
+    history=conn.execute('''SELECT workspace_id,revision,record_id,form_code,payload
+        FROM pilot_record_events ORDER BY workspace_id,revision,record_id''')
+    for origin,items in groupby(history,lambda e:(e['workspace_id'],e['revision'])):
+        snapshot=conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',origin).fetchone()
+        check_revision(snapshot['state'],items)
     count=0;spaces=0;marked=set()
     for w in conn.execute('SELECT id,revision,state FROM pilot_workspaces'):
         spaces+=1;wid,revision,state=w['id'],w['revision'],json.loads(w['state'])
