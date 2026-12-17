@@ -122,7 +122,25 @@ def main():
         damaged=folder/'tampered.sqlite3';backup(source,damaged);damaged.chmod(0o600)
         # Alter a native event actor (still valid FK) without changing the historical revision.
         with sqlite3.connect(damaged) as conn:conn.execute('UPDATE pilot_record_events SET actor_id=? WHERE workspace_id=? AND record_id=? AND revision=?',(ids['viewer'],wid,rid,rev))
-        corrupt=mp.full_snapshot(damaged);assert not corrupt['review_inventory']['events']
+        # The restore boundary now rejects this file before any inventory
+        # can be used for migration. It must leave the evidence intact.
+        tamper_hash=fingerprint(damaged)
+        try:
+            mp.full_snapshot(damaged)
+        except ValueError as exc:
+            assert 'auteur' in str(exc),str(exc)
+        else:
+            raise AssertionError('Corrupt historical evidence accepted')
+        assert fingerprint(damaged)==tamper_hash and fingerprint(source)==before
+        # Independently test the domain classifier on a read-only synthetic
+        # fixture. No target is provisioned from this negative test.
+        corrupt=copy.deepcopy(snap)
+        with sqlite3.connect(damaged.as_uri()+'?mode=ro',uri=True) as conn:
+            conn.row_factory=sqlite3.Row
+            conn.execute('PRAGMA query_only=ON')
+            corrupt['review_inventory']=rm.capture(conn,corrupt['workspaces'])
+        assert fingerprint(damaged)==tamper_hash
+        assert not corrupt['review_inventory']['events']
         assert rm.prepare(corrupt,wid,binding(corrupt,wid,ids['editor']))['report']['counts']['unproven_or_ambiguous_preserve']==1
         local_transaction_adapter(state,wid,head,lambda engine:sqlite_target(engine,plan))
         print('PASS verified server transition, 10 invalid catalogue cases, duplicate/archived preservation, stale binding, actor tampering, private inventory; no approval replay')

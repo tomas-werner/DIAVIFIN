@@ -155,6 +155,10 @@ def verify(conn):
             if hashlib.sha256(raw.encode('utf-8')).hexdigest()!=pr['payload_sha256'] or m.get('schema')!='diavifin.server-calculation.v1' or m.get('source_digest')!=pr['source_digest'] or m.get('source_revision')!=pr['source_revision']:raise ValueError('Preuve financière incohérente')
             source=conn.execute('SELECT 1 FROM pilot_versions WHERE workspace_id=? AND revision=?',(pr['workspace_id'],pr['source_revision'])).fetchone()
             if not source:raise ValueError('Révision financière source absente')
+            created=conn.execute('''SELECT 1 FROM pilot_versions
+                WHERE workspace_id=? AND revision=? AND actor_id=?''',
+                (pr['workspace_id'],pr['source_revision']+1,pr['actor_id'])).fetchone()
+            if not created:raise ValueError('Preuve financière sans révision de création ou auteur incohérent.')
             verified.add((pr['workspace_id'],pr['report_id']));financial_proofs+=1
     if marked!=verified:raise ValueError('Registre des preuves financières incomplet ou excédentaire')
     documents=0

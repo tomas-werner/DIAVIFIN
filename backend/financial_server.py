@@ -122,7 +122,16 @@ def payload_digest(row):
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
 def receipt(conn,wid,row):
-    r=conn.execute(select(proofs).where(proofs.c.workspace_id==wid,proofs.c.report_id==row['id'])).mappings().first()
+    # A calculation uses revision n and creates the report at n+1.
+    # Later reviews have their own authors and cannot authenticate the receipt.
+    created = c.versions.c
+    origin = select(created.revision).where(
+        created.workspace_id == proofs.c.workspace_id,
+        created.revision == proofs.c.source_revision + 1,
+        created.actor_id == proofs.c.actor_id,
+    ).exists()
+    r=conn.execute(select(proofs).where(proofs.c.workspace_id==wid,
+                   proofs.c.report_id==row['id'],origin)).mappings().first()
     m=marker(row)
     return bool(r and isinstance(m,dict) and m.get('schema')==PROOF and r['payload_sha256']==payload_digest(row) and r['source_digest']==m.get('source_digest') and r['source_revision']==m.get('source_revision'))
 

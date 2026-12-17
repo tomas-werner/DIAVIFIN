@@ -76,6 +76,23 @@ with tempfile.TemporaryDirectory() as td:
     from sqlalchemy import update
     from backend.financial_server import proofs
     candidate=Path(td)/'restore.sqlite3';rr=restore_copy(Path(td)/'rc3.sqlite3',candidate);assert rr['financial_proofs_verified']>=4
+    # A real but unrelated user cannot authenticate another user's capture.
+    original=dep(rid2)
+    assert original['state']!='legacy'
+    with c.engine().begin() as conn:
+        assert conn.execute(update(proofs).where(proofs.c.report_id==rid2).values(actor_id=reader)).rowcount==1
+    assert dep(rid2)['state']=='legacy', 'Mismatched receipt author accepted'
+    try:
+        restore_copy(Path(td)/'rc3.sqlite3',Path(td)/'wrong-actor.sqlite3')
+    except ValueError as exc:
+        assert 'auteur' in str(exc) and reader not in str(exc)
+    else:
+        raise AssertionError('Receipt author mismatch accepted on restore')
+    assert not (Path(td)/'wrong-actor.sqlite3').exists()
+    with c.engine().begin() as conn:
+        conn.execute(update(proofs).where(proofs.c.report_id==rid2).values(actor_id=editor))
+    assert dep(rid2)==original
+    print('PASS: receipt author matched to original creation, independent of later approvals')
     with c.engine().begin() as conn:conn.execute(update(proofs).where(proofs.c.report_id==rid2).values(payload_sha256='0'*64))
     assert dep(rid2)['state']=='legacy'
     try:restore_copy(Path(td)/'rc3.sqlite3',Path(td)/'tampered.sqlite3');raise AssertionError('Receipt alteration accepted')

@@ -99,19 +99,40 @@ def main():
         assert rm.json_equal(rm.strict_json('{"a":1234.1234567890123456789}'),rm.strict_json('{"a":1234.123456789012345678900}'))
         assert not rm.json_equal(rm.strict_json('{"a":1234.1234567890123456789}'),rm.strict_json('{"a":1234.1234567890123456788}'))
         assert not rm.json_equal(rm.strict_json('{"a":1}'),rm.strict_json('{"a":true}'))
-        # Alter receipt actor; legacy restore guard does not independently compare creation actor.
+        def verify_refusal(path,reason):
+            # The restore boundary now rejects this file before any inventory
+            # can be used for migration. It must leave the evidence intact.
+            tamper_hash=fingerprint(path)
+            try:
+                mp.full_snapshot(path)
+            except ValueError as exc:
+                assert reason in str(exc),str(exc)
+            else:
+                raise AssertionError('Corrupt historical evidence accepted')
+            assert fingerprint(path)==tamper_hash and fingerprint(dest)==before
+            # Independently test the domain classifier on a read-only synthetic
+            # fixture. No target is provisioned from this negative test.
+            damaged=copy.deepcopy(snap)
+            with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as conn:
+                conn.row_factory=sqlite3.Row
+                conn.execute('PRAGMA query_only=ON')
+                damaged['report_inventory']=rm.capture(conn,damaged['workspaces'])
+            assert fingerprint(path)==tamper_hash
+            assert rm.inventory(damaged)['counts']=={'source_rows':2,'unproven_preserve':1,'candidate_rows':1}
+
+        # A foreign receipt author is invalid even when the account exists.
         tampered=dest.parent/'tampered.sqlite3';backup(dest,tampered);tampered.chmod(0o600)
         with sqlite3.connect(tampered) as conn:conn.execute('UPDATE pilot_financial_proofs SET actor_id=? WHERE workspace_id=? AND report_id=?',(ids['viewer'],wid,first))
-        damaged=mp.full_snapshot(tampered);assert rm.inventory(damaged)['counts']=={'source_rows':2,'unproven_preserve':1,'candidate_rows':1}
-        # The frozen source can pass its legacy receipt check yet have a damaged
-        # historical input revision. The new inventory refuses that report.
+        verify_refusal(tampered,'auteur')
+        # A damaged historical input must stop restore even when its
+        # original receipt still exists.
         altered=dest.parent/'tampered-history.sqlite3';backup(dest,altered);altered.chmod(0o600)
         with sqlite3.connect(altered) as conn:
             revision=conn.execute('SELECT source_revision FROM pilot_financial_proofs WHERE workspace_id=? AND report_id=?',(wid,first)).fetchone()[0]
             historical=json.loads(conn.execute('SELECT state FROM pilot_versions WHERE workspace_id=? AND revision=?',(wid,revision)).fetchone()[0])
             historical['rows']['accounting.statement_line'][0]['values']['amount']='9999.0000'
             conn.execute('UPDATE pilot_versions SET state=? WHERE workspace_id=? AND revision=?',(json.dumps(historical),wid,revision))
-        damaged=mp.full_snapshot(altered);assert rm.inventory(damaged)['counts']=={'source_rows':2,'unproven_preserve':1,'candidate_rows':1}
+        verify_refusal(altered,'Contenu historique')
         sql_recipe(plan)
         reject(rm.postgres_synthetic,plan,'postgresql+psycopg://user:pass@remote.example/diavifin_test_fake')
         if '--postgres' in sys.argv:
