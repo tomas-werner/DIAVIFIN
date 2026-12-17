@@ -9,7 +9,8 @@ jobs:
     # Keep the OCR/browser recipe on a stable LTS runner; ubuntu-latest
     # switched to 26.04 on an execution with missing Ubuntu APT indexes.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Full local suite followed by the serial Chromium suite on the same runner.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
