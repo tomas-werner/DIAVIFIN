@@ -5,6 +5,7 @@ from sqlalchemy import text
 
 _TARGETS = {
     'reports': ('reporting.report_snapshot', 'pilot_bridge.report_snapshot_identity'),
+    'references': ('reference.currency, reference.sector', 'pilot_bridge.private_exchange_rate'),
     'documents': ('documents.document', 'pilot_bridge.document_metadata_identity'),
 }
 

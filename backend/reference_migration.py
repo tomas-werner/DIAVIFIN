@@ -2,7 +2,8 @@
 
 Global reference tables have no tenant key. Never publish real workspace data to
 these tables: the source of truth, ACLs and histories stay in the pilot. Only
-synthetic fixtures may be used for SQL rehearsal, which always rolls back.
+synthetic fixtures may be used. Global SQL trials roll back. The separate
+private recipe can commit into company-bound bridge tables only.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -178,6 +179,133 @@ def postgres_synthetic(workspaces, url):
                 tx.rollback()
         return {**proof,'rolled_back':True,'postgresql_executed':True,'production_authorized':False}
     finally:engine.dispose()
+
+
+# The existing global tables are intentionally never populated by this path.
+# Keep one typed record per source, including distinct identical observations.
+PRIVATE_TABLES = {FX: 'pilot_bridge.private_exchange_rate',
+                  OBS: 'pilot_bridge.private_economic_observation'}
+PRIVATE_GUARD = 'pilot_bridge.reject_private_reference_mutation'
+_PRIVATE_FIELDS = {
+    FX: """base_currency char(3) NOT NULL REFERENCES reference.currency(code),
+           quote_currency char(3) NOT NULL REFERENCES reference.currency(code),
+           rate_date date NOT NULL, rate core.fx_rate NOT NULL, source_reference text NOT NULL,
+           CHECK(base_currency <> quote_currency)""",
+    OBS: """indicator_code text NOT NULL, indicator_label text NOT NULL, country_code char(2),
+            sector_code text REFERENCES reference.sector(code), observed_on date NOT NULL,
+            value core.money_amount NOT NULL, unit text NOT NULL, source_reference text NOT NULL,
+            population_description text, sample_size integer CHECK(sample_size >= 0),
+            statistic text, published_on date, retrieved_at timestamptz NOT NULL"""
+}
+
+
+def _private_rows(workspaces, workspace, company):
+    """Check all collisions, but retain only the selected dossier's own origins."""
+    plan = prepare(workspaces)
+    item = workspaces[workspace]
+    rows = {form: {} for form in TABLES}
+    for group in plan['rows']:
+        form = group['table']
+        for origin in group['origins']:
+            if origin['workspace_id'] != workspace:
+                continue
+            token = b.state_digest([workspace, form, origin['source_id']])
+            rows[form][token] = dict(workspace_id=workspace, company_id=company,
+                source_token=token, source_revision=origin['source_revision'],
+                state_sha256=origin['source_state_sha256'], source_sha256=origin['row_sha256'],
+                **group['values'])
+    for form in TABLES:
+        active = sum(not r.get('deleted') for r in item['state']['rows'].get(form, []))
+        if active != len(rows[form]):
+            raise ValueError('Invalid, scoped or conflicting private reference')
+    if not any(rows.values()):
+        raise ValueError('No active references in the selected workspace')
+    return rows
+
+
+def _write_private(conn, rows):
+    conn.execute(text('CREATE FUNCTION ' + PRIVATE_GUARD + '() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS '
+                      "'BEGIN RAISE EXCEPTION ''Private reference sealed'' USING ERRCODE=''55000''; END;'"))
+    conn.execute(text('REVOKE ALL ON FUNCTION ' + PRIVATE_GUARD + '() FROM PUBLIC'))
+    for form, table in PRIVATE_TABLES.items():
+        conn.execute(text(f"""CREATE TABLE {table} (
+            workspace_id text NOT NULL, company_id bigint NOT NULL, source_revision bigint NOT NULL,
+            source_token text NOT NULL CHECK(length(source_token)=64),
+            state_sha256 text NOT NULL CHECK(length(state_sha256)=64),
+            source_sha256 text NOT NULL CHECK(length(source_sha256)=64),
+            PRIMARY KEY(workspace_id, source_token),
+            FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),
+            {_PRIVATE_FIELDS[form]})"""))
+        conn.execute(text('REVOKE ALL ON ' + table + ' FROM PUBLIC'))
+        if rows[form]:
+            records = list(rows[form].values())
+            cols = tuple(records[0])
+            conn.execute(text('INSERT INTO ' + table + ' (' + ','.join(cols) +
+                              ') VALUES (' + ','.join(':'+k for k in cols) + ')'), records)
+        conn.execute(text('CREATE TRIGGER private_reference_immutable BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE '
+                          'ON ' + table + ' FOR EACH STATEMENT EXECUTE FUNCTION ' + PRIVATE_GUARD + '()'))
+    conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
+
+
+def _verify_private(conn, rows):
+    for form, table in PRIVATE_TABLES.items():
+        sealed = conn.execute(text(
+            "SELECT count(*) FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(:t) "
+            "AND tgname='private_reference_immutable' AND tgfoid=to_regprocedure(:f) "
+            "AND tgenabled='O' AND tgtype=62 AND NOT tgisinternal"),
+            {'t': table, 'f': PRIVATE_GUARD+'()'}).scalar_one()
+        if sealed != 1:
+            raise ValueError('Missing private reference protection')
+        # A custom default grant to another role must fail even after REVOKE PUBLIC.
+        exposed = conn.execute(text(
+            "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c CROSS JOIN LATERAL "
+            "pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a "
+            "WHERE c.oid=to_regclass(:t) AND a.grantee<>c.relowner "
+            "UNION ALL SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute col "
+            "ON col.attrelid=c.oid CROSS JOIN LATERAL pg_catalog.aclexplode(col.attacl) a "
+            "WHERE c.oid=to_regclass(:t) AND NOT col.attisdropped AND a.grantee<>c.relowner)"), {'t':table}).scalar_one()
+        if exposed:
+            raise ValueError('Unexpected grant on private reference table')
+        pending = rows[form].copy()
+        for actual in conn.execute(text('SELECT * FROM ' + table)).mappings():
+            expected = pending.pop(actual['source_token'], None)
+            if (not expected or set(actual) != set(expected)
+                    or any(not equal(actual[k], v) for k, v in expected.items())):
+                raise ValueError('Private reference mismatch')
+        if pending:
+            raise ValueError('Missing private reference')
+    return dict(exchange_rates_verified=len(rows[FX]), observations_verified=len(rows[OBS]),
+                fields_verified=sum(len(rows[f])*len(CONTRACT[f]) for f in TABLES),
+                mapping_sha256=b.state_digest({f: {k:v['source_sha256'] for k,v in rows[f].items()} for f in TABLES}),
+                approvals_transferred=False, cross_workspace_visibility_authorized=False,
+                production_authorized=False)
+
+
+def _project_private(conn, snap, workspace, write):
+    from . import unified_read
+    item = snap['workspaces'][workspace]
+    unified_read.read_verified(conn, item['state'], workspace, item['revision'])
+    company = conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest '
+                                'WHERE workspace_id=:w'), {'w': workspace}).scalar_one()
+    rows = _private_rows(snap['workspaces'], workspace, company)
+    if write:
+        _write_private(conn, rows)
+    return _verify_private(conn, rows)
+
+
+def verify_from_archive(engine, archive, scratch, source, workspace, expected_revision):
+    from . import archive_projection
+    return archive_projection.verify(engine, 'references', _project_private, archive, scratch,
+                                     source, workspace, expected_revision)
+
+
+def publish_from_archive(engine, archive, scratch, source, workspace, expected_revision, *,
+                         confirm_disposable=False):
+    """Seal one company's private references after its unified synthetic projection."""
+    from . import archive_projection
+    return archive_projection.publish(engine, 'references', _project_private, archive, scratch,
+                                      source, workspace, expected_revision,
+                                      confirm_disposable=confirm_disposable)
 
 
 def inspect_frozen(path):

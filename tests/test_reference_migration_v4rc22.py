@@ -67,6 +67,118 @@ def sqlite_rehearsal(plan):
     finally:e.dispose()
 
 
+def durable_recipe(root):
+    from unittest.mock import patch
+    from sqlalchemy.exc import DBAPIError
+    from backend.archive_key import init_key
+    from backend.encrypted_backup import provision
+    from backend import archive_projection, migration_preservation as mp, unified_projection
+    from backend import normalized_journal_rehearsal as journal
+    from tests.test_sage_intake_rc11 import setup
+
+    if not __debug__ or os.getenv('PGHOST') != '127.0.0.1':
+        raise ValueError('Dedicated local database required')
+    target = URL.create('postgresql+psycopg', username=os.environ['PGUSER'],
+        password=os.environ['PGPASSWORD'], host=os.environ['PGHOST'],
+        port=int(os.environ['PGPORT']), database=os.environ['PGDATABASE'])
+    engine = create_engine(target, hide_parameters=True)
+    archive_projection._recipe_engine(engine)
+    scratch, archives = root/'scratch', root/'archives'
+    for folder in (scratch, archives):
+        folder.mkdir(mode=0o700)
+    archive = archives/'references.dfb'
+    with patch.dict(os.environ, DIAVIFIN_BACKUP_KEY_FILE=str(root/'backup.key'),
+                    DIAVIFIN_ARCHIVE_KEY_FILE=str(root/'vault.key'), DIAVIFIN_DB_MODE='sqlite',
+                    DIAVIFIN_CLOUD_MIRROR='0'):
+        init_key()
+        provision()
+        db, _, clients, workspace, url, _ = setup(root)
+        admin = clients['admin']
+        old = admin.get(url).raise_for_status().json()
+        old['state']['rows'].update(data()['w1']['state']['rows'])
+        admin.put(url, headers=H, json={'revision':old['revision'], 'state':old['state']}).raise_for_status()
+        other = admin.post('/api/collab/admin/workspaces', headers=H, json={'label':'Other synthetic'}).raise_for_status().json()['id']
+        foreign = c.empty_state()
+        foreign['rows'] = data()['w2']['state']['rows']
+        foreign['rows'][r.OBS][0]['values']['indicator_code'] = 'OTHER'
+        admin.put('/api/collab/workspaces/'+other, headers=H, json={'revision':0,'state':foreign}).raise_for_status()
+        c._engine.dispose()
+        c._engine = None
+        source = root/'frozen.sqlite3'
+        backup(db, source)
+        source.chmod(0o600)
+        digest = fingerprint(source)
+        mp.create(source, archive, scratch)
+        snap = mp.full_snapshot(source)
+        item = snap['workspaces'][workspace]
+        rev = item['revision']
+        args = (engine, archive, scratch, source, workspace, rev)
+        def publish():
+            return r.publish_from_archive(*args, confirm_disposable=True)
+        try:
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                journal._guard(conn)
+                assert conn.connection.driver_connection.info.hostaddr == '127.0.0.1'
+                assert conn.execute(text('SELECT count(*) FROM core.organization')).scalar_one() == 0
+            unified_projection.apply_synthetic(item['state'], workspace, rev, target, org_code='REF_DEMO')
+            rejected(r.publish_from_archive, *args)
+            rejected(lambda: r.publish_from_archive(*args[:-1], rev-1, confirm_disposable=True))
+            rejected(lambda: r.publish_from_archive(*args[:-2], other, snap['workspaces'][other]['revision'],
+                                                    confirm_disposable=True))
+            with patch.object(r, '_verify_private', side_effect=ValueError('late failure')) as check:
+                rejected(publish)
+                check.assert_called_once()
+            with engine.connect() as conn:
+                for table in r.PRIVATE_TABLES.values():
+                    assert conn.execute(text('SELECT to_regclass(:t)'), {'t':table}).scalar_one() is None
+            proof = publish()
+            assert proof['exchange_rates_verified'] == proof['observations_verified'] == 1
+            assert proof['fields_verified'] == 18 and proof['fresh_connection_verified'] and proof['publication_committed']
+            assert not any(proof[k] for k in ('cross_workspace_visibility_authorized','approvals_transferred','production_authorized'))
+            assert all(x not in json.dumps(proof) for x in (workspace, other, 'Synthetic benchmark', 'rate-id'))
+            rejected(publish)
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+                journal._guard(conn)
+                company = conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest')).scalar_one()
+                rows = r._private_rows(snap['workspaces'], workspace, company)
+                for form, table in r.PRIVATE_TABLES.items():
+                    assert conn.execute(text('SELECT count(*) FROM '+form)).scalar_one() == 0
+                    assert conn.execute(text('SELECT workspace_id FROM '+table)).scalar_one() == workspace
+                    for statement in ('INSERT INTO {t} SELECT * FROM {t}', 'UPDATE {t} SET source_revision=0',
+                                      'DELETE FROM {t}', 'TRUNCATE TABLE {t}'):
+                        sp = conn.begin_nested()
+                        try:
+                            conn.execute(text(statement.format(t=table)))
+                        except DBAPIError as exc:
+                            assert exc.orig.sqlstate == '55000'
+                        else:
+                            raise AssertionError('Private mutation accepted')
+                        finally:
+                            sp.rollback()
+                    for privilege in ('SELECT', 'SELECT (source_reference)'):
+                        with conn.begin_nested() as sp:
+                            conn.execute(text('GRANT '+privilege+' ON '+table+' TO PUBLIC'))
+                            rejected(r._verify_private, conn, rows)
+                            sp.rollback()
+                    with conn.begin_nested() as sp:
+                        conn.execute(text('ALTER TABLE '+table+' DISABLE TRIGGER private_reference_immutable'))
+                        rejected(r._verify_private, conn, rows)
+                        change = 'rate=rate+0.0000000001' if form == r.FX else 'value=value+0.0001'
+                        conn.execute(text('UPDATE '+table+' SET '+change))
+                        conn.execute(text('ALTER TABLE '+table+' ENABLE TRIGGER private_reference_immutable'))
+                        rejected(r._verify_private, conn, rows)
+                        sp.rollback()
+                assert conn.execute(text('SELECT indicator_code FROM '+r.PRIVATE_TABLES[r.OBS])).scalar_one() == '000007'
+            engine.dispose()
+            assert r.verify_from_archive(*args)['mapping_sha256'] == proof['mapping_sha256']
+            assert fingerprint(source) == digest and not list(scratch.iterdir())
+            print('PASS company reference archive, 2 workspaces, 18 fields, isolated tables, rollback, mutation refusal')
+        finally:
+            engine.dispose()
+
+
 def main():
     raw=data(); before=copy.deepcopy(raw);plan=r.prepare(raw)
     assert raw==before and plan['report']['candidate_source_rows']==4 and plan['report']['candidate_target_rows']==2
@@ -92,6 +204,15 @@ def main():
     q=r.prepare(bad)['report'];assert q['forms'][r.FX]['archived_preserve']==1 and q['forms'][r.OBS]['scope_preserve']==1
     bad=copy.deepcopy(raw);bad['w1']['state']['rows'][r.OBS][0]['id']='rate-id';rejected(r.prepare,bad)
     assert r.prepare({})['report']['candidate_target_rows']==0
+    selected = r._private_rows(raw, 'w1', 42)
+    assert all(len(group)==1 and next(iter(group.values()))['company_id']==42 for group in selected.values())
+    for form, field, value in ((r.FX, 'rate', '10.1234567891'), (r.OBS, 'value', '-1234.1235')):
+        conflict=copy.deepcopy(raw)
+        conflict['w2']['state']['rows'][form][0]['values'][field]=value
+        rejected(r._private_rows, conflict, 'w1', 42)
+    duplicate=copy.deepcopy(raw)
+    duplicate['w1']['state']['rows'][r.FX].append(dict(raw['w1']['state']['rows'][r.FX][0], id='another'))
+    assert len(r._private_rows(duplicate, 'w1', 42)[r.FX])==2
     sqlite_rehearsal(plan)
     # Exercise the actual verified frozen pilot path, not just a synthetic map.
     with tempfile.TemporaryDirectory() as td:
@@ -114,7 +235,10 @@ def main():
                 for table in r.TABLES:assert conn.execute(text('SELECT count(*) FROM '+table)).scalar_one()==0
         finally:e.dispose()
         print('PASS physical PostgreSQL reference rehearsal and rollback')
-    print('PASS global reference inventory, 22 invalid value cases, 4 conflicts, archive/scope preservation, 7 target alterations, frozen-source verification; no publishing')
+    if '--persist-references' in sys.argv:
+        with tempfile.TemporaryDirectory() as td:
+            durable_recipe(Path(td).resolve())
+    print('PASS global reference inventory, 22 invalid value cases, 4 conflicts, archive/scope preservation, 7 target alterations, frozen-source verification; no global publication')
 
 
 if __name__=='__main__':main()

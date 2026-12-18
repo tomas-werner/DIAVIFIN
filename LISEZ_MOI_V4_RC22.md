@@ -2,6 +2,14 @@
 
 **Candidat, pas V4.0 FINAL. Périmètre fonctionnel gelé.** Ce dossier complète les guides RC20/RC21. L'objectif est la clôture du projet après validation, sans nouvelle version fonctionnelle majeure prévue. Aucun code ne déverrouille automatiquement la production.
 
+## Taux de change et observations économiques en V5.1
+
+Les tables communes de référence n’identifient pas la société. La recette privée de `backend.reference_migration` conserve les lignes du seul dossier sélectionné dans `pilot_bridge.private_exchange_rate` et `pilot_bridge.private_economic_observation`. Elle ne modifie pas les référentiels communs et ne reprend aucune approbation. Chaque ligne conserve sa propre empreinte, y compris lorsque deux lignes ont la même valeur. Les fiches archivées restent dans le pilote.
+
+La vérification porte sur l’archive chiffrée, la copie figée, la révision, la société et les conflits de valeurs ou de statuts entre dossiers. Si une fiche active du dossier sélectionné est invalide ou en conflit, l’opération s’arrête. Une lecture indépendante vérifie les valeurs, les droits sur les tables et le blocage des modifications. Après un échec signalé après validation de la transaction, isoler la cible avant tout nouvel essai.
+
+Exécuter `python tests/test_reference_migration_v4rc22.py --persist-references` sur une base locale jetable vierge du profil `v4-migration` après installation du schéma et des migrations. Deux dossiers fictifs servent à contrôler la séparation des références. Le test standard `--postgres` continue d’annuler ses écritures dans les tables communes. L’utilisation directe des tables privées par les écrans métier reste à valider avant la bascule.
+
 ## Métadonnées des documents en V5.1
 
 Sur une base PostgreSQL locale de recette, `backend.document_migration.publish_from_archive` vérifie l’archive chiffrée, la copie figée, la société et la révision. Chaque fiche active doit être reliée explicitement à une pièce accessible à l’équipe et conforme au catalogue. Une fiche active sans lien valide, associée à une pièce retirée ou réservée aux réviseurs, bloque tout le lot. Les fiches archivées et les pièces hors catalogue restent dans le pilote.
