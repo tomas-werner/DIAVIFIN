@@ -22,19 +22,57 @@ BEGIN
      WHERE v.workspace_id=e.workspace_id AND v.revision=e.revision AND v.actor_id=e.actor_id
    )
  ) THEN RAISE EXCEPTION 'Missing revision or event author mismatch'; END IF;
+ -- Reconstruct all expected record changes, including superseded events.
+ -- A complete baseline may follow earlier unindexed, pre-migration snapshots.
  IF EXISTS (
-   WITH historical AS MATERIALIZED (
-      SELECT v.workspace_id,v.revision,f.key AS form_code,r->>'id' AS record_id,r AS payload
-      FROM pilot_versions v CROSS JOIN LATERAL jsonb_each(v.state::jsonb->'rows') f
-      CROSS JOIN LATERAL jsonb_array_elements(f.value) AS x(r)
+   WITH limits AS (
+     SELECT w.id AS workspace_id,w.revision AS head,
+       min(e.revision) AS first_event,
+       min(e.revision) FILTER (WHERE e.action='baseline') AS boundary
+     FROM public.pilot_workspaces w LEFT JOIN public.pilot_record_events e ON w.id=e.workspace_id
+     GROUP BY w.id,w.revision
+   ), versions AS MATERIALIZED (
+     SELECT v.workspace_id,v.revision,v.actor_id,v.state::jsonb->'rows' AS rows,
+       b.head,b.boundary
+     FROM public.pilot_versions v JOIN limits b USING(workspace_id)
+   ), entries AS MATERIALIZED (
+     SELECT v.workspace_id,v.revision,v.actor_id,v.head,v.boundary,
+       f.key AS form_code, r->>'id' AS record_id, r AS payload
+     FROM versions v CROSS JOIN LATERAL jsonb_each(v.rows) f
+     CROSS JOIN LATERAL jsonb_array_elements(f.value) x(r)
+   ), changes AS (
+     SELECT e.*,
+       lag(e.form_code) OVER history AS old_code,
+       lag(e.payload) OVER history AS old_payload,
+       lead(e.revision::bigint,1,e.head::bigint+1) OVER history AS next_revision
+     FROM entries e WHERE revision >= coalesce(boundary,0)
+     WINDOW history AS (PARTITION BY e.workspace_id,e.record_id ORDER BY e.revision)
+   ), expected AS (
+     SELECT * FROM changes
+     WHERE form_code IS DISTINCT FROM old_code OR payload IS DISTINCT FROM old_payload
    )
-   SELECT 1 FROM pilot_record_events e
-   LEFT JOIN historical h USING(workspace_id,revision,record_id)
-   WHERE h.record_id IS NULL OR h.form_code IS DISTINCT FROM e.form_code
-      OR h.payload IS DISTINCT FROM e.payload::jsonb
+   SELECT 1 FROM limits WHERE boundary IS NOT NULL AND first_event<>boundary
    UNION ALL
-   SELECT 1 FROM historical GROUP BY workspace_id,revision,record_id HAVING count(*)<>1
- ) THEN RAISE EXCEPTION 'Historical event content mismatch'; END IF;
+   SELECT 1 FROM limits b LEFT JOIN versions v ON b.workspace_id=v.workspace_id
+     AND v.revision >= coalesce(b.boundary,0)
+   GROUP BY b.workspace_id,b.head,b.boundary
+   HAVING min(v.revision) IS DISTINCT FROM coalesce(b.boundary,0)
+      OR max(v.revision) IS DISTINCT FROM b.head
+      OR count(v.revision)<>b.head::bigint-coalesce(b.boundary,0)+1
+   UNION ALL
+   SELECT 1 FROM versions WHERE jsonb_typeof(rows) IS DISTINCT FROM 'object'
+   UNION ALL
+   SELECT 1 FROM changes WHERE record_id IS NULL OR next_revision<>revision::bigint+1
+   UNION ALL
+   SELECT 1 FROM entries GROUP BY workspace_id,revision,record_id HAVING count(*)<>1
+   UNION ALL
+   SELECT 1 FROM expected x FULL JOIN public.pilot_record_events e USING(workspace_id,revision,record_id)
+   WHERE e.record_id IS NULL OR x.record_id IS NULL
+      OR e.form_code IS DISTINCT FROM x.form_code
+      OR e.actor_id IS DISTINCT FROM x.actor_id
+      OR e.payload::jsonb IS DISTINCT FROM x.payload
+      OR (e.action='baseline') IS DISTINCT FROM coalesce(x.revision=x.boundary,false)
+ ) THEN RAISE EXCEPTION 'Inconsistent revision journal' USING ERRCODE='P5101'; END IF;
  IF EXISTS (
    WITH source AS (
       SELECT w.id AS workspace_id,w.revision AS head_revision,f.key AS form_code,r->>'id' AS record_id,r AS payload

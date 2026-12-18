@@ -241,6 +241,45 @@ def check_author_boundaries(admin, editor, viewer, outside, url, current, forms)
     assert current() == before
 
 
+def check_special_history(wid):
+    """A shifted event can agree with the current index but not its source."""
+    from backend.migrate_records import verify_all
+    from backend.pilot_repository import verify_head, verify_history
+    from tools.v5_rc061_migration import SEPARATE
+    from sqlalchemy import update
+
+    assert len(SEPARATE) == 9
+    assert verify_all()['workspaces'] == 1
+    ev, idx = c.record_events, c.record_index
+    checked = []
+    for form in sorted(SEPARATE):
+        # One fictitious record per path. Nothing in this transaction persists.
+        with c.engine().connect() as conn:
+            c.serialize_workspace(conn, wid)
+            space = conn.execute(select(c.spaces).where(c.spaces.c.id == wid)).mappings().one()
+            original = conn.execute(select(ev).where(
+                ev.c.workspace_id == wid, ev.c.form_code == form)).mappings().one()
+            later = original['revision'] + 1
+            actor = conn.execute(select(c.versions.c.actor_id).where(
+                c.versions.c.workspace_id == wid, c.versions.c.revision == later)).scalar_one()
+            rid = original['record_id']
+            assert conn.execute(update(ev).where(ev.c.workspace_id == wid,
+                ev.c.record_id == rid).values(revision=later, actor_id=actor)).rowcount == 1
+            assert conn.execute(update(idx).where(idx.c.workspace_id == wid,
+                idx.c.record_id == rid).values(revision=later)).rowcount == 1
+            assert verify_head(conn, space)[rid] == later
+            try:
+                verify_history(conn, space)
+            except ValueError as exc:
+                assert 'Historique incomplet' in str(exc)
+                checked.append(form)
+            else:
+                raise AssertionError('Misdated event accepted for ' + form)
+            conn.rollback()
+    assert verify_all()['workspaces'] == 1
+    return checked
+
+
 def exercise(*, verify_authors=False):
     forms = {f['code']: f for f in grid_query.catalog()['forms']}
     assert len(forms) == 115
@@ -375,7 +414,9 @@ def exercise(*, verify_authors=False):
         by_admin = {0, 2, 3, 6, 7, 10, 11}
         for revision, actor in versions.items():
             assert actor == users['admin' if revision in by_admin else 'editor'], revision
-    return dict(status='PASS', forms=len(counts), rows=sum(counts.values()), revisions=cur['revision'], initial_creation=True,
+    special = check_special_history(wid)
+    assert current() == cur
+    return dict(status='PASS', special_history_rejections=special, forms=len(counts), rows=sum(counts.values()), revisions=cur['revision'], initial_creation=True,
                 events=len(events), counts=counts, grid_rejections=sorted(locked), normalized_writes=False)
 
 

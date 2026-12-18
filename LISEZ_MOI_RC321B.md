@@ -2,6 +2,14 @@
 
 **Candidat de recette — NO-GO production.** Socle CGNC général, multisociété et multisectoriel ; MPI reste une société privée de test. Aucun changement de données réelles et aucune bascule vers le modèle normalisé.
 
+## Vérification de l’historique en V5.1
+
+La commande `python -m backend.migrate_records` contrôle les révisions et le journal complet de chaque dossier indexé, sous verrou. Prévoir une fenêtre sans saisie et une sauvegarde avant toute migration. La commande sans `--apply` ne reconstruit aucune fiche. En cas d’écart, conserver le dossier et comparer une copie vérifiée de la sauvegarde. Ce contrôle approfondi reste distinct de la vérification courante à chaque accès.
+
+La restauration SQLite et l’audit PostgreSQL de recette vérifient la continuité depuis la création ou le premier lot de reprise explicite (`baseline`). Chaque variation doit correspondre à un événement de la bonne révision, du bon auteur et de la bonne fiche. Un archivage conserve la fiche. Une révision sans modification de fiche peut avoir un journal vide.
+
+Le test `tests/test_form_register_v51.py` décale un événement pour chacun des neuf parcours spécialisés dans des transactions annulées, puis relit le registre. Il couvre la conservation de l’historique dans le registre pilote. La migration vers les tables métier normalisées reste une opération séparée.
+
 ## Modifications
 
 - `backend/pilot_repository.py` : contrôle de l'instantané, du dernier historique de dossier, du checkpoint, de toutes les lignes indexées et de leurs derniers événements. Requêtes groupées, sans réparation automatique. Blocage 503 générique sur divergence. Les événements antérieurs au dernier ne sont pas intégralement réaudités.

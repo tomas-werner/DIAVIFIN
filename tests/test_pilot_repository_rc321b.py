@@ -155,6 +155,23 @@ def main():
         save_attempt().raise_for_status();assert a.get(url).json()['revision']==3
         from backend.migrate_records import verify_all
         assert verify_all()['records']==3
+        # The current index is unaffected by losing revision zero or a
+        # superseded event. The operator audit must still reject either gap.
+        for table, cond in ((vs, (vs.c.workspace_id == wid, vs.c.revision == 0)), (ev, older)):
+            with db.begin() as conn:
+                original = dict(conn.execute(select(table).where(*cond)).mappings().one())
+                assert conn.execute(delete(table).where(*cond)).rowcount == 1
+            try:
+                verify_all()
+            except RuntimeError as exc:
+                assert isinstance(exc.__cause__, ValueError) and 'Historique incomplet' in str(exc.__cause__)
+            else:
+                raise AssertionError('Operator audit accepted a missing revision or event')
+            finally:
+                with db.begin() as conn:
+                    conn.execute(insert(table).values(**original))
+        assert verify_all()['records'] == 3
+        print('PASS operator audit: missing origin and superseded change rejected')
         print('PASS: twelve preexisting corruptions rejected, two post-write faults rolled back, filtered draft protection, revision-bound pagination, clean recovery; '+db.dialect.name)
         db.dispose();c._engine=None
 if __name__=='__main__':main()

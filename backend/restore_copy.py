@@ -9,10 +9,9 @@ from .backup import backup
 
 REQUIRED={'pilot_users','pilot_sessions','pilot_workspaces','pilot_memberships','pilot_versions','pilot_admin_events','pilot_login_limits','pilot_records','pilot_record_events','pilot_record_checkpoints'}
 
-def verify_record_history(conn, wid):
+def verify_record_history(conn, wid, head):
     """Match each snapshot delta to the journal from the migration boundary."""
-    from .collaboration import record_map
-    from .pilot_repository import check_revision
+    from .pilot_repository import verify_revision_stream
 
     first, baseline = conn.execute("""
         SELECT min(revision), min(CASE WHEN action='baseline' THEN revision END)
@@ -21,8 +20,6 @@ def verify_record_history(conn, wid):
     if baseline is not None and first != baseline:
         raise ValueError('Historique incomplet : reprise incohérente.')
 
-    previous = {}
-    last = None
     versions = conn.execute("""
         SELECT revision, state FROM pilot_versions
         WHERE workspace_id=? AND revision>=? ORDER BY revision
@@ -31,25 +28,7 @@ def verify_record_history(conn, wid):
         SELECT revision, record_id, form_code, payload, action FROM pilot_record_events
         WHERE workspace_id=? ORDER BY revision, record_id
     """, (wid,))
-    event = next(events, None)
-    for revision, snapshot in versions:
-        if last is not None and revision != last + 1:
-            raise ValueError('Historique incomplet : révision manquante.')
-        batch = []
-        while event is not None and event['revision'] == revision:
-            if (event['action'] == 'baseline') != (revision == baseline):
-                raise ValueError('Historique incomplet : reprise incohérente.')
-            batch.append(event)
-            event = next(events, None)
-        seen = {item['record_id'] for item in batch}
-        current = record_map(check_revision(snapshot, batch))
-        # Match index_changes semantics. Archiving retains the row in the state.
-        changes = {rid for rid, item in current.items() if previous.get(rid) != item}
-        if changes != seen or not previous.keys() <= current.keys():
-            raise ValueError('Historique incomplet ou excédentaire des lignes.')
-        previous, last = current, revision
-    if event is not None:
-        raise ValueError("Historique incomplet : événement sans version.")
+    verify_revision_stream(versions, events, baseline, head)
 
 
 def verify(conn):
@@ -71,8 +50,8 @@ def verify(conn):
     if orphan:
         raise ValueError('Historique incohérent : révision absente ou auteur différent.')
     # Check versions even when an entire batch of events is missing.
-    for (wid,) in conn.execute('SELECT id FROM pilot_workspaces'):
-        verify_record_history(conn, wid)
+    for wid, head in conn.execute('SELECT id,revision FROM pilot_workspaces'):
+        verify_record_history(conn, wid, head)
     count=0;spaces=0;marked=set()
     for w in conn.execute('SELECT id,revision,state FROM pilot_workspaces'):
         spaces+=1;wid,revision,state=w['id'],w['revision'],json.loads(w['state'])

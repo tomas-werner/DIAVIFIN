@@ -99,6 +99,54 @@ def check_revision(snapshot, events):
         raise ValueError('Contenu historique incohérent.') from None
 
 
+def verify_revision_stream(versions, events, baseline, head):
+    """Check all deltas from creation or a complete migration baseline.
+
+    Inputs are ordered iterators for one workspace. The caller separately
+    verifies event authors and the current index. Never write missing events.
+    """
+    from .collaboration import record_map
+
+    previous = {}
+    expected = 0 if baseline is None else baseline
+    event = next(events, None)
+    for revision, snapshot in versions:
+        if revision != expected:
+            raise ValueError('Historique incomplet : révision manquante.')
+        batch = []
+        while event is not None and event['revision'] == revision:
+            if (event['action'] == 'baseline') != (revision == baseline):
+                raise ValueError('Historique incomplet : reprise incohérente.')
+            batch.append(event)
+            event = next(events, None)
+        current = record_map(check_revision(snapshot, batch))
+        # Match index_changes: an archive is a change, never a physical removal.
+        changed = {rid for rid, item in current.items() if previous.get(rid) != item}
+        if (len(changed) != len(batch) or changed != {r['record_id'] for r in batch}
+                or not previous.keys() <= current.keys()):
+            raise ValueError('Historique incomplet ou excédentaire des lignes.')
+        previous = current
+        expected += 1
+    if event is not None or expected != head + 1 or head < 0:
+        raise ValueError('Historique incomplet : événement ou révision sans correspondance.')
+
+
+def verify_history(conn, space):
+    """Operator audit after verify_head, under the same workspace lock."""
+    from . import collaboration as c
+    wid = space['id']
+    v, e = c.versions.c, c.record_events.c
+    baseline = conn.execute(select(func.min(e.revision)).where(
+        e.workspace_id == wid, e.action == 'baseline')).scalar_one()
+    snapshots = select(v.revision, v.state).where(
+        v.workspace_id == wid, v.revision >= (0 if baseline is None else baseline)
+    ).order_by(v.revision).execution_options(yield_per=1)
+    changes = select(e.revision, e.record_id, e.form_code, e.payload, e.action).where(
+        e.workspace_id == wid).order_by(e.revision, e.record_id).execution_options(yield_per=128)
+    with conn.execute(snapshots) as versions, conn.execute(changes) as events:
+        verify_revision_stream(versions, iter(events.mappings()), baseline, space['revision'])
+
+
 def read_revision(conn, wid, revision, events=None):
     """Caller has already locked and checked access to this workspace."""
     from . import collaboration as c

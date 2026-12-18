@@ -73,6 +73,19 @@ with tempfile.TemporaryDirectory() as td:
             raise AssertionError('Missing historical event accepted')
         assert not candidate.exists() and gap.read_bytes()==before
 
+    # Revision zero normally has no row events and must still exist.
+    missing_origin = d/'no-origin.sqlite3'
+    backup(src, missing_origin)
+    with sqlite3.connect(missing_origin) as conn:
+        assert conn.execute('DELETE FROM pilot_versions WHERE revision=0').rowcount == 1
+    try:
+        restore_copy(missing_origin, d/'invalid-origin.sqlite3')
+    except ValueError as exc:
+        assert 'Historique incomplet' in str(exc)
+    else:
+        raise AssertionError('Missing initial version accepted')
+    assert not (d/'invalid-origin.sqlite3').exists()
+
     # Pre-migration versions can legitimately predate the first indexed batch.
     migrated=d/'migration.sqlite3'
     backup(src,migrated)

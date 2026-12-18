@@ -24,8 +24,10 @@ def run(apply=False):
                 c.ensure_record_index(conn,space);result['migrated']+=1
             elif checkpoint!=space['revision']:
                 raise RuntimeError(f'{wid}: révision index incohérente. Ne pas écraser, restaurer/diagnostiquer.')
-            from backend.pilot_repository import verify_head
-            try:verify_head(conn,space)
+            from backend.pilot_repository import verify_head, verify_history
+            try:
+                verify_head(conn, space)
+                verify_history(conn, space)
             except Exception as exc:raise RuntimeError(f'{wid}: incohérence du registre; ne pas écraser, restaurer/diagnostiquer.') from exc
             result['records']+=len(expected)
     return result
