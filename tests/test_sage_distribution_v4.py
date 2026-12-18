@@ -34,7 +34,70 @@ def prep_mapping(e,a,url):
         for x in s['rows']['accounting.mapping_rule']:x['status']=stage
         client.put(url,headers=H,json={'revision':d['revision'],'state':s}).raise_for_status()
 
+
+def large_export(sizes):
+    """Balanced synthetic Sage groups with exact per-account running balances."""
+    lines = []
+    balance = 0
+    for index, size in enumerate(sizes):
+        date, journal = ('010126', 'RAN') if index == 0 else ('150226', 'BQ')
+        key = f'{date}\t{journal}\tP{index:04d}'
+        for line in range(size - 1):
+            balance += 1
+            lines.append(f'5141000000\t{key}\tBanque {line}\t\t1,00\t\t{balance},00')
+        lines.append(f'1111000000\t{key}\tCapital\t\t\t{size-1},00\t-{balance},00')
+    return '\n'.join(lines).encode('cp850')
+
+
+def large_intake():
+    from backend.sage_distribution import MAX_DETAIL_LINES
+    with tempfile.TemporaryDirectory() as td:
+        db, _, clients, _, url, _ = setup(td)
+        editor = clients['editor']
+        before = editor.get(url).raise_for_status().json()
+        def preview(sizes):
+            raw = large_export(sizes)
+            info = request(editor, url, raw=raw).raise_for_status().json()
+            assert info['summary']['eligible']
+            return raw, info
+
+        # A long export and a single oversize entry require different remedies.
+        for sizes, reason in (([100]*99+[101], 'DETAIL_LIMIT'),
+                              ([100]*54+[201], 'GROUP_SIZE_LIMIT'),
+                              ([2]*1001, 'ENTRY_LIMIT')):
+            raw, info = preview(sizes)
+            d = info['distribution']
+            assert not d['eligible'] and d['issue_counts'] == {reason: 1}, d['issue_counts']
+            post(editor, url, raw, info, 422)
+        assert editor.get(url).raise_for_status().json() == before
+        _, valid = preview([100]*55+[9])
+        assert valid['distribution']['eligible'] and valid['distribution']['lines'] == 5509
+        raw, info = preview([200]*50)
+        assert info['distribution']['eligible'] and MAX_DETAIL_LINES == 10000
+        assert info['distribution']['max_detail_lines'] == MAX_DETAIL_LINES
+        out = post(editor, url, raw, info)
+        assert out['journal_lines'] == 10000 and out['journal_entries'] == 50
+        assert out['revision'] == before['revision'] + 1
+        post(editor, url, raw, info, 409)
+        again = request(editor, url, raw=raw).raise_for_status().json()
+        assert not again['distribution']['eligible'] and again['summary']['duplicate_import']
+        post(editor, url, raw, again, 422)
+        latest = editor.get(url).raise_for_status().json()
+        rows = latest['state']['rows']
+        entries = rows['accounting.journal_entry']
+        assert latest['revision'] == out['revision'] and len(rows['imports.batch']) == 1
+        assert len(entries) == 50 and all(e['status']=='draft' for e in entries)
+        assert sorted(n for e in entries for n in e['sage_source']['source_lines']) == list(range(1,10001))
+        assert len(rows['accounting.journal_line']) == 10000
+        verify_journal_receipts(c.record_map(latest['state']))
+        assert restore_copy(db, Path(td)/'large.sqlite3')['status']=='verified_isolated_candidate'
+    c.engine().dispose()
+    c._engine = None
+    print('PASS Sage: 5509 preview, 10000 exact persisted lines, no duplicate, isolated restore, limit refusals')
+
+
 def main():
+    large_intake()
     with tempfile.TemporaryDirectory() as td:
         db,ids,cl,wid,url,adm=setup(td);e=cl['editor'];a=cl['admin'];v=cl['viewer'];o=cl['outside']
         p=request(e,url,raw=RAW).json();assert p['summary']['eligible'] and not p['distribution']['eligible'];assert 'JOURNAL_PRECISION' in {x['code'] for x in p['distribution']['issues']};post(e,url,RAW,p,422)

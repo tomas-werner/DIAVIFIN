@@ -7,7 +7,10 @@ from hashlib import sha256
 from . import accounting_ledger as ledger
 from . import collaboration as c
 
-MAX_DETAIL_LINES = 5000
+# One atomic workspace revision. The independent 24 MiB workspace guard still
+# applies and is checked before any persistence, including on balance recovery.
+MAX_DETAIL_LINES = 10000
+MAX_GROUP_LINES = 200
 MAX_ENTRIES = 1000
 
 
@@ -100,9 +103,12 @@ def plan(state, summary, balance, source):
             issue('OPENING_ACCOUNT',f'Compte de resultat dans les a-nouveaux : {line["account_code"]}')
     if len(groups)>MAX_ENTRIES:issue('ENTRY_LIMIT',f'Plus de {MAX_ENTRIES} groupes; reprise detaillee bloquee.')
     for (day,j,piece),ls in groups.items():
-        if not 2<=len(ls)<=200 or len({x['account_code'] for x in ls})<2 or sum(x['debit']-x['credit'] for x in ls)!=0:
+        if len(ls) > MAX_GROUP_LINES:
+            issue('GROUP_SIZE_LIMIT', f'{day} / {j} / {piece or "sans pièce"} · {len(ls)} lignes. Vérifier les références dans Sage avant de réimporter.')
+        if len(ls)<2 or len({x['account_code'] for x in ls})<2 or sum(x['debit']-x['credit'] for x in ls)!=0:
             issue('UNBALANCED_GROUP',f'Groupe {day} / {j} / {piece or "sans piece"} non equilibrable ou incomplet.')
     return {'eligible':bool(groups) and not issues, 'issues':issues,
+            'max_detail_lines':MAX_DETAIL_LINES, 'max_group_lines':MAX_GROUP_LINES,
             'issue_counts':dict(issue_counts), 'omitted_issue_count':sum(issue_counts.values())-len(issues),
             'entries':len(groups),'lines':len(source),'missing_journals':sorted(missing),'journal_types':missing,'recovery_batch_id':recovery,'provisional_classes':provisional_classes}, groups
 
