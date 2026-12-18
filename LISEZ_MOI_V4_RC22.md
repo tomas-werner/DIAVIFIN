@@ -2,6 +2,14 @@
 
 **Candidat, pas V4.0 FINAL. Périmètre fonctionnel gelé.** Ce dossier complète les guides RC20/RC21. L'objectif est la clôture du projet après validation, sans nouvelle version fonctionnelle majeure prévue. Aucun code ne déverrouille automatiquement la production.
 
+## Conservation des rapports financiers en V5.1
+
+Le module `backend.report_snapshot_migration` permet un essai durable sur une base PostgreSQL de recette locale dédiée. Il exige une archive chiffrée, une copie SQLite figée identique et une révision précise. Exécuter après la projection unifiée, avant les brouillons du journal. Le registre pilote conserve les fichiers et les preuves d’origine.
+
+Chaque rapport actif doit avoir un reçu vérifié et une période identifiable. Le moindre écart bloque le lot. Les rapports archivés restent dans le pilote. La table `reporting.report_snapshot` reçoit des brouillons distincts, sans recalcul des résultats ni reprise des approbations. Le registre `pilot_bridge.report_snapshot_identity` rattache chaque rapport à sa révision de calcul et à sa société. Une connexion indépendante en lecture seule contrôle les données après validation de la transaction. En cas d’échec après écriture, isoler la cible et examiner l’écart avant tout nouvel essai.
+
+Pour la recette synthétique, lancer `python tests/test_report_snapshot_migration_v4rc22.py --persist-reports` sur une base vierge du profil local `v4-migration` après installation du schéma et des migrations, avant les autres jeux de données. Le test exige le compte dédié et l’autorisation habituelle de recette PostgreSQL jetable. Il laisse les brouillons en place pour contrôler une restauration. Le test standard `--postgres` reste transactionnel avec annulation.
+
 ## Traçabilité des rapprochements bancaires en V5.1
 
 Dans la recette PostgreSQL isolée, chaque rapprochement actif conservé en brouillon relie les identifiants source et cible du rapprochement, du mouvement bancaire et de la ligne du journal. La table `pilot_bridge.reconciliation_identity` rattache ce lien à la société, au dossier et à la révision contrôlée. Le registre est verrouillé après insertion. Une nouvelle connexion en lecture seule reconstitue les liens et contrôle les montants, les méthodes et les identifiants.

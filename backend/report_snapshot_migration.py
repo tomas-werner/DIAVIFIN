@@ -254,3 +254,178 @@ def postgres_synthetic(plan,url):
             finally:tx.rollback()
         return {**proof,'rolled_back':True,'postgresql_executed':True,'production_authorized':False}
     finally:engine.dispose()
+
+
+# V5.1. A single authenticated report batch on the dedicated local recipe.
+# The historical capture revision is distinct from the workspace head.
+REPORT_MAP = 'pilot_bridge.report_snapshot_identity'
+REPORT_GUARD = 'pilot_bridge.reject_report_snapshot_identity_mutation'
+LINK_FIELDS = ('workspace_id', 'company_id', 'head_revision', 'state_sha256',
+               'source_report_id', 'capture_source_revision', 'payload_sha256',
+               'target_report_id', 'target_period_id', 'report_revision')
+
+
+def _complete_plan(snap, workspace):
+    plan = prepare(snap, workspace)
+    counts = plan['report']['counts']
+    if not plan['rows'] or len(plan['rows']) + counts.get('archived_preserve', 0) != counts['source_rows']:
+        raise ValueError('Every active report must have a verified receipt and unambiguous period')
+    return plan
+
+
+def _report_context(conn, snap, workspace):
+    from . import unified_read, normalized_bridge
+    item = snap['workspaces'][workspace]
+    state, revision = item['state'], item['revision']
+    plan = _complete_plan(snap, workspace)
+    unified_read.read_verified(conn, state, workspace, revision)
+    company_row = next(r for r in plan['base'] if r['table'] == 'core.company')
+    org, company = conn.execute(text(
+        'SELECT c.organization_id,c.id FROM core.company c JOIN pilot_bridge.projection_manifest m '
+        'ON m.company_id=c.id WHERE m.workspace_id=:w AND m.source_revision=:r'),
+        {'w': workspace, 'r': revision}).one()
+    periods = dict(conn.execute(text(
+        "SELECT source_id,target_id FROM pilot_bridge.source_map WHERE workspace_id=:w "
+        "AND source_revision=:r AND target_table='core.period'"),
+        {'w': workspace, 'r': revision}).all())
+    values = _expected_values(conn, plan, org, company, periods, company_row['values']['code'],
+                              sealed_anchor=True)
+    context = dict(workspace_id=workspace, company_id=company, head_revision=revision,
+                   state_sha256=normalized_bridge.state_digest(state))
+    return org, context, plan['rows'], values
+
+
+def _links(conn, prepared):
+    """Recover SQL identity by the unique business key, never by insertion order."""
+    org, context, sources, values = prepared
+    targets = conn.execute(text(
+        'SELECT id,period_id,report_code,revision FROM reporting.report_snapshot '
+        'WHERE company_id=:company'), {'company': context['company_id']}).all()
+    ids = {(period, code, rev): rid for rid, period, code, rev in targets}
+    if len(ids) != len(targets) or len(ids) != len(sources):
+        raise ValueError('Unexpected stored report inventory')
+    expected, links = {}, []
+    for source, value in zip(sources, values, strict=True):
+        target = ids.pop((value['period_id'], value['report_code'], value['revision']), None)
+        if target is None:
+            raise ValueError('Missing stored report revision')
+        expected[target] = value
+        links.append(dict(**context, source_report_id=source['source_id'],
+            capture_source_revision=source['source_revision'], payload_sha256=source['payload_sha256'],
+            target_report_id=target, target_period_id=value['period_id'], report_revision=value['revision']))
+    verify(conn, org, expected)
+    return sorted(links, key=lambda row: row['source_report_id'])
+
+
+def _verify_links(conn, prepared):
+    from .normalized_bridge import state_digest
+    expected = _links(conn, prepared)
+    actual = conn.execute(text('SELECT ' + ','.join(LINK_FIELDS) + ' FROM ' + REPORT_MAP)).mappings()
+    if sorted((dict(row) for row in actual), key=lambda row: row['source_report_id']) != expected:
+        raise ValueError('Historical report link mismatch')
+    guarded = conn.execute(text(
+        "SELECT count(*) FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(:t) "
+        "AND tgname='report_snapshot_identity_immutable' AND tgfoid=to_regprocedure(:f) "
+        "AND tgenabled='O' AND tgtype=62 AND NOT tgisinternal"),
+        {'t': REPORT_MAP, 'f': REPORT_GUARD+'()'}).scalar_one()
+    if guarded != 1:
+        raise ValueError('Missing historical report identity protection')
+    return dict(reports_verified=len(expected), fields_verified=len(expected)*len(COLS),
+                mapping_sha256=state_digest(expected), approvals_transferred=False,
+                historical_results_recomputed=False, production_authorized=False)
+
+
+def _write_reports(conn, prepared):
+    org, context, _, values = prepared
+    verify(conn, org, insert_reports(conn, context['company_id'], values))
+    links = _links(conn, prepared)
+    conn.execute(text(f"""CREATE TABLE {REPORT_MAP} (
+        workspace_id text NOT NULL, company_id bigint NOT NULL, head_revision integer NOT NULL,
+        state_sha256 text NOT NULL CHECK (length(state_sha256)=64),
+        source_report_id text NOT NULL CHECK(length(source_report_id)>0),
+        capture_source_revision integer NOT NULL CHECK(capture_source_revision>=0 AND capture_source_revision<head_revision),
+        payload_sha256 text NOT NULL CHECK(length(payload_sha256)=64),
+        target_report_id bigint NOT NULL, target_period_id bigint NOT NULL,
+        report_revision integer NOT NULL CHECK(report_revision>0),
+        PRIMARY KEY(workspace_id,source_report_id), UNIQUE(company_id,target_report_id),
+        FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),
+        FOREIGN KEY(company_id,target_report_id) REFERENCES reporting.report_snapshot(company_id,id),
+        FOREIGN KEY(company_id,target_period_id) REFERENCES core.period(company_id,id))"""))
+    conn.execute(text('REVOKE ALL ON ' + REPORT_MAP + ' FROM PUBLIC'))
+    conn.execute(text('INSERT INTO ' + REPORT_MAP + ' (' + ','.join(LINK_FIELDS) +
+                      ') VALUES (' + ','.join(':'+k for k in LINK_FIELDS) + ')'), links)
+    conn.execute(text("CREATE FUNCTION " + REPORT_GUARD + "() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS "
+                      "'BEGIN RAISE EXCEPTION ''Historical report identity sealed'' USING ERRCODE=''55000''; END;'"))
+    conn.execute(text('REVOKE ALL ON FUNCTION ' + REPORT_GUARD + '() FROM PUBLIC'))
+    conn.execute(text('CREATE TRIGGER report_snapshot_identity_immutable BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE '
+                      'ON ' + REPORT_MAP + ' FOR EACH STATEMENT EXECUTE FUNCTION ' + REPORT_GUARD + '()'))
+    conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
+    return _verify_links(conn, prepared)
+
+
+def _archive_batch(conn, archive, scratch, source, workspace, revision, *, write=False):
+    from . import normalized_journal_rehearsal as journal
+    from .migration_preservation import verified_journal_snapshot
+    journal._guard(conn)
+    if conn.dialect.name != 'postgresql' or conn.in_nested_transaction():
+        raise ValueError('Dedicated local PostgreSQL transaction required')
+    if (conn.engine.url.drivername != 'postgresql+psycopg'
+            or conn.connection.driver_connection.info.hostaddr != '127.0.0.1'
+            or conn.execute(text('SELECT current_user,session_user')).one() != ('diavifin_test','diavifin_test')):
+        raise ValueError('Unexpected report recipe connection')
+    mode = conn.execute(text("SELECT current_setting('transaction_read_only')")).scalar_one()
+    if mode != ('off' if write else 'on'):
+        raise ValueError('Invalid report transaction mode')
+    if write:
+        if not conn.execute(text('SELECT pg_try_advisory_xact_lock(17462108, 501)')).scalar_one():
+            raise ValueError('Another publication is in progress')
+        conn.execute(text('LOCK TABLE pilot_bridge.projection_manifest, pilot_bridge.source_map, '
+                          'core.company, core.fiscal_year, core.period, reporting.report_snapshot '
+                          'IN SHARE ROW EXCLUSIVE MODE NOWAIT'))
+        if conn.execute(text('SELECT to_regclass(:t) IS NOT NULL'), {'t': REPORT_MAP}).scalar_one():
+            raise ValueError('Report identity registry already exists')
+    with verified_journal_snapshot(archive, scratch, source, workspace, revision) as (snap, _, evidence):
+        prepared = _report_context(conn, snap, workspace)
+        result = _write_reports(conn, prepared) if write else _verify_links(conn, prepared)
+        return dict(**result, archive_sha256=evidence['archive_sha256'],
+                    source_sha256=evidence['source_sha256'], source_revision=revision)
+
+
+def _recipe_engine(engine):
+    """Refuse other endpoints before opening a database connection."""
+    url = engine.url
+    if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST') != '1'
+            or url.drivername != 'postgresql+psycopg' or url.host != '127.0.0.1'
+            or url.database != 'diavifin_test_rc301_v4_migration' or url.query
+            or url.username != 'diavifin_test' or not url.port or not 1024 <= url.port <= 65535
+            or any(os.getenv(k) for k in ('PGHOSTADDR','PGSERVICE','PGOPTIONS'))):
+        raise ValueError('Dedicated local report recipe required')
+
+
+def verify_from_archive(engine, archive, scratch, source, workspace, expected_revision):
+    """Rebuild the expected draft set from a verified private copy, without writes."""
+    _recipe_engine(engine)
+    with engine.begin() as conn:
+        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+        return _archive_batch(conn, archive, scratch, source, workspace, expected_revision)
+
+
+def publish_from_archive(engine, archive, scratch, source, workspace, expected_revision, *,
+                         confirm_disposable=False):
+    """Single synthetic PostgreSQL batch after unified projection, before journal drafts."""
+    if confirm_disposable is not True or engine.dialect.name != 'postgresql':
+        raise ValueError('Explicit disposable PostgreSQL recipe confirmation required')
+    args = (archive, scratch, source, workspace, expected_revision)
+    _recipe_engine(engine)
+    with engine.begin() as conn:
+        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+        written = _archive_batch(conn, *args, write=True)
+    engine.dispose()
+    try:
+        checked = verify_from_archive(engine, *args)
+        if checked != written:
+            raise ValueError('Reopened report batch differs from committed proof')
+    except Exception as exc:
+        raise RuntimeError('Report batch committed but unverified. Quarantine the disposable target. Do not retry.') from exc
+    return dict(**checked, publication_committed=True, fresh_connection_verified=True,
+                source_of_truth='pilot_register')
