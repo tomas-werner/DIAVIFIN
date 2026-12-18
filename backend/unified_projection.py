@@ -1,7 +1,7 @@
 """RC31.2: shared source, atomic disposable SQL recipe, no production posting.
 The canonical pilot is not changed. Documentary subsets are projected; excluded data remain in the pilot.
 """
-import collections, json, os, re
+import collections, json, os
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import text
@@ -36,7 +36,7 @@ def prepare(state,wid,revision):
     for eid in sorted(x['source_entry_id'] for x in lp['entries']):
         e=es[eid];v=e['values'];jid=v['journal_id']; j=rec[jid][1];jv=j['values']
         if jid not in refs:
-            if not isinstance(jv.get('code'),str) or not re.fullmatch('[A-Z0-9_-]{1,16}',jv['code']) or not l.text(jv.get('name'),160) or jv.get('journal_type') not in JOURNAL_TYPES or jv['code'] in codes or journal_counts[jv['code']]!=1:
+            if not l.valid_journal_code(jv.get('code')) or not l.text(jv.get('name'),160) or jv.get('journal_type') not in JOURNAL_TYPES or jv['code'] in codes or journal_counts[jv['code']]!=1:
                 raise ValueError('Journal utilisé non conforme ou code ambigu.')
             # Never silently transfer a document reference or metadata as an official approval.
             if jv.get('source_document_id') not in (None,''):raise ValueError('Journal avec document source non projetable.')

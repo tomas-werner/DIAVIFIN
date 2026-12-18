@@ -89,7 +89,7 @@ def plan(state, summary, balance, source):
         key = (line['date'],line['journal'],line['piece'])
         groups[key].append(line)
         code=line['journal']; opening=code.upper()==summary['opening_code']
-        if not re.fullmatch(r'[A-Z0-9_-]{1,16}',code) or not ledger.text(line['piece'],120) or not ledger.text(line['label']) or len(line['matching_code'])>80:
+        if not ledger.valid_journal_code(code) or not ledger.text(line['piece'],120) or not ledger.text(line['label']) or len(line['matching_code'])>80:
             issue('GROUP_FIELDS',f'Champs incompatibles avec le journal controle, ligne {line["source_line"]}.')
         if line['debit'] % 100 or line['credit'] % 100 or (line['debit']>0)==(line['credit']>0):
             issue('JOURNAL_PRECISION',f'Ligne {line["source_line"]} : deux decimales exactes et un seul sens positif requis.')

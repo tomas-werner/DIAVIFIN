@@ -103,6 +103,8 @@ def verify_projection(target, snapshot, wid, plan, receipts, check):
                 conn.exec_driver_sql(
                     "SELECT (SELECT count(*) FROM ledger_projection.snapshot)=1 "
                     "AND (SELECT count(*) FROM ledger_projection.line)=2 "
+                    "AND (SELECT count(*) FROM ledger_projection.entry e JOIN accounting.journal j "
+                    "ON j.id=e.journal_id AND j.company_id=e.company_id WHERE e.journal_code='VT 1' AND j.code='VT 1')=1 "
                     "AND (SELECT count(*) FROM imports.batch)=2 "
                     "AND NOT EXISTS (SELECT FROM accounting.journal_entry)"
                 ).scalar_one(),
@@ -216,7 +218,7 @@ def main(output=None, postgres=False, projection=False):
                     ),
                 )
             ],
-            "accounting.journal": [rr("vt", dict(code="VT", name="Synthetic sales", journal_type="sale"))],
+            "accounting.journal": [rr("vt", dict(code="VT 1", name="Synthetic sales", journal_type="sale"))],
         }
         a.put(url, headers=H, json={"revision": 0, "state": state}).raise_for_status()
 

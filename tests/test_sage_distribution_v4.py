@@ -150,7 +150,40 @@ def large_reversal():
     print('PASS controlled Sage reversal and manual entry limit')
 
 
+def spaced_journals():
+    from backend.accounting_ledger import valid_journal_code
+    assert valid_journal_code('B 12345678901234')
+    for invalid in [None, '', ' BQ', 'BQ ', 'BQ  1', 'B\tQ', 'BQ/1', 'B 123456789012345', 'BQ\u00a01']:
+        assert not valid_journal_code(invalid)
+    with tempfile.TemporaryDirectory() as td:
+        db,_,clients,_,url,_ = setup(td)
+        editor = clients['editor']
+        before = editor.get(url).json()
+        for code in (b'BQ  1', b'BQ/1', b'B 123456789012345'):
+            invalid = RAW_CENTS.replace(b'\tBQ\t', b'\t'+code+b'\t')
+            preview = request(editor,url,raw=invalid).raise_for_status().json()
+            assert preview['distribution']['issue_counts']=={'GROUP_FIELDS':4}
+            post(editor,url,invalid,preview,422)
+            assert editor.get(url).json()==before
+        raw = RAW_CENTS.replace(b'\tBQ\tF001',b'\tBQ 1\tF001').replace(b'\tBQ\tF002',b'\tBQ1\tF002')
+        preview = request(editor,url,raw=raw).raise_for_status().json()
+        assert preview['distribution']['eligible']
+        result = post(editor,url,raw,preview)
+        state = editor.get(url).json()['state']
+        verify_journal_receipts(c.record_map(state))
+        codes = {j['id']:j['values']['code'] for j in state['rows']['accounting.journal']}
+        actual = {e['values']['piece_reference']:codes[e['values']['journal_id']]
+                  for e in state['rows']['accounting.journal_entry']}
+        assert actual=={'F001':'BQ 1','F002':'BQ1','R001':'RAN'}
+        assert result['journal_entries']==3
+        assert restore_copy(db,Path(td)/'spaced.sqlite3')['status']=='verified_isolated_candidate'
+    c.engine().dispose()
+    c._engine=None
+    print('PASS distinct spaced Sage journals, no rewriting or partial writes')
+
+
 def main():
+    spaced_journals()
     large_reversal()
     large_intake()
     with tempfile.TemporaryDirectory() as td:

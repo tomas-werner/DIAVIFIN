@@ -24,6 +24,12 @@ AXES={'project_id':'core.project','cost_center_id':'core.cost_center','establish
 ZERO=Decimal(0)
 MANUAL_LINE_LIMIT = 200
 SAGE_LINE_LIMIT = 4000
+def valid_journal_code(code):
+    """Preserve distinct journal codes. Only single internal ASCII spaces."""
+    return (isinstance(code, str) and 1 <= len(code) <= 16
+            and re.fullmatch(r'[A-Z0-9_-]+(?: [A-Z0-9_-]+)*', code) is not None)
+
+
 def fail(msg,code=422):raise HTTPException(code,msg)
 def managed(r):return r.get('ledger_version')==1 and type(r.get('ledger_version')) is int
 def active(r):return r is not None and not r.get('deleted')
@@ -250,7 +256,7 @@ def references(wid:str,b:Reference,request: HttpRequest, user=Depends(c.require_
             if not re.fullmatch('[1-8][0-9]{3,15}',b.code) or not text(b.name,160):fail('Code CGNC de 4 à 16 chiffres, classes 1–8, et intitulé requis.')
             add(ACCOUNT,dict(code=b.code,name=b.name,nature=b.nature,account_class=b.code[0],active=True,source_type='manual'))
         else:
-            if not re.fullmatch('[A-Z0-9_-]{1,16}',b.code) or not text(b.name,160):fail('Code journal et intitulé invalides.')
+            if not valid_journal_code(b.code) or not text(b.name,160):fail('Code journal et intitulé invalides.')
             add(JOURNAL,dict(code=b.code,name=b.name,journal_type=b.journal_type,source_type='manual'))
         result=c.commit_workspace(conn,space,role,user,state);return {'created':made,'revision':result['revision']}
 
