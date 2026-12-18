@@ -1,6 +1,7 @@
 """Synthetic server-native transition evidence, private inventory and SQL rollback."""
 import copy
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -9,6 +10,7 @@ from pathlib import Path
 from sqlalchemy import text
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from backend import review_migration as rm, collaboration as c, migration_preservation as mp
+from backend import workflow_archive as workflow
 from backend.backup import backup
 from backend.recovery_drill import fingerprint
 from tests.test_operational_bi_v4rc8 import populate
@@ -86,6 +88,130 @@ def sqlite_target(engine,plan):
     print('PASS 6 SQL identity/provenance conflicts, 8 altered histories, rollback without status or ACL change')
 
 
+def workflow_bindings(snap, wid, uid):
+    from backend import identity_migration as logs
+    review = binding(snap,wid,uid)
+    link = dict(review['links'][0], directory_id='mission-collaborator')
+    return {'review_history': review,
+            'work_log': dict(workspace_id=wid, source_digest=logs.digest(snap,wid), links=[link])}
+
+
+def durable_recipe(root, source, snap, wid, ids, bindings):
+    """Dedicated, previously empty local v4-migration profile only."""
+    from unittest.mock import patch
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import URL
+    from sqlalchemy.exc import DBAPIError
+    from backend import archive_projection, combined_transaction_rehearsal as combined
+    from backend import normalized_journal_rehearsal as journal, unified_projection
+    from backend.archive_key import init_key
+    from backend.encrypted_backup import provision
+
+    if not __debug__ or os.getenv('PGHOST') != '127.0.0.1':
+        raise ValueError('Dedicated local database required')
+    target = URL.create('postgresql+psycopg', username=os.environ['PGUSER'],
+        password=os.environ['PGPASSWORD'], host=os.environ['PGHOST'],
+        port=int(os.environ['PGPORT']), database=os.environ['PGDATABASE'])
+    engine = create_engine(target, hide_parameters=True)
+    archive_projection._recipe_engine(engine)
+    scratch, archives = root/'scratch', root/'archives'
+    for folder in (scratch, archives):
+        folder.mkdir(mode=0o700)
+    archive = archives/'workflow.dfb'
+    with patch.dict(os.environ, DIAVIFIN_BACKUP_KEY_FILE=str(root/'backup.key'),
+                    DIAVIFIN_ARCHIVE_KEY_FILE=str(root/'vault.key')):
+        init_key()
+        provision()
+        mp.create(source, archive, scratch)
+        item = snap['workspaces'][wid]
+        rev = item['revision']
+        args = (engine, archive, scratch, source, wid, rev)
+        def publish(links=bindings):
+            return workflow.publish_from_archive(*args, links, confirm_disposable=True)
+        try:
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                journal._guard(conn)
+                assert conn.connection.driver_connection.info.hostaddr == '127.0.0.1'
+                assert conn.execute(text('SELECT count(*) FROM core.organization')).scalar_one() == 0
+            unified_projection.apply_synthetic(item['state'], wid, rev, target, org_code='WORKFLOW_DEMO')
+            reject(workflow.publish_from_archive, *args, bindings)
+            reject(lambda: workflow.publish_from_archive(*args[:-1], rev-1, bindings, confirm_disposable=True))
+            reject(publish)  # No target user exists yet.
+            with engine.begin() as conn:
+                org, co = conn.execute(text('SELECT organization_id,id FROM core.company')).one()
+                uid = conn.execute(text("INSERT INTO core.app_user(external_subject,email,display_name) "
+                    "VALUES('rc22-synthetic-review','work@example.invalid','Synthetic') RETURNING id")).scalar_one()
+                conn.execute(text("INSERT INTO core.organization_member VALUES(:o,:u,'analyst',true)"), {'o':org,'u':uid})
+            reject(publish)  # Membership without company access.
+            with engine.begin() as conn:
+                conn.execute(text("INSERT INTO core.company_access VALUES(:o,:c,:u,'analyst')"), {'o':org,'c':co,'u':uid})
+                before = combined._acl(conn)
+            original_write = workflow._write
+            def inject(connection, plans, values):
+                original_write(connection, plans, values)
+                assert connection.execute(text('SELECT count(*) FROM workflow.work_log')).scalar_one() == 2
+                assert connection.execute(text('SELECT count(*) FROM workflow.review_event')).scalar_one() == 1
+                connection.execute(text('DELETE FROM core.company_access'))
+            with patch.object(workflow, '_write', side_effect=inject) as fail:
+                reject(publish)
+                fail.assert_called_once()
+            def change_invoice(connection, plans, values):
+                original_write(connection, plans, values)
+                connection.execute(text("UPDATE operations.invoice SET validation_status='validated'"))
+            with patch.object(workflow, '_write', side_effect=change_invoice) as fail:
+                reject(publish)
+                fail.assert_called_once()
+            with engine.connect() as conn:
+                assert combined._acl(conn) == before
+                assert conn.execute(text('SELECT to_regclass(:t)'), {'t':workflow.REGISTRY}).scalar_one() is None
+                for table in ('workflow.work_log','workflow.review_event'):
+                    assert conn.execute(text('SELECT count(*) FROM '+table)).scalar_one() == 0
+            proof = publish()
+            assert proof['components'] == {'work_log':{'rows_checked':2,'fields_checked':28},
+                                           'review_history':{'rows_checked':1,'fields_checked':9}}
+            assert proof['publication_committed'] and proof['fresh_connection_verified']
+            assert not any(proof[k] for k in ('permissions_transferred','credentials_exported',
+                       'approval_replayed','production_authorized','historical_authorization_verified'))
+            reject(publish)
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+                journal._guard(conn)
+                assert combined._acl(conn) == before
+                assert set(conn.execute(text('SELECT validation_status FROM operations.invoice')).scalars()) == {'draft'}
+                rows = conn.execute(text('SELECT * FROM '+workflow.REGISTRY)).all()
+                assert len(rows)==3
+                for token in (ids['editor'], 'rc22-synthetic-review', 'mission-collaborator', 'log-test-1'):
+                    assert token not in repr(rows) and token not in json.dumps(proof)
+                assert conn.execute(text('SELECT minutes FROM workflow.work_log ORDER BY minutes NULLS LAST')).scalars().all() == [0,None]
+                for statement in ('INSERT INTO {t} SELECT * FROM {t}', 'UPDATE {t} SET source_revision=0',
+                                  'DELETE FROM {t}', 'TRUNCATE TABLE {t}'):
+                    sp = conn.begin_nested()
+                    try:
+                        conn.execute(text(statement.format(t=workflow.REGISTRY)))
+                    except DBAPIError as exc:
+                        assert exc.orig.sqlstate == '55000'
+                    else:
+                        raise AssertionError('Workflow identity mutation accepted')
+                    finally:
+                        sp.rollback()
+                for change in ('UPDATE core.app_user SET active=false', 'DELETE FROM core.company_access',
+                               'UPDATE workflow.work_log SET minutes=10',
+                               "UPDATE workflow.review_event SET comment='Invented'",
+                               'ALTER TABLE '+workflow.REGISTRY+' DISABLE TRIGGER workflow_identity_immutable',
+                               'GRANT SELECT (source_token) ON '+workflow.REGISTRY+' TO PUBLIC'):
+                    with conn.begin_nested() as sp:
+                        conn.execute(text(change))
+                        reject(lambda: workflow._project(conn,snap,wid,False,bindings=bindings))
+                        sp.rollback()
+            engine.dispose()
+            assert workflow.verify_from_archive(*args, bindings)['mapping_sha256'] == proof['mapping_sha256']
+            assert not list(scratch.iterdir())
+            print('PASS work logs and review history, 37 fields, independent readback, rollback after ACL change, no approval replay')
+        finally:
+            engine.dispose()
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         db,ids,clients,wid,url,_=populate(td);a,e=clients['admin'],clients['editor'];current=lambda:a.get(url).raise_for_status().json()
@@ -95,7 +221,12 @@ def main():
         raw=current();invoice=raw['state']['rows']['operations.invoice'][0];rid=invoice['id'];invoice['status']='submitted'
         e.patch(url+'/records',headers=H,json={'base_revision':raw['revision'],'changes':[dict(form_code='operations.invoice',record=invoice,expected_revision=raw['row_revisions'][rid])]}).raise_for_status()
         with sqlite3.connect(db) as conn:created,rev=conn.execute("SELECT created,revision FROM pilot_record_events WHERE workspace_id=? AND record_id=? AND action='submitted'",(wid,rid)).fetchone()
-        raw=current();state=raw['state'];state['rows'][rm.FORM]=[catalogue(rid,ids['editor'],created)]
+        from tests.test_mission_projection_v4rc22 import add_mission
+        raw=current();state=add_mission(raw['state']);state['rows'][rm.FORM]=[catalogue(rid,ids['editor'],created)]
+        work = dict(task_id='task-test',collaborator_id='mission-collaborator',
+                    work_date='2026-02-05',summary='Synthetic work')
+        state['rows']['workflow.work_log']=[row('log-test-1',dict(work, minutes=0),'co','fy'),
+                                            row('log-test-2',work,'co','fy')]
         a.put(url,headers=H,json={'revision':raw['revision'],'state':state}).raise_for_status()
         raw=current();state=raw['state'];head=raw['revision'];c._engine.dispose();c._engine=None
         folder=Path(td)/'frozen';folder.mkdir(mode=0o700);source=folder/'source.sqlite3';backup(db,source);source.chmod(0o600)
@@ -142,6 +273,19 @@ def main():
         assert fingerprint(damaged)==tamper_hash
         assert not corrupt['review_inventory']['events']
         assert rm.prepare(corrupt,wid,binding(corrupt,wid,ids['editor']))['report']['counts']['unproven_or_ambiguous_preserve']==1
+        bindings=workflow_bindings(snap,wid,ids['editor'])
+        plans=workflow._plans(snap,wid,bindings)
+        assert len(plans['work_log']['rows'])==2 and len(plans['review_history']['rows'])==1
+        reject(workflow._plans,snap,wid,{})
+        for key in ('work_log','review_history'):
+            bad=copy.deepcopy(bindings);bad[key]['links']=[]
+            reject(workflow._plans,snap,wid,bad)
+        for field,value in (('pilot_user_id',ids['viewer']),('external_subject','different')):
+            bad=copy.deepcopy(bindings);bad['work_log']['links'][0][field]=value
+            reject(workflow._plans,snap,wid,bad)
+        if '--persist-workflow' in sys.argv:
+            durable_recipe(Path(td).resolve(),source,snap,wid,ids,bindings)
+            assert fingerprint(source)==before
         local_transaction_adapter(state,wid,head,lambda engine:sqlite_target(engine,plan))
         print('PASS verified server transition, 10 invalid catalogue cases, duplicate/archived preservation, stale binding, actor tampering, private inventory; no approval replay')
 

@@ -25,6 +25,11 @@ def prepare(snap, workspace, bindings):
     for p in plans.values():
         if (p['workspace_id'],p['revision'],p['source_state_sha256'])!=(workspace,revision,digest):
             raise ValueError('Mixed source revisions')
+    check_identity_pairs(plans)
+    return plans,journal.prepare(state,workspace,revision)
+
+
+def check_identity_pairs(plans):
     # A source actor must never be associated with conflicting subjects across
     # separately authored explicit bindings, nor two actors with one subject.
     by_user={};by_subject={}
@@ -34,7 +39,6 @@ def prepare(snap, workspace, bindings):
         if by_user.get(uid,subject)!=subject or by_subject.get(subject,uid)!=uid:
             raise ValueError('Inconsistent cross-component identity binding')
         by_user[uid]=subject;by_subject[subject]=uid
-    return plans,journal.prepare(state,workspace,revision)
 
 
 def _empty(conn):

@@ -2,6 +2,14 @@
 
 **Candidat, pas V4.0 FINAL. Périmètre fonctionnel gelé.** Ce dossier complète les guides RC20/RC21. L'objectif est la clôture du projet après validation, sans nouvelle version fonctionnelle majeure prévue. Aucun code ne déverrouille automatiquement la production.
 
+## Journaux de travail et historiques de revue en V5.1
+
+`backend.workflow_archive` traite les deux historiques du même dossier dans une transaction PostgreSQL de recette. Chaque correspondance explicite entre collaborateur, compte pilote et compte cible doit être cohérente dans les deux historiques. Le compte cible doit déjà être actif et habilité pour la société. Aucune identité ni permission n’est créée. Les entrées du journal restent en brouillon. Une revue doit correspondre à un événement serveur vérifié sur deux révisions successives. Sa reprise ne change pas le statut de la facture ou de la fiche concernée.
+
+Une absence de correspondance, un événement non prouvé ou une modification des droits pendant l’écriture bloque le lot. La table protégée `pilot_bridge.workflow_identity` rattache les lignes à leurs origines par empreintes. Après écriture, une nouvelle connexion vérifie les valeurs et les correspondances à partir de l’archive chiffrée et de la copie figée. Si cette vérification échoue après validation de la transaction, isoler la cible avant tout nouvel essai. La recette ne certifie pas les autorisations historiques.
+
+Exécuter `python tests/test_review_migration_v4rc22.py --persist-workflow` dans une base locale jetable vierge du profil `v4-migration` après installation du schéma et des migrations. Les données sont fictives. Les autres essais de migration restent séparés.
+
 ## Taux de change et observations économiques en V5.1
 
 Les tables communes de référence n’identifient pas la société. La recette privée de `backend.reference_migration` conserve les lignes du seul dossier sélectionné dans `pilot_bridge.private_exchange_rate` et `pilot_bridge.private_economic_observation`. Elle ne modifie pas les référentiels communs et ne reprend aucune approbation. Chaque ligne conserve sa propre empreinte, y compris lorsque deux lignes ont la même valeur. Les fiches archivées restent dans le pilote.

@@ -248,6 +248,7 @@ def _write_private(conn, rows):
 
 
 def _verify_private(conn, rows):
+    from .archive_projection import require_private_table
     for form, table in PRIVATE_TABLES.items():
         sealed = conn.execute(text(
             "SELECT count(*) FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(:t) "
@@ -256,16 +257,7 @@ def _verify_private(conn, rows):
             {'t': table, 'f': PRIVATE_GUARD+'()'}).scalar_one()
         if sealed != 1:
             raise ValueError('Missing private reference protection')
-        # A custom default grant to another role must fail even after REVOKE PUBLIC.
-        exposed = conn.execute(text(
-            "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c CROSS JOIN LATERAL "
-            "pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a "
-            "WHERE c.oid=to_regclass(:t) AND a.grantee<>c.relowner "
-            "UNION ALL SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute col "
-            "ON col.attrelid=c.oid CROSS JOIN LATERAL pg_catalog.aclexplode(col.attacl) a "
-            "WHERE c.oid=to_regclass(:t) AND NOT col.attisdropped AND a.grantee<>c.relowner)"), {'t':table}).scalar_one()
-        if exposed:
-            raise ValueError('Unexpected grant on private reference table')
+        require_private_table(conn, table)
         pending = rows[form].copy()
         for actual in conn.execute(text('SELECT * FROM ' + table)).mappings():
             expected = pending.pop(actual['source_token'], None)

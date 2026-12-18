@@ -4,10 +4,25 @@ from sqlalchemy import text
 
 
 _TARGETS = {
+    'workflow': ('core.app_user, core.organization_member, core.company_access, workflow.task, '
+                 'workflow.work_log, workflow.review_event', 'pilot_bridge.workflow_identity'),
     'reports': ('reporting.report_snapshot', 'pilot_bridge.report_snapshot_identity'),
     'references': ('reference.currency, reference.sector', 'pilot_bridge.private_exchange_rate'),
     'documents': ('documents.document', 'pilot_bridge.document_metadata_identity'),
 }
+
+
+def require_private_table(conn, table):
+    # A custom default grant to another role must fail even after REVOKE PUBLIC.
+    exposed = conn.execute(text(
+        "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c CROSS JOIN LATERAL "
+        "pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a "
+        "WHERE c.oid=to_regclass(:t) AND a.grantee<>c.relowner "
+        "UNION ALL SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute col "
+        "ON col.attrelid=c.oid CROSS JOIN LATERAL pg_catalog.aclexplode(col.attacl) a "
+        "WHERE c.oid=to_regclass(:t) AND NOT col.attisdropped AND a.grantee<>c.relowner)"), {'t':table}).scalar_one()
+    if exposed:
+        raise ValueError('Unexpected grant on private archive table')
 
 
 def _archive_batch(conn, kind, project, archive, scratch, source, workspace, revision, *, write=False):
