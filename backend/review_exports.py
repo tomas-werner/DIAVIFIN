@@ -1,0 +1,151 @@
+"""Tabular exports of recomputed, authorized review results only."""
+from .pilot_budget_exports import download, fields, finish
+
+
+def _calendar(report, *, historical=False):
+    grid = report['monthly_coverage']
+    months = ['m_' + m.replace('-', '_') for m in grid['months']]
+    common = ('plan_type account_code account_name project_code cost_center_code '
+              'account_id project_id cost_center_id')
+    schemas = dict(
+        Source=fields('workspace_id company_id scenario_id scenario_code status fingerprint preview_digest currency',
+                      integer='revision scenario_revision line_count missing_cells incomplete_rows explicit_zeros',
+                      boolean='coverage_certified'),
+        Calendar=fields(common, money=' '.join(months + ['entered_total']), integer='missing'),
+    )
+    if historical:
+        schemas['Source']['receipt_digest'] = schemas['Source'].pop('preview_digest')
+    proof = 'receipt_digest' if historical else 'preview_digest'
+    source = dict(workspace_id=report['workspace_id'], company_id=report['company_id'],
+                  **{proof:report['digest']}, currency='MAD',
+                  **{k:report[k] for k in ('scenario_id','scenario_code','status','fingerprint',
+                                          'revision','scenario_revision','line_count')},
+                  **{k:grid[k] for k in ('missing_cells','incomplete_rows','explicit_zeros','coverage_certified')})
+    rows = []
+    for row in grid['rows']:
+        entry = dict(row)
+        entry.update(zip(months, entry.pop('amounts'), strict=True))
+        rows.append(entry)
+    return schemas, dict(Source=[source], Calendar=rows)
+
+
+def budget_download(wid,cid,report,fmt):
+    schemas,tables = _calendar(dict(report, workspace_id=wid, company_id=cid))
+    dataset = finish('calendrier_budget', schemas, tables,
+                     ['Une ligne par plan, compte, projet et centre observés dans le scénario.'],
+                     'Montants signés en MAD. Un champ vide indique une absence. Le total additionne '
+                     'les seules saisies. Les postes entièrement absents ne sont pas dénombrés. '
+                     'Cet export de la version courante ne certifie aucune approbation.')
+    return download(dataset, fmt)
+
+
+def approval_download(receipt, grid):
+    from datetime import datetime, timezone
+    report = dict(receipt, monthly_coverage=grid, status='approved',
+                  scenario_code=receipt['scenario']['values']['code'],
+                  revision=receipt['approved_workspace_revision'], line_count=len(receipt['lines']))
+    schemas,tables = _calendar(report,historical=True)
+    schemas['Circuit'] = fields('action actor_id date_utc policy_digest',
+                               integer='revision policy_version line_count')
+    tables['Circuit'] = []
+    for event in receipt['timeline']:
+        item = dict(event)
+        item['date_utc'] = datetime.fromtimestamp(item.pop('created'),timezone.utc).isoformat()
+        tables['Circuit'].append(item)
+    dataset = finish('justificatif_budget', schemas, tables,
+                     ['Circuit contient les étapes de la même version approuvée.',
+                      'Source.receipt_digest correspond au justificatif JSON historique.'],
+                     'Montants signés en MAD et références à la date d’approbation. '
+                     'Un champ vide indique une absence. Ce justificatif ne certifie '
+                     'ni la couverture de chaque mois ni une signature électronique.')
+    return download(dataset,'xlsx')
+
+
+def balance_download(wid, report, fmt):
+    from .modules.accounting.application.balance_csv import FIELDS
+    statuses = 'account_id local_code external_code state'
+    sources = ('local','external','difference')
+    measures = ' '.join(source+'_'+field for source in sources for field in FIELDS)
+    metadata = ('company_id year_id period_id target_dossier currency mapping_reference '
+                'evidence_reference source_sha256 request_sha256 sha256')
+    counts = 'revision posted_entries pending_entries uncontrolled_records posted_not_attested_in_sage'
+    schemas = dict(
+        Source=fields('workspace_id input_format file_sha256 blockers '+metadata,
+                      integer=counts, boolean='match_on_declared_scope identical_codes_confirmed saved official_posting',
+                      dates='start end'),
+        Balance=fields(statuses, money=measures),
+        Totals=fields('source', money=' '.join(FIELDS)),
+        IdentityPairs=fields('source_id external_code'),
+    )
+    source = dict(workspace_id=wid, input_format=report.get('input_format','json'),
+                  file_sha256=report.get('file_sha256'), blockers=', '.join(report['blockers']),
+                  identical_codes_confirmed=report.get('identical_codes_confirmed',False),
+                  **{k:report[k] for k in (metadata+' '+counts+' start end match_on_declared_scope saved official_posting').split()})
+    rows = []
+    for row in report['rows']:
+        entry = {k:row[k] for k in statuses.split()}
+        for name in sources:
+            for field in FIELDS:
+                entry[name+'_'+field] = row[name][field] if row[name] is not None else None
+        rows.append(entry)
+    totals = [dict(source=k, **report[k+'_totals']) for k in ('local','external')]
+    dataset = finish('controle_balance', schemas,
+                     dict(Source=[source], Balance=rows, Totals=totals, IdentityPairs=report.get('identical_pairs',[])),
+                     ['IdentityPairs indique les correspondances par code identique ajoutées pour ce calcul.'],
+                     'Écarts en MAD calculés par DIAVIFIN moins la balance externe. Les cellules vides '
+                     'signalent des données absentes ou non comparables. Consultez les réserves dans Source. '
+                     'Aucune écriture ni attestation de transfert.')
+    return download(dataset, fmt)
+
+
+def diagnostic_download(wid, summary, lines, issues):
+    """Report each flagged parsed line once, and each referenced gap only once."""
+    from .sage_distribution import diagnose
+    from .sage_intake import dec
+    groups = []
+    by_line = {}
+
+    def add_group(item):
+        group_id = len(groups) + 1
+        for line in item['source_lines']:
+            by_line[line] = group_id
+        group = {k:v for k,v in item.items() if k not in ('source_lines','flags')}
+        groups.append(dict(group, group_id=group_id, reasons='|'.join(item['flags'])))
+
+    report = diagnose(lines, preview_limit=0, collect=add_group)
+    rows = []
+    for line in lines:
+        n = line['source_line']
+        if line['piece'] and n not in by_line:
+            continue
+        rows.append(dict(source_line=n, group_id=by_line.get(n), date=line['date'],
+                         journal=line['journal'], piece=line['piece'] or None,
+                         missing_piece=not line['piece'], account_code=line['account_code'],
+                         debit=dec(line['debit']), credit=dec(line['credit'])))
+    if len(issues) != sum(summary['blocking_counts'].values()):
+        raise ValueError('Incomplete source check')
+    source = dict(workspace_id=wid, source_sha256=summary['sha256'], preview_id=summary['preview_id'],
+                  period_id=summary['period_id'], currency=summary['currency'],
+                  encoding=summary['encoding'], opening_code=summary['opening_code'],
+                  revision=summary['workspace_revision'], parsed_lines=summary['lines'],
+                  source_issues=len(issues), flagged_lines=len(rows),
+                  referenced_groups=report['referenced_groups'], flagged_groups=len(groups),
+                  **report['counts'])
+    schemas = dict(
+        Source=fields('workspace_id source_sha256 preview_id period_id currency encoding opening_code',
+                      integer='revision parsed_lines source_issues flagged_lines referenced_groups flagged_groups '
+                              'missing_piece_lines imbalanced_groups single_account_groups single_line_groups'),
+        Groupes=fields('journal piece reasons', money='debit credit gap',
+                       integer='group_id account_count line_count', dates='date'),
+        Lignes=fields('journal piece account_code', money='debit credit', integer='source_line group_id',
+                      boolean='missing_piece', dates='date'),
+        Controles=fields('issue',integer='source_line'),
+    )
+    dataset = finish('controle_pieces', schemas,
+                     dict(Source=[source], Groupes=groups, Lignes=rows, Controles=issues),
+                     ['Lignes.group_id → Groupes.group_id. Une pièce manquante reste sans groupe.',
+                      'Controles.source_line désigne la ligne du fichier. Une valeur vide indique un contrôle global.'],
+                     'Seules les lignes lisibles avec une pièce absente ou signalée figurent dans Lignes. '
+                     'Chaque écart débit moins crédit apparaît une seule fois dans Groupes. '
+                     'Les contrôles de source restent distincts des conditions de création de brouillons.')
+    return download(dataset,'csv')

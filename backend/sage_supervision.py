@@ -3,15 +3,17 @@ No native connector, network call, new accounting record, or automatic resend.
 """
 from collections import defaultdict, Counter
 from decimal import Decimal
-import csv, io, json
+import csv, io, json, re
 from hashlib import sha256
-from fastapi import APIRouter, Depends, HTTPException, Request as HttpRequest
+from typing import Literal
+from .modules.accounting.application import balance_csv
+from fastapi import APIRouter, Depends, HTTPException, Request as HttpRequest, Response
 from pydantic import Field, StrictBool, StrictInt, StrictStr, ValidationError
 from . import collaboration as c, accounting_ledger as l, sage_exchange as sx
 
 router = APIRouter(prefix='/api/collab', tags=['sage-supervision'])
 Z = Decimal(0)
-FIELDS = ('opening_debit', 'opening_credit', 'movement_debit', 'movement_credit', 'closing_debit', 'closing_credit')
+FIELDS = balance_csv.FIELDS
 RETURN_FIELDS = ('date','journal','account','piece','debit','credit','auxiliary_code','cheque_number','matching_code','piece_date')
 MAX_ACCOUNTS = 2000
 AMOUNT = r'^\d{1,16}(?:\.\d{1,2})?$'
@@ -73,7 +75,7 @@ class BalanceLine(l.StrictModel):
     closing_credit: StrictStr = Field(pattern=AMOUNT)
 
 
-class BalancePreview(l.StrictModel):
+class BalanceScope(l.StrictModel):
     revision: StrictInt = Field(ge=0, le=2147483646)
     year_id: StrictStr = Field(min_length=1, max_length=128)
     period_id: StrictStr = Field(min_length=1, max_length=128)
@@ -83,7 +85,21 @@ class BalancePreview(l.StrictModel):
     confirm_independent: StrictBool
     confirm_coverage: StrictBool
     accounts: list[sx.Mapping] = Field(default_factory=list, max_length=MAX_ACCOUNTS)
+
+
+class BalancePreview(BalanceScope):
     lines: list[BalanceLine] = Field(min_length=1, max_length=MAX_ACCOUNTS)
+
+
+class BalanceFile(BalanceScope):
+    csv_base64: StrictStr = Field(min_length=1, max_length=balance_csv.ENCODED_LIMIT)
+    confirm_identical_codes: StrictBool = False
+
+
+class BalanceExport(l.StrictModel):
+    selection: BalanceFile | BalancePreview
+    report_sha256: StrictStr = Field(pattern=r'^[a-f0-9]{64}$')
+    format: Literal['xlsx', 'csv']
 
 
 
@@ -150,6 +166,7 @@ def overview(rec, cid):
     references=sorted([{'source_id':r['id'],'local_code':l.val(r,'code'),'external_code':mappings.get(r['id'])} for k,r in rec.values() if k==l.ACCOUNT and l.active(r) and r['company']==cid], key=lambda x:(str(x['local_code']),x['source_id']))
     return {'years': sorted(years,key=lambda x:x['id']), 'lots': lots,
             'account_references': references[:MAX_ACCOUNTS], 'account_reference_count':len(references),
+            'balance_csv_columns': balance_csv.COLUMNS,
             'target_dossier': targets.get(cid) or dossiers.get((cid,'sage')),
             'inbound_reference_events': {k: inbound[k] for k in ('pending','attest_match','reject')},
             'native_connector_active': False, 'official_posting': False,
@@ -300,11 +317,66 @@ def preview_return(wid:str,req:ReturnPreview,request: HttpRequest, user=Depends(
         return return_preview(rec,sp['company_id'],user['id'],req)
 
 
-@router.post('/workspaces/{wid}/sage-exchange/balance-preview',dependencies=[Depends(c.write_guard)])
-def preview_balance(wid:str,req:BalancePreview,request: HttpRequest, user=Depends(c.require_user)):
+def _balance_report(rec, cid, body):
+    if isinstance(body, BalancePreview):
+        return balance_preview(rec, cid, body)
+    try:
+        lines, file_hash = balance_csv.parse(body.csv_base64, MAX_ACCOUNTS)
+    except balance_csv.BalanceError as exc:
+        l.fail(str(exc), exc.status)
+    scope = body.model_dump(exclude={'csv_base64','confirm_identical_codes'})
+    if any(not re.fullmatch('[0-9]{10}', x.external_code) for x in body.accounts):
+        l.fail('Le modèle CSV exige des correspondances à dix chiffres.')
+    added = []
+    if body.confirm_identical_codes:
+        packages, *_ = registry(rec)
+        existing = {k:v for r,m in packages.values() if r['company']==cid for k,v in m['accounts']}
+        existing.update((x.source_id,x.external_code) for x in body.accounts)
+        occupied = set(existing.values())
+        codes = defaultdict(list)
+        for form,row in rec.values():
+            if form==l.ACCOUNT and row.get('company')==cid and l.active(row):
+                codes[l.val(row,'code')].append(row['id'])
+        for line in lines:
+            code = line['external_code']
+            # No padding, numerical coercion, inference from labels or change
+            # to an already declared pair. Ambiguity never creates a mapping.
+            if code in occupied or len(codes[code]) != 1 or codes[code][0] in existing:
+                continue
+            added.append(dict(source_id=codes[code][0], external_code=code))
+        if len(scope['accounts']) + len(added) > MAX_ACCOUNTS:
+            l.fail('Trop de correspondances pour cette balance.',413)
+        scope['accounts'].extend(added)
+    request = BalancePreview(**scope, lines=lines)
+    result = balance_preview(rec, cid, request)
+    result.pop('sha256')
+    result.update(input_format='csv_10_utf8', file_sha256=file_hash, input_rows=len(lines),
+                  identical_codes_confirmed=body.confirm_identical_codes,
+                  identical_pairs=added)
+    return evidence_digest(result)
+
+
+def _checked_balance(wid, req, request, user):
     with c.engine().begin() as conn:
-        sp,role,state,rec=l.locked(conn,wid,user,req.revision,request=request);sx.permission(conn,wid,user,role,True)
-        return balance_preview(rec,sp['company_id'],req)
+        sp,role,state,rec=l.locked(conn,wid,user,req.revision,request=request)
+        sx.permission(conn,wid,user,role,True)
+        return _balance_report(rec,sp['company_id'],req)
+
+
+@router.post('/workspaces/{wid}/sage-exchange/balance-preview',dependencies=[Depends(c.write_guard)])
+def preview_balance(wid:str,req:BalancePreview | BalanceFile,request:HttpRequest,response:Response,
+                    user=Depends(c.require_user)):
+    response.headers['Cache-Control']='no-store'
+    return _checked_balance(wid,req,request,user)
+
+
+@router.post('/workspaces/{wid}/sage-exchange/balance-export',dependencies=[Depends(c.write_guard)])
+def export_balance(wid:str,req:BalanceExport,request:HttpRequest,user=Depends(c.require_user)):
+    from .review_exports import balance_download
+    result = _checked_balance(wid,req.selection,request,user)
+    if req.report_sha256 != result['sha256']:
+        l.fail('La comparaison a changé. Recalculez les écarts.',409)
+    return balance_download(wid,result,req.format)
 
 
 def file_preview(rec,cid,actor,req):

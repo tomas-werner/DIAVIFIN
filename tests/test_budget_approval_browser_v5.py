@@ -27,13 +27,26 @@ def main():
                 r.fulfill(json=dict(revision=state['revision'],status=state['status'],role=state['role'],
                     routed_action=state.get('route'),policy_configured=True,policy_version=1,scenario_code='B',scenario_label='Budget',
                     scenario_revision=1,line_count=2,totals=[dict(plan_type='budget',account_class='6',amount='100')],
+                    monthly_coverage=dict(months=['2027-01','2027-02'],explicit_zeros=1,missing_cells=2,
+                      incomplete_rows=2,rows=[
+                        dict(plan_type='budget',account_code='6111000000',account_name='Fournitures',project_code='P',
+                             cost_center_code='C01',entered_total='100.00',amounts=['100.00',None],missing=1),
+                        dict(plan_type='budget',account_code='6121000000',account_name='Eau',project_code=None,
+                             cost_center_code='C02',entered_total='0.00',amounts=[None,'0.00'],missing=1)]),
                     missing_months=[],history=[],fingerprint='a'*64,digest='b'*64,note='Synthetic'))
+            elif u.endswith('/budget-approval/export'):
+                assert r.request.post_data_json==dict(revision=state['revision'],scenario_id='s1',
+                                                      digest='b'*64,format='csv')
+                r.fulfill(status=200,content_type='application/zip',body='synthetic')
             elif u.endswith('/budget-approval/action'):
                 q=r.request.post_data_json;requests.append(q)
                 assert q['revision']==state['revision'] and q['digest']=='b'*64
                 state.update(revision=state['revision']+1,status={'submit':'submitted','review':'reviewed','approve':'approved'}[q['action']])
                 if q['action']=='submit':state['role']='reviewer'
                 r.fulfill(json=dict(revision=state['revision'],status=state['status']))
+            elif u.endswith('/budget-approval/receipt?format=xlsx'):
+                assert state['status']=='approved'
+                r.fulfill(status=200,body='fixture')
             elif u.endswith('/budget-approval/receipt'):
                 assert state['status']=='approved'
                 r.fulfill(status=200,headers={'Content-Type':'application/json'},body='{"synthetic":true}')
@@ -43,6 +56,16 @@ def main():
         page.locator('#load').click()
         page.locator('#result').wait_for(state='visible')
         assert page.locator('#receipt').is_disabled()
+        assert page.locator('#calendar td.absent').count()==2
+        assert page.locator('#calendar td.zero').inner_text()=='0.00'
+        page.locator('#gapsOnly').check()
+        page.locator('#axisFilter').fill('c01')
+        assert page.locator('#calendar tr').count()==2 and '6111000000' in page.locator('#calendar').inner_text()
+        with page.expect_download() as downloaded:page.locator('#calCsv').click()
+        assert downloaded.value.suggested_filename.endswith('.zip')
+        page.set_viewport_size(dict(width=390,height=844))
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')
+        page.set_viewport_size(dict(width=1300,height=900))
         assert page.locator('[data-action=approve]').is_disabled()
         for act,stage in [('submit','Soumis'),('review','Contrôlé'),('approve','Approuvé')]:
             if act!='submit':
@@ -61,6 +84,8 @@ def main():
         assert page.locator('[data-action=return]').is_disabled()
         with page.expect_download() as downloaded:page.locator('#receipt').click()
         assert downloaded.value.suggested_filename=='DIAVIFIN_budget_approuve.json'
+        with page.expect_download() as downloaded:page.locator('#receiptExcel').click()
+        assert downloaded.value.suggested_filename=='DIAVIFIN_budget_approuve.xlsx'
         assert not errors,errors
         browser.close()
     print('PASS budget approval browser transition and receipt contract')

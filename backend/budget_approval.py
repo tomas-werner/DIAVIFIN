@@ -14,7 +14,7 @@ from . import collaboration as c, budget_builder as b, planning_controls as pc
 from . import statement_builder as sb, accounting_ledger as l
 from . import workflow_builder as wf
 from .deployment import settings
-from .modules.budgeting.application import monthly_readback
+from .modules.budgeting.application import monthly_readback, monthly_coverage
 from .modules.budgeting.infrastructure import monthly_reader
 from .modules.budgeting.application.recipe_contract import RecipeFailure
 from .pilot_repository import verify_head
@@ -135,6 +135,12 @@ def guard(conn,wid,prior,records,state):
         if before in ('submitted','reviewed'):
             submitted_proof(conn,wid,new[1]['company'],sid,current)
 
+def _coverage(state,cid,sid,lines):
+    records,_,_,_,periods=b.horizon(state,cid,sid)
+    months=[(p['id'],start.isoformat()[:7]) for start,_,p in periods]
+    return monthly_coverage.build(months,lines,{rid:r['values'] for rid,(_,r) in records.items()})
+
+
 def preview_data(conn,wid,state,cid,body,user,role):
     rule=wf.current(conn,wid);p=rule['rules'].get(SCENARIO)
     d=snapshot(state,cid,body.scenario_id,require_open=False)
@@ -158,6 +164,7 @@ def preview_data(conn,wid,state,cid,body,user,role):
         totals=d['totals'],missing_months=d['missing_months'],history=[dict(x) for x in history],
         note='Validation des lignes saisies uniquement : pas de certification de couverture, stocks, engagements ou tresorerie. Les scenarios mixtes doivent etre separes.',
         production_authorized=False)
+    result['monthly_coverage']=_coverage(state,cid,s['id'],d['lines'])
     if monthly_reader.enabled(settings):
         result['normalized_read_available'] = True
     result['digest']=sb.digest(result)
@@ -224,6 +231,24 @@ def preview(wid:str,body:Selection,request:Request,response:Response,user=Depend
         c.ensure_record_index(conn,sp)
         response.headers['Cache-Control']='no-store'
         return preview_data(conn,wid,state,sp['company_id'],body,user,role)
+
+class CoverageExport(Selection):
+    digest:Annotated[StrictStr,Field(pattern=r'^[a-f0-9]{64}$')]
+    format:Literal['xlsx','csv']
+
+
+@router.post('/workspaces/{wid}/budget-approval/export',dependencies=[Depends(c.write_guard)])
+def coverage_export(wid:str,body:CoverageExport,request:Request,user=Depends(c.require_user)):
+    from .review_exports import budget_download
+    with c.engine().begin() as conn:
+        sp,role,state=b._space(conn,wid,user,request,body.revision)
+        c.ensure_record_index(conn,sp)
+        cid=sp['company_id']
+        preview=preview_data(conn,wid,state,cid,body,user,role)
+        if body.digest!=preview['digest']:
+            b.fail('Aperçu modifié. Rechargez le scénario avant l’export.',409)
+    return budget_download(wid,cid,preview,body.format)
+
 
 @router.post('/workspaces/{wid}/budget-approval/action',dependencies=[Depends(c.write_guard)])
 def action(wid:str,body:Action,request:Request,response:Response,user=Depends(c.require_user)):
@@ -318,10 +343,18 @@ def approval_receipt(conn,wid,state,cid,sid):
     return result
 
 @router.post('/workspaces/{wid}/budget-approval/receipt',dependencies=[Depends(c.write_guard)])
-def receipt(wid:str,body:Selection,request:Request,user=Depends(c.require_user)):
+def receipt(wid:str,body:Selection,request:Request,user=Depends(c.require_user),format:Literal['json','xlsx']='json'):
     with c.engine().begin() as conn:
         sp,_,state=b._space(conn,wid,user,request,body.revision)
         c.ensure_record_index(conn,sp)
         d=approval_receipt(conn,wid,state,sp['company_id'],body.scenario_id)
+        if format=='xlsx':
+            # Reconstruct the matrix from the exact version just verified above.
+            raw=conn.execute(select(c.versions.c.state).where(c.versions.c.workspace_id==wid,
+                c.versions.c.revision==d['approved_workspace_revision'])).scalar_one()
+            grid=_coverage(json.loads(raw),d['company_id'],body.scenario_id,d['lines'])
+    if format=='xlsx':
+        from .review_exports import approval_download
+        return approval_download(d,grid)
     return Response(json.dumps(d,ensure_ascii=False,indent=2),media_type='application/json',
         headers={'Cache-Control':'no-store','Content-Disposition':'attachment; filename="DIAVIFIN_budget_approuve_'+d['digest'][:12]+'.json"'})

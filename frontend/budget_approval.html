@@ -1,14 +1,41 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIAVIFIN | Validation budgétaire</title><style>
 :root{color-scheme:light dark;--bg:#f4f7fa;--panel:#fff;--ink:#16364c;--line:#dce5eb}@media(prefers-color-scheme:dark){:root{--bg:#101b25;--panel:#192a37;--ink:#e0edf5;--line:#344959}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}header{background:#112d43;color:white;padding:22px max(16px,4vw)}header a{color:white;margin-right:18px}main{max-width:1000px;margin:auto;padding:16px}section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0}select,button{font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;max-width:100%}select{width:100%;margin:8px 0}button{background:#15584f;color:white;cursor:pointer;margin:8px 8px 0 0}button:disabled{opacity:.5}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:9px;border-bottom:1px solid var(--line);text-align:left}th{background:var(--bg)}[hidden]{display:none!important}.notice{padding:12px;border-left:4px solid #08786c;background:var(--panel)}small{overflow-wrap:anywhere}
+#calendar{font-variant-numeric:tabular-nums;max-height:440px}
+#calendar td,#calendar th{white-space:nowrap;text-align:right}
+#calendar td:nth-child(-n+4),#calendar th:nth-child(-n+4){text-align:left}
+#calendar th{position:sticky;top:0;z-index:1}
+#calendar .absent{background:#ffefd6;color:#894108;text-align:center}
+#calendar .zero{color:#08786c;background:#e5f6ef}
+#calendarPanel{border-top:1px solid var(--line);margin:18px 0;padding-top:4px}
+#calendarPanel label{display:block;margin:10px 0}
+#axisFilter{color:inherit;background:var(--panel);border:1px solid var(--line);font:inherit;border-radius:6px;max-width:100%;padding:9px;width:340px}
+#calendarCount{margin:0 10px 0 0}
+#result{overflow-wrap:anywhere}
 </style></head><body><header><small>DIAVIFIN V5 · VALIDATION BUDGÉTAIRE</small><h1>Validation des versions budgétaires</h1><nav><a id="management">Contrôle de gestion</a><a id="dashboard">Budget / Rolling forecast</a><a href="/workflow-builder">Configurer le circuit (administrateur)</a></nav></header><main><p id="message" class="notice" role="status">Chargement…</p>
 <section><h2>Scénario mensuel</h2><p>Analyste → Responsable → Direction. Le circuit doit être configuré avec deux contrôleurs habilités et distincts de tous les préparateurs. Seules les lignes natives budget et forecast du scénario dédié sont approuvées. Les autres registres et simulations ne le sont pas.</p><label>Version<select id="scenario"></select></label><button id="refresh">Actualiser</button><button id="load">Examiner le dossier</button></section>
-<section id="result" hidden><h2 id="heading"></h2><p id="summary"></p><small id="proof"></small><h3>Montants saisis par classe CGNC</h3><div id="totals" class="scroll"></div><p id="coverage"></p><div id="normalized" hidden>
+<section id="result" hidden><h2 id="heading"></h2><p id="summary"></p><small id="proof"></small><h3>Montants saisis par classe CGNC</h3><div id="totals" class="scroll"></div><p id="coverage"></p><div id="calendarPanel" hidden>
+<h3>Contrôle mensuel par poste</h3>
+<p id="calendarInfo" class="notice"></p>
+<p>Le tiret indique un montant absent. Un zéro correspond à une saisie. Le total en MAD porte sur les montants saisis, y compris si certains mois manquent. Seuls les postes ayant au moins une ligne figurent ici.</p>
+<label>Rechercher un compte, un projet ou un centre<br><input type="search" id="axisFilter" autocomplete="off"></label>
+<label><input type="checkbox" id="gapsOnly"> Afficher uniquement les postes avec des mois manquants</label>
+<div class="scroll" id="calendar" tabindex="0" role="region" aria-label="Montants mensuels en MAD"></div>
+<span id="calendarCount" role="status"></span>
+<button type="button" id="calPrev">Précédent</button><button type="button" id="calNext">Suivant</button>
+<p>Exporter tous les postes de cette version, quels que soient les filtres.</p>
+<button type="button" id="calExcel">Classeur Excel</button>
+<button type="button" id="calCsv">CSV pour Power Query (.zip)</button>
+<p id="calStatus" role="status"></p>
+</div>
+<div id="normalized" hidden>
 <h3>Contrôle PostgreSQL en lecture seule</h3>
 <p>Recette isolée. Vérifiez les lignes mensuelles par compte, projet et centre de coûts. La validation ci-dessous reste celle du registre pilote.</p>
 <button type="button" id="readSql">Comparer les lignes PostgreSQL</button>
 <p id="sqlStatus" role="status"></p><div class="scroll" id="sqlLines"></div>
 </div>
-<h3>Transition du scénario et de toutes ses lignes</h3><p id="routing" role="status"></p><button data-action="submit">Soumettre</button><button data-action="review">Contrôler</button><button data-action="approve">Approuver</button><button data-action="return">Retourner en brouillon</button><button id="receipt" type="button" disabled>Exporter le justificatif historique</button><p id="note"></p><h3>Historique serveur</h3><div id="history" class="scroll"></div></section></main>
+<h3>Transition du scénario et de toutes ses lignes</h3><p id="routing" role="status"></p><button data-action="submit">Soumettre</button><button data-action="review">Contrôler</button><button data-action="approve">Approuver</button><button data-action="return">Retourner en brouillon</button><button id="receipt" type="button" disabled>Justificatif historique JSON</button>
+<button type="button" id="receiptExcel" disabled>Justificatif historique Excel</button>
+<p id="historicalTip" hidden>Les justificatifs reprennent les références à la date d’approbation et les trois étapes du circuit. La grille ci-dessus utilise les références actuelles du dossier.</p><p id="note"></p><h3>Historique serveur</h3><div id="history" class="scroll"></div></section></main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),wid=location.pathname.match(/^\/workspace\/([a-f0-9-]{36})\/budget-approval\/?$/i)?.[1],root='/workspace/'+encodeURIComponent(wid||''),base='/api/collab/workspaces/'+encodeURIComponent(wid||'');
@@ -19,7 +46,9 @@ let ctx=null,data=null,busy=false;
 function message(t){$('message').textContent=t}
 function controls(){
   $('readSql').disabled=busy||!data?.normalized_read_available;
-  $('receipt').disabled=busy||data?.status!=='approved';
+  for(const id of ['calExcel','calCsv'])$(id).disabled=busy||!data?.monthly_coverage;
+  $('receipt').disabled=$('receiptExcel').disabled=busy||data?.status!=='approved';
+  $('historicalTip').hidden=data?.status!=='approved';
   for(const id of ['refresh','load','scenario'])$(id).disabled=busy;
   const s=data?.status, reviewer=data?.role==='reviewer';
   const actions={
@@ -36,7 +65,7 @@ function clearSql(){
   $('sqlStatus').textContent='';
   $('sqlLines').replaceChildren();
 }
-function clear(){clearSql();$('normalized').hidden=true;data=null;$('result').hidden=true;controls()}
+function clear(){clearSql();$('calendarPanel').hidden=true;$('calendar').replaceChildren();$('calStatus').textContent='';$('normalized').hidden=true;data=null;$('result').hidden=true;controls()}
 function table(id,headers,rows){const t=el('table'),h=el('tr');for(const v of headers)h.append(el('th',v));t.append(h);for(const cells of rows){const r=el('tr');for(const v of cells)r.append(el('td',v??'—'));t.append(r)}$(id).replaceChildren(t)}
 async function api(path,body){if(!wid)throw Error('Espace collaboratif requis.');const r=await fetch(base+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},body:JSON.stringify(body),cache:'no-store'}:{cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Requête refusée ('+r.status+').');return d}
 function selection(){if(!ctx||!$('scenario').value)throw Error('Choisir un scénario.');return {revision:ctx.revision,scenario_id:$('scenario').value}}
@@ -62,6 +91,58 @@ async function readSql(){
   finally{busy=false;controls()}
 }
 $('readSql').onclick=readSql;
+let calendarPage=0;
+function drawCalendar(page=0){
+  const grid=data?.monthly_coverage;
+  if(!grid)return;
+  const needle=$('axisFilter').value.trim().toLowerCase();
+  const matches=grid.rows.filter(row=>(!$('gapsOnly').checked||row.missing>0)&&
+    [row.account_code,row.account_name,row.project_code,row.cost_center_code].some(v=>String(v??'').toLowerCase().includes(needle)));
+  const size=30, last=Math.max(0,Math.ceil(matches.length/size)-1);
+  calendarPage=Math.min(last,Math.max(0,page));
+  const first=calendarPage*size, visible=matches.slice(first,first+size);
+  table('calendar',['Plan','Compte','Projet','Centre','Total saisi','Mois absents',...grid.months],
+    visible.map(row=>[row.plan_type==='budget'?'Budget':'Prévision',row.account_code,row.project_code,row.cost_center_code,
+      row.entered_total,row.missing,...row.amounts]));
+  const trs=$('calendar').querySelectorAll('tr');
+  visible.forEach((row,i)=>{
+    const cells=trs[i+1].children;
+    cells[1].title=row.account_name||'';
+    row.amounts.forEach((v,k)=>{
+      if(v===null){cells[6+k].className='absent';cells[6+k].title='Aucune saisie'}
+      else if(/^[-+]?0+(?:[.]0+)?$/.test(v))cells[6+k].className='zero';
+    });
+  });
+  $('calendarCount').textContent=matches.length?(first+1)+'–'+(first+visible.length)+' sur '+matches.length:'Aucun poste correspondant';
+  $('calPrev').disabled=calendarPage===0;$('calNext').disabled=calendarPage===last;
+  $('calendar').scrollTop=0;
+}
+function setCalendar(grid){
+  $('calendarPanel').hidden=!grid;
+  if(!grid)return;
+  $('axisFilter').value='';$('gapsOnly').checked=false;
+  $('calendarInfo').textContent=grid.rows.length+' postes · '+grid.incomplete_rows+' avec des mois manquants · '+
+    grid.missing_cells+' montants absents · '+grid.explicit_zeros+' zéros saisis';
+  drawCalendar();
+}
+$('axisFilter').oninput=()=>drawCalendar();$('gapsOnly').onchange=()=>drawCalendar();
+$('calPrev').onclick=()=>drawCalendar(calendarPage-1);$('calNext').onclick=()=>drawCalendar(calendarPage+1);
+async function exportCalendar(format){
+  if(busy||!data?.monthly_coverage)return;
+  busy=true;controls();$('calStatus').textContent='Vérification de la version…';
+  try{
+    const r=await fetch(base+'/budget-approval/export',{method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},
+      body:JSON.stringify({...selection(),digest:data.digest,format})});
+    if(!r.ok)throw Error('Export refusé. Rechargez le scénario et vérifiez vos droits.');
+    const a=el('a'),url=URL.createObjectURL(await r.blob());
+    a.href=url;a.download='DIAVIFIN_calendrier_'+data.fingerprint.slice(0,12)+(format==='xlsx'?'.xlsx':'.zip');
+    a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    $('calStatus').textContent='Export préparé pour la révision '+data.revision+'.';
+  }catch(e){clear();message(e.message)}
+  finally{busy=false;controls()}
+}
+$('calExcel').onclick=()=>exportCalendar('xlsx');$('calCsv').onclick=()=>exportCalendar('csv');
 function show(d){
   clearSql();
   $('normalized').hidden=d.normalized_read_available!==true;
@@ -70,10 +151,11 @@ function show(d){
     d.role==='reviewer'&&d.routed_action===next[0]
       ?' · Votre compte figure dans le circuit. Le serveur vérifiera les droits et la séparation des tâches.'
       :' · Un autre intervenant habilité doit agir. Actualisez le dossier si le circuit a changé.');
-  data=d;$('heading').textContent=d.scenario_code+' · '+d.scenario_label+' · v'+d.scenario_revision;$('summary').textContent=(stage[d.status]||d.status)+' · '+d.line_count+' lignes · '+(d.policy_configured?'Circuit configuré v'+d.policy_version:'Circuit à configurer');$('proof').textContent='Empreinte du contenu et des références : '+d.fingerprint;table('totals',['Plan','Classe','Montant signé MAD'],d.totals.map(x=>[x.plan_type,x.account_class,x.amount]));$('coverage').textContent=d.missing_months.length+' mois sans ligne pour un type de plan saisi. La couverture des postes reste à vérifier.';$('note').textContent=d.note+' Un scénario approuvé ne peut être modifié ; créer une révision indépendante.';table('history',['Révision dossier','Action','Auteur (identifiant)','Date UTC'],d.history.map(x=>[x.revision,x.action,x.actor_id,new Date(x.created*1000).toISOString()]));$('result').hidden=false}
+  data=d;setCalendar(d.monthly_coverage);$('heading').textContent=d.scenario_code+' · '+d.scenario_label+' · v'+d.scenario_revision;$('summary').textContent=(stage[d.status]||d.status)+' · '+d.line_count+' lignes · '+(d.policy_configured?'Circuit configuré v'+d.policy_version:'Circuit à configurer');$('proof').textContent='Empreinte du contenu et des références : '+d.fingerprint;table('totals',['Plan','Classe','Montant signé MAD'],d.totals.map(x=>[x.plan_type,x.account_class,x.amount]));$('coverage').textContent=d.missing_months.length+' mois sans ligne pour un type de plan saisi. La couverture des postes reste à vérifier.';$('note').textContent=d.note+' Un scénario approuvé ne peut être modifié ; créer une révision indépendante.';table('history',['Révision dossier','Action','Auteur (identifiant)','Date UTC'],d.history.map(x=>[x.revision,x.action,x.actor_id,new Date(x.created*1000).toISOString()]));$('result').hidden=false}
 async function load(){if(busy)return;clear();busy=true;controls();try{show(await api('/budget-approval/preview',selection()));message('Dossier chargé. Examiner les montants et la couverture avant action.')}catch(e){message(e.message)}finally{busy=false;controls()}}
 async function transition(a){if(busy||!data)return;if(!confirm('Confirmer '+a+' sur le scénario et toutes ses lignes ?'))return;busy=true;clearSql();controls();try{const d=await api('/budget-approval/action',{...selection(),digest:data.digest,action:a});ctx.revision=d.revision;clear();message('Transition enregistrée : '+(stage[d.status]||d.status)+'.');show(await api('/budget-approval/preview',selection()))}catch(e){message(e.message)}finally{busy=false;controls()}}
-async function exportReceipt(){if(busy||data?.status!=='approved')return;busy=true;controls();try{const r=await fetch(base+'/budget-approval/receipt',{method:'POST',headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},body:JSON.stringify(selection()),cache:'no-store'});if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(typeof d.detail==='string'?d.detail:'Justificatif indisponible ('+r.status+').')}const u=URL.createObjectURL(await r.blob()),a=el('a');a.href=u;a.download='DIAVIFIN_budget_approuve.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);message('Justificatif historique exporté. Il ne vaut pas validation de la couverture ni signature électronique.')}catch(e){message(e.message)}finally{busy=false;controls()}}
-$('receipt').onclick=exportReceipt;
+async function exportReceipt(excel){if(busy||data?.status!=='approved')return;busy=true;controls();try{const r=await fetch(base+'/budget-approval/receipt'+(excel?'?format=xlsx':''),{method:'POST',headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},body:JSON.stringify(selection()),cache:'no-store'});if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(typeof d.detail==='string'?d.detail:'Justificatif indisponible ('+r.status+').')}const u=URL.createObjectURL(await r.blob()),a=el('a');a.href=u;a.download='DIAVIFIN_budget_approuve.'+(excel?'xlsx':'json');a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);message('Justificatif historique exporté. Il ne vaut pas validation de la couverture ni signature électronique.')}catch(e){message(e.message)}finally{busy=false;controls()}}
+$('receipt').onclick=()=>exportReceipt(false);
+$('receiptExcel').onclick=()=>exportReceipt(true);
 $('management').href=root+'/management-center';$('dashboard').href=root+'/budget-dashboard';$('scenario').onchange=clear;$('refresh').onclick=refresh;$('load').onclick=load;for(const btn of document.querySelectorAll('[data-action]'))btn.onclick=()=>transition(btn.dataset.action);refresh();
 </script></body></html>

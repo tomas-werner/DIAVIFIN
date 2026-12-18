@@ -1,13 +1,42 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DIAVIFIN V4.0 RC21 — Centre d'intégration Sage</title><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DIAVIFIN V5.1 — Centre d'intégration Sage</title><style>
 :root{color-scheme:light;--navy:#173b55;--line:#d6e0e8;--ink:#19364c;--teal:#086d6e}*{box-sizing:border-box}body{margin:0;background:#f0f4f7;color:var(--ink);font:14px Montserrat,system-ui,sans-serif}header{background:var(--navy);color:white;padding:18px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header h1{font-size:23px;margin:6px 0}header a{color:white}main{max-width:1220px;margin:auto;padding:20px;display:grid;gap:16px}.card{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}.notice{background:#fff7e6;border:1px solid #e8d0a6;border-radius:8px;padding:13px;line-height:1.55}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}h2{font-size:18px;margin:0 0 12px}p{line-height:1.55}label{display:flex;flex-direction:column;gap:6px;min-width:0;font-weight:600}.check{flex-direction:row;align-items:flex-start;font-weight:400;margin:12px 0}input,select,textarea,button{font:inherit;max-width:100%;border:1px solid #b5c5d3;border-radius:7px;padding:9px;color:var(--ink);background:white;min-width:0}input[type=checkbox]{width:auto;margin:3px}input:disabled{background:#edf1f4}button{cursor:pointer;font-weight:600}button.primary{background:var(--teal);color:white;border-color:var(--teal)}button:disabled{opacity:.5;cursor:default}.scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}th{background:#f1f5f8;white-space:nowrap}td input{min-width:100px} #returnSummary{overflow-wrap:anywhere}textarea{width:100%;min-height:110px;font:12px ui-monospace,monospace}#message{font-weight:600;overflow-wrap:anywhere;min-height:1.2em}.muted{color:#607487}#previewResult{margin-top:12px}a{color:#176181}small{overflow-wrap:anywhere}@media(max-width:600px){main{padding:10px}.card{padding:13px}header{padding:15px}header h1{font-size:20px}}
-</style></head><body><header><div><small>DIAVIFIN V4.0 RC21 / INTEGRATION CENTER</small><h1>Centre d'intégration Sage</h1></div><a id="back" href="/collaboration">Retour au registre comptable</a></header><main>
+#balanceSummary,#balanceStatus{overflow-wrap:anywhere}
+#balanceStatus{font-weight:600;color:#94351b}
+#balanceSummary:not(:empty){border-left:4px solid var(--teal);background:#eff8f6;padding:12px}
+#balanceSummary[data-gap=true]:not(:empty){border-color:#b45617;background:#fff5e8}
+#balanceTotals td:not(:first-child){white-space:nowrap;font-variant-numeric:tabular-nums}
+#balanceRows tr[data-issue=true]{background:#fff5e8}
+#balanceRows td:nth-child(n+4){white-space:nowrap;font-variant-numeric:tabular-nums}
+#balanceForm .grid,#balanceForm .toolbar{margin:12px 0}
+#balanceForm [hidden]{display:none}
+</style></head><body><header><div><small>DIAVIFIN V5.1 / INTEGRATION CENTER</small><h1>Centre d'intégration Sage</h1></div><a id="back" href="/collaboration">Retour au registre comptable</a></header><main>
 <div class="notice"><strong>Recette uniquement — aucun connecteur Sage actif.</strong> Le fichier JSON est un lot neutre documenté, pas un format d'import Sage. Le CSV est destiné à la revue. Les données historiques Sage, les brouillons et les écritures non contrôlées ne sont jamais exportés par ce service. Le rapprochement repose sur une source indépendante attestée par un contrôleur ; il ne certifie pas une comptabilisation officielle.</div><div id="message" role="status" aria-live="polite"></div>
 <section class="card"><div class="toolbar"><h2>1. Écritures approuvées disponibles</h2><button id="refresh">Actualiser</button></div><p id="count" class="muted"></p><form id="stage"><div class="grid"><label>Dossier Sage cible (identifiant)<input id="target" required maxlength="80" placeholder="Ex. DOSSIER-RECETTE"></label><label>Exercice<select id="year" required></select></label><label>Référence du plan de correspondance<input id="reference" required maxlength="500" placeholder="Plan validé / version / justificatif"></label></div><div class="scroll"><table><thead><tr><th>Choix</th><th>Date</th><th>Journal</th><th>Écriture</th><th>Pièce</th><th>Total MAD</th></tr></thead><tbody id="candidates"></tbody></table></div><h3>Correspondances proposées, à confirmer</h3><div class="scroll"><table><thead><tr><th>Type</th><th>Code DIAVIFIN</th><th>Code externe</th></tr></thead><tbody id="mapping"></tbody></table></div><label class="check"><input type="checkbox" id="checked" required>Je confirme avoir contrôlé les correspondances et l'absence de doublon dans Sage.</label><label class="check"><input id="sameAux" type="checkbox">Si la politique de numérotation est active, j’atteste avoir vérifié les mêmes codes tiers et leurs comptes de rattachement dans le dossier Sage cible.</label><div class="toolbar"><button type="submit" id="preview" class="primary">Prévisualiser le lot</button><button type="button" id="save" disabled>Figer et réserver le lot</button></div></form><div id="previewResult" hidden><p id="previewSummary"></p><div class="scroll"><table><thead><tr><th>Date</th><th>Journal</th><th>Compte externe</th><th>Pièce</th><th>Débit</th><th>Crédit</th></tr></thead><tbody id="previewRows"></tbody></table></div></div></section>
 <section class="card"><h2>2. Lots figés</h2><p>Un identifiant de lot stable permet de récupérer le même fichier. Ne pas réimporter un lot déjà transmis : le téléchargement n'est pas une preuve d'import.</p><div class="scroll"><table><thead><tr><th>Identifiant / empreinte</th><th>Écritures</th><th>Lignes</th><th>État</th><th>Fichiers</th></tr></thead><tbody id="packages"></tbody></table></div></section>
 <section class="card"><h2>3. Rapprochement du retour indépendant</h2><p>Réservé au contrôleur distinct du préparateur. Importer un retour neutre JSON ou CSV UTF-8 séparé par des points-virgules, chaque ligne étant reliée explicitement au <code>source_line_id</code> du lot. Aucun appariement approximatif ni confirmation partielle.</p><form id="ack"><div class="grid"><label>Lot<select id="ackPackage" required></select></label><label>Référence de la preuve externe<input id="evidence" required maxlength="500" placeholder="Extraction contrôlée, référence... "></label><label>Format du retour<select id="returnFormat"><option value="json">JSON neutre</option><option value="csv">CSV neutre UTF-8</option></select></label><label>Fichier retour<input id="file" type="file" accept=".json,.csv,application/json,text/csv"></label><button id="returnTemplate" type="button">Modèle d’en-têtes CSV</button></div><label>Lignes retournées (JSON ou CSV)<textarea id="returnLines" required placeholder='[{"source_line_id":"...","external_entry_id":"...","external_line_id":"...","date":"2026-03-01","journal":"VT","account":"3421","piece":"...","debit":"100.00","credit":"0"}]'></textarea></label><label class="check"><input id="independent" type="checkbox" required>Je confirme que ces lignes proviennent d'une extraction indépendante contrôlée et non du fichier préparé.</label><button id="returnCheck" type="button">Diagnostiquer le retour (sans ecriture)</button> <button class="primary" id="reconcile" type="submit">Contrôler et enregistrer le rapprochement</button></form><p id="returnSummary" aria-live="polite"></p><div class="scroll"><table><thead><tr><th>Anomalie</th><th>Ligne source</th><th>Champ</th></tr></thead><tbody id="returnIssues"></tbody></table></div></section>
 <section class="card"><h2>4. Périmètre et intégration à réaliser</h2><p>Import Sage contrôlé RC11 conservé, extraction historique séparée. Mapping des comptes et journaux figé par lot. Les correspondances d'auxiliaires non identiques, le format Sage natif, la connexion, la reprise des erreurs d'import, la synchronisation automatique, l'identité inter-dossiers et les règles de réémission restent à valider. Avialux : intégration en attente du code et des droits de réutilisation.</p></section>
 <section class="card"><h2>5. Supervision des échanges — V4 RC12</h2><p id="supervisionMessage" class="muted" aria-live="polite"></p><div class="scroll"><table><thead><tr><th>Exercice</th><th>Approuvées</th><th>Exportables*</th><th>Importées de Sage</th><th>Contrepassations bloquées</th><th>Retour attendu</th><th>Rapprochées</th><th>En validation</th></tr></thead><tbody id="supervisionYears"></tbody></table></div><p class="muted">* Une contrepassation peut nécessiter le lot original ; vérifier le diagnostic avant toute émission.</p><div class="scroll"><table><thead><tr><th>Lot</th><th>Exercice</th><th>Débit MAD</th><th>État</th><th>Action de reprise</th></tr></thead><tbody id="supervisionLots"></tbody></table></div><p><a id="intakeLink" href="/collaboration">Import de balance historique Sage (RC11)</a> · <a id="externalLink" href="/collaboration">Réception et revue des événements externes (RC28.3)</a></p></section>
-<section class="card"><h2>6. Comparer une balance indépendante Sage</h2><p>Lecture seule. Sélectionner une période cumulative, de l'ouverture de l'exercice à la date de fin. Les montants sont des chaînes décimales en MAD ; les soldes initial et final sont nets. L'absence de compte ne vaut pas zéro. Les mappings du lot existant sont conservés ; compléter explicitement les correspondances manquantes.</p><form id="balanceForm"><div class="grid"><label>Exercice<select id="balanceYear" required></select></label><label>Période cumulative<select id="balancePeriod" required></select></label><label>Dossier Sage<input id="balanceTarget" required maxlength="80"></label><label>Référence du mapping<input id="balanceMappingRef" required maxlength="500"></label><label>Référence de l'extraction indépendante<input id="balanceEvidence" required maxlength="500"></label></div><details><summary>Référentiel des comptes et mappings historiques</summary><p id="referenceCount"></p><div class="scroll" style="max-height:300px"><table><thead><tr><th>Compte DIAVIFIN</th><th>Identifiant source</th><th>Code Sage historique</th></tr></thead><tbody id="referenceRows"></tbody></table></div></details><label>Mappings complémentaires (JSON : source_id, external_code)<textarea id="balanceMapping">[]</textarea></label><label>Balance Sage neutre (JSON)<textarea id="balanceLines" required placeholder='[{"external_code":"5141","opening_debit":"0.00","opening_credit":"0.00","movement_debit":"100.00","movement_credit":"0.00","closing_debit":"100.00","closing_credit":"0.00"}]'></textarea></label><label>Fichier de balance JSON<input id="balanceFile" type="file" accept=".json,application/json"></label><label class="check"><input id="balanceIndependent" type="checkbox">Extraction indépendante contrôlée.</label><label class="check"><input id="balanceCoverage" type="checkbox">Même dossier, devise, couverture, date de fin et traitement des à-nouveaux.</label><button id="balanceCheck" class="primary" type="submit">Calculer les écarts</button> <button id="balanceDownload" type="button" disabled>Télécharger le rapport JSON</button></form><p id="balanceSummary" aria-live="polite"></p><div class="scroll"><table><thead><tr><th>Compte DIAVIFIN / ID</th><th>Code Sage</th><th>État</th><th>Écart ouverture D / C</th><th>Écart mouvements D / C</th><th>Écart clôture D / C</th></tr></thead><tbody id="balanceRows"></tbody></table></div></section>
+<section class="card"><h2>6. Comparer une balance indépendante Sage</h2><p>Lecture seule. Sélectionner une période cumulative, de l'ouverture de l'exercice à la date de fin. Les montants sont des chaînes décimales en MAD ; les soldes initial et final sont nets. L'absence de compte ne vaut pas zéro. Les mappings du lot existant sont conservés ; compléter explicitement les correspondances manquantes.</p><form id="balanceForm"><div class="grid"><label>Exercice<select id="balanceYear" required></select></label><label>Période cumulative<select id="balancePeriod" required></select></label><label>Dossier Sage<input id="balanceTarget" required maxlength="80"></label><label>Référence du mapping<input id="balanceMappingRef" required maxlength="500"></label><label>Référence de l'extraction indépendante<input id="balanceEvidence" required maxlength="500"></label></div><details><summary>Référentiel des comptes et mappings historiques</summary><p id="referenceCount"></p><div class="scroll" style="max-height:300px"><table><thead><tr><th>Compte DIAVIFIN</th><th>Identifiant source</th><th>Code Sage historique</th></tr></thead><tbody id="referenceRows"></tbody></table></div></details><label>Mappings complémentaires (JSON : source_id, external_code)<textarea id="balanceMapping">[]</textarea></label><div class="grid">
+<label>Source de la balance<select id="balanceFormat"><option value="json">JSON neutre</option><option value="csv">CSV UTF-8 à dix chiffres</option></select></label>
+<label>Fichier de balance, 2 Mio maximum<input id="balanceFile" type="file" accept=".json,.csv,application/json,text/csv"></label>
+</div>
+<label id="balanceJson">Balance Sage neutre (JSON)<textarea id="balanceLines" required placeholder='[{"external_code":"5141000000","opening_debit":"0.00","opening_credit":"0.00","movement_debit":"100.00","movement_credit":"0.00","closing_debit":"100.00","closing_credit":"0.00"}]'></textarea></label>
+<div id="balanceCsv" hidden>
+<p>Utilisez les sept colonnes du modèle et le point-virgule comme séparateur. Un compte par ligne, sur dix chiffres. Les six montants sont obligatoires, avec deux décimales au maximum. Saisissez les zéros explicitement. Les codes et les soldes ne sont jamais complétés.</p>
+<button type="button" id="balanceTemplate">Télécharger le modèle CSV</button>
+<label class="check"><input type="checkbox" id="balanceIdentity">J’ai vérifié que les mêmes codes généraux désignent les mêmes comptes dans les deux plans. Utiliser uniquement les codes identiques et uniques en complément des correspondances existantes.</label>
+</div><label class="check"><input id="balanceIndependent" type="checkbox">Extraction indépendante contrôlée.</label><label class="check"><input id="balanceCoverage" type="checkbox">Même dossier, devise, couverture, date de fin et traitement des à-nouveaux.</label><button id="balanceCheck" class="primary" type="submit">Calculer les écarts</button> <div class="toolbar">
+<button id="balanceDownload" type="button" disabled>Rapport JSON</button>
+<button id="balanceExcel" type="button" disabled>Comparer dans Excel</button>
+<button id="balanceCsvZip" type="button" disabled>CSV pour Power Query (.zip)</button>
+</div></form>
+<p id="balanceStatus" role="alert"></p>
+<p id="balanceSummary" aria-live="polite"></p>
+<div id="balanceDetails" hidden>
+<h3>Totaux en MAD</h3>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Ouverture D / C</th><th>Mouvements D / C</th><th>Clôture D / C</th></tr></thead><tbody id="balanceTotals"></tbody></table></div>
+<label class="check"><input type="checkbox" id="balanceGaps">Afficher uniquement les écarts et les comptes à vérifier</label>
+<p id="balanceCount" role="status"></p></div><div class="scroll"><table><thead><tr><th>Compte DIAVIFIN / ID</th><th>Code Sage</th><th>État</th><th>Écart ouverture D / C</th><th>Écart mouvements D / C</th><th>Écart clôture D / C</th></tr></thead><tbody id="balanceRows"></tbody></table></div></section>
 </main><script>
 'use strict';const $=id=>document.getElementById(id),match=location.pathname.match(/^\/workspace\/([^/]+)\/sage-exchange\/?$/),wid=match?decodeURIComponent(match[1]):'',base='/api/collab/workspaces/'+encodeURIComponent(wid)+'/sage-exchange';$('back').href='/workspace/'+encodeURIComponent(wid)+'/accounting-ledger';let D=null,P=null,R=null,busy=false,selection=new Set();
 function text(tag,v){let x=document.createElement(tag);x.textContent=String(v??'');return x}function tr(target,values){let row=document.createElement('tr');for(let v of values){let cell=document.createElement('td');cell.append(v instanceof Node?v:document.createTextNode(String(v??'')));row.append(cell)}target.append(row)}
@@ -25,7 +54,14 @@ $('returnTemplate').onclick=()=>{let u=URL.createObjectURL(new Blob(['source_lin
 let supervision=null,balanceReport=null,balanceEpoch=0,returnEpoch=0,csvProof=null;
 const originalLoad=load;
 const issueLabels={duplicate_source_line:'Ligne source en double',unknown_source_line:'Ligne source inconnue',invalid_amount:'Montant invalide',field_mismatch:'Champ divergent',duplicate_external_line:'Ligne externe en double',ambiguous_entry_mapping:'Correspondance ambiguë',external_entry_already_used:'Écriture externe déjà utilisée',missing_source_line:'Ligne source manquante'};
-function clearBalance(){balanceEpoch++;balanceReport=null;$('balanceDownload').disabled=true;$('balanceRows').replaceChildren();$('balanceSummary').textContent=''}
+let balanceSelection=null;
+function clearBalance(){
+  balanceEpoch++;balanceReport=null;balanceSelection=null;
+  for(const id of ['balanceDownload','balanceExcel','balanceCsvZip'])$(id).disabled=true;
+  $('balanceRows').replaceChildren();$('balanceTotals').replaceChildren();
+  $('balanceSummary').textContent='';$('balanceStatus').textContent='';
+  $('balanceDetails').hidden=true;$('balanceGaps').checked=false;
+}
 function clearReturn(){returnEpoch++;csvProof=null;$('returnSummary').textContent='';$('returnIssues').replaceChildren();$('reconcile').disabled=D?.role!=='reviewer'||$('returnFormat').value==='csv'}
 function periods(){let y=supervision?.years.find(x=>x.id===$('balanceYear').value);opt('balancePeriod',(y?.periods||[]).map(x=>[x.id,(x.label||x.id)+' — '+x.end]))}
 async function loadSupervision(){clearBalance();clearReturn();supervision=null;$('supervisionYears').replaceChildren();$('supervisionLots').replaceChildren();$('referenceRows').replaceChildren();$('referenceCount').textContent='';$('balanceCheck').disabled=true;$('returnCheck').disabled=true;$('balanceYear').replaceChildren();$('balancePeriod').replaceChildren();if(D.role==='viewer'){$('supervisionMessage').textContent='Supervision réservée aux utilisateurs habilités aux imports.';return}let d=await api('/supervision');if(d.revision!==D.revision)throw Error('Dossier modifié : actualiser.');supervision=d;$('referenceCount').textContent=d.account_references.length+' / '+d.account_reference_count+' comptes affichés.';for(let x of d.account_references)tr($('referenceRows'),[x.local_code,x.source_id,x.external_code||'À mapper']);for(let y of d.years)tr($('supervisionYears'),[y.label||y.id,y.approved,y.exportable,y.sage_imported,y.blocked_reversal,y.waiting_return,y.reconciled,y.pending]);for(let l of d.lots)tr($('supervisionLots'),[l.id+' · '+l.sha256.slice(0,12),l.year_id,l.debit,l.state==='reconciled_attested'?'Rapproché (attesté)':'Préparé / non confirmé',l.state==='reconciled_attested'?'Conserver le reçu ; ne pas réémettre':'Vérifier dans Sage avant toute reprise']);let i=d.inbound_reference_events;$('supervisionMessage').textContent='Références entrantes Sage : '+i.pending+' en attente, '+i.attest_match+' attestées, '+i.reject+' rejetées. Aucun connecteur natif actif.';opt('balanceYear',d.years.map(x=>[x.id,x.label||x.id]));periods();$('balanceTarget').value=d.target_dossier||$('balanceTarget').value;$('balanceTarget').readOnly=!!d.target_dossier;$('balanceCheck').disabled=D.role!=='reviewer';$('returnCheck').disabled=D.role!=='reviewer'}
@@ -33,10 +69,121 @@ load=async()=>{await originalLoad();await loadSupervision()};
 $('intakeLink').href='/workspace/'+encodeURIComponent(wid)+'/sage-intake';$('externalLink').href='/workspace/'+encodeURIComponent(wid)+'/external-adapter';
 $('balanceYear').onchange=periods;$('balanceForm').addEventListener('input',clearBalance);$('balanceForm').addEventListener('change',clearBalance);$('ack').addEventListener('input',clearReturn);$('ack').addEventListener('change',clearReturn);
 $('returnCheck').onclick=()=>run(async()=>{clearReturn();let epoch=returnEpoch,csv=$('returnFormat').value==='csv',r=await api(csv?'/return-file-preview':'/return-preview',returnRequest());if(epoch!==returnEpoch)return;$('returnSummary').textContent=r.ready_for_independent_attestation?'Retour cohérent sur les champs contrôlés ; faire vérifier et attester séparément.':r.issue_count+' anomalie(s) ; ne pas réémettre. '+(r.issues_truncated?'Affichage limité.':'');if(csv&&r.ready_for_independent_attestation){csvProof=r.preview_sha256;$('reconcile').disabled=D.role!=='reviewer';$('returnSummary').textContent+=' SHA-256 du texte : '+r.text_sha256}for(let x of r.issues)tr($('returnIssues'),[issueLabels[x.code]||x.code,x.source_line_id,x.field]);});
-$('balanceFile').onchange=()=>run(async()=>{let f=$('balanceFile').files[0];if(!f)return;if(f.size>2*1024*1024)throw Error('Balance limitée à 2 Mio.');$('balanceLines').value=await f.text();clearBalance()});
+function balanceMode(csv){
+  $('balanceJson').hidden=csv;$('balanceCsv').hidden=!csv;
+  $('balanceLines').required=!csv;$('balanceFile').required=csv;
+  $('balanceFormat').value=csv?'csv':'json';
+}
+function balanceReset(){
+  clearBalance();$('balanceLines').value='';
+  for(const id of ['balanceIdentity','balanceIndependent','balanceCoverage'])$(id).checked=false;
+}
+$('balanceFormat').onchange=()=>{
+  balanceReset();$('balanceFile').value='';balanceMode($('balanceFormat').value==='csv');
+};
+$('balanceFile').onchange=async()=>{
+  balanceReset();
+  const file=$('balanceFile').files[0];
+  if(!file)return;
+  const csv=file.name.toLowerCase().endsWith('.csv');
+  balanceMode(csv);
+  if(file.size>2*1024*1024){$('balanceFile').value='';$('balanceStatus').textContent='Balance limitée à 2 Mio.';return}
+  if(!csv){
+    try{
+      const data=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      if($('balanceFile').files[0]===file&&!$('balanceLines').value){clearBalance();$('balanceLines').value=data}
+    }catch(e){if($('balanceFile').files[0]===file)$('balanceStatus').textContent='Fichier JSON UTF-8 illisible.'}
+  }
+};
+function downloadBalance(blob,name){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+$('balanceTemplate').onclick=()=>{
+  if(!supervision?.balance_csv_columns)return;
+  const text='\ufeff'+supervision.balance_csv_columns.join(';')+'\r\n';
+  downloadBalance(new Blob([text],{type:'text/csv;charset=utf-8'}),'DIAVIFIN_modele_balance.csv');
+};
+async function balanceRequest(){
+  const q={revision:supervision.revision,year_id:$('balanceYear').value,period_id:$('balancePeriod').value,
+    target_dossier:$('balanceTarget').value.trim(),mapping_reference:$('balanceMappingRef').value.trim(),
+    evidence_reference:$('balanceEvidence').value.trim(),confirm_independent:$('balanceIndependent').checked,
+    confirm_coverage:$('balanceCoverage').checked,accounts:JSON.parse($('balanceMapping').value)};
+  if($('balanceFormat').value==='json')return {...q,lines:JSON.parse($('balanceLines').value)};
+  const file=$('balanceFile').files[0],confirm_identical_codes=$('balanceIdentity').checked;
+  if(!file||!file.size||file.size>2*1024*1024)throw Error('Choisissez un CSV non vide de 2 Mio au maximum.');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  let raw='';
+  for(let i=0;i<bytes.length;i+=16384)raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
+  return {...q,confirm_identical_codes,csv_base64:btoa(raw)};
+}
 const states={match:'Concordant',unmapped_local:'Mapping manquant',missing_external:'Absent de Sage',gap:'Écart',external_only:'Absent du périmètre local',ambiguous_local_code:'Code local ambigu'};
 const blockers={coverage_or_independence_not_confirmed:'Couverture ou indépendance non confirmée',no_posted_entries:'Aucune écriture approuvée',pending_local_entries:'Écritures en validation',uncontrolled_history:'Historique non contrôlé',external_balance_unbalanced:'Balance Sage déséquilibrée',local_balance_unbalanced:'Balance locale déséquilibrée',unmatched_accounts_or_amounts:'Comptes ou montants non concordants'};
-$('balanceForm').onsubmit=e=>{e.preventDefault();run(async()=>{clearBalance();let epoch=balanceEpoch;if(!supervision)throw Error('Actualiser la supervision.');let r=await api('/balance-preview',{revision:supervision.revision,year_id:$('balanceYear').value,period_id:$('balancePeriod').value,target_dossier:$('balanceTarget').value.trim(),mapping_reference:$('balanceMappingRef').value.trim(),evidence_reference:$('balanceEvidence').value.trim(),confirm_independent:$('balanceIndependent').checked,confirm_coverage:$('balanceCoverage').checked,accounts:JSON.parse($('balanceMapping').value),lines:JSON.parse($('balanceLines').value)});if(epoch!==balanceEpoch)return;balanceReport=r;let x=r.match_on_declared_scope?'Concordance sur le périmètre déclaré, sans certification ni preuve de transfert.':'Rapprochement incomplet : '+r.blockers.map(k=>blockers[k]||k).join(' ; ');$('balanceSummary').textContent=x+' Écritures approuvées non attestées dans Sage : '+r.posted_not_attested_in_sage+'. Révision '+r.revision+'.';for(let row of r.rows){let g=row.difference;tr($('balanceRows'),[(row.local_code||'—')+' / '+(row.account_id||'—'),row.external_code,states[row.state]||row.state,g?g.opening_debit+' / '+g.opening_credit:'—',g?g.movement_debit+' / '+g.movement_credit:'—',g?g.closing_debit+' / '+g.closing_credit:'—'])}$('balanceDownload').disabled=false;})};
-$('balanceDownload').onclick=()=>{if(!balanceReport)return;let u=URL.createObjectURL(new Blob([JSON.stringify(balanceReport,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diavifin-sage-balance-preview.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+function pair(row){
+  return row?[row.opening_debit+' / '+row.opening_credit,row.movement_debit+' / '+row.movement_credit,
+    row.closing_debit+' / '+row.closing_credit]:['—','—','—'];
+}
+function displayBalanceRows(){
+  $('balanceRows').replaceChildren();
+  if(!balanceReport)return;
+  const rows=balanceReport.rows.filter(row=>!$('balanceGaps').checked||row.state!=='match');
+  $('balanceCount').textContent=rows.length+' sur '+balanceReport.rows.length+' comptes affichés. Écart = DIAVIFIN − Sage.';
+  for(const row of rows){
+    tr($('balanceRows'),[(row.local_code||'—')+' / '+(row.account_id||'—'),row.external_code,
+        states[row.state]||row.state,...pair(row.difference)]);
+    $('balanceRows').lastElementChild.dataset.issue=String(row.state!=='match');
+  }
+}
+$('balanceGaps').onchange=displayBalanceRows;
+$('balanceForm').onsubmit=e=>{
+  e.preventDefault();run(async()=>{
+    clearBalance();const epoch=balanceEpoch;
+    try{
+      if(!supervision)throw Error('Actualisez la supervision.');
+      const q=await balanceRequest();
+      if(epoch!==balanceEpoch)return;
+      const r=await api('/balance-preview',q);
+      if(epoch!==balanceEpoch)return;
+      balanceReport=r;balanceSelection=q;
+      const x=r.match_on_declared_scope?'Concordance sur le périmètre déclaré, sans certification ni preuve de transfert.':
+        'Rapprochement incomplet. '+r.blockers.map(k=>blockers[k]||k).join(' · ');
+      const source=r.file_sha256?' '+r.input_rows+' lignes CSV. '+r.identical_pairs.length+
+        ' correspondances par code identique. SHA-256 du fichier '+r.file_sha256+'.':'';
+      $('balanceSummary').textContent=x+' Écritures approuvées sans attestation Sage · '+r.posted_not_attested_in_sage+
+        '. Révision '+r.revision+'.'+source;
+      $('balanceSummary').dataset.gap=String(!r.match_on_declared_scope);
+      $('balanceDetails').hidden=false;
+      tr($('balanceTotals'),['DIAVIFIN',...pair(r.local_totals)]);
+      tr($('balanceTotals'),['Sage',...pair(r.external_totals)]);
+      displayBalanceRows();
+      for(const id of ['balanceDownload','balanceExcel','balanceCsvZip'])$(id).disabled=false;
+    }catch(error){
+      if(epoch===balanceEpoch)$('balanceStatus').textContent=error instanceof SyntaxError?
+        'Vérifiez les correspondances et les données JSON.':error.message.slice(0,350);
+    }
+  });
+};
+$('balanceDownload').onclick=()=>{
+  if(balanceReport)downloadBalance(new Blob([JSON.stringify(balanceReport,null,2)],{type:'application/json'}),
+                                   'diavifin-sage-balance-preview.json');
+};
+function exportBalance(format){
+  if(!balanceReport||!balanceSelection)return;
+  run(async()=>{
+    const epoch=balanceEpoch;
+    try{
+      const response=await fetch(base+'/balance-export',{method:'POST',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},
+        body:JSON.stringify({selection:balanceSelection,report_sha256:balanceReport.sha256,format})});
+      if(!response.ok)throw Error();
+      const blob=await response.blob();
+      if(epoch===balanceEpoch)downloadBalance(blob,'DIAVIFIN_controle_balance.'+(format==='xlsx'?'xlsx':'zip'));
+    }catch(error){
+      if(epoch===balanceEpoch){clearBalance();$('balanceStatus').textContent='Export refusé. Rechargez le dossier et vérifiez vos droits.'}
+    }
+  });
+}
+$('balanceExcel').onclick=()=>exportBalance('xlsx');
+$('balanceCsvZip').onclick=()=>exportBalance('csv');
 $('refresh').onclick=()=>run(load);run(load);
 </script></body></html>

@@ -6,6 +6,19 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools.reception_v3 import local_coverage, DEFERRED_POSTGRES, VERSION, RELEASE
 from tools.recipe_postgres_rc301 import PROFILES, postgres_skip_check
 from run_recipe import PY, JS, UI, PRIVATE_PY, PRIVATE_UI, V5_PY, V5_UI, V5_UNITTEST, V5_BROWSER_TESTS, V5_PYTEST, python_command
+
+# Run once from the checkout and again from the unpacked public candidate.
+root = Path(__file__).resolve().parents[1]
+for component in (
+    'backend/modules/accounting/application/balance_csv.py',
+    'backend/modules/budgeting/application/monthly_coverage.py',
+    'backend/review_exports.py',
+    'tools/v51_object_acl.py',
+    'docs/architecture/CONTROLES_MENSUELS_V51.md',
+):
+    path = root / component
+    assert path.is_file() and not path.is_symlink() and path.stat().st_size, component
+
 names=list(DEFERRED_POSTGRES)
 assert set(names)<=set(PY) and all(profile in PROFILES for _,profile in DEFERRED_POSTGRES.values())
 report={'version':VERSION,'build':RELEASE,'scope':'isolated_local_recipe','production_authorized':False,'manifest_sha256':'a'*64,'passed':len(names),'total':len(names),'explicit_skip_count':len(names),'results':[{'script':n,'status':'passed','explicit_skips':[DEFERRED_POSTGRES[n][0]]} for n in names]}

@@ -100,7 +100,43 @@ def main(browser_check=None, incremental_check=False):
         check('exact_monthly_preview',p['can_create'] and p['net_total']=='100.01')
         saved=request(e,'/budget-builder/monthly-create-drafts',dict(q,digest=p['digest']))
         check('two_native_budget_drafts',saved['created_count']==2 and saved['status']=='draft')
+        # Authorized monthly matrix, typed exports and stale / cross-company refusal.
+        from io import BytesIO, StringIO
+        from zipfile import ZipFile
+        from csv import DictReader
+        from openpyxl import load_workbook
+        from backend.modules.budgeting.application import monthly_coverage
+        sample = dict(period_id='jan',account_id='a',plan_type='budget',amount='-10.0001')
+        partial = monthly_coverage.build([('jan','2027-01'),('feb','2027-02')],
+            [dict(values=sample),dict(values=dict(sample,project_id='p',amount='0'))],
+            {'a':dict(code='7121000000'), 'p':dict(code='P')})
+        assert partial['incomplete_rows']==2 and partial['explicit_zeros']==1
+        assert partial['rows'][0]['amounts']==['-10.0001',None]
+        assert partial['rows'][1]['amounts']==['0.00',None] and partial['missing_cells']==2
+        selection = dict(revision=rev(),scenario_id='sc')
+        preview = request(v,'/budget-approval/preview',selection)
+        grid = preview['monthly_coverage']
+        assert grid['months']==['2027-01','2027-02'] and grid['rows'][0]['amounts']==['100.01','0.00']
+        assert grid['explicit_zeros']==1 and grid['missing_cells']==0 and not grid['coverage_certified']
+        export = dict(selection,format='xlsx',digest=preview['digest'])
+        path = url+'/budget-approval/export'
+        assert o.post(path,headers=H,json=export).status_code==404
+        assert v.post(path,headers=H,json=dict(export,digest='0'*64)).status_code==409
+        workbook = v.post(path,headers=H,json=export)
+        assert workbook.status_code==200 and workbook.headers['cache-control']=='no-store'
+        book = load_workbook(BytesIO(workbook.content))
+        headers,values = tuple(book['Calendar'].values)
+        line = dict(zip(headers,values))
+        assert line['account_code']=='6121000000' and line['m_2027_01_exact']=='100.01'
+        assert line['m_2027_02']==0 and line['entered_total_exact']=='100.01' and line['missing']==0
+        with ZipFile(BytesIO(v.post(path,headers=H,json=dict(export,format='csv')).content)) as archive:
+            text = archive.read('Calendar.csv').decode('utf-8-sig')
+            csv_rows = list(DictReader(StringIO(text),delimiter=';'))
+            assert csv_rows==[{k:str(line[k]) if not k.startswith('m_') and k!='entered_total' else line[k+'_exact']
+                              for k in csv_rows[0]}]
+        assert rev()==selection['revision']
         for who,action in ((e,'submit'),(r,'review'),(d,'approve')):transition(who,action)
+        assert v.post(path,headers=H,json=export).status_code==409
         original=frozen();proof=receipt()
         check('three_distinct_budget_actors',len({x['actor_id'] for x in proof['timeline']})==3 and proof['historical_approval_recorded'])
         check('no_realised_before_posting',selected(report())['actual'] is None)

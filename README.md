@@ -1,3 +1,9 @@
+# DIAVIFIN V5.1 — Application locale de recette
+
+Les [contrôles mensuels](docs/architecture/CONTROLES_MENSUELS_V51.md) couvrent le calendrier du budget, le justificatif historique Excel, la comparaison d’une balance CSV indépendante, l’export des anomalies de pièces Sage et la vérification des privilèges PostgreSQL en recette isolée.
+
+Le registre pilote conserve les décisions budgétaires. Les données de démonstration sont fictives. Les [conditions de mise en service](docs/V5.0_PRODUCTION_HANDOFF.md) et la [recette métier du budget](docs/RECETTE_BUDGET_MPI_V5.md) restent à valider sur la cible autorisée. Les références internes historiques de build sont conservées.
+
 # DIAVIFIN V5.0 RC07.2 — Stabilisation de main
 
 **Candidat de recette, NO-GO production.** La branche principale contient l'ensemble du code et les correctifs RC07.2. L'identifiant de build historique reste `4.0-rc22` jusqu'a une recette complete. Les versions et documents anterieurs sont conserves ci-dessous.

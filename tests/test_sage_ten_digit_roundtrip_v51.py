@@ -298,6 +298,19 @@ def main(output=None, postgres=False, projection=False):
         post(e, exchange + "/preview", bad, 422)
         post(e, exchange + "/preview", dict(body, confirm_same_auxiliary_codes=False), 422)
         check("mapping_policy_rejections_atomic", rev() == body["revision"])
+        # Only an explicit declaration may pair identical, unique ten-digit codes.
+        from base64 import b64encode
+        columns = a.get(url + exchange + "/supervision").json()["balance_csv_columns"]
+        raw = (";".join(columns)+"\n3421000000;0;0;1234,56;0;1234,56;0\n"
+               "7111000000;0;0;0;1234,56;0;1234,56\n").encode()
+        balance = dict(revision=rev(), year_id="fy", period_id="jan", target_dossier=body["target_dossier"],
+                       confirm_independent=True, confirm_coverage=True, evidence_reference="Synthetic CSV",
+                       mapping_reference=body["mapping_reference"], csv_base64=b64encode(raw).decode())
+        assert not post(a, exchange+"/balance-preview", balance)["match_on_declared_scope"]
+        balance["confirm_identical_codes"]=True
+        linked = post(a, exchange+"/balance-preview", balance)
+        assert linked["match_on_declared_scope"] and linked["identical_pairs"]==body["accounts"]
+        assert rev()==body["revision"] and not linked["official_posting"] and not linked["saved"]
         package = post(e, exchange + "/preview", body)
         check(
             "mapping_and_auxiliary_attestation",
@@ -306,6 +319,8 @@ def main(output=None, postgres=False, projection=False):
         )
         saved = post(e, exchange + "/packages", dict(body, preview_sha256=package["sha256"]))
         pid = saved["id"]
+        linked = post(a, exchange+"/balance-preview", dict(balance,revision=rev()))
+        assert linked["match_on_declared_scope"] and linked["identical_pairs"]==[]
         check("not_automatically_transmitted", saved["official_posting"] is False)
         path = url + exchange + "/packages/" + pid
         doc = e.get(path).raise_for_status().json()

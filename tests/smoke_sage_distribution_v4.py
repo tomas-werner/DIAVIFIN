@@ -14,9 +14,11 @@ with tempfile.TemporaryDirectory() as td:
             if body:
                 d=body['data'];f=body['file'];r=client.request(method,path,headers=headers,data=d,files={'file':(f['name'],bytes(f['bytes']),'text/plain')})
             else:r=client.request(method,path,headers=headers)
+            if path.endswith('/diagnostic-export') and r.status_code==200:
+                return {'status':r.status_code,'bytes':list(r.content)}
             return {'status':r.status_code,'text':r.text}
         pg.expose_function('recipeTransport',bridge)
-        js='''<script>window.fetch=async(path,opt={})=>{let body=null;if(opt.body instanceof FormData){let data={},file=null;for(const [k,v] of opt.body.entries()){if(v instanceof File)file={name:v.name,bytes:Array.from(new Uint8Array(await v.arrayBuffer()))};else data[k]=v}body={data,file}}let r=await window.recipeTransport(path,opt.method||"GET",opt.headers||{},body);return new Response(r.text,{status:r.status,headers:{"Content-Type":"application/json"}})};</script>'''
+        js='''<script>window.fetch=async(path,opt={})=>{let body=null;if(opt.body instanceof FormData){let data={},file=null;for(const [k,v] of opt.body.entries()){if(v instanceof File)file={name:v.name,bytes:Array.from(new Uint8Array(await v.arrayBuffer()))};else data[k]=v}body={data,file}}let r=await window.recipeTransport(path,opt.method||"GET",opt.headers||{},body);return new Response(r.bytes?new Uint8Array(r.bytes):r.text,{status:r.status,headers:{"Content-Type":"application/json"}})};</script>'''
         html=client.get('/workspace/'+wid+'/sage-intake').text.replace("decodeURIComponent(location.pathname.split('/')[2])",json.dumps(wid));pg.set_content(html.replace('<script>',js+'<script>',1));pg.wait_for_selector('#config',state='visible')
         bad=RAW.replace(b'R001',b'').replace(b'F001',b'<b>001</b>',1)
         pg.locator('#file').set_input_files({'name':'test.txt','mimeType':'text/plain','buffer':bad})
@@ -27,6 +29,12 @@ with tempfile.TemporaryDirectory() as td:
         assert pg.locator('#groupRows tr').count()==4
         assert '<b>001</b>' in pg.locator('#groupRows').inner_text() and not pg.locator('#groupRows b').count()
         assert pg.locator('#detailed').is_disabled()
+        import zipfile
+        with pg.expect_download() as downloaded:pg.locator('#diagnosticExport').click()
+        with zipfile.ZipFile(downloaded.value.path()) as z:
+            assert b'<b>001</b>' in z.read('Groupes.csv')
+            assert len(z.read('Lignes.csv').splitlines())==5
+        pg.wait_for_selector('#diagnosticState:has-text("Aucune écriture")')
         pg.locator('#file').set_input_files({'name':'recette.txt','mimeType':'text/plain','buffer':RAW});pg.locator('#preview').click();pg.wait_for_selector('#results',state='visible');assert pg.locator('#groupDiagnostic').is_hidden() and not pg.locator('#groupRows tr').count();assert pg.locator('#rows tr').count()==3;assert pg.locator('#commit').is_disabled();pg.locator('#coverage').check();pg.locator('#confirmOpening').check();assert pg.locator('#commit').is_disabled();pg.locator('#provisional').check();assert pg.locator('#detailed').is_checked();assert pg.locator('#commit').is_disabled();pg.locator('#confirmGroups').check();assert pg.locator('#commit').is_enabled();pg.locator('#commit').click();pg.wait_for_selector('#message:has-text("3 écritures et 6 lignes de journal")');pg.wait_for_selector('#distributionSaved',state='visible');assert '3 brouillons, 6 lignes' in pg.locator('#destinations').inner_text();assert pg.locator('#destinations a[href$="view=journal"]').count()==1;assert pg.locator('#destinations a[href$="view=ledger"]').count()==1;assert client.get(url+'/accounting-ledger').json()['total']==3;assert not errors,errors
         browser.close()
     print('PASS V4 Chromium: detailed import, explicit grouping, 3 drafts and 6 persisted lines, destinations.')

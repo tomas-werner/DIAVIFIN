@@ -235,6 +235,31 @@ def main():
         assert g['group_preview'][2]['source_lines']==[5,6]
         assert all(set(x)=={'date','journal','source_line'} for x in g['missing_piece_preview'])
         assert request(v,url,raw=raw).status_code==403 and request(o,url,raw=raw).status_code==404
+        import csv, io, zipfile
+        def export(actor, data, preview, status=200):
+            scope = preview['summary']
+            r=request(actor,url,'diagnostic-export',raw=data,
+                      preview_id=scope['preview_id'],revision=scope['workspace_revision'])
+            assert r.status_code==status,(r.status_code,r.content[:100])
+            if status==200:
+                assert r.headers.get('cache-control')=='no-store'
+                with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                    return {name:list(csv.DictReader(io.StringIO(z.read(name+'.csv').decode('utf-8-sig')),delimiter=';'))
+                            for name in ('Source','Groupes','Lignes','Controles')}
+        files=export(e,raw,result)
+        assert [x['gap'] for x in files['Groupes']]==['1.0001','-1.0001','0.0000']
+        assert len(files['Lignes'])==6 and len(files['Controles'])==0
+        assert [x['group_id'] for x in files['Lignes']]==['','','1','2','3','3']
+        assert files['Source'][0]['source_sha256']==result['summary']['sha256']
+        export(v,raw,result,403);export(o,raw,result,404);export(e,raw+b'\n',result,409)
+        many=raw+b'\n'+b''.join(
+            f'7111000000\t040126\tBQ\t=X{n}\tSynthetic\t\t\t1\t\n'.encode() for n in range(110))
+        digest=request(e,url,raw=many).raise_for_status().json()
+        assert digest['distribution']['group_diagnostic']['omitted_anomalous_groups']==13
+        all_rows=export(e,many,digest)
+        assert len(all_rows['Groupes'])==113 and len(all_rows['Lignes'])==116
+        assert all_rows['Lignes'][-1]['piece']=="'=X109"
+        assert len(all_rows['Controles'])==sum(digest['summary']['blocking_counts'].values())>100
         post(e,url,raw,result,422)
         assert e.get(url).json()==initial
         print('PASS Sage diagnostic, exact gaps, split references, no mutation or unauthorized preview')

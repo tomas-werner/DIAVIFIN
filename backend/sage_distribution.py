@@ -21,7 +21,7 @@ def journal_digest(entry, lines):
         'lines':[{'id':r['id'],'values':r['values'],'account_code':r['ledger_account_code'],'account_name':r['ledger_account_name']} for r in sorted(lines,key=lambda r:r['values']['line_number'])]}).encode()).hexdigest()
 
 
-def diagnose(source, preview_limit=100):
+def diagnose(source, preview_limit=100, *, collect=None):
     """Report parsed lines, independently of the capped list of import blockers."""
     from .sage_intake import dec
     if type(preview_limit) is not int or not 0 <= preview_limit <= 100:
@@ -52,11 +52,15 @@ def diagnose(source, preview_limit=100):
         anomalies += 1
         for flag in flags:
             counts[flag] += 1
-        if len(preview) < preview_limit:
-            preview.append(dict(date=day, journal=journal, piece=piece, flags=flags,
-                account_count=accounts, line_count=len(rows),
-                source_lines=sorted(r['source_line'] for r in rows),
-                debit=dec(debit), credit=dec(credit), gap=dec(debit-credit)))
+        if len(preview) < preview_limit or collect is not None:
+            item = dict(date=day, journal=journal, piece=piece, flags=flags,
+                        account_count=accounts, line_count=len(rows),
+                        source_lines=sorted(r['source_line'] for r in rows),
+                        debit=dec(debit), credit=dec(credit), gap=dec(debit-credit))
+            if len(preview) < preview_limit:
+                preview.append(item)
+            if collect is not None:
+                collect(item)
     return dict(counts=counts, referenced_groups=len(groups),
                 anomalous_referenced_groups=anomalies, group_preview=preview,
                 omitted_anomalous_groups=anomalies-len(preview), missing_piece_preview=missing,

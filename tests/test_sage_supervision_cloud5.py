@@ -38,9 +38,63 @@ def main():
         wrong=balance();wrong['lines'].append(copy.deepcopy(wrong['lines'][0]));preview(wrong,status=409)
         wrong=balance();wrong['accounts'][1]['external_code']='BQ001';preview(wrong,status=409)
         wrong=balance();wrong['lines'][0]['movement_debit']=1000;preview(wrong,status=422)
+        # Exact byte digest, independent return, strict ten-digit CSV and both exports.
+        from base64 import b64encode
+        from hashlib import sha256
+        import csv, io, zipfile
+        from openpyxl import load_workbook
+        header = ';'.join(s['balance_csv_columns'])+'\r\n'
+        first = '0000005141;0;0;1000,00;0;1000;0\r\n'
+        second = '0000007111;0;0;0;1000.00;0;1000\r\n'
+        raw = ('\ufeff'+header+first+second).encode()
+        def encoded(data):
+            return b64encode(data).decode('ascii')
+        scope = balance()
+        del scope['lines']
+        scope['accounts'][0]['external_code']='0000005141'
+        scope['accounts'][1]['external_code']='0000007111'
+        scope['evidence_reference']='=Synthetic only'
+        file_req = dict(scope,csv_base64=encoded(raw))
+        file_report = preview(file_req)
+        assert file_report['file_sha256']==sha256(raw).hexdigest()
+        assert file_report['match_on_declared_scope'] and not file_report['identical_pairs']
+        assert file_report['sha256']==sx.digest({k:v for k,v in file_report.items() if k!='sha256'})
+        assert not preview(dict(file_req,accounts=[],confirm_identical_codes=True))['match_on_declared_scope']
+        assert not preview(dict(file_req,csv_base64=encoded((header+first).encode())))['match_on_declared_scope']
+        for bad in (b'\xff',b'',raw.replace(b'1000,00',b''),raw.replace(b'1000,00',b'1000,001'),
+                    raw.replace(b'0000005141',b'5141'),raw.replace(b'compte',b'ouverture_credit'),
+                    raw.replace(b'1000,00',b'=1000'),raw.replace(b'1000,00',b'1 000,00'),
+                    raw.replace(b'1000,00',b'1000e0'),raw.replace(b'1000,00',b'1000;0')):
+            preview(dict(file_req,csv_base64=encoded(bad)),status=422)
+        preview(dict(file_req,csv_base64='***'),status=422)
+        preview(dict(file_req,lines=balance()['lines']),status=422)
+        preview(dict(file_req,csv_base64=encoded(raw+first.encode())),status=409)
+        preview(file_req,client=o,status=404)
+        preview(file_req,client=v,status=403)
+        preview(file_req,client=e,status=403)
+        path=base+'/balance-export'
+        export_req = dict(selection=file_req,report_sha256=file_report['sha256'],format='xlsx')
+        post(a,path,dict(export_req,report_sha256='0'*64),409)
+        post(a,path,dict(export_req,selection=dict(file_req,csv_base64=encoded(raw[3:]))),409)
+        post(e,path,export_req,403)
+        post(o,path,export_req,404)
+        output=a.post(path,headers=H,json=export_req)
+        assert output.status_code==200 and output.headers['cache-control']=='no-store'
+        book=load_workbook(io.BytesIO(output.content))
+        assert not any(c.data_type=='f' for sh in book for row in sh for c in row)
+        cols,*data=book['Balance'].values
+        assert {line[cols.index('external_code')] for line in data}=={'0000005141','0000007111'}
+        assert {line[cols.index('difference_movement_debit_exact')] for line in data}=={'0.00'}
+        with zipfile.ZipFile(io.BytesIO(a.post(path,headers=H,json=dict(export_req,format='csv')).content)) as z:
+            csvrows=list(csv.DictReader(io.StringIO(z.read('Balance.csv').decode('utf-8-sig')),delimiter=';'))
+            assert {r['external_code'] for r in csvrows}=={'0000005141','0000007111'}
+            assert "'=Synthetic only" in z.read('Source.csv').decode('utf-8-sig')
+        assert rev()==oldrev
         # Prepare an existing lot, no new write path in Cloud5.
         cand=e.get(base).json()['candidates'][0];req=dict(revision=rev(),year_id='fy',target_dossier='SAGE-FICTIF',mapping_reference='Mapping fictif',entry_ids=[cand['id']],accounts=balance()['accounts'],journals=[dict(source_id=cand['journal_id'],external_code='VENTES')],confirm_checked_no_duplicate=True)
         p=post(e,base+'/preview',req);saved=post(e,base+'/packages',{**req,'preview_sha256':p['sha256']});pid=saved['id']
+        post(a,path,export_req,409)
+        preview(dict(file_req,revision=rev()),status=409)
         s=supervision();assert s['lots'][0]['state']=='prepared_unconfirmed' and s['lots'][0]['debit']=='1000.00';assert s['years'][0]['waiting_return']==1
         assert any(x['source_id']==acs['5141'] and x['external_code']=='BQ001' for x in s['account_references'])
         assert preview(balance(accounts=[]))['match_on_declared_scope'] # persistent mapping reused

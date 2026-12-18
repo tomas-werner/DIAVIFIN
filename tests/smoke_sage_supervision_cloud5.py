@@ -30,6 +30,32 @@ with tempfile.TemporaryDirectory() as td:
         with page.expect_download() as dl:page.locator('#balanceDownload').click()
         report=json.loads(Path(dl.value.path()).read_text());assert report['match_on_declared_scope'] and report['saved'] is False and report['revision']==rev()
         page.locator('#balanceCoverage').uncheck();assert page.locator('#balanceDownload').is_disabled();page.locator('#balanceCheck').click();page.wait_for_selector('#balanceSummary:has-text("Rapprochement incomplet")')
+        page.locator('#balanceFormat').select_option('csv')
+        with page.expect_download() as dl:page.locator('#balanceTemplate').click()
+        header=Path(dl.value.path()).read_bytes()
+        assert header.decode('utf-8-sig').startswith('compte;ouverture_debit;')
+        data=header+b'0000005141;0;0;1000,00;0;1000;0\r\n0000007111;0;0;0;1000;0;1000\r\n'
+        page.locator('#balanceFile').set_input_files(dict(name='extrait.csv',mimeType='text/csv',buffer=data))
+        assert page.locator('#balanceLines').is_hidden() and not page.locator('#balanceIndependent').is_checked()
+        page.locator('#balanceMapping').fill(json.dumps([{'source_id':acs[k],'external_code':k.zfill(10)} for k in ('5141','7111')]))
+        page.locator('#balanceIndependent').check()
+        page.locator('#balanceCoverage').check()
+        page.locator('#balanceCheck').click()
+        page.wait_for_selector('#balanceSummary:has-text("2 lignes CSV")')
+        assert 'Concordance' in page.locator('#balanceSummary').inner_text()
+        assert page.locator('#balanceTotals tr').count()==2
+        page.locator('#balanceGaps').check()
+        assert page.locator('#balanceRows tr').count()==0 and page.locator('#balanceExcel').is_enabled()
+        page.locator('#balanceGaps').uncheck()
+        assert '0000005141' in page.locator('#balanceRows').inner_text()
+        with page.expect_download() as dl:page.locator('#balanceDownload').click()
+        import hashlib
+        assert json.loads(Path(dl.value.path()).read_text())['file_sha256']==hashlib.sha256(data).hexdigest()
+        page.locator('#balanceFile').set_input_files(dict(name='invalide.csv',mimeType='text/csv',buffer=data.replace(b'1000,00',b'')))
+        assert page.locator('#balanceExcel').is_disabled() and page.locator('#balanceCsvZip').is_disabled()
+        page.locator('#balanceCheck').click()
+        page.wait_for_selector('#balanceStatus:has-text("Ligne 2")')
+        assert page.locator('#balanceRows tr').count()==0
         page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1');assert not errors,errors
         browser.close()
 print('PASS Cloud5 Chromium: supervision, mappings, comparison, export, invalidation and mobile width.')

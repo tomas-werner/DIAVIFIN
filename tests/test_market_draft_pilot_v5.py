@@ -481,6 +481,23 @@ def main():
         assert receipt['line_counts']=={'budget':1}
         assert receipt['lines'][0]['values']['amount']=='140000'
         assert receipt['fingerprint']==p['fingerprint']
+        import io
+        from openpyxl import load_workbook
+        def historical_sheet(selection):
+            result=v.post(url+'/budget-approval/receipt?format=xlsx',headers=H,json=selection)
+            result.raise_for_status()
+            assert result.headers['cache-control']=='no-store'
+            book=load_workbook(io.BytesIO(result.content))
+            def rows(name):
+                head,*records=list(book[name].values)
+                return [dict(zip(head,record)) for record in records]
+            assert rows('Source')[0]['receipt_digest']==receipt['digest']
+            assert rows('Source')[0]['revision']==receipt['approved_workspace_revision']
+            assert [r['actor_id'] for r in rows('Circuit')]==[clients['editor'][0],uid_r,uid_d]
+            assert rows('Calendar')[0]['entered_total_exact']=='140000.00'
+            return rows('Source'),rows('Circuit'),rows('Calendar')
+        original_sheet=historical_sheet(q)
+        assert o.post(url+'/budget-approval/receipt?format=xlsx',headers=H,json=q).status_code==404
         assert o.post(url+'/budget-approval/receipt',headers=H,json=q).status_code==404
         assert v.post(url+'/budget-approval/receipt',headers=H,json=dict(q,revision=q['revision']-1)).status_code==409
         # A new draft revision must not alter or inherit the approved content.
@@ -498,6 +515,14 @@ def main():
         assert next(x for x in now['rows']['planning.scenario'] if x['id']=='scenario')['status']=='approved'
         assert next(x for x in now['rows']['planning.scenario'] if x['id']==revision['scenario_id'])['status']=='draft'
         assert all(x['status']=='draft' for x in now['rows']['planning.budget_line'] if x['values']['scenario_id']==revision['scenario_id'])
+        assert historical_sheet(q)==original_sheet
+        raw=a.get(url).json()
+        account=original_sheet[2][0]['account_id']
+        next(x for x in raw['state']['rows']['accounting.account'] if x['id']==account)['values']['name']='Later name'
+        a.put(url,headers=H,json=dict(revision=raw['revision'],state=raw['state'])).raise_for_status()
+        q,p=preview(v)
+        assert p['monthly_coverage']['rows'][0]['account_name']=='Later name'
+        assert historical_sheet(q)==original_sheet
         # New dedicated synthetic company: activation is non-destructive and
         # independent of the historical budget workspace.
         from backend import account_code_policy as ap

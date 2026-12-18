@@ -8,7 +8,7 @@ from decimal import Decimal
 from hashlib import sha256
 from uuid import uuid4
 import json, re
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Request
 from . import collaboration as c
 from .write_access import get_policy, catalog
 
@@ -43,7 +43,7 @@ def amount(s, blank=False, signed=False):
 def dec(v):
     return format(Decimal(v)/10000,'.4f')
 
-def parse(raw,encoding,start,end,opening_code='RAN',detail=None):
+def parse(raw,encoding,start,end,opening_code='RAN',detail=None,*,source_issues=None):
     if not raw or len(raw)>MAX_BYTES:fail('Fichier vide ou supérieur à 8 Mio.',413 if len(raw)>MAX_BYTES else 422)
     if encoding not in ENCODINGS:fail('Encodage non pris en charge.')
     if not re.fullmatch(r'[A-Za-z0-9 _.-]{1,20}',opening_code):fail('Code du journal d’ouverture invalide.')
@@ -57,6 +57,8 @@ def parse(raw,encoding,start,end,opening_code='RAN',detail=None):
     min_date=None;max_date=None;valid=0;missing_piece=0;blank_balance=0;ran=0;dups=0;group_missing=0;debit=credit=0
     def issue(code,n):
         counts[code]+=1
+        if source_issues is not None:
+            source_issues.append(dict(source_line=n or None, issue=code))
         if len(issues)<100:issues.append({'line':n,'code':code})
     for n,line in enumerate(lines,1):
         if not line.strip():continue
@@ -281,9 +283,9 @@ def permissions(conn,wid,user,role,need_accounts=False):
     codes=['imports.batch','accounting.balance_snapshot','accounting.balance_line']+(['accounting.account'] if need_accounts else [])
     if 'imports' not in policy['special'] or any('create' not in policy['families'].get(fam[x],[]) for x in codes):fail('Import hors habilitation.',403)
 
-def plan(state,revision,raw,encoding,period_id,opening_code,detail=None):
+def plan(state,revision,raw,encoding,period_id,opening_code,detail=None,*,source_issues=None):
     co,yr,p,currency,start,end=context(state,period_id)
-    summary,rows=parse(raw,encoding,start,end,opening_code,detail)
+    summary,rows=parse(raw,encoding,start,end,opening_code,detail,source_issues=source_issues)
     bycode=defaultdict(list)
     for r in active(state,'accounting.account'):
         if r.get('company')==co['id'] and isinstance(r['values'].get('code'),str):bycode[r['values']['code']].append(r)
@@ -356,6 +358,28 @@ def preview(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=
         distribution,_=distribution_plan(state,summary,rows,detail)
         distribution['group_diagnostic'] = diagnose(detail)
         return {'summary':summary,'balance':rows,'distribution':distribution}
+
+@router.post('/workspaces/{wid}/sage-intake/diagnostic-export',dependencies=[Depends(c.write_guard)])
+def export_diagnostic(wid:str,request:Request,file:UploadFile=File(...),
+                      period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),
+                      opening_code:str=Form('RAN'),preview_id:str=Form(...,pattern='^[a-f0-9]{64}$'),
+                      revision:int=Form(...,ge=0),user=Depends(c.require_user)):
+    from .review_exports import diagnostic_download
+    raw=file.file.read(MAX_BYTES+1)
+    with c.engine().begin() as conn:
+        space,role=c.indexed_read(conn,wid,user)
+        c.lock_accounts(conn,user['id'])
+        c.live_session(conn,request,user)
+        permissions(conn,wid,user,role)
+        if space['revision']!=revision:
+            fail('Dossier modifié. Refaire l’aperçu.',409)
+        detail=[];issues=[]
+        summary,_=plan(json.loads(space['state']),revision,raw,encoding,period_id,opening_code,
+                       detail,source_issues=issues)
+        if summary['preview_id']!=preview_id:
+            fail('Source ou options modifiées. Refaire l’aperçu.',409)
+    return diagnostic_download(wid,summary,detail,issues)
+
 
 @router.post('/workspaces/{wid}/sage-intake/commit',dependencies=[Depends(c.write_guard)])
 def commit(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),opening_code:str=Form('RAN'),preview_id:str=Form(...,max_length=64),revision:int=Form(...,ge=0),confirm_coverage:bool=Form(False),confirm_opening:bool=Form(False),provisional:bool=Form(False),detailed:bool=Form(False),confirm_groups:bool=Form(False),auto_statements:bool=Form(False),confirm_preclosing:bool=Form(False),user=Depends(c.require_user)):

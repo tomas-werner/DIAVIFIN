@@ -34,22 +34,24 @@ from sqlalchemy.engine import URL
 from cryptography.exceptions import InvalidTag
 from backend.archive_key import init_key
 from backend.encrypted_backup import provision
-from tools import v5_rc065_pg as native
+from tools import v5_rc065_pg as native, v51_object_acl as acl
 
 def main():
     args_parser = argparse.ArgumentParser(description=__doc__)
     args_parser.add_argument('--execute', action='store_true', required=True,
                              help='Acknowledge creation and cleanup of two disposable clusters')
     args_parser.add_argument('--server-bin', type=Path, required=True,
-                             help='PostgreSQL 18 server bin directory')
+                             help='PostgreSQL server bin directory')
     args_parser.add_argument('--server-share', type=Path, required=True,
                              help='Server share directory containing postgres.bki')
     args_parser.add_argument('--server-libraries', type=Path,
                              help='Optional library directory for an isolated server installation')
     args_parser.add_argument('--client-bin', type=Path, required=True,
-                             help='PostgreSQL 18 client bin directory')
+                             help='PostgreSQL client bin directory')
     args_parser.add_argument('--cumulative-sha', help='Exact checkout SHA for the 162-table cumulative recipe')
     args_parser.add_argument('--populated-history', action='store_true', help='Replay the isolated Cloud4 transaction fixtures before backup')
+    args_parser.add_argument('--major', type=int, choices=(16,18), default=18,
+                             help='Expected PostgreSQL server major version, default 18')
     args = args_parser.parse_args()
     if args.populated_history and not args.cumulative_sha:
         args_parser.error('Populated history requires an exact cumulative SHA.')
@@ -108,7 +110,7 @@ def main():
             with connect(port,pw,'postgres') as c:
                 version, address = c.execute(
                     "SELECT current_setting('server_version_num')::int,inet_server_addr()::text").fetchone()
-                assert 180000 <= version < 190000 and address == '127.0.0.1/32'
+                assert version // 10000 == args.major and address == '127.0.0.1/32'
                 c.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(db)))
             url=URL.create('postgresql+psycopg',username='diavifin_test',password=pw,host='127.0.0.1',port=port,database=db,query={'sslmode':'disable'}).render_as_string(hide_password=False)
             yield port,pw,url
@@ -129,6 +131,28 @@ def main():
         c.execute("INSERT INTO accounting.journal_line(company_id,entry_id,line_number,account_id,label,debit,credit,validation_status) VALUES (%s,%s,1,%s,'Cost',%s,0,'validated'),(%s,%s,2,%s,'Offset',0,%s,'validated')",(co,je,charge,amount,co,je,bank,amount))
         c.execute("UPDATE accounting.journal_entry SET validation_status='validated',posting_state='posted' WHERE id=%s",(je,))
         return co
+
+    def parsed_views(c):
+        # PostgreSQL may flatten nested AND/OR groups when reading a dump.
+        # Reparse both sets once with the same server and search path. Do not
+        # strip parentheses, names, constants or type casts by text replacement.
+        # Only the definitions of our own isolated schema are used here.
+        result = {}
+        with c.transaction(force_rollback=True):
+            c.execute('SET LOCAL search_path = pg_catalog')
+            definitions = c.execute("""
+                SELECT schemaname,viewname,definition FROM pg_views
+                WHERE schemaname NOT IN ('pg_catalog','information_schema') AND schemaname !~ '^pg_'
+                ORDER BY 1,2
+            """).fetchall()
+            for index,(namespace,name,definition) in enumerate(definitions):
+                tmp = 'acl_view_reparse_'+str(index)
+                c.execute(sql.SQL('CREATE TEMP VIEW {} AS ').format(sql.Identifier(tmp)) + sql.SQL(definition))
+                value = scalar(c, "SELECT pg_get_viewdef(to_regclass(%s),false)", ('pg_temp.'+tmp,))
+                assert value
+                result[(namespace,name)] = sha256(value.encode()).hexdigest()
+        assert len(result)==len(definitions)==28
+        return result
 
     def snapshot(c):
         with c.transaction():
@@ -205,6 +229,37 @@ def main():
         assert scalar(c,"select count(*) from pg_namespace where nspname not in ('pg_catalog','information_schema','public') and nspname !~ '^pg_'")==0
         assert scalar(c,"select to_regclass('core.company') is null") is True
 
+    def verify_object_restore(port, pw, original_archive, original_digest, expected):
+        # A second empty database in our freshly created, loopback-only target.
+        # No CLI switch to replay privileges on arbitrary dumps or targets.
+        name = 'diavifin_test_restore_recovery_acl'
+        with connect(port, pw, 'postgres') as admin:
+            assert Path(scalar(admin, 'SHOW data_directory')).resolve() == (temp/'target'/'data').resolve()
+            roles = admin.execute("""
+                SELECT rolname,rolsuper,rolcanlogin,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls
+                FROM pg_roles WHERE rolname<>current_user AND left(rolname,3)<>'pg_'
+            """).fetchall()
+            assert {r[0] for r in roles} == acl.ROLES and all(not any(r[1:]) for r in roles)
+            admin.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(name)))
+        assert original_archive == temp/'backup'/'synthetic.pgdfb'
+        assert native.digest(original_archive) == original_digest
+        target = URL.create('postgresql+psycopg', username='diavifin_test', password=pw,
+                            host='127.0.0.1', port=port, database=name, query={'sslmode':'disable'})
+        u = native.url_for(target.render_as_string(hide_password=False), True)
+        with TemporaryDirectory(dir=temp/'scratch') as path:
+            work = Path(path)
+            env = native.pg_env(u, work, False)
+            native.inspect_db(u, env, empty=True)
+            dump = work/'fixture.dump'
+            native.decrypt_dump(original_archive, dump, native.read_key())
+            native.run(['pg_restore', '--dbname', name, '--no-password', '--no-owner',
+                        '--single-transaction', '--exit-on-error', '--no-tablespaces', str(dump)], env)
+        with connect(port, pw, name) as other:
+            assert parsed_views(other) == original_definitions
+            observed = snapshot(other)
+            assert all(observed[k] == value for k,value in before.items() if k != 'view_text')
+            return acl.verify_restored(other, expected)
+
     with TemporaryDirectory(prefix='diavifin-pg-recovery-') as t:
         temp=Path(t)
         for name in ('keys','backup','scratch'): (temp/name).mkdir()
@@ -236,7 +291,10 @@ def main():
                     # A non-login synthetic identity only; no real user or business data.
                     uid=scalar(c,"INSERT INTO core.app_user(external_subject,email,display_name) VALUES ('recovery_fixture','recovery@example.invalid','Synthetic recovery') RETURNING id")
                     c.execute("INSERT INTO cloud4.login_scope(login_name,user_id) VALUES ('recovery_fixture',%s)",(uid,))
+                original_definitions=parsed_views(c)
                 before=snapshot(c)
+                if cumulative:
+                    source_acl = acl.inventory(c)
                 if history:
                     historical.snapshot(before['tables'])
                 elif cumulative:
@@ -269,6 +327,7 @@ def main():
             restore_seconds=round(time.monotonic()-start,3)
             assert restored['native_restore_completed'] and not restored['production_authorized']
             with connect(port,pw,DST) as c:
+                assert parsed_views(c)==original_definitions, 'Reparsed view definitions differ'
                 after=snapshot(c)
                 textual_changes=[f'{l[0]}.{l[1]}' for l,r in zip(before['view_text'],after['view_text'],strict=True) if l!=r]
                 left={k:v for k,v in before.items() if k!='view_text'}
@@ -279,6 +338,8 @@ def main():
                     assert len(after['totals'])==2
                 else:
                     history_comparison=historical.compare(before['tables'],after['tables'])
+                if cumulative:
+                    acl_result = verify_object_restore(port, pw, archive, created['sha256'], source_acl)
                 grants=[]
                 for n in (1,2):
                     login=f'synthetic_reader_{n}'; lgpw=secrets.token_hex(24)
@@ -304,6 +365,14 @@ def main():
                         if cumulative:
                             denied(viewer,'SELECT count(*) FROM cloud4.login_scope')
                             assert not viewer.execute("SELECT has_schema_privilege(session_user,'cloud4','USAGE')").fetchone()[0]
+            if cumulative:
+                for n,(login,lgpw) in enumerate(grants,1):
+                    with connect(port,lgpw,'diavifin_test_restore_recovery_acl',user=login) as reader:
+                        assert reader.execute('SELECT company_id,code FROM accounting.account ORDER BY code').fetchall()==[(expected_scopes[n-1],'5141000000'),(expected_scopes[n-1],'611100000'+str(n))]
+                        denied(reader, "UPDATE accounting.account SET name='wrong'")
+                        denied(reader, 'SELECT count(*) FROM accounting.journal_line')
+                        denied(reader, 'SELECT count(*) FROM cloud4.login_scope')
+                acl_result['isolated_readers_verified']=len(grants)
             try: native.restore(archive,temp/'scratch',url)
             except ValueError as e: assert 'not empty' in str(e)
             else: raise AssertionError('Restore overwrote non-empty DB')
@@ -311,7 +380,8 @@ def main():
         assert not list((temp/'scratch').iterdir())
         evidence={'scope':'synthetic disposable PostgreSQL only','server_version':restored['server_version_num'], 'source_stopped_before_target_restoration':True,
                   'backup':created,'restore':restored,'archive_verified_on_separate_instance':True,'duration_seconds_local_only':{'backup':backup_seconds,'restore':restore_seconds},
-                  'readback':{'tables':len(after['tables']),'rows':sum(v[0] for v in after['tables'].values()),'sequences':len(after['seq']),'views_columns_options_and_fixture_rows_equal':len(after['views']),'views_with_different_deparsed_text':textual_changes,'policies':len(after['policy']),'equal':True,'balances':after['totals']},
+                  'readback':{'tables':len(after['tables']),'rows':sum(v[0] for v in after['tables'].values()),'sequences':len(after['seq']),'views_columns_options_and_fixture_rows_equal':len(after['views']),'views_with_different_deparsed_text':textual_changes,
+                              'reparsed_view_definitions_equal':len(original_definitions),'policies':len(after['policy']),'equal':True,'balances':after['totals']},
                   'missing_roles_atomic_rollback':True,'modified_archive_rejected':True,'nonempty_target_rejected':True,
                   'minimal_grants_restored_manually_for_test':True,'non_owner_company_isolation_passed':True,'reader_write_and_official_ledger_denied':True,
                   'scratch_plaintext_removed':True,'stopped_both_instances':True,'production_authorized':False}
@@ -323,6 +393,7 @@ def main():
                          'technical_nologin_roles_recreated':len(cumulative[2]['roles']),
                          'preflight_checks':cumulative[2]['preflight_checks'],
                          'full_acl_replay_verified':False,
+                         'separate_object_acl_restore':acl_result,
                          'cloud4_tables_compared':15,
                          'cloud4_nonempty_tables':sum(v[0]>0 for k,v in after['tables'].items() if k.startswith('cloud4.')),
                          'columns_compared':len(after['columns']),
