@@ -18,26 +18,72 @@ def _guard(conn):
         raise ValueError('Dedicated PostgreSQL read-only transaction required')
 
 
-def _bank_readback(conn,plan,company,ids,line_map):
-    """Match exact bank allocation values independently of INSERT identities."""
-    by_line={r['source_line_id']:r['target_line_id'] for r in line_map}
+BANK_MAP = 'pilot_bridge.reconciliation_identity'
+BANK_COLS = (*j.MAP_CONTEXT, 'source_reconciliation_id', 'target_reconciliation_id',
+             'source_transaction_id', 'target_transaction_id', 'source_line_id', 'target_line_id')
+
+
+def _bank_sources(state, plan):
+    """Match by full source allocation key, never by order or amount alone."""
+    inventory = plan['report']['bank_reconciliation']
+    if inventory['active_rows_preserved']:
+        raise ValueError('Unresolved active bank allocations prevent durable publication')
+    sources = {}
+    for record in state['rows'].get(j.RECON, []):
+        if record.get('deleted'):
+            continue
+        v = record['values']
+        key = (v['bank_transaction_id'], v['journal_line_id'], j.b.dt(v, 'matched_on'),
+               j.b.amt(v, 'matched_amount_base', positive=True), v['method'])
+        if key in sources:
+            raise ValueError('Ambiguous bank allocation source')
+        sources[key] = record['id']
+    if (len(sources) != len(plan['bank_rows']) or len(sources) != inventory['candidate_rows']
+            or len(set(sources.values())) != len(sources)):
+        raise ValueError('Incomplete bank allocation inventory')
+    return sources
+
+
+def _bank_identities(conn, state, plan, company, ids, line_map):
+    """Resolve source IDs against freshly read SQL rows and the verified ledger map."""
+    sources = _bank_sources(state, plan)
+    by_line = {r['source_line_id']: r['target_line_id'] for r in line_map}
+
     def key(r):
-        return tuple(r[k] for k in ('company_id','bank_transaction_id','journal_line_id',
-            'matched_on','matched_amount_base','method'))
-    expected={}
+        return tuple(r[k] for k in ('bank_transaction_id', 'journal_line_id', 'matched_on',
+                                    'matched_amount_base', 'method'))
+
+    expected = {}
     for bank in plan['bank_rows']:
-        row={**bank,'company_id':company,'bank_transaction_id':ids[bank['bank_transaction_id']],
-            'journal_line_id':by_line[bank['journal_line_id']]}
-        k=key(row)
-        if k in expected:raise ValueError('Ambiguous bank allocation source')
-        expected[k]=row
-    actual=conn.execute(text('SELECT '+','.join(j.RECON_COLS)+' FROM '+j.RECON)).mappings().all()
-    if len(actual)!=len(expected) or {key(r) for r in actual}!=set(expected):
-        raise ValueError('Persisted bank allocation identity mismatch')
+        source_id = sources.pop(key(bank), None)
+        row = {**bank, 'company_id': company, 'bank_transaction_id': ids[bank['bank_transaction_id']],
+               'journal_line_id': by_line[bank['journal_line_id']]}
+        if not source_id or key(row) in expected:
+            raise ValueError('Ambiguous bank allocation mapping')
+        expected[key(row)] = (row, bank, source_id)
+    actual = conn.execute(text('SELECT id,' + ','.join(j.RECON_COLS) + ' FROM ' + j.RECON)).mappings()
+    resolved = []
     for row in actual:
-        if any(not rb.equal(row[k],expected[key(row)][k]) for k in j.RECON_COLS):
-            raise ValueError('Persisted bank allocation field mismatch')
-    return len(actual)
+        match = expected.pop(key(row), None)
+        if match is None or any(not rb.equal(row[k], match[0][k]) for k in j.RECON_COLS):
+            raise ValueError('Persisted bank allocation mismatch')
+        _, bank, source_id = match
+        resolved.append(dict(workspace_id=plan['workspace_id'], company_id=company,
+            source_revision=plan['revision'], source_sha256=plan['source_sha256'],
+            source_reconciliation_id=source_id, target_reconciliation_id=row['id'],
+            source_transaction_id=bank['bank_transaction_id'], target_transaction_id=row['bank_transaction_id'],
+            source_line_id=bank['journal_line_id'], target_line_id=row['journal_line_id']))
+    if expected or sources:
+        raise ValueError('Missing persisted bank allocation')
+    return sorted(resolved, key=lambda x: x['source_reconciliation_id'])
+
+
+def _verify_bank_map(conn, expected):
+    actual = [dict(row) for row in conn.execute(
+        text('SELECT ' + ','.join(BANK_COLS) + ' FROM ' + BANK_MAP)).mappings()]
+    if sorted(actual, key=lambda x: x['source_reconciliation_id']) != expected:
+        raise ValueError('Bank allocation identity registry mismatch')
+    return j.b.state_digest(expected)
 
 
 def verify_persisted(conn,state,workspace,revision,manifest):
@@ -85,21 +131,24 @@ def verify_persisted(conn,state,workspace,revision,manifest):
         j._verify_history_rows(conn,[dict(workspace_id=workspace,company_id=company,
             manifest_sha256=manifest['manifest_sha256'],**r) for r in history])
         binding=j._verify_history_mapping_binding(conn,manifest,workspace,revision)
-        bank_count=_bank_readback(conn,plan,company,ids,lm)
+        bank_map = _bank_identities(conn, state, plan, company, ids, lm)
+        bank_digest = _verify_bank_map(conn, bank_map)
     for table,trigger,func in ((j.ENTRY_MAP,'journal_identity_immutable',j.MAP_GUARD),
             (j.LINE_MAP,'journal_identity_immutable',j.MAP_GUARD),
             (j.MAP_SEAL,'journal_identity_immutable',j.MAP_GUARD),
+            (BANK_MAP,'journal_identity_immutable',j.MAP_GUARD),
             (j.HISTORY_TABLE,'journal_history_immutable',j.HISTORY_GUARD)):
         if conn.execute(text("SELECT count(*) FROM pg_trigger WHERE tgrelid=to_regclass(:t) "
-                "AND tgname=:n AND tgfoid=to_regprocedure(:f) AND tgenabled='O' AND NOT tgisinternal"),
+                "AND tgname=:n AND tgfoid=to_regprocedure(:f) AND tgenabled='O' AND tgtype=62 AND NOT tgisinternal"),
                 {'t':table,'n':trigger,'f':func+'()'}).scalar_one()!=1:
             raise ValueError('Persisted seal trigger absent')
     return dict(scope='persisted_draft_readback_disposable_postgresql',source_revision=revision,
         source_state_sha256=plan['source_sha256'],history_manifest_sha256=manifest['manifest_sha256'],
         history_revisions_verified=len(history),entry_rows_verified=len(em),line_rows_verified=len(lm),
-        bank_rows_verified=bank_count,base_rows_verified=base_proof['rows_checked'],
+        bank_rows_verified=len(bank_map),bank_mapping_sha256=bank_digest,
+        bank_source_ids_verified=len(bank_map),base_rows_verified=base_proof['rows_checked'],
         mapping_sha256=seal['mapping_sha256'],history_mapping_fk_verified=binding['history_mapping_fk_verified'],
-        seal_triggers_present=4,source_mapping_verified=True,read_only=True,
+        seal_triggers_present=5,source_mapping_verified=True,read_only=True,
         historical_actor_signatures_verified=False,archive_authenticated=False,
         historical_target_ids_verified=False,write_authorized=False,production_authorized=False)
 

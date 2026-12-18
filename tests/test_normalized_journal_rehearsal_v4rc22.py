@@ -49,9 +49,26 @@ def bank_fixture():
         r=j.prepare(bad,wid,rev)['report']['bank_reconciliation'];assert r['candidate_rows']==0 and r['preservation_reason']=='duplicate_matching_identity_preserve',r
         split=copy.deepcopy(s);other=copy.deepcopy(split['rows'][j.RECON][0]);other['id']='different-allocation';other['values']['matched_amount_base']='1.0002';split['rows'][j.RECON].append(other)
         assert j.prepare(split,wid,rev)['report']['bank_reconciliation']['candidate_rows']==2
+        from backend.journal_persistence_readback import _bank_sources
+        split_plan = j.prepare(split, wid, rev)
+        sources = _bank_sources(split, split_plan)
+        assert len(sources) == 2 and 'different-allocation' in sources.values()
+        split_plan['bank_rows'].reverse()
+        assert _bank_sources(split, split_plan) == sources
+        empty = copy.deepcopy(s)
+        empty['rows'][j.RECON].clear()
+        assert _bank_sources(empty, j.prepare(empty, wid, rev)) == {}
         other['values']['method']=''
         r=j.prepare(split,wid,rev)['report']['bank_reconciliation'];assert r['candidate_rows']==0 and r['active_rows_preserved']==2,r
+        for incomplete in (split, bad):
+            try:
+                _bank_sources(incomplete, j.prepare(incomplete, wid, rev))
+            except ValueError as exc:
+                assert 'Unresolved active bank' in str(exc)
+            else:
+                raise AssertionError('Incomplete bank allocation batch accepted')
         bad=copy.deepcopy(s);bad['rows'][j.RECON][0]['deleted']=True
+        assert _bank_sources(bad, j.prepare(bad, wid, rev)) == {}
         r=j.prepare(bad,wid,rev)['report']['bank_reconciliation'];assert r['candidate_rows']==0 and r['archived_rows']==1,r
         def exercise(engine):
             extend_fixture(engine)

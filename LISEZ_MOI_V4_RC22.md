@@ -2,6 +2,12 @@
 
 **Candidat, pas V4.0 FINAL. Périmètre fonctionnel gelé.** Ce dossier complète les guides RC20/RC21. L'objectif est la clôture du projet après validation, sans nouvelle version fonctionnelle majeure prévue. Aucun code ne déverrouille automatiquement la production.
 
+## Traçabilité des rapprochements bancaires en V5.1
+
+Dans la recette PostgreSQL isolée, chaque rapprochement actif conservé en brouillon relie les identifiants source et cible du rapprochement, du mouvement bancaire et de la ligne du journal. La table `pilot_bridge.reconciliation_identity` rattache ce lien à la société, au dossier et à la révision contrôlée. Le registre est verrouillé après insertion. Une nouvelle connexion en lecture seule reconstitue les liens et contrôle les montants, les méthodes et les identifiants.
+
+Une affectation active ambiguë, incomplète ou sans ligne admissible bloque l’ensemble de la publication durable. Les fiches archivées restent dans le registre pilote. Cette recette exige une cible de test neuve. Elle ne modifie aucun registre antérieur et ne valide aucune écriture en production.
+
 ## Relevés bancaires scannés
 
 Dans le centre des imports, sélectionner Relevé bancaire, choisir le PDF (2 Mio maximum), puis les pages et « Lire un scan (OCR) ». Installer Tesseract avec `fra` et `eng`. Le serveur lit uniquement les pages raster sans texte natif, au maximum 3 pages dans un PDF de 20 pages maximum, avec rendu borné à environ 8 MP par page et délai OCR de 15 s par page. Le texte OCR est indicatif : aucune déduction automatique des colonnes ni des montants.

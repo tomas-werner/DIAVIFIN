@@ -51,7 +51,26 @@ def exercise_durable_registry(engine,state,wid,rev,manifest):
             assert independent['entry_rows_verified']==3 and independent['line_rows_verified']==6
             assert independent['bank_rows_verified']==1 and independent['history_revisions_verified']==2
             assert independent['mapping_sha256']==seal['mapping_sha256']
-            assert independent['read_only'] and independent['seal_triggers_present']==4
+            assert independent['read_only'] and independent['seal_triggers_present']==5
+            assert independent['bank_source_ids_verified'] == 1
+            assert independent['bank_mapping_sha256'] == staged['bank_mapping_sha256']
+            source_match = next(r for r in state['rows'][j.RECON] if not r.get('deleted'))
+            bank_link = conn.execute(text('SELECT * FROM ' + persisted.BANK_MAP)).mappings().one()
+            assert bank_link['source_reconciliation_id'] == source_match['id']
+            assert bank_link['target_reconciliation_id'] == next(iter(bank))
+            assert bank_link['source_transaction_id'] == source_match['values']['bank_transaction_id']
+            assert bank_link['source_line_id'] == source_match['values']['journal_line_id']
+            assert bank_link['target_line_id'] == next(iter(bank.values()))['journal_line_id']
+            assert bank_link['target_transaction_id'] == next(iter(bank.values()))['bank_transaction_id']
+            # An equal amount cannot substitute for the original source or target ID.
+            for field, replacement in [('source_reconciliation_id','wrong'), ('target_reconciliation_id',-1)]:
+                try:
+                    persisted._verify_bank_map(conn, [dict(bank_link, **{field:replacement})])
+                except ValueError as exc:
+                    assert 'registry mismatch' in str(exc)
+                else:
+                    raise AssertionError('Substituted bank identity accepted')
+            assert source_match['id'] not in independent.values()
             assert not independent['archive_authenticated'] and not independent['production_authorized']
             from backend import matching_persistence_preview as mp
             # Classification fixture only; no assumption that source rows
@@ -79,6 +98,17 @@ def exercise_durable_registry(engine,state,wid,rev,manifest):
             try:j._empty(conn)
             except ValueError:pass
             else:raise AssertionError('Occupied journal target accepted')
+            for statement in ('INSERT INTO {t} SELECT * FROM {t}', 'UPDATE {t} SET source_revision=0',
+                              'DELETE FROM {t}', 'TRUNCATE TABLE {t}'):
+                sp=conn.begin_nested()
+                try:
+                    conn.execute(text(statement.format(t=persisted.BANK_MAP)))
+                except DBAPIError as exc:
+                    assert exc.orig.sqlstate == '55000'
+                else:
+                    raise AssertionError('Committed bank identity accepted mutation')
+                finally:
+                    sp.rollback()
             for table,column in ((j.MAP_SEAL,'singleton'),(j.HISTORY_TABLE,'source_revision')):
                 sp=conn.begin_nested()
                 try:conn.execute(text('UPDATE '+table+' SET '+column+'='+column))
@@ -94,7 +124,7 @@ def exercise_durable_registry(engine,state,wid,rev,manifest):
             j._guard(conn)
             j.verify(conn,entries,lines);j.verify_bank(conn,bank)
             j._verify_registry_seal(conn,seal);j._verify_history_rows(conn,history)
-            for table in (j.MAP_SEAL,j.LINE_MAP,j.ENTRY_MAP,j.HISTORY_TABLE):
+            for table in (persisted.BANK_MAP,j.MAP_SEAL,j.LINE_MAP,j.ENTRY_MAP,j.HISTORY_TABLE):
                 conn.execute(text('DROP TABLE '+table))
             for fn in (j.MAP_GUARD,j.HISTORY_GUARD):conn.execute(text('DROP FUNCTION '+fn+'()'))
             for table,rows in ((j.RECON,bank),(j.LINE,lines),(j.ENTRY,entries)):
@@ -108,6 +138,8 @@ def exercise_durable_registry(engine,state,wid,rev,manifest):
         conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
         j._guard(conn);j._empty(conn);j._mapping_registry_absent(conn);j._history_registry_absent(conn)
         assert reader.read_verified(conn,state,wid,rev)==baseline
+        assert conn.execute(text('SELECT to_regclass(:name)'), {'name': persisted.BANK_MAP}).scalar_one() is None
+    print('PASS bank source and target identities sealed across PostgreSQL reconnect')
     print('PASS physical PostgreSQL commit, reconnect, sealed mappings and exact cleanup; synthetic drafts only')
 
 
