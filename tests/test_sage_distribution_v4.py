@@ -200,11 +200,44 @@ def main():
         clean,_=plan(state,p['summary'],p['balance'],lines)
         assert clean['issue_counts']=={} and clean['omitted_issue_count']==0
         invalid = [dict(lines[0],piece='',source_line=i) for i in range(1,106)]
-        blocked,_=plan(state,p['summary'],p['balance'],invalid)
+        # No fictitious group for the 105 missing references. A real single
+        # line group still has to be counted after the detail cap.
+        invalid.append(dict(lines[0],source_line=106))
+        blocked,groups=plan(state,p['summary'],p['balance'],invalid)
+        assert len(groups)==blocked['entries']==1
+        from backend.sage_distribution import diagnose
+        detail=diagnose(invalid)
+        assert detail['counts']==dict(missing_piece_lines=105,imbalanced_groups=1,
+            single_account_groups=1,single_line_groups=1)
+        assert detail['omitted_missing_piece_lines']==5 and detail['group_preview'][0]['source_lines']==[106]
+        assert diagnose([dict(lines[0],piece=str(i)) for i in range(105)])['omitted_anomalous_groups']==5
         assert not blocked['eligible'] and len(blocked['issues'])==100
         assert blocked['issue_counts']=={'GROUP_FIELDS':105,'UNBALANCED_GROUP':1}
         assert blocked['omitted_issue_count']==6
         post(e,url,RAW_CENTS,p,422,confirm_groups='false')
+        # The file balances as a whole. Two missing references, two opposite
+        # gaps and a balanced single-account group must remain independent.
+        raw=(b'1111000000\t010126\tRAN\t\tTest\t\t\t100\t-100\n'
+             b'5141000000\t010126\tRAN\t\tTest\t\t100\t\t100\n'
+             b'5141000000\t020126\tBQ 1\t001\tTest\t\t1,0001\t\t101,0001\n'
+             b'7111000000\t020126\tBQ1\t001\tTest\t\t\t1,0001\t-1,0001\n'
+             b'5141000000\t030126\tBQ 1\t001\tTest\t\t5\t\t106,0001\n'
+             b'5141000000\t030126\tBQ 1\t001\tTest\t\t\t5\t101,0001')
+        initial=e.get(url).json()
+        result=request(e,url,raw=raw).raise_for_status().json()
+        g=result['distribution']['group_diagnostic']
+        assert result['summary']['eligible'] and not result['distribution']['eligible']
+        assert g['counts']==dict(missing_piece_lines=2,imbalanced_groups=2,
+                                  single_account_groups=3,single_line_groups=2)
+        assert g['referenced_groups']==g['anomalous_referenced_groups']==3
+        assert [(x['journal'],x['gap']) for x in g['group_preview']]==[
+            ('BQ 1','1.0001'),('BQ1','-1.0001'),('BQ 1','0.0000')]
+        assert g['group_preview'][2]['source_lines']==[5,6]
+        assert all(set(x)=={'date','journal','source_line'} for x in g['missing_piece_preview'])
+        assert request(v,url,raw=raw).status_code==403 and request(o,url,raw=raw).status_code==404
+        post(e,url,raw,result,422)
+        assert e.get(url).json()==initial
+        print('PASS Sage diagnostic, exact gaps, split references, no mutation or unauthorized preview')
         # Initial balance-only receipt as produced by earlier versions.
         old=post(e,url,RAW_CENTS,p,detailed='false');assert old['balance_created'] and old['journal_entries']==0
         p=request(e,url,raw=RAW_CENTS).json();assert p['summary']['duplicate_import'] and p['distribution']['eligible'] and p['distribution']['recovery_batch_id']==old['batch_id']

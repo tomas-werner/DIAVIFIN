@@ -21,6 +21,48 @@ def journal_digest(entry, lines):
         'lines':[{'id':r['id'],'values':r['values'],'account_code':r['ledger_account_code'],'account_name':r['ledger_account_name']} for r in sorted(lines,key=lambda r:r['values']['line_number'])]}).encode()).hexdigest()
 
 
+def diagnose(source, preview_limit=100):
+    """Report parsed lines, independently of the capped list of import blockers."""
+    from .sage_intake import dec
+    if type(preview_limit) is not int or not 0 <= preview_limit <= 100:
+        raise ValueError('Invalid diagnostic preview length')
+    groups = defaultdict(list)
+    missing = []
+    counts = dict(missing_piece_lines=0, imbalanced_groups=0,
+                  single_account_groups=0, single_line_groups=0)
+    for row in source:
+        if not row['piece']:
+            counts['missing_piece_lines'] += 1
+            if len(missing) < preview_limit:
+                missing.append({k: row[k] for k in ('source_line', 'date', 'journal')})
+        else:
+            groups[row['date'], row['journal'], row['piece']].append(row)
+    preview = []
+    anomalies = 0
+    for (day, journal, piece), rows in sorted(groups.items()):
+        debit = sum(r['debit'] for r in rows)
+        credit = sum(r['credit'] for r in rows)
+        accounts = len({r['account_code'] for r in rows})
+        flags = [key for key, matches in (
+            ('imbalanced_groups', debit != credit),
+            ('single_account_groups', accounts == 1),
+            ('single_line_groups', len(rows) == 1)) if matches]
+        if not flags:
+            continue
+        anomalies += 1
+        for flag in flags:
+            counts[flag] += 1
+        if len(preview) < preview_limit:
+            preview.append(dict(date=day, journal=journal, piece=piece, flags=flags,
+                account_count=accounts, line_count=len(rows),
+                source_lines=sorted(r['source_line'] for r in rows),
+                debit=dec(debit), credit=dec(credit), gap=dec(debit-credit)))
+    return dict(counts=counts, referenced_groups=len(groups),
+                anomalous_referenced_groups=anomalies, group_preview=preview,
+                omitted_anomalous_groups=anomalies-len(preview), missing_piece_preview=missing,
+                omitted_missing_piece_lines=counts['missing_piece_lines']-len(missing))
+
+
 def plan(state, summary, balance, source):
     from .sage_intake import active, receipt, FIELDS
     co = active(state, 'core.company')[0]
@@ -87,7 +129,9 @@ def plan(state, summary, balance, source):
     missing = {}; groups = defaultdict(list)
     for line in source:
         key = (line['date'],line['journal'],line['piece'])
-        groups[key].append(line)
+        # A missing reference still blocks detail below. It cannot identify an entry.
+        if line['piece']:
+            groups[key].append(line)
         code=line['journal']; opening=code.upper()==summary['opening_code']
         if not ledger.valid_journal_code(code) or not ledger.text(line['piece'],120) or not ledger.text(line['label']) or len(line['matching_code'])>80:
             issue('GROUP_FIELDS',f'Champs incompatibles avec le journal controle, ligne {line["source_line"]}.')

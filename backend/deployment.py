@@ -17,6 +17,16 @@ class Settings:
         self.hosted_neon_recipe=flag('DIAVIFIN_HOSTED_NEON_RECIPE')
         if self.hosted_neon_recipe and (not self.tls or not all((self.require_mfa,self.require_read_policy,self.require_write_policy))):
             raise RuntimeError('Hosted Neon recipe requires private TLS, MFA and explicit read/write policies')
+        self.budget_read_profile=os.getenv('DIAVIFIN_BUDGET_READ_PROFILE','off')
+        if self.budget_read_profile!='off':
+            if (self.budget_read_profile!='isolated' or self.mode!='local'
+                    or not all((self.require_mfa,self.require_read_policy,self.require_write_policy))
+                    or os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1'
+                    or os.getenv('DIAVIFIN_RECIPE_NO_DOTENV')!='1'
+                    or not os.getenv('DIAVIFIN_BUDGET_READ_CONFIG')
+                    or not os.getenv('DIAVIFIN_DATABASE_URL','').startswith('sqlite:///')
+                    or os.getenv('DATABASE_URL') or os.getenv('DIAVIFIN_CLOUD_MIRROR','0')!='0'):
+                raise RuntimeError('Isolated budget reader requires a separate local pilot, MFA and explicit policies')
         self.proxy_token=os.getenv('DIAVIFIN_INTERNAL_PROXY_TOKEN','')
         if self.proxy_token and (not self.tls or not re.fullmatch(r'[0-9a-f]{64}',self.proxy_token)):
             raise RuntimeError('Invalid internal proxy configuration')

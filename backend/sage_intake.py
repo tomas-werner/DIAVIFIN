@@ -352,8 +352,9 @@ def preview(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=
         space,role=c.indexed_read(conn,wid,user);permissions(conn,wid,user,role)
         state=json.loads(space['state']);detail=[]
         summary,rows=plan(state,space['revision'],raw,encoding,period_id,opening_code,detail)
-        from .sage_distribution import plan as distribution_plan
+        from .sage_distribution import plan as distribution_plan, diagnose
         distribution,_=distribution_plan(state,summary,rows,detail)
+        distribution['group_diagnostic'] = diagnose(detail)
         return {'summary':summary,'balance':rows,'distribution':distribution}
 
 @router.post('/workspaces/{wid}/sage-intake/commit',dependencies=[Depends(c.write_guard)])

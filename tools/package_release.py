@@ -345,6 +345,11 @@ REQUIRED.update({'tests/recipe_storage_v51.py','tests/test_sage_ten_digit_roundt
 REQUIRED.update({'docs/architecture/PROVENANCE_PROJECTION_V51.md','backend/source_provenance.py','backend/code_policy_projection.py','backend/modules/accounting/infrastructure/project_code_policy.sql',
                  'tests/code_policy_projection_v51.py'})
 
+REQUIRED.update({'database/V51_budget_reader_isolated.sql','backend/modules/budgeting/application/monthly_readback.py',
+                 'backend/modules/budgeting/infrastructure/monthly_reader.py','tests/test_budget_readback_v51.py',
+                 'docs/architecture/LECTURE_BUDGET_DIAGNOSTIC_SAGE_V51.md'})
+
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):

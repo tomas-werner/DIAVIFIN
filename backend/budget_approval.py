@@ -7,12 +7,17 @@ from collections import Counter
 import json
 import time
 from typing import Annotated, Literal
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import Field, StrictInt, StrictStr
 from sqlalchemy import select
 from . import collaboration as c, budget_builder as b, planning_controls as pc
 from . import statement_builder as sb, accounting_ledger as l
 from . import workflow_builder as wf
+from .deployment import settings
+from .modules.budgeting.application import monthly_readback
+from .modules.budgeting.infrastructure import monthly_reader
+from .modules.budgeting.application.recipe_contract import RecipeFailure
+from .pilot_repository import verify_head
 
 router=APIRouter(prefix='/api/collab',tags=['budget-approval'])
 SCENARIO=b.SCENARIO
@@ -153,8 +158,64 @@ def preview_data(conn,wid,state,cid,body,user,role):
         totals=d['totals'],missing_months=d['missing_months'],history=[dict(x) for x in history],
         note='Validation des lignes saisies uniquement : pas de certification de couverture, stocks, engagements ou tresorerie. Les scenarios mixtes doivent etre separes.',
         production_authorized=False)
+    if monthly_reader.enabled(settings):
+        result['normalized_read_available'] = True
     result['digest']=sb.digest(result)
     return result
+
+
+class ReadSelection(Selection):
+    fingerprint: Annotated[StrictStr, Field(pattern=r'^[a-f0-9]{64}$')]
+
+
+def _monthly_values(state, cid, dossier):
+    rec = c.record_map(state)
+    def values(rid):
+        return rec[rid][1]['values']
+    def axis(rid):
+        return values(rid)['code'] if rid else None
+    expected = {}
+    for row in dossier['lines']:
+        v = row['values']
+        period = values(v['period_id'])
+        key = (period['start_date'], period['end_date'], v['plan_type'],
+               axis(v['account_id']), axis(v.get('project_id')), axis(v.get('cost_center_id')))
+        if key in expected or v.get('source_document_id'):
+            raise RecipeFailure(409)
+        expected[key] = pc.amount(v['amount'])
+    s = dossier['scenario']
+    if s['values'].get('source_document_id') or s['values'].get('base_period_id'):
+        raise RecipeFailure(409)
+    return values(cid), s['values'], values(s['year']), expected
+
+
+@router.post('/workspaces/{wid}/budget-approval/normalized-read',
+             dependencies=[Depends(c.write_guard)], include_in_schema=False)
+def normalized_read(wid:str,body:ReadSelection,request:Request,response:Response,user=Depends(c.require_user)):
+    if not monthly_reader.enabled(settings):
+        raise HTTPException(404, 'Consultation indisponible.')
+    with c.engine().begin() as conn:
+        sp,_,state = b._space(conn,wid,user,request,body.revision)
+        verify_head(conn,sp)
+        cid = sp['company_id']
+        dossier = snapshot(state,cid,body.scenario_id,require_open=False)
+        if body.fingerprint != dossier['fingerprint']:
+            b.fail('Dossier modifié. Actualisez le budget.',409)
+        try:
+            expected = _monthly_values(state,cid,dossier)
+            rows = monthly_reader.read(user['id'],wid,cid,body.scenario_id)
+            report = monthly_readback.reconcile(*expected,rows)
+        except RecipeFailure as exc:
+            detail = {403:'Accès au budget normalisé refusé.',
+                      409:'Le budget PostgreSQL et le dossier ne concordent pas. Vérifiez la version et les lignes.'}
+            raise HTTPException(exc.status,detail.get(exc.status,'Lecture PostgreSQL indisponible.')) from None
+        except (KeyError,TypeError,ValueError,ArithmeticError):
+            b.fail('Dossier non comparable.',409)
+        c.live_session(conn,request,user)
+        response.headers['Cache-Control']='no-store'
+        return dict(report,revision=body.revision,scenario_id=body.scenario_id,
+                    fingerprint=body.fingerprint)
+
 
 @router.post('/workspaces/{wid}/budget-approval/preview',dependencies=[Depends(c.write_guard)])
 def preview(wid:str,body:Selection,request:Request,response:Response,user=Depends(c.require_user)):
