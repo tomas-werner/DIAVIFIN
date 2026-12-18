@@ -156,6 +156,108 @@ def _insert_synthetic(conn,company,values):
     return expected
 
 
+DOCUMENT_MAP = 'pilot_bridge.document_metadata_identity'
+DOCUMENT_GUARD = 'pilot_bridge.reject_document_identity_mutation'
+
+
+def _document_context(conn, snap, workspace, binding):
+    from . import unified_read
+    plan = prepare(snap, workspace, binding)
+    counts = plan['report']['counts']
+    if not plan['rows'] or len(plan['rows']) + counts.get('archived_preserve', 0) != counts['source_rows']:
+        raise ValueError('Every active catalogue row must match an eligible team document')
+    item = snap['workspaces'][workspace]
+    unified_read.read_verified(conn, item['state'], workspace, item['revision'])
+    company, values = target_values(conn, plan)
+    return plan, company, values
+
+
+def _links(conn, prepared):
+    """Match by opaque key, independently of generated IDs and insertion order."""
+    plan, company, values = prepared
+    targets = conn.execute(text('SELECT storage_key,id FROM documents.document WHERE company_id=:c'),
+                           {'c': company}).all()
+    ids = dict(targets)
+    if len(ids) != len(targets) or len(ids) != len(values):
+        raise ValueError('Unexpected stored document inventory')
+    workspace = plan['workspace_id']
+    expected, links = {}, []
+    for row, value in zip(plan['rows'], values, strict=True):
+        rid = ids.pop(value['storage_key'], None)
+        if rid is None:
+            raise ValueError('Document key mismatch')
+        expected[rid] = value
+        links.append(dict(workspace_id=workspace, company_id=company,
+                          source_revision=plan['revision'], state_sha256=plan['source_state_sha256'],
+                          source_token=b.state_digest([workspace, row['source_id']]),
+                          source_sha256=row['source_sha256'], target_document_id=rid))
+    verify(conn, company, expected)
+    return sorted(links, key=lambda x: x['source_token'])
+
+
+def _verify_links(conn, prepared):
+    expected = _links(conn, prepared)
+    actual = conn.execute(text('SELECT * FROM ' + DOCUMENT_MAP + ' ORDER BY source_token COLLATE "C"')).mappings()
+    if [dict(r) for r in actual] != expected:
+        raise ValueError('Document identity mismatch')
+    guarded = conn.execute(text(
+        "SELECT count(*) FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(:t) "
+        "AND tgname='document_identity_immutable' AND tgfoid=to_regprocedure(:f) "
+        "AND tgenabled='O' AND tgtype=62 AND NOT tgisinternal"),
+        {'t': DOCUMENT_MAP, 'f': DOCUMENT_GUARD+'()'}).scalar_one()
+    if guarded != 1:
+        raise ValueError('Missing document identity protection')
+    return dict(documents_verified=len(expected), fields_verified=len(expected)*len(COLS),
+                mapping_sha256=b.state_digest(expected), storage_migrated=False,
+                acl_migrated=False, production_authorized=False)
+
+
+def _project_documents(conn, snap, workspace, write, *, binding):
+    prepared = _document_context(conn, snap, workspace, binding)
+    if write:
+        _, company, values = prepared
+        _insert_synthetic(conn, company, values)
+        links = _links(conn, prepared)
+        conn.execute(text(f"""CREATE TABLE {DOCUMENT_MAP} (
+            workspace_id text NOT NULL, company_id bigint NOT NULL, source_revision bigint NOT NULL,
+            state_sha256 text NOT NULL CHECK(length(state_sha256)=64),
+            source_token text NOT NULL CHECK(length(source_token)=64),
+            source_sha256 text NOT NULL CHECK(length(source_sha256)=64),
+            target_document_id bigint NOT NULL,
+            PRIMARY KEY(workspace_id,source_token), UNIQUE(company_id,target_document_id),
+            FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),
+            FOREIGN KEY(company_id,target_document_id) REFERENCES documents.document(company_id,id))"""))
+        conn.execute(text('REVOKE ALL ON ' + DOCUMENT_MAP + ' FROM PUBLIC'))
+        conn.execute(text('INSERT INTO ' + DOCUMENT_MAP + ' (' + ','.join(links[0]) +
+                          ') VALUES (' + ','.join(':'+k for k in links[0]) + ')'), links)
+        conn.execute(text('CREATE FUNCTION ' + DOCUMENT_GUARD + '() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS '
+                          "'BEGIN RAISE EXCEPTION ''Document identity sealed'' USING ERRCODE=''55000''; END;'"))
+        conn.execute(text('REVOKE ALL ON FUNCTION ' + DOCUMENT_GUARD + '() FROM PUBLIC'))
+        conn.execute(text('CREATE TRIGGER document_identity_immutable BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE '
+                          'ON ' + DOCUMENT_MAP + ' FOR EACH STATEMENT EXECUTE FUNCTION ' + DOCUMENT_GUARD + '()'))
+        conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
+    return _verify_links(conn, prepared)
+
+
+def verify_from_archive(engine, archive, scratch, source, workspace, expected_revision, binding):
+    from functools import partial
+    from . import archive_projection
+    project = partial(_project_documents, binding=binding)
+    return archive_projection.verify(engine, 'documents', project, archive, scratch,
+                                     source, workspace, expected_revision)
+
+
+def publish_from_archive(engine, archive, scratch, source, workspace, expected_revision, binding, *,
+                         confirm_disposable=False):
+    """One local synthetic metadata batch. The private vault retains files and ACLs."""
+    from functools import partial
+    from . import archive_projection
+    project = partial(_project_documents, binding=binding)
+    return archive_projection.publish(engine, 'documents', project, archive, scratch,
+                                      source, workspace, expected_revision,
+                                      confirm_disposable=confirm_disposable)
+
+
 def inspect_frozen(path):
     from .migration_preservation import full_snapshot
     from .cloud_backup import private_dir

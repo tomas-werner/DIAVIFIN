@@ -1,0 +1,75 @@
+"""Verified archive transactions, dedicated local disposable PostgreSQL only."""
+import os
+from sqlalchemy import text
+
+
+_TARGETS = {
+    'reports': ('reporting.report_snapshot', 'pilot_bridge.report_snapshot_identity'),
+    'documents': ('documents.document', 'pilot_bridge.document_metadata_identity'),
+}
+
+
+def _archive_batch(conn, kind, project, archive, scratch, source, workspace, revision, *, write=False):
+    target, registry = _TARGETS[kind]
+    from . import normalized_journal_rehearsal as journal
+    from .migration_preservation import verified_journal_snapshot
+    journal._guard(conn)
+    if conn.dialect.name != 'postgresql' or conn.in_nested_transaction():
+        raise ValueError('Dedicated local PostgreSQL transaction required')
+    if (conn.engine.url.drivername != 'postgresql+psycopg'
+            or conn.connection.driver_connection.info.hostaddr != '127.0.0.1'
+            or conn.execute(text('SELECT current_user,session_user')).one() != ('diavifin_test','diavifin_test')):
+        raise ValueError('Unexpected archive recipe connection')
+    mode = conn.execute(text("SELECT current_setting('transaction_read_only')")).scalar_one()
+    if mode != ('off' if write else 'on'):
+        raise ValueError('Invalid archive transaction mode')
+    if write:
+        if not conn.execute(text('SELECT pg_try_advisory_xact_lock(17462108, 501)')).scalar_one():
+            raise ValueError('Another publication is in progress')
+        conn.execute(text('LOCK TABLE pilot_bridge.projection_manifest, pilot_bridge.source_map, '
+                          'core.company, core.fiscal_year, core.period, ' + target + ' '
+                          'IN SHARE ROW EXCLUSIVE MODE NOWAIT'))
+        if conn.execute(text('SELECT to_regclass(:t) IS NOT NULL'), {'t': registry}).scalar_one():
+            raise ValueError('Projection identity registry already exists')
+    with verified_journal_snapshot(archive, scratch, source, workspace, revision) as (snap, _, evidence):
+        result = project(conn, snap, workspace, write)
+        return dict(**result, archive_sha256=evidence['archive_sha256'],
+                    source_sha256=evidence['source_sha256'], source_revision=revision)
+
+
+def _recipe_engine(engine):
+    """Refuse other endpoints before opening a database connection."""
+    url = engine.url
+    if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST') != '1'
+            or url.drivername != 'postgresql+psycopg' or url.host != '127.0.0.1'
+            or url.database != 'diavifin_test_rc301_v4_migration' or url.query
+            or url.username != 'diavifin_test' or not url.port or not 1024 <= url.port <= 65535
+            or any(os.getenv(k) for k in ('PGHOSTADDR','PGSERVICE','PGOPTIONS'))):
+        raise ValueError('Dedicated local archive recipe required')
+
+
+def verify(engine, kind, project, archive, scratch, source, workspace, expected_revision):
+    _recipe_engine(engine)
+    with engine.begin() as conn:
+        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+        return _archive_batch(conn, kind, project, archive, scratch, source, workspace, expected_revision)
+
+
+def publish(engine, kind, project, archive, scratch, source, workspace, expected_revision, *,
+            confirm_disposable=False):
+    if confirm_disposable is not True or engine.dialect.name != 'postgresql':
+        raise ValueError('Explicit disposable PostgreSQL recipe confirmation required')
+    args = (kind, project, archive, scratch, source, workspace, expected_revision)
+    _recipe_engine(engine)
+    with engine.begin() as conn:
+        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+        written = _archive_batch(conn, *args, write=True)
+    engine.dispose()
+    try:
+        checked = verify(engine, *args)
+        if checked != written:
+            raise ValueError('Reopened archive batch differs from committed proof')
+    except Exception as exc:
+        raise RuntimeError('Archive batch committed but unverified. Quarantine the disposable target. Do not retry.') from exc
+    return dict(**checked, publication_committed=True, fresh_connection_verified=True,
+                source_of_truth='pilot_register')

@@ -1,4 +1,4 @@
-"""Authenticated frozen vault inventory and rollback-only metadata recipe."""
+"""Authenticated frozen vault inventory and synthetic metadata recipes."""
 import copy
 import hashlib
 import json
@@ -77,8 +77,110 @@ def sqlite_target(engine,plan):
     print('PASS 3 target provenance conflicts and 9 document metadata corruptions; rollback verified')
 
 
+def durable_recipe(td, source, snap, workspace, bound):
+    """Run separately on an unused normalized v4-migration recipe database."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import URL
+    from sqlalchemy.exc import DBAPIError
+    from backend.encrypted_backup import provision
+    from backend import unified_projection, normalized_journal_rehearsal as journal
+
+    if not __debug__ or os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST') != '1':
+        raise ValueError('Explicit synthetic database required')
+    if (os.getenv('PGHOST') != '127.0.0.1' or os.getenv('PGUSER') != 'diavifin_test'
+            or os.getenv('PGDATABASE') != 'diavifin_test_rc301_v4_migration'
+            or any(os.getenv(k) for k in ('PGHOSTADDR','PGSERVICE','PGOPTIONS'))):
+        raise ValueError('Unexpected test target')
+    root = Path(td).resolve()
+    scratch, archives = root/'scratch', root/'archives'
+    for folder in (scratch, archives):
+        folder.mkdir(mode=0o700)
+    archive = archives/'documents.dfb'
+    with patch.dict(os.environ, DIAVIFIN_BACKUP_KEY_FILE=str(root/'backup.key')):
+        provision()
+        mp.create(source, archive, scratch)
+        item = snap['workspaces'][workspace]
+        rev = item['revision']
+        target = URL.create('postgresql+psycopg', username=os.environ['PGUSER'],
+            password=os.environ['PGPASSWORD'], host=os.environ['PGHOST'],
+            port=int(os.environ['PGPORT']), database=os.environ['PGDATABASE'])
+        engine = create_engine(target, hide_parameters=True)
+        args = (engine, archive, scratch, source, workspace, rev)
+        def publish(link=bound):
+            return dm.publish_from_archive(*args, link, confirm_disposable=True)
+        try:
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                journal._guard(conn)
+                assert conn.connection.driver_connection.info.hostaddr == '127.0.0.1'
+                assert conn.execute(text('SELECT count(*) FROM core.organization')).scalar_one() == 0
+            unified_projection.apply_synthetic(item['state'], workspace, rev, target, org_code='DOC_DEMO')
+            reject(dm.publish_from_archive, *args, bound)
+            reject(lambda: dm.publish_from_archive(*args[:-1], rev-1, bound, confirm_disposable=True))
+
+            reject(publish, {**bound, 'source_digest': '0'*64})
+            reject(publish, {**bound, 'links': []})
+            for d in snap['document_inventory']['documents']:
+                if d['withdrawn'] or d['scope'] != 'team':
+                    reject(publish, binding(snap, workspace, d['id']))
+
+            # A failure after the seal must leave no document or identity registry.
+            with patch.object(dm, '_verify_links', side_effect=ValueError('late readback failure')) as check:
+                reject(publish)
+                check.assert_called_once()
+            with engine.connect() as conn:
+                assert conn.execute(text('SELECT count(*) FROM documents.document')).scalar_one() == 0
+                assert conn.execute(text('SELECT to_regclass(:t)'), {'t': dm.DOCUMENT_MAP}).scalar_one() is None
+
+            proof = publish()
+            assert proof['documents_verified'] == 1 and proof['fields_verified'] == len(dm.COLS)
+            assert proof['publication_committed'] and proof['fresh_connection_verified']
+            assert not proof['acl_migrated'] and not proof['storage_migrated'] and not proof['production_authorized']
+            reject(publish)
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+                journal._guard(conn)
+                prepared = dm._document_context(conn, snap, workspace, bound)
+                rows = conn.execute(text('SELECT confidential,uploaded_by,storage_key FROM documents.document')).all()
+                assert len(rows) == 1 and rows[0][:2] == (True, None) and rows[0][2].startswith('recipe-only:')
+                links = conn.execute(text('SELECT * FROM ' + dm.DOCUMENT_MAP)).all()
+                for secret in (SOURCE_KEY, NAME, 'doc-test', bound['links'][0]['vault_id']):
+                    assert secret not in repr(links) and secret not in json.dumps(proof)
+                for statement in ('INSERT INTO {t} SELECT * FROM {t}', 'UPDATE {t} SET source_revision=0',
+                                  'DELETE FROM {t}', 'TRUNCATE TABLE {t}'):
+                    sp = conn.begin_nested()
+                    try:
+                        conn.execute(text(statement.format(t=dm.DOCUMENT_MAP)))
+                    except DBAPIError as exc:
+                        assert exc.orig.sqlstate == '55000'
+                    else:
+                        raise AssertionError('Document identity mutation accepted')
+                    finally:
+                        sp.rollback()
+                with conn.begin_nested() as sp:
+                    conn.execute(text('ALTER TABLE ' + dm.DOCUMENT_MAP + ' DISABLE TRIGGER document_identity_immutable'))
+                    reject(dm._verify_links, conn, prepared)
+                    sp.rollback()
+                for change in ("title='changed'", "storage_key='changed'", "confidential=false",
+                               "size_bytes=size_bytes+1", "created_at=created_at+interval '1 second'"):
+                    with conn.begin_nested() as sp:
+                        conn.execute(text('UPDATE documents.document SET ' + change))
+                        reject(dm._verify_links, conn, prepared)
+                        sp.rollback()
+            engine.dispose()
+            assert dm.verify_from_archive(*args, bound)['mapping_sha256'] == proof['mapping_sha256']
+            assert not list(scratch.iterdir())
+            print('PASS document metadata, independent readback, rollback after seal, duplicate and mutation refusals')
+        finally:
+            engine.dispose()
+
+
 def main():
-    with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{},clear=True):
+    persist = '--persist-documents' in sys.argv
+    allowed = {'PGHOST','PGUSER','PGDATABASE','PGPASSWORD','PGPORT','DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST',
+               'PGHOSTADDR','PGSERVICE','PGOPTIONS'}
+    env = {k:v for k,v in os.environ.items() if persist and k in allowed}
+    with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,env,clear=True):
         root=Path(td);os.environ.update(DIAVIFIN_DB_MODE='sqlite',DIAVIFIN_CLOUD_MIRROR='0',DIAVIFIN_ARCHIVE_KEY_FILE=str(root/'archive.key'));init_key()
         db,_,clients,wid,url,_=populate(td);a,e=clients['admin'],clients['editor'];current=lambda:a.get(url).raise_for_status().json()
         for entry in current()['state']['rows']['accounting.journal_entry']:
@@ -118,6 +220,9 @@ def main():
         with sqlite3.connect(damaged) as conn:conn.execute('UPDATE pilot_vault_documents SET ciphertext=zeroblob(length(ciphertext)) WHERE id=?',(doc['id'],))
         reject(dm.inspect_frozen,damaged)
         local_transaction_adapter(state,wid,rev,lambda engine:sqlite_target(engine,plan))
+        if persist:
+            durable_recipe(root,source,snap,wid,bound)
+            assert fingerprint(source)==before
         print('PASS frozen vault authentication, private inventory, explicit bindings, 14 invalid source cases, restricted/withdrawn preservation and SQL metadata rehearsal; no file/ACL migration')
 
 if __name__=='__main__':main()

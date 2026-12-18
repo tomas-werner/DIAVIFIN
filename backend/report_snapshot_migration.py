@@ -363,69 +363,20 @@ def _write_reports(conn, prepared):
     return _verify_links(conn, prepared)
 
 
-def _archive_batch(conn, archive, scratch, source, workspace, revision, *, write=False):
-    from . import normalized_journal_rehearsal as journal
-    from .migration_preservation import verified_journal_snapshot
-    journal._guard(conn)
-    if conn.dialect.name != 'postgresql' or conn.in_nested_transaction():
-        raise ValueError('Dedicated local PostgreSQL transaction required')
-    if (conn.engine.url.drivername != 'postgresql+psycopg'
-            or conn.connection.driver_connection.info.hostaddr != '127.0.0.1'
-            or conn.execute(text('SELECT current_user,session_user')).one() != ('diavifin_test','diavifin_test')):
-        raise ValueError('Unexpected report recipe connection')
-    mode = conn.execute(text("SELECT current_setting('transaction_read_only')")).scalar_one()
-    if mode != ('off' if write else 'on'):
-        raise ValueError('Invalid report transaction mode')
-    if write:
-        if not conn.execute(text('SELECT pg_try_advisory_xact_lock(17462108, 501)')).scalar_one():
-            raise ValueError('Another publication is in progress')
-        conn.execute(text('LOCK TABLE pilot_bridge.projection_manifest, pilot_bridge.source_map, '
-                          'core.company, core.fiscal_year, core.period, reporting.report_snapshot '
-                          'IN SHARE ROW EXCLUSIVE MODE NOWAIT'))
-        if conn.execute(text('SELECT to_regclass(:t) IS NOT NULL'), {'t': REPORT_MAP}).scalar_one():
-            raise ValueError('Report identity registry already exists')
-    with verified_journal_snapshot(archive, scratch, source, workspace, revision) as (snap, _, evidence):
-        prepared = _report_context(conn, snap, workspace)
-        result = _write_reports(conn, prepared) if write else _verify_links(conn, prepared)
-        return dict(**result, archive_sha256=evidence['archive_sha256'],
-                    source_sha256=evidence['source_sha256'], source_revision=revision)
-
-
-def _recipe_engine(engine):
-    """Refuse other endpoints before opening a database connection."""
-    url = engine.url
-    if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST') != '1'
-            or url.drivername != 'postgresql+psycopg' or url.host != '127.0.0.1'
-            or url.database != 'diavifin_test_rc301_v4_migration' or url.query
-            or url.username != 'diavifin_test' or not url.port or not 1024 <= url.port <= 65535
-            or any(os.getenv(k) for k in ('PGHOSTADDR','PGSERVICE','PGOPTIONS'))):
-        raise ValueError('Dedicated local report recipe required')
+def _project_reports(conn, snap, workspace, write):
+    prepared = _report_context(conn, snap, workspace)
+    return _write_reports(conn, prepared) if write else _verify_links(conn, prepared)
 
 
 def verify_from_archive(engine, archive, scratch, source, workspace, expected_revision):
-    """Rebuild the expected draft set from a verified private copy, without writes."""
-    _recipe_engine(engine)
-    with engine.begin() as conn:
-        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
-        return _archive_batch(conn, archive, scratch, source, workspace, expected_revision)
+    from . import archive_projection
+    return archive_projection.verify(engine, 'reports', _project_reports, archive, scratch,
+                                     source, workspace, expected_revision)
 
 
 def publish_from_archive(engine, archive, scratch, source, workspace, expected_revision, *,
                          confirm_disposable=False):
-    """Single synthetic PostgreSQL batch after unified projection, before journal drafts."""
-    if confirm_disposable is not True or engine.dialect.name != 'postgresql':
-        raise ValueError('Explicit disposable PostgreSQL recipe confirmation required')
-    args = (archive, scratch, source, workspace, expected_revision)
-    _recipe_engine(engine)
-    with engine.begin() as conn:
-        conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
-        written = _archive_batch(conn, *args, write=True)
-    engine.dispose()
-    try:
-        checked = verify_from_archive(engine, *args)
-        if checked != written:
-            raise ValueError('Reopened report batch differs from committed proof')
-    except Exception as exc:
-        raise RuntimeError('Report batch committed but unverified. Quarantine the disposable target. Do not retry.') from exc
-    return dict(**checked, publication_committed=True, fresh_connection_verified=True,
-                source_of_truth='pilot_register')
+    from . import archive_projection
+    return archive_projection.publish(engine, 'reports', _project_reports, archive, scratch,
+                                      source, workspace, expected_revision,
+                                      confirm_disposable=confirm_disposable)

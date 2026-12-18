@@ -2,6 +2,14 @@
 
 **Candidat, pas V4.0 FINAL. Périmètre fonctionnel gelé.** Ce dossier complète les guides RC20/RC21. L'objectif est la clôture du projet après validation, sans nouvelle version fonctionnelle majeure prévue. Aucun code ne déverrouille automatiquement la production.
 
+## Métadonnées des documents en V5.1
+
+Sur une base PostgreSQL locale de recette, `backend.document_migration.publish_from_archive` vérifie l’archive chiffrée, la copie figée, la société et la révision. Chaque fiche active doit être reliée explicitement à une pièce accessible à l’équipe et conforme au catalogue. Une fiche active sans lien valide, associée à une pièce retirée ou réservée aux réviseurs, bloque tout le lot. Les fiches archivées et les pièces hors catalogue restent dans le pilote.
+
+La table `documents.document` contient des métadonnées confidentielles. Sa clé fictive ne permet pas de récupérer un fichier. Le coffre conserve les fichiers, leurs emplacements et les autorisations. Une seconde connexion en lecture seule vérifie les quinze champs et les correspondances protégées dans `pilot_bridge.document_metadata_identity`. Si cette vérification échoue après écriture, isoler la base avant toute nouvelle tentative.
+
+Lancer `python tests/test_document_migration_v4rc22.py --persist-documents` sur une base vierge du profil local jetable `v4-migration` après installation du schéma et de ses migrations. Utiliser une base distincte pour chaque essai durable. Ce test laisse un document fictif en place pour contrôler la restauration. Il ne valide aucune bascule en production.
+
 ## Conservation des rapports financiers en V5.1
 
 Le module `backend.report_snapshot_migration` permet un essai durable sur une base PostgreSQL de recette locale dédiée. Il exige une archive chiffrée, une copie SQLite figée identique et une révision précise. Exécuter après la projection unifiée, avant les brouillons du journal. Le registre pilote conserve les fichiers et les preuves d’origine.
