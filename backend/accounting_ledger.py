@@ -22,6 +22,8 @@ PCSI=[('34553','TVA récupérable sur dépenses de fonctionnement','asset','debi
 JOURNALS=[('AC','Achats','purchase'),('VT','Ventes','sale'),('BQ','Banque','bank'),('CA','Caisse','cash'),('OD','Opérations diverses','general'),('AN','À-nouveaux','opening')]
 AXES={'project_id':'core.project','cost_center_id':'core.cost_center','establishment_id':'core.establishment'}
 ZERO=Decimal(0)
+MANUAL_LINE_LIMIT = 200
+SAGE_LINE_LIMIT = 4000
 def fail(msg,code=422):raise HTTPException(code,msg)
 def managed(r):return r.get('ledger_version')==1 and type(r.get('ledger_version')) is int
 def active(r):return r is not None and not r.get('deleted')
@@ -77,15 +79,24 @@ def validate_entry(records,e,ls,require_open=False):
     if not text(v.get('entry_number'),80) or not text(v.get('label')) or not text(v.get('piece_reference'),120):fail('Numéro, pièce justificative et libellé obligatoires.')
     if v.get('piece_date') and (not iso(v['piece_date']) or iso(v['piece_date'])>iso(v['accounting_date'])):fail('Date de pièce invalide ou postérieure à la date comptable.')
     if v.get('posting_state')!=('posted' if e['status']=='approved' else 'draft'):fail('État de comptabilisation incohérent.')
-    if not 2<=len(ls)<=200:fail('Une écriture exige entre 2 et 200 lignes actives.')
+    # Only the dedicated Sage path may create a provenance marker. Reversals
+    # are checked against the original's exact inverse by validate_guard.
+    original = records.get(sid(e.get('ledger_reversal_of')))
+    imported = e.get('sage_source') or (original and original[0]==ENTRY and original[1].get('sage_source'))
+    limit = SAGE_LINE_LIMIT if imported else MANUAL_LINE_LIMIT
+    if not 2 <= len(ls) <= limit:
+        fail(f'Une écriture exige entre 2 et {limit} lignes actives.')
+    if require_open:
+        accounts = [r for code,r in records.values() if code==ACCOUNT and active(r) and r.get('company')==cid]
+        code_counts = Counter(val(r,'code') for r in accounts if isinstance(val(r,'code'),str))
     totals=[ZERO,ZERO];ids=set();nums=set()
     for l in ls:
         w=l['values'];aid=w.get('account_id');a=row(ACCOUNT,records,aid,cid);ac=val(a,'code');no=w.get('line_number')
         if not managed(l) or l['company']!=cid or l['year']!=y or l['status']!=e['status'] or type(no) is not int or no<1 or no in nums:fail('Lignes et statut de l’écriture incohérents.')
-        if require_open and sum(code==ACCOUNT and active(r) and r.get('company')==cid and val(r,'code')==ac for code,r in records.values())!=1:fail('Code de compte ambigu.')
+        if require_open and (not isinstance(ac,str) or code_counts[ac]!=1):fail('Code de compte ambigu.')
         if not isinstance(ac,str) or not re.fullmatch('[1-8][0-9]{3,15}',ac) or l.get('ledger_account_code')!=ac or (val(a,'account_class') not in (None,'',ac[0])):fail('Compte CGNC non reconnu ou code modifié.')
         if opening and ac[0] not in '12345':fail('Les à-nouveaux sont réservés aux classes de bilan 1 à 5.')
-        if require_open and (val(a,'active') is False or str(val(a,'active')).lower() in ('false','0') or any(code==ACCOUNT and active(r) and r['id']!=aid and r.get('company')==cid and (val(r,'parent_id')==aid or (isinstance(val(r,'code'),str) and val(r,'code').startswith(ac) and len(val(r,'code'))>len(ac))) for code,r in records.values())):fail('Compte inactif ou compte collectif non mouvementable.')
+        if require_open and aid not in ids and (val(a,'active') is False or str(val(a,'active')).lower() in ('false','0') or any(r['id']!=aid and (val(r,'parent_id')==aid or (isinstance(val(r,'code'),str) and val(r,'code').startswith(ac) and len(val(r,'code'))>len(ac))) for r in accounts)):fail('Compte inactif ou compte collectif non mouvementable.')
         line_axes(records,w,cid,require_open and not e.get('ledger_reversal_of'))
         de,cr=amount(w.get('debit')),amount(w.get('credit'))
         if (de>0)==(cr>0) or not text(w.get('label')):fail('Une seule colonne débit/crédit positive par ligne et libellé obligatoire.')
@@ -172,7 +183,12 @@ class EntryLine(StrictModel):
     auxiliary_code:str=Field(default='',max_length=120);cheque_number:str=Field(default='',max_length=80);matching_code:str=Field(default='',max_length=80)
     project_id:str=Field(default='',max_length=128);cost_center_id:str=Field(default='',max_length=128);establishment_id:str=Field(default='',max_length=128)
 class EntryInput(StrictModel):
-    revision:StrictInt=Field(ge=0,le=2147483646);year_id:str=Field(min_length=1,max_length=128);period_id:str=Field(min_length=1,max_length=128);journal_id:str=Field(min_length=1,max_length=128);accounting_date:str=Field(min_length=10,max_length=10);piece_date:str=Field(default='',max_length=10);piece_reference:str=Field(min_length=1,max_length=120);entry_number:str=Field(min_length=1,max_length=80);label:str=Field(min_length=1,max_length=250);lines:list[EntryLine]=Field(min_length=2,max_length=200)
+    revision:StrictInt=Field(ge=0,le=2147483646);year_id:str=Field(min_length=1,max_length=128);period_id:str=Field(min_length=1,max_length=128);journal_id:str=Field(min_length=1,max_length=128);accounting_date:str=Field(min_length=10,max_length=10);piece_date:str=Field(default='',max_length=10);piece_reference:str=Field(min_length=1,max_length=120);entry_number:str=Field(min_length=1,max_length=80);label:str=Field(min_length=1,max_length=250);lines:list[EntryLine]=Field(min_length=2,max_length=MANUAL_LINE_LIMIT)
+
+class SageEntryInput(EntryInput):
+    """Server-only input. The public entry endpoints retain EntryInput."""
+    lines: list[EntryLine] = Field(min_length=2, max_length=SAGE_LINE_LIMIT)
+
 class Action(StrictModel):
     revision:StrictInt=Field(ge=0,le=2147483646);action:Literal['submit','review','approve','return','retire']
 class Reversal(StrictModel):
@@ -272,7 +288,8 @@ def reverse(wid:str,eid:str,b:Reversal,request: HttpRequest, user=Depends(c.requ
     with c.engine().begin() as conn:
         space,role,state,rec=locked(conn,wid,user,b.revision,request=request);es,ls=group(rec);orig=es.get(eid)
         if not orig or orig['status']!='approved' or orig.get('ledger_reversal_of'):fail('Contrepassation d’une écriture comptabilisée ordinaire uniquement.')
-        body=EntryInput(**b.model_dump(),lines=[EntryLine(account_id=val(l,'account_id'),label='Contrepassation : '+sid(val(l,'label'))[:230],debit=val(l,'credit'),credit=val(l,'debit'),auxiliary_code=val(l,'auxiliary_code') or '',cheque_number=val(l,'cheque_number') or '',matching_code=val(l,'matching_code') or '',**{k:val(l,k) or '' for k in AXES}) for l in sorted(ls[eid],key=lambda r:val(r,'line_number'))]);e=build_entry(state,rec,space['company_id'],body,orig=eid)
+        input_type = SageEntryInput if orig.get('sage_source') else EntryInput
+        body=input_type(**b.model_dump(),lines=[EntryLine(account_id=val(l,'account_id'),label='Contrepassation : '+sid(val(l,'label'))[:230],debit=val(l,'credit'),credit=val(l,'debit'),auxiliary_code=val(l,'auxiliary_code') or '',cheque_number=val(l,'cheque_number') or '',matching_code=val(l,'matching_code') or '',**{k:val(l,k) or '' for k in AXES}) for l in sorted(ls[eid],key=lambda r:val(r,'line_number'))]);e=build_entry(state,rec,space['company_id'],body,orig=eid)
         return {'id':e['id'],'revision':commit(conn,space,role,user,state,e['id'],'reverse')}
 
 def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='journal',include_balance=False):
@@ -286,9 +303,15 @@ def report(rec,cid,y='',journal='',account='',q='',offset=0,limit=100,view='jour
         j,opening,total=validate_entry(rec,e,ls[e['id']]);posted=e['status']=='approved';posted_count+=int(posted);opening_count+=int(posted and opening)
         if posted:total_de+=total;total_cr+=total
         lines=[];all_lines=sorted(ls[e['id']],key=lambda l:val(l,'line_number'))
+        # Compute counterparties once per side, not once per source line.
+        opposite_by_side = {
+            side: ', '.join(sorted({x['ledger_account_code'] for x in all_lines if amount(val(x,side))>0}))
+            for side in ('debit','credit')
+        }
         for l in all_lines:
-            v=l['values'];de,cr=amount(v['debit']),amount(v['credit']);aid=v['account_id'];opposite=sorted({x['ledger_account_code'] for x in all_lines if amount(val(x,'credit' if de else 'debit'))>0})
-            item={**v,'account_code':l['ledger_account_code'],'account_name':l['ledger_account_name'],'counterparties':', '.join(opposite)};lines.append(item)
+            v=l['values'];de,cr=amount(v['debit']),amount(v['credit']);aid=v['account_id']
+            opposite = opposite_by_side['credit' if de else 'debit']
+            item={**v,'account_code':l['ledger_account_code'],'account_name':l['ledger_account_name'],'counterparties':opposite};lines.append(item)
             if posted:
                 # One tuple per line, including explicit unassigned values; never fan out.
                 if view=='analytic' and item['account_code'][0] in '67':

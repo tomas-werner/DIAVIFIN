@@ -63,20 +63,20 @@ def large_intake():
 
         # A long export and a single oversize entry require different remedies.
         for sizes, reason in (([100]*99+[101], 'DETAIL_LIMIT'),
-                              ([100]*54+[201], 'GROUP_SIZE_LIMIT'),
+                              ([4001], 'GROUP_SIZE_LIMIT'),
                               ([2]*1001, 'ENTRY_LIMIT')):
             raw, info = preview(sizes)
             d = info['distribution']
             assert not d['eligible'] and d['issue_counts'] == {reason: 1}, d['issue_counts']
             post(editor, url, raw, info, 422)
         assert editor.get(url).raise_for_status().json() == before
-        _, valid = preview([100]*55+[9])
+        _, valid = preview([3254,769,769,717])
         assert valid['distribution']['eligible'] and valid['distribution']['lines'] == 5509
-        raw, info = preview([200]*50)
+        raw, info = preview([4000,3254,769,769,769,439])
         assert info['distribution']['eligible'] and MAX_DETAIL_LINES == 10000
         assert info['distribution']['max_detail_lines'] == MAX_DETAIL_LINES
         out = post(editor, url, raw, info)
-        assert out['journal_lines'] == 10000 and out['journal_entries'] == 50
+        assert out['journal_lines'] == 10000 and out['journal_entries'] == 6
         assert out['revision'] == before['revision'] + 1
         post(editor, url, raw, info, 409)
         again = request(editor, url, raw=raw).raise_for_status().json()
@@ -86,9 +86,15 @@ def large_intake():
         rows = latest['state']['rows']
         entries = rows['accounting.journal_entry']
         assert latest['revision'] == out['revision'] and len(rows['imports.batch']) == 1
-        assert len(entries) == 50 and all(e['status']=='draft' for e in entries)
+        assert len(entries) == 6 and all(e['status']=='draft' for e in entries)
         assert sorted(n for e in entries for n in e['sage_source']['source_lines']) == list(range(1,10001))
         assert len(rows['accounting.journal_line']) == 10000
+        assert sorted(len(e['sage_source']['source_lines']) for e in entries) == [439,769,769,769,3254,4000]
+        journal = editor.get(url+'/accounting-ledger').raise_for_status().json()
+        assert journal['posted_count']==0 and journal['total']==6
+        first = next(x for x in journal['items'] if len(x['lines'])==4000)
+        assert first['lines'][0]['counterparties']=='1111000000'
+        assert first['lines'][-1]['counterparties']=='5141000000'
         verify_journal_receipts(c.record_map(latest['state']))
         assert restore_copy(db, Path(td)/'large.sqlite3')['status']=='verified_isolated_candidate'
     c.engine().dispose()
@@ -96,7 +102,56 @@ def large_intake():
     print('PASS Sage: 5509 preview, 10000 exact persisted lines, no duplicate, isolated restore, limit refusals')
 
 
+
+def large_reversal():
+    """Large imports remain one piece. Only their exact reversals may be large."""
+    from backend.accounting_ledger import EntryInput, SageEntryInput
+    from pydantic import ValidationError
+    with tempfile.TemporaryDirectory() as td:
+        db, _, clients, _, url, _ = setup(td)
+        editor, admin = clients['editor'], clients['admin']
+        raw = large_export([769])
+        info = request(editor, url, raw=raw).raise_for_status().json()
+        result = post(editor, url, raw, info)
+        base = url+'/accounting-ledger'
+        journal = editor.get(base).raise_for_status().json()
+        entry, = journal['items']
+        fields = dict(revision=result['revision'], year_id='fy', period_id='period',
+                      journal_id=entry['journal_id'], accounting_date='2026-01-01',
+                      entry_number='REV-01', piece_reference='REV-01', label='Reversal')
+        manual = dict(fields, lines=[{k:line[k] for k in ('account_id','debit','credit','label')}
+                                     for line in entry['lines']])
+        assert len(SageEntryInput(**manual).lines) == 769
+        try:
+            EntryInput(**manual)
+        except ValidationError as exc:
+            assert exc.errors()[0]['type']=='too_long'
+        else:
+            raise AssertionError('Manual entry limit lost')
+        assert editor.post(base+'/entries',headers=H,json=manual).status_code==422
+        def promote(item,rev):
+            for who,action in [(editor,'submit'),(admin,'review'),(admin,'approve')]:
+                rev = who.post(base+'/entries/'+item+'/action', headers=H,
+                               json=dict(revision=rev,action=action)).raise_for_status().json()['revision']
+            return rev
+        fields['revision'] = promote(entry['id'],result['revision'])
+        reversed_entry = editor.post(base+'/entries/'+entry['id']+'/reverse',headers=H,json=fields).raise_for_status().json()
+        promote(reversed_entry['id'],reversed_entry['revision'])
+        report = editor.get(base).raise_for_status().json()
+        assert report['posted_count']==2 and report['total_debit']==report['total_credit']=='1536.0000'
+        original = next(t for t in report['items'] if t['id']==entry['id'])
+        reverse = next(t for t in report['items'] if t['id']==reversed_entry['id'])
+        assert reverse['reversal_of']==original['id'] and len(reverse['lines'])==769
+        assert [(x['account_id'],x['debit'],x['credit']) for x in original['lines']] == [
+               (x['account_id'],x['credit'],x['debit']) for x in reverse['lines']]
+        assert restore_copy(db,Path(td)/'reversal.sqlite3')['status']=='verified_isolated_candidate'
+    c.engine().dispose()
+    c._engine=None
+    print('PASS controlled Sage reversal and manual entry limit')
+
+
 def main():
+    large_reversal()
     large_intake()
     with tempfile.TemporaryDirectory() as td:
         db,ids,cl,wid,url,adm=setup(td);e=cl['editor'];a=cl['admin'];v=cl['viewer'];o=cl['outside']

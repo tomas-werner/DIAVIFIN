@@ -42,7 +42,7 @@ def groups(rows):
 
 def valid_source_groups(rows):
     for key, ls in groups(rows).items():
-        if (not key[2] or not 2 <= len(ls) <= 200 or
+        if (not key[2] or not 2 <= len(ls) <= dist.MAX_GROUP_LINES or
             len({x['account_code'] for x in ls}) < 2 or
             any(x['debit'] % 100 or x['credit'] % 100 or
                 (x['debit'] > 0) == (x['credit'] > 0) for x in ls) or

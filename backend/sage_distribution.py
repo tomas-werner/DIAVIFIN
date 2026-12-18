@@ -10,7 +10,7 @@ from . import collaboration as c
 # One atomic workspace revision. The independent 24 MiB workspace guard still
 # applies and is checked before any persistence, including on balance recovery.
 MAX_DETAIL_LINES = 10000
-MAX_GROUP_LINES = 200
+MAX_GROUP_LINES = ledger.SAGE_LINE_LIMIT
 MAX_ENTRIES = 1000
 
 
@@ -129,7 +129,7 @@ def materialize(state, summary, distribution, groups, batch_id, *, period_by_gro
     rec=c.record_map(state); manifests=[]
     for i,((day,j,piece),lines) in enumerate(sorted(groups.items()),1):
         entry_period=p if period_by_group is None else period_by_group[(day,j,piece)]
-        body=ledger.EntryInput(revision=summary['workspace_revision'],year_id=y,period_id=entry_period,journal_id=journals[j],accounting_date=day,
+        body=ledger.SageEntryInput(revision=summary['workspace_revision'],year_id=y,period_id=entry_period,journal_id=journals[j],accounting_date=day,
             piece_reference=piece,entry_number=f'SAGE-{summary["sha256"][:16]}-{i:05d}',label=lines[0]['label'],
             lines=[ledger.EntryLine(account_id=accounts[x['account_code']],label=x['label'],debit=dec(x['debit']),credit=dec(x['credit']),matching_code=x['matching_code']) for x in lines])
         entry=ledger.build_entry(state,rec,cid,body);entry['values']['source_type']='import'
