@@ -147,11 +147,13 @@ def _synthetic_targets(conn,plan,*,additional_workspaces=()):
     return org,mapping,periods
 
 
-def _expected(conn,plan,org,companies,periods,*,sealed_workspace=None):
+def _expected(conn,plan,org,companies,periods,*,sealed_workspace=None,projected=False):
     out=[]
     if len(set(companies.values()))!=len(companies):raise ValueError('Aliased target company')
     used=sorted({r[k] for r in plan['rows'] for k in ('workspace_id','counterparty_workspace_id')})
     codes={w:f'INTERCO_FIXTURE_{i}' for i,w in enumerate(used,1)}
+    if projected:
+        codes={w:plan['companies'][w]['company']['values']['code'] for w in used}
     if sealed_workspace in codes:codes[sealed_workspace]=plan['companies'][sealed_workspace]['company']['values']['code']
     if set(companies)!=set(used):raise ValueError('Target company coverage mismatch')
     for r in plan['rows']:
@@ -197,3 +199,119 @@ def postgres_synthetic(workspaces,binding,url):
             finally:tx.rollback()
         return {**proof,'rolled_back':True,'postgresql_executed':True,'production_authorized':False}
     finally:engine.dispose()
+
+
+def _anchors(conn, plan, workspaces, participants):
+    """Match both endpoints through independent, revision-bound manifests."""
+    companies, periods, organizations = {}, {}, set()
+    for wid in sorted(participants):
+        info = plan['companies'][wid]
+        item = workspaces[wid]
+        manifest = conn.execute(text('SELECT company_id,source_revision,source_state_sha256 '
+            'FROM pilot_bridge.projection_manifest WHERE workspace_id=:w'), {'w':wid}).one_or_none()
+        if (manifest is None or manifest.source_revision != item['revision']
+                or manifest.source_state_sha256 != b.state_digest(item['state'])):
+            raise ValueError('Missing or stale intercompany projection')
+        companies[wid] = manifest.company_id
+        by_source = {r.source_id:r for r in conn.execute(text(
+            'SELECT * FROM pilot_bridge.source_map WHERE workspace_id=:w'), {'w':wid})}
+        ids = {}
+        for row in (info['company'], *info['years'].values(), *info['periods'].values()):
+            sid, table = row['source_id'], row['table']
+            link = by_source.get(sid)
+            if (not link or link.source_revision != item['revision'] or link.target_table != table
+                    or link.row_sha256 != row['sha256'] or link.source_status != row['source_status']):
+                raise ValueError('Invalid company or period provenance')
+            target = conn.execute(text('SELECT * FROM '+table+' WHERE id=:i'),
+                                  {'i':link.target_id}).mappings().one_or_none()
+            values = {**row['values'], **{k:ids[v] for k,v in row['references'].items()}}
+            if target is None or any(not rb.equal(target[k], v) for k,v in values.items()):
+                raise ValueError('Company or period differs from source')
+            ids[sid] = link.target_id
+            if table == 'core.company':
+                if link.target_id != manifest.company_id:
+                    raise ValueError('Foreign company identity')
+                organizations.add(target['organization_id'])
+            elif table == 'core.period':
+                periods[wid,sid] = link.target_id
+    if len(organizations) != 1 or len(set(companies.values())) != len(companies):
+        raise ValueError('Companies must be distinct and share one target organization')
+    return organizations.pop(), companies, periods
+
+
+def _complete_plan(workspaces, workspace, binding):
+    plan = prepare(workspaces, binding)
+    counts = plan['report']['counts']
+    used = {r[k] for r in plan['rows'] for k in ('workspace_id','counterparty_workspace_id')}
+    if (workspace not in used or len(plan['rows']) + counts.get('archived_preserve', 0) != counts['source_rows']
+            or plan['report']['explicit_bindings'] != len({(r['workspace_id'],r['counterparty_workspace_id'])
+                                                           for r in plan['rows']})):
+        raise ValueError('Incomplete transaction set or unused company binding')
+    return plan, used
+
+
+_IDENTITY = """workspace_id text NOT NULL, company_id bigint NOT NULL, source_revision bigint NOT NULL,
+    counterparty_workspace text NOT NULL, counterparty_id bigint NOT NULL, counterparty_revision bigint NOT NULL,
+    source_token text PRIMARY KEY CHECK(length(source_token)=64),
+    row_sha256 text NOT NULL CHECK(length(row_sha256)=64),
+    binding_sha256 text NOT NULL CHECK(length(binding_sha256)=64),
+    target_id bigint NOT NULL UNIQUE, CHECK(company_id<>counterparty_id),
+    FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),
+    FOREIGN KEY(counterparty_workspace,counterparty_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),
+    FOREIGN KEY(company_id,target_id) REFERENCES sector.intercompany_transaction(company_id,id)"""
+
+
+def _project(conn, snap, workspace, write, *, binding):
+    from . import archive_projection
+    items = snap['workspaces']
+    plan, used = _complete_plan(items, workspace, binding)
+    org, companies, periods = _anchors(conn, plan, items, used)
+    values = _expected(conn, plan, org, companies, periods, projected=True)
+    if write:
+        if conn.execute(text('SELECT count(*) FROM '+FORM)).scalar_one():
+            raise ValueError('Intercompany target not empty')
+        for value in values:
+            _insert(conn, FORM, value)
+        if _anchors(conn, plan, items, used) != (org, companies, periods):
+            raise ValueError('Intercompany anchors changed during insertion')
+    # Rebuild identities from the scoped business key. Local source IDs,
+    # period labels and reference numbers can repeat in other workspaces.
+    keys = ('company_id','counterparty_company_id','transaction_type','reference')
+    actual = conn.execute(text('SELECT id,'+','.join(keys)+' FROM '+FORM)).all()
+    ids = {tuple(row[1:]):row[0] for row in actual}
+    if len(ids) != len(actual) or len(ids) != len(values):
+        raise ValueError('Duplicate or unexpected intercompany row')
+    expected, links = {}, []
+    for row, value in zip(plan['rows'], values, strict=True):
+        target = ids.pop(tuple(value[k] for k in keys), None)
+        if target is None:
+            raise ValueError('Intercompany transaction absent or reassigned')
+        expected[target] = value
+        wid, other = row['workspace_id'], row['counterparty_workspace_id']
+        links.append(dict(workspace_id=wid, company_id=companies[wid], source_revision=items[wid]['revision'],
+            counterparty_workspace=other, counterparty_id=companies[other], counterparty_revision=items[other]['revision'],
+            source_token=b.state_digest(row['key']), row_sha256=row['row_sha256'],
+            binding_sha256=plan['binding_sha256'], target_id=target))
+    if write:
+        archive_projection.seal_rows(conn, 'intercompany', _IDENTITY, links)
+    proof = verify(conn, org, expected)
+    digest = archive_projection.verify_seal(conn, 'intercompany', links)
+    return dict(**proof, companies_verified=len(used), mapping_sha256=digest, scope_legally_verified=False,
+                reciprocal_matching_certified=False, eliminations_generated=False,
+                approvals_transferred=False, production_authorized=False)
+
+
+def verify_from_archive(engine, archive, scratch, source, workspace, expected_revision, binding):
+    from functools import partial
+    from . import archive_projection
+    return archive_projection.verify(engine, 'intercompany', partial(_project, binding=binding),
+                                     archive, scratch, source, workspace, expected_revision)
+
+
+def publish_from_archive(engine, archive, scratch, source, workspace, expected_revision, binding, *,
+                         confirm_disposable=False):
+    from functools import partial
+    from . import archive_projection
+    return archive_projection.publish(engine, 'intercompany', partial(_project, binding=binding),
+                                      archive, scratch, source, workspace, expected_revision,
+                                      confirm_disposable=confirm_disposable)

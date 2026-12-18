@@ -4,6 +4,10 @@ from sqlalchemy import text
 
 
 _TARGETS = {
+    'intercompany': ('sector.intercompany_transaction', 'pilot_bridge.intercompany_identity'),
+    'basis': ('accounting.analysis_basis, accounting.mapping_release, accounting.balance_snapshot, '
+              'accounting.balance_line, accounting.statement_snapshot, accounting.statement_line, '
+              'accounting.mapping_rule, accounting.account', 'pilot_bridge.analysis_candidate'),
     'workflow': ('core.app_user, core.organization_member, core.company_access, workflow.task, '
                  'workflow.work_log, workflow.review_event', 'pilot_bridge.workflow_identity'),
     'reports': ('reporting.report_snapshot', 'pilot_bridge.report_snapshot_identity'),
@@ -23,6 +27,41 @@ def require_private_table(conn, table):
         "WHERE c.oid=to_regclass(:t) AND NOT col.attisdropped AND a.grantee<>c.relowner)"), {'t':table}).scalar_one()
     if exposed:
         raise ValueError('Unexpected grant on private archive table')
+
+
+def seal_rows(conn, kind, constraints, rows):
+    """Create and seal the entire private batch in the caller's transaction."""
+    table = _TARGETS[kind][1]
+    guard = table + '_guard'
+    conn.execute(text('CREATE TABLE ' + table + ' (' + constraints + ')'))
+    conn.execute(text('REVOKE ALL ON ' + table + ' FROM PUBLIC'))
+    columns = tuple(rows[0])
+    conn.execute(text('INSERT INTO ' + table + ' (' + ','.join(columns) + ') VALUES ('
+                      + ','.join(':'+k for k in columns) + ')'), rows)
+    conn.execute(text('CREATE FUNCTION ' + guard + '() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS '
+                      "'BEGIN RAISE EXCEPTION ''Archived source sealed'' USING ERRCODE=''55000''; END;'"))
+    conn.execute(text('REVOKE ALL ON FUNCTION ' + guard + '() FROM PUBLIC'))
+    conn.execute(text('CREATE TRIGGER archive_immutable BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE '
+                      'ON ' + table + ' FOR EACH STATEMENT EXECUTE FUNCTION ' + guard + '()'))
+    conn.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
+
+
+def verify_seal(conn, kind, expected):
+    from .normalized_bridge import state_digest
+    table = _TARGETS[kind][1]
+    require_private_table(conn, table)
+    sealed = conn.execute(text(
+        "SELECT count(*) FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(:t) "
+        "AND tgname='archive_immutable' AND tgfoid=to_regprocedure(:f) "
+        "AND tgenabled='O' AND tgtype=62 AND NOT tgisinternal"),
+        {'t': table, 'f': table+'_guard()'}).scalar_one()
+    if sealed != 1:
+        raise ValueError('Missing archive protection')
+    actual = conn.execute(text('SELECT * FROM ' + table)).mappings()
+    expected = sorted(expected, key=lambda x:x['source_token'])
+    if sorted((dict(row) for row in actual), key=lambda x:x['source_token']) != expected:
+        raise ValueError('Archive identity mismatch')
+    return state_digest(expected)
 
 
 def _archive_batch(conn, kind, project, archive, scratch, source, workspace, revision, *, write=False):

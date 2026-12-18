@@ -76,6 +76,100 @@ def sql_recipe(plan):
     finally:e.dispose()
 
 
+def durable_recipe(root, source, snap, wid, other):
+    from unittest.mock import patch
+    from sqlalchemy.exc import DBAPIError
+    from backend import archive_projection, normalized_bridge as bridge, normalized_journal_rehearsal as journal
+    from backend.archive_key import init_key
+    from backend.encrypted_backup import provision
+    if not __debug__ or os.getenv('PGHOST') != '127.0.0.1':
+        raise ValueError('Dedicated local database required')
+    target = URL.create('postgresql+psycopg', username=os.environ['PGUSER'],
+        password=os.environ['PGPASSWORD'], host=os.environ['PGHOST'],
+        port=int(os.environ['PGPORT']), database=os.environ['PGDATABASE'])
+    engine = create_engine(target, hide_parameters=True)
+    archive_projection._recipe_engine(engine)
+    scratch, archives = root/'scratch', root/'archives'
+    for folder in (scratch, archives):
+        folder.mkdir(mode=0o700)
+    archive = archives/'intercompany.dfb'
+    with patch.dict(os.environ, DIAVIFIN_BACKUP_KEY_FILE=str(root/'backup.key'),
+                    DIAVIFIN_ARCHIVE_KEY_FILE=str(root/'vault.key')):
+        init_key()
+        provision()
+        source.chmod(0o600)
+        mp.create(source, archive, scratch)
+        items = snap['workspaces']
+        names = {'w1':wid, 'w2':other}
+        bound = binding(items)
+        for link in bound['links']:
+            for key in ('workspace_id', 'counterparty_workspace_id'):
+                link[key] = names[link[key]]
+        args = (engine, archive, scratch, source, wid, items[wid]['revision'])
+        def publish(links=bound):
+            return im.publish_from_archive(*args, links, confirm_disposable=True)
+        try:
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+                journal._guard(conn)
+                assert conn.connection.driver_connection.info.hostaddr == '127.0.0.1'
+                assert conn.execute(text('SELECT count(*) FROM core.organization')).scalar_one() == 0
+            plans = [bridge.prepare(x['state'],w,x['revision']) for w,x in items.items()]
+            bridge.apply_many_test(plans,target,'INTERCO_DEMO')
+            reject(im.publish_from_archive, *args, bound)
+            reject(publish, dict(bound, links=bound['links'][:1]))
+            reject(publish, dict(bound, source_sha256='0'*64))
+            with patch.object(im, 'verify', side_effect=ValueError('late readback failure')) as check:
+                reject(publish)
+                check.assert_called_once()
+            table = 'pilot_bridge.intercompany_identity'
+            with engine.connect() as conn:
+                assert conn.execute(text('SELECT count(*) FROM '+im.FORM)).scalar_one()==0
+                assert conn.execute(text('SELECT to_regclass(:t)'), {'t':table}).scalar_one() is None
+            proof = publish()
+            assert proof['rows_checked']==proof['companies_verified']==2 and proof['fields_checked']==34
+            assert proof['publication_committed'] and proof['fresh_connection_verified']
+            assert not any(proof[k] for k in ('eliminations_generated','approvals_transferred',
+                       'scope_legally_verified','production_authorized','reciprocal_matching_certified'))
+            reject(publish)
+            reject(im.verify_from_archive,*args,dict(bound,scope_reference='Different scope'))
+            with engine.begin() as conn:
+                conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+                journal._guard(conn)
+                rows = conn.execute(text('SELECT company_id,counterparty_company_id,reference,validation_status,'
+                                         'elimination_reference FROM '+im.FORM)).all()
+                assert len(rows)==2 and all(r[2:]==('000012','draft',None) for r in rows)
+                assert rows[0][:2]==rows[1][1::-1] and rows[0][0]!=rows[0][1]
+                for statement in ('INSERT INTO {t} SELECT * FROM {t}', 'UPDATE {t} SET source_revision=0',
+                                  'DELETE FROM {t}', 'TRUNCATE TABLE {t}'):
+                    sp = conn.begin_nested()
+                    try:
+                        conn.execute(text(statement.format(t=table)))
+                    except DBAPIError as exc:
+                        assert exc.orig.sqlstate == '55000'
+                    else:
+                        raise AssertionError('Mutable intercompany identity')
+                    finally:
+                        sp.rollback()
+                for change in ("UPDATE core.company SET legal_name='changed'",
+                               "UPDATE pilot_bridge.source_map SET row_sha256=repeat('0',64) WHERE target_table='core.period'",
+                               "UPDATE pilot_bridge.projection_manifest SET source_revision=source_revision+1 WHERE workspace_id=:w",
+                               'UPDATE '+im.FORM+' SET amount=amount+0.0001',
+                               'UPDATE '+im.FORM+' SET fx_rate_to_base=fx_rate_to_base+0.0000000001',
+                               "UPDATE "+im.FORM+" SET elimination_reference='not-approved'",
+                               'ALTER TABLE '+table+' DISABLE TRIGGER archive_immutable'):
+                    with conn.begin_nested() as sp:
+                        conn.execute(text(change), {'w':other})
+                        reject(lambda: im._project(conn,snap,wid,False,binding=bound))
+                        sp.rollback()
+            engine.dispose()
+            assert im.verify_from_archive(*args,bound)['mapping_sha256']==proof['mapping_sha256']
+            assert not list(scratch.iterdir())
+            print('PASS two projected companies, 34 fields, distinct identities, no elimination, rollback and readback')
+        finally:
+            engine.dispose()
+
+
 def main():
     states=fixture();bind=binding(states);p=im.prepare(states,bind)
     assert p['report']['counts']=={'source_rows':2,'candidate_rows':2},p['report']
@@ -97,6 +191,9 @@ def main():
         bad=copy.deepcopy(states)
         for item in bad.values():item['state']['rows']['core.company'][0]['values'][field]='123456789012345'
         assert im.inventory(bad)['counts']['company_preserve']==2;reject(im.prepare,bad,binding(bad))
+    assert im._complete_plan(states,'w1',bind)[1]=={'w1','w2'}
+    reject(im._complete_plan, states,'w1',dict(bind,links=bind['links'][:1]))
+    reject(im._complete_plan, states,'outside',bind)
     sql_recipe(p)
     # Exercise an actual frozen pilot with two dossiers and repeated local IDs.
     with tempfile.TemporaryDirectory() as td:
@@ -112,6 +209,9 @@ def main():
         report=mp.report(snap,'0'*64)['intercompany_inventory']
         assert report['counts']=={'source_rows':2,'binding_required_preserve':2},report
         assert fingerprint(dest)==before and '000012' not in json.dumps(report)
+        if '--persist-intercompany' in sys.argv:
+            durable_recipe(Path(td).resolve(),dest,snap,wid,other)
+            assert fingerprint(dest)==before
     reject(im.postgres_synthetic,states,bind,'postgresql+psycopg://user:pass@remote.example/diavifin_test_fake')
     if '--postgres' in sys.argv:
         assert os.getenv('PGHOST')=='127.0.0.1' and os.getenv('PGDATABASE')=='diavifin_test_rc301_v4_migration'
@@ -122,7 +222,7 @@ def main():
             with e.connect() as conn:assert conn.execute(text("SELECT count(*) FROM core.organization WHERE code='RC22_INTERCO_RECIPE'")).scalar_one()==0
         finally:e.dispose()
         print('PASS physical PostgreSQL intercompany recipe and rollback')
-    else:print('SKIP PostgreSQL intercompany recipe: run isolated v4-migration profile')
+    elif '--persist-intercompany' not in sys.argv:print('SKIP PostgreSQL intercompany recipe: run isolated v4-migration profile')
     print('PASS multisociety explicit binding, 16 invalid/preserved values, 10 SQL target scope checks, 8 readback alterations, frozen-source inventory and rollback; no eliminations')
 
 

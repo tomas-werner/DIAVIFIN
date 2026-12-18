@@ -87,3 +87,95 @@ def verify(conn,company,expected,releases):
     actual_releases=conn.execute(text('SELECT mapping_version FROM '+RELEASE+' WHERE company_id=:c'),{'c':company}).scalars().all()
     if len(actual_releases)!=len(releases) or set(actual_releases)!=set(releases):raise ValueError('Mapping freeze mismatch')
     return {'rows_verified':len(actual),'fields_verified':len(actual)*len(COLS),'mapping_releases_verified':len(actual_releases)}
+
+
+# Historical choices stay separate from the official financial views. The
+# archive stores only the dependency graph, never a signer or a validation.
+_CANDIDATE = """workspace_id text NOT NULL, company_id bigint NOT NULL, source_revision bigint NOT NULL,
+    state_sha256 text NOT NULL CHECK(length(state_sha256)=64),
+    source_token text PRIMARY KEY CHECK(length(source_token)=64),
+    source_sha256 text NOT NULL CHECK(length(source_sha256)=64),
+    period_id bigint NOT NULL, balance_snapshot_id bigint, statement_snapshot_id bigint,
+    mapping_version integer, line_ids bigint[] NOT NULL CHECK(cardinality(line_ids)>0),
+    rule_ids bigint[] NOT NULL, UNIQUE(company_id,period_id),
+    CHECK ((balance_snapshot_id IS NOT NULL AND statement_snapshot_id IS NULL
+            AND mapping_version IS NOT NULL AND mapping_version>0 AND cardinality(rule_ids)>0)
+        OR (balance_snapshot_id IS NULL AND statement_snapshot_id IS NOT NULL
+            AND mapping_version IS NULL AND cardinality(rule_ids)=0)),
+    FOREIGN KEY(workspace_id,company_id) REFERENCES pilot_bridge.projection_manifest(workspace_id,company_id),
+    FOREIGN KEY(company_id,period_id) REFERENCES core.period(company_id,id),
+    FOREIGN KEY(company_id,balance_snapshot_id) REFERENCES accounting.balance_snapshot(company_id,id),
+    FOREIGN KEY(company_id,statement_snapshot_id) REFERENCES accounting.statement_snapshot(company_id,id)"""
+
+
+def _complete_plan(state, workspace, revision):
+    plan = prepare(state, workspace, revision)
+    if not plan['candidates'] or plan['report']['preserved_active_rows']:
+        raise ValueError('Every active selection requires complete, consistent dependencies')
+    return plan['candidates']
+
+
+def _unselected(conn, company):
+    for table in (BASIS, RELEASE):
+        if conn.execute(text('SELECT count(*) FROM '+table+' WHERE company_id=:c'), {'c':company}).scalar_one():
+            raise ValueError('An official selection or mapping release already exists')
+
+
+def _project(conn, snap, workspace, write):
+    from . import archive_projection, unified_read, normalized_bridge as bridge
+    item = snap['workspaces'][workspace]
+    state, revision = item['state'], item['revision']
+    candidates = _complete_plan(state, workspace, revision)
+    unified_read.read_verified(conn, state, workspace, revision)
+    company = conn.execute(text('SELECT company_id FROM pilot_bridge.projection_manifest '
+                                'WHERE workspace_id=:w'), {'w':workspace}).scalar_one()
+    _unselected(conn, company)
+    ids = dict(conn.execute(text('SELECT source_id,target_id FROM pilot_bridge.source_map '
+        'WHERE workspace_id=:w AND source_revision=:r'), {'w':workspace,'r':revision}).all())
+    sources = {r['id']:r for r in state['rows'][BASIS]}
+    rows = []
+    sha = bridge.state_digest(state)
+    for candidate in candidates:
+        source_id = candidate['source_id']
+        period, snapshot = ids[candidate['period_id']], ids[candidate['snapshot_id']]
+        balance = candidate['snapshot_table']=='accounting.balance_snapshot'
+        line_table = 'accounting.balance_line' if balance else 'accounting.statement_line'
+        lines = sorted(ids[k] for k in candidate['line_ids'])
+        rules = sorted(ids[k] for k in candidate['rule_ids'])
+        actual = conn.execute(text('SELECT id FROM '+line_table+
+            ' WHERE company_id=:c AND snapshot_id=:s ORDER BY id'), {'c':company,'s':snapshot}).scalars().all()
+        if actual != lines:
+            raise ValueError('Snapshot line coverage mismatch')
+        if balance:
+            actual = conn.execute(text('SELECT id FROM accounting.mapping_rule WHERE company_id=:c '
+                'AND mapping_version=:v ORDER BY id'), {'c':company,'v':candidate['mapping_version']}).scalars().all()
+            if actual != rules:
+                raise ValueError('Mapping rule coverage mismatch')
+        rows.append(dict(workspace_id=workspace, company_id=company, source_revision=revision, state_sha256=sha,
+            source_token=bridge.state_digest([workspace, BASIS, source_id]),
+            source_sha256=bridge.state_digest(sources[source_id]), period_id=period,
+            balance_snapshot_id=snapshot if balance else None,
+            statement_snapshot_id=None if balance else snapshot,
+            mapping_version=candidate['mapping_version'], line_ids=lines, rule_ids=rules))
+    if write:
+        archive_projection.seal_rows(conn, 'basis', _CANDIDATE, rows)
+        _unselected(conn, company)
+    digest = archive_projection.verify_seal(conn, 'basis', rows)
+    return dict(candidates_verified=len(rows), lines_verified=sum(len(r['line_ids']) for r in rows),
+                rules_verified=sum(len(r['rule_ids']) for r in rows), mapping_sha256=digest,
+                mapping_certified=False, historical_approval_verified=False,
+                official_selection_activated=False, production_authorized=False)
+
+
+def verify_from_archive(engine, archive, scratch, source, workspace, expected_revision):
+    from . import archive_projection
+    return archive_projection.verify(engine, 'basis', _project, archive, scratch, source,
+                                     workspace, expected_revision)
+
+
+def preserve_from_archive(engine, archive, scratch, source, workspace, expected_revision, *,
+                          confirm_disposable=False):
+    """Preserve historical candidates only. No official selection is issued."""
+    from . import archive_projection
+    return archive_projection.publish(engine, 'basis', _project, archive, scratch, source,
+                                      workspace, expected_revision, confirm_disposable=confirm_disposable)

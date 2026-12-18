@@ -2,6 +2,26 @@
 
 **Candidat, pas V4.0 FINAL. Périmètre fonctionnel gelé.** Ce dossier complète les guides RC20/RC21. L'objectif est la clôture du projet après validation, sans nouvelle version fonctionnelle majeure prévue. Aucun code ne déverrouille automatiquement la production.
 
+## Vérifier les reprises PostgreSQL de V5.1 sous Linux
+
+Depuis la racine du projet, activer l’environnement Python avec les dépendances PostgreSQL du projet, HTTPX et Node.js 22. Utiliser un compte Linux non root et placer les outils PostgreSQL 16 dans le `PATH` (`initdb`, `pg_ctl`, `createdb`, `psql`, `pg_dump` et `pg_restore`). Lancer les six scénarios avec la commande suivante.
+
+```bash
+python -m tools.verify_archive_projections
+```
+
+L’option `--case` permet de limiter le contrôle à `reports`, `documents`, `references`, `workflow`, `intercompany` ou `basis`. Chaque scénario crée un serveur PostgreSQL temporaire distinct sur la boucle locale, prépare ses données fictives, vérifie les écritures, puis restaure une sauvegarde dans une seconde base. Le programme contrôle les empreintes des lignes, les séquences et la présence des protections des registres, puis arrête le serveur et supprime ses fichiers temporaires. Une erreur interrompt le contrôle. Les résultats JSON indiquent les scénarios terminés et le nombre de tables, de lignes et de séquences. Ils ne valent ni validation métier ni autorisation de production.
+
+### Opérations intersociétés
+
+`backend.intercompany_migration.publish_from_archive` exige une correspondance explicite entre dossiers pour chaque contrepartie et une projection vérifiable de chaque société dans la même organisation. Les révisions, périodes, devises, montants et taux sont contrôlés. Les opérations restent en brouillon. Aucune élimination, certification du périmètre de consolidation ou validation réciproque ne découle de cet essai. La correspondance avec les deux sociétés est conservée dans `pilot_bridge.intercompany_identity`.
+
+### Bases d’analyse
+
+`backend.analysis_basis_rehearsal.preserve_from_archive` conserve les références de la balance ou de l’état financier, les lignes et les règles de correspondance dans `pilot_bridge.analysis_candidate`. Il vérifie la cohérence des périodes et la couverture des comptes concernés. Les choix historiques restent à examiner. Aucune sélection officielle ni approbation n’est reprise. Les tables `accounting.analysis_basis` et `accounting.mapping_release` restent vides pour la société de recette.
+
+Ces deux opérations vérifient l’archive chiffrée et sa copie figée, puis relisent les données sur une nouvelle connexion. Si une vérification échoue après validation de la transaction, isoler la cible avant tout nouvel essai. L’utilisation directe des données normalisées par les écrans et la bascule du registre pilote restent distinctes de cette recette.
+
 ## Journaux de travail et historiques de revue en V5.1
 
 `backend.workflow_archive` traite les deux historiques du même dossier dans une transaction PostgreSQL de recette. Chaque correspondance explicite entre collaborateur, compte pilote et compte cible doit être cohérente dans les deux historiques. Le compte cible doit déjà être actif et habilité pour la société. Aucune identité ni permission n’est créée. Les entrées du journal restent en brouillon. Une revue doit correspondre à un événement serveur vérifié sur deux révisions successives. Sa reprise ne change pas le statut de la facture ou de la fiche concernée.
