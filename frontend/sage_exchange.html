@@ -76,7 +76,10 @@ function periods(){let y=supervision?.years.find(x=>x.id===$('balanceYear').valu
 async function loadSupervision(){clearBalance();clearReturn();supervision=null;$('supervisionYears').replaceChildren();$('supervisionLots').replaceChildren();$('referenceRows').replaceChildren();$('referenceCount').textContent='';$('balanceCheck').disabled=true;$('returnCheck').disabled=true;$('balanceYear').replaceChildren();$('balancePeriod').replaceChildren();if(D.role==='viewer'){$('supervisionMessage').textContent='Supervision réservée aux utilisateurs habilités aux imports.';return}let d=await api('/supervision');if(d.revision!==D.revision)throw Error('Dossier modifié : actualiser.');supervision=d;$('referenceCount').textContent=d.account_references.length+' / '+d.account_reference_count+' comptes affichés.';for(let x of d.account_references)tr($('referenceRows'),[x.local_code,x.source_id,x.external_code||'À mapper']);for(let y of d.years)tr($('supervisionYears'),[y.label||y.id,y.approved,y.exportable,y.sage_imported,y.blocked_reversal,y.waiting_return,y.reconciled,y.pending]);for(let l of d.lots)tr($('supervisionLots'),[l.id+' · '+l.sha256.slice(0,12),l.year_id,l.debit,l.state==='reconciled_attested'?'Rapproché (attesté)':'Préparé / non confirmé',l.state==='reconciled_attested'?'Conserver le reçu ; ne pas réémettre':'Vérifier dans Sage avant toute reprise']);let i=d.inbound_reference_events;$('supervisionMessage').textContent='Références entrantes Sage : '+i.pending+' en attente, '+i.attest_match+' attestées, '+i.reject+' rejetées. Aucun connecteur natif actif.';opt('balanceYear',d.years.map(x=>[x.id,x.label||x.id]));periods();$('balanceTarget').value=d.target_dossier||$('balanceTarget').value;$('balanceTarget').readOnly=!!d.target_dossier;$('balanceCheck').disabled=D.role!=='reviewer';$('returnCheck').disabled=D.role!=='reviewer'}
 load=async()=>{await originalLoad();await loadSupervision()};
 $('intakeLink').href='/workspace/'+encodeURIComponent(wid)+'/sage-intake';$('externalLink').href='/workspace/'+encodeURIComponent(wid)+'/external-adapter';
-$('balanceYear').onchange=periods;$('balanceForm').addEventListener('input',clearBalance);$('balanceForm').addEventListener('change',clearBalance);$('ack').addEventListener('input',clearReturn);$('ack').addEventListener('change',clearReturn);
+$('balanceYear').onchange=periods;
+// Invalidate old results before the file handler displays any new error.
+for(const event of ['input','change'])$('balanceForm').addEventListener(event,clearBalance,{capture:true});
+$('ack').addEventListener('input',clearReturn);$('ack').addEventListener('change',clearReturn);
 $('returnCheck').onclick=()=>run(async()=>{clearReturn();let epoch=returnEpoch,csv=$('returnFormat').value==='csv',r=await api(csv?'/return-file-preview':'/return-preview',returnRequest());if(epoch!==returnEpoch)return;$('returnSummary').textContent=r.ready_for_independent_attestation?'Retour cohérent sur les champs contrôlés ; faire vérifier et attester séparément.':r.issue_count+' anomalie(s) ; ne pas réémettre. '+(r.issues_truncated?'Affichage limité.':'');if(csv&&r.ready_for_independent_attestation){csvProof=r.preview_sha256;$('reconcile').disabled=D.role!=='reviewer';$('returnSummary').textContent+=' SHA-256 du texte : '+r.text_sha256}for(let x of r.issues)tr($('returnIssues'),[issueLabels[x.code]||x.code,x.source_line_id,x.field]);});
 function balanceMode(mode){
   const json=mode==='json',journal=mode==='journal';
@@ -93,7 +96,7 @@ function unconfirmBalance(){
 function balanceReset(){
   clearBalance();$('balanceLines').value='';unconfirmBalance();
 }
-for(const id of ['balanceYear','balancePeriod','balanceTarget','balanceEncoding','balanceOpening','balanceMapping','balanceLines']){
+for(const id of ['balanceYear','balancePeriod','balanceTarget','balanceEncoding','balanceOpening','balanceMapping','balanceMappingRef','balanceEvidence','balanceLines']){
   $(id).addEventListener('input',unconfirmBalance);
 }
 $('balanceFormat').onchange=()=>{
@@ -108,7 +111,9 @@ $('balanceFile').onchange=async()=>{
   balanceMode(mode);
   const limit=mode==='journal'?8:2;
   if(!file.size||file.size>limit*1024*1024){
-    $('balanceFile').value='';$('balanceStatus').textContent='Choisissez un fichier non vide de '+limit+' Mio au maximum.';return
+    $('balanceFile').value='';
+    $('balanceStatus').textContent=file.size?'Fichier trop volumineux. Choisissez un fichier de '+limit+' Mio au maximum.':'Le fichier sélectionné est vide.';
+    return;
   }
   if(mode==='json'){
     try{

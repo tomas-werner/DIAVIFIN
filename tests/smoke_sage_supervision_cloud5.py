@@ -80,6 +80,19 @@ with tempfile.TemporaryDirectory() as td:
         assert page.locator('#balanceExcel').is_disabled() and not page.locator('#balanceCoverage').is_checked()
         page.locator('#balanceCheck').click()
         page.wait_for_selector('#balanceStatus:has-text("NO_OPENING_JOURNAL")')
+        # A bubbled form change must not erase a synchronous rejection.
+        for ext,limit in [('txt',8),('csv',2),('json',2)]:
+            rejected=Path(td)/('oversize.'+ext)
+            with rejected.open('wb') as f:f.truncate(limit*1024*1024+1)
+            page.locator('#balanceFile').set_input_files(rejected)
+            assert str(limit)+' Mio' in page.locator('#balanceStatus').inner_text()
+            assert page.locator('#balanceFile').input_value()==''
+            assert page.locator('#balanceDownload').is_disabled() and page.locator('#balanceExcel').is_disabled()
+            page.locator('#balanceFile').set_input_files(dict(name='vide.'+ext,mimeType='text/plain',buffer=b''))
+            assert 'vide' in page.locator('#balanceStatus').inner_text()
+        page.locator('#balanceFile').set_input_files(dict(name='valide.tsv',mimeType='text/plain',buffer=journal))
+        assert not page.locator('#balanceStatus').inner_text() and page.locator('#balanceJournal').is_visible()
+        assert not page.locator('#balanceCoverage').is_checked()
         page.locator('#balanceFormat').select_option('json')
         assert page.locator('#balanceOpening').is_disabled() and page.locator('#balanceLines').is_visible()
         page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1');assert not errors,errors
