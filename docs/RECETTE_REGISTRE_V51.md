@@ -139,3 +139,9 @@ Le contrôle rapproche les lignes approuvées par date, journal, pièce, compte,
 ## Historique des budgets consolidés
 
 Le [profil de recette dédié](architecture/REPRISE_CONTROLES_V51.md) est nécessaire. Dans le budget de groupe, conserver le périmètre des sociétés et des scénarios, charger l’historique et sélectionner deux versions distinctes. **Écarts Excel** et **Écarts CSV** exportent les deux références et les totaux bruts et nets. L’écart est la cible moins la base. Une valeur absente reste vide. Les hypothèses et les sources peuvent différer entre versions. Recalculer le budget courant pour connaître sa situation actuelle.
+
+## Travailler sur mobile et changer de langue
+
+Sur la page **Équipe**, choisir la langue dans l’en-tête. Sur un téléphone, les tâches apparaissent sous forme de fiches. Chaque fiche reprend le responsable, la date, l’état et le bouton d’ouverture. L’arabe active le sens de lecture de droite à gauche.
+
+Les titres, les descriptions, les noms et les commentaires conservent leur texte d’origine. Changer de langue pendant la saisie préserve les champs en cours. Enregistrer la tâche avant de quitter ou d’actualiser la page. Si le navigateur autorise le stockage local, il mémorise le code de langue pour cette page et le panneau de contrôle du dossier. Le reste du catalogue reste en français.

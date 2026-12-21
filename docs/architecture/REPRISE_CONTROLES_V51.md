@@ -15,7 +15,7 @@
 | 7. Budgets consolidés | Migration additive, historique audité, réouverture, comparaison et export par version en recette | Vérifier le passage vers la cible retenue et effectuer la recette budgétaire B01 à B18 |
 | 8. Calculs | Équations comptables, contrôles de cohérence de TVA et essais des états financiers | Comparer les résultats à des cas CGNC et fiscaux validés pour chaque période et régime |
 | 9. Profil applicatif | Vérification des rôles, des politiques, des comptes avec MFA et des intervenants distincts pour le budget | Qualifier le profil d’exploitation et sa restauration sur la configuration cible |
-| 10. Interfaces | Panneau de reprise en français, anglais et arabe, avec sens de lecture adapté | Relire l’ensemble des écrans et des exports dans les trois langues |
+| 10. Interfaces | Équipe et panneau de reprise en français, anglais et arabe, avec sens de lecture adapté | Relire l’ensemble des écrans et des exports dans les trois langues |
 | 11. Charge | Huit sessions concurrentes sur 501 enregistrements, conflits, relecture et révisions périmées | Mesurer le volume et la concurrence cibles sur le réseau réel |
 | 12. Documentation | Manuel et procédure de reprise, règles de calcul, modes de refus et tests | Actualiser les captures et les documents complets après stabilisation du périmètre |
 

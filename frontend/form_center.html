@@ -85,7 +85,14 @@ function drawReview(){
   d.forms.reduce((s,r)=>s+r.active,0)+' '+qt('active'),d.issues+' '+qt('issues')];
  if(d.custom_rows_excluded)counts.push(d.custom_rows_excluded+' '+qt('custom'));
  if(d.issues)counts.push((d.offset+1)+'–'+(d.offset+d.findings.length)+' / '+d.issues);
- status.textContent=counts.join(' · ');
+ status.replaceChildren();
+ counts.forEach((text,i)=>{
+  if(i)status.append(' · ');
+  const item=el('span',text);
+  item.style.display='inline-block';
+  if(d.issues&&i===counts.length-1)item.dir='ltr';
+  status.append(item);
+ });
  for(const r of d.findings){
   const item=el('div',undefined,'qualityItem'),btn=el('button',r.form);
   btn.type='button';btn.dir='ltr';
@@ -122,7 +129,15 @@ async function runReview(offset=0,format='json'){
  }catch(e){if(id===reviewId){reviewData=null;error=qt(e.message==='stale'?'stale':'error')}}
  finally{if(id===reviewId){reviewBusy=false;drawReview();if(error)$('qualityStatus').textContent=error}}
 }
-$('qualityLang').onchange=drawReview;
+const uiLanguageKey='diavifin.interface.language';
+try{
+ const value=localStorage.getItem(uiLanguageKey);
+ if(['fr','en','ar'].includes(value))$('qualityLang').value=value;
+}catch{}
+$('qualityLang').onchange=()=>{
+ try{localStorage.setItem(uiLanguageKey,$('qualityLang').value)}catch{}
+ drawReview();
+};
 $('qualityRun').onclick=()=>runReview();
 $('qualityPrev').onclick=()=>runReview(Math.max(0,reviewData.offset-100));
 $('qualityNext').onclick=()=>runReview(reviewData.offset+100);
