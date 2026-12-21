@@ -56,6 +56,32 @@ with tempfile.TemporaryDirectory() as td:
         page.locator('#balanceCheck').click()
         page.wait_for_selector('#balanceStatus:has-text("Ligne 2")')
         assert page.locator('#balanceRows tr').count()==0
+        journal=('0000005141\t010126\tAN\tOP1\tÀ nouveau\t\t10\t\t10\r\n'
+                 '0000005141\t010126\tAN\tOP1\tAnnulation\t\t\t10\t0\r\n'
+                 '0000005141\t010326\tVT\tP1\tVente\t\t1000\t\t1000\r\n'
+                 '0000007111\t010326\tVT\tP1\tVente\t\t\t1000\t-1000').encode('cp1252')
+        page.locator('#balanceFile').set_input_files(dict(name='journal.txt',mimeType='text/plain',buffer=journal))
+        assert page.locator('#balanceFormat').input_value()=='journal'
+        assert page.locator('#balanceTemplate').is_hidden() and page.locator('#balanceIdentity').is_visible()
+        page.locator('#balanceEncoding').select_option('windows1252')
+        page.locator('#balanceOpening').fill('AN')
+        page.locator('#balanceIndependent').check()
+        page.locator('#balanceCoverage').check()
+        page.locator('#balanceCheck').click()
+        page.wait_for_selector('#balanceSummary:has-text("4 lignes du journal pour 2 comptes")')
+        assert 'Concordance' in page.locator('#balanceSummary').inner_text()
+        with page.expect_download() as dl:page.locator('#balanceDownload').click()
+        saved=json.loads(Path(dl.value.path()).read_text())
+        assert saved['file_sha256']==hashlib.sha256(journal).hexdigest()
+        assert saved['journal_source']['opening_code']=='AN'
+        page.set_viewport_size({'width':390,'height':844})
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')
+        page.locator('#balanceOpening').fill('RAN')
+        assert page.locator('#balanceExcel').is_disabled() and not page.locator('#balanceCoverage').is_checked()
+        page.locator('#balanceCheck').click()
+        page.wait_for_selector('#balanceStatus:has-text("NO_OPENING_JOURNAL")')
+        page.locator('#balanceFormat').select_option('json')
+        assert page.locator('#balanceOpening').is_disabled() and page.locator('#balanceLines').is_visible()
         page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1');assert not errors,errors
         browser.close()
 print('PASS Cloud5 Chromium: supervision, mappings, comparison, export, invalidation and mobile width.')

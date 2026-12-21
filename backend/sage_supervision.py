@@ -3,13 +3,13 @@ No native connector, network call, new accounting record, or automatic resend.
 """
 from collections import defaultdict, Counter
 from decimal import Decimal
-import csv, io, json, re
+import base64, csv, io, json, re
 from hashlib import sha256
 from typing import Literal
 from .modules.accounting.application import balance_csv
 from fastapi import APIRouter, Depends, HTTPException, Request as HttpRequest, Response
 from pydantic import Field, StrictBool, StrictInt, StrictStr, ValidationError
-from . import collaboration as c, accounting_ledger as l, sage_exchange as sx
+from . import collaboration as c, accounting_ledger as l, sage_exchange as sx, sage_intake
 
 router = APIRouter(prefix='/api/collab', tags=['sage-supervision'])
 Z = Decimal(0)
@@ -96,8 +96,18 @@ class BalanceFile(BalanceScope):
     confirm_identical_codes: StrictBool = False
 
 
+class JournalFile(BalanceScope):
+    journal_base64: StrictStr = Field(min_length=1, max_length=4*((sage_intake.MAX_BYTES+2)//3))
+    encoding: Literal['cp850', 'windows1252', 'utf8']
+    opening_code: StrictStr = Field(min_length=1, max_length=20)
+    confirm_identical_codes: StrictBool = False
+
+
+BalanceInput = BalanceFile | BalancePreview | JournalFile
+
+
 class BalanceExport(l.StrictModel):
-    selection: BalanceFile | BalancePreview
+    selection: BalanceInput
     report_sha256: StrictStr = Field(pattern=r'^[a-f0-9]{64}$')
     format: Literal['xlsx', 'csv']
 
@@ -219,11 +229,16 @@ def return_preview(rec, cid, actor, req):
                             'next_action':'review_and_attest_using_existing_endpoint' if not issues else 'investigate_external_state_do_not_resend'})
 
 
-def balance_preview(rec, cid, req):
+def _balance_dates(rec, cid, req):
     co=l.row(l.COMPANY,rec,cid,cid); fy=l.row(l.FY,rec,req.year_id,cid); p=l.row(l.PERIOD,rec,req.period_id,cid,req.year_id)
     ys,ye,ps,pe=map(l.iso,(l.val(fy,'start_date'),l.val(fy,'end_date'),l.val(p,'start_date'),l.val(p,'end_date')))
     if not all((ys,ye,ps,pe)) or not ys==ps<=pe<=ye or l.val(p,'fiscal_year_id')!=fy['id'] or l.val(co,'currency_code')!='MAD':
         l.fail('Periode cumulative de l exercice et devise MAD requises.')
+    return fy, ps, pe
+
+
+def balance_preview(rec, cid, req):
+    fy,ps,pe = _balance_dates(rec, cid, req)
     if not l.text(req.mapping_reference,500) or not l.text(req.evidence_reference,500): l.fail('Justificatifs obligatoires.')
     from .accounting_reference import require_general_model
     require_general_model(rec,cid,fy['id'],ps,pe)
@@ -317,16 +332,57 @@ def preview_return(wid:str,req:ReturnPreview,request: HttpRequest, user=Depends(
         return return_preview(rec,sp['company_id'],user['id'],req)
 
 
+def _journal_balance(rec, cid, body):
+    """Build an independent trial balance without entering the import workflow."""
+    fy, start, end = _balance_dates(rec, cid, body)
+    if not body.opening_code.strip() or body.opening_code != body.opening_code.strip():
+        l.fail('Vérifiez le code du journal d’ouverture.')
+    try:
+        raw = base64.b64decode(body.journal_base64, validate=True)
+    except ValueError:
+        l.fail('Fichier tabulé illisible.')
+    detail = []
+    info, accounts = sage_intake.parse(raw, body.encoding, start, end, body.opening_code, detail)
+    if not info['eligible']:
+        issue = info['issues'][0]
+        where = f"Ligne {issue['line']}" if issue['line'] else 'Journal'
+        l.fail(f"{where} — {issue['code']}. Consultez les contrôles dans Import Sage.")
+    if info['missing_piece'] or info['unbalanced_piece_groups']:
+        l.fail(f"Pièces manquantes sur {info['missing_piece']} lignes. "
+               f"Groupes déséquilibrés — {info['unbalanced_piece_groups']}. "
+               "Vérifiez les références dans Import Sage.")
+    for form, row in rec.values():
+        if form=='imports.batch' and row.get('company')==cid and row.get('year')==fy['id']:
+            if (sage_intake.receipt(row) or {}).get('sha256')==info['sha256']:
+                l.fail('Ce fichier a déjà été importé dans cet exercice. Utilisez une extraction indépendante.',409)
+    # Check each posting in ten-thousandths. Fractions can cancel in a total.
+    for item in detail:
+        if not re.fullmatch('[0-9]{10}', item['account_code']):
+            l.fail(f"Ligne {item['source_line']} — compte de dix chiffres requis.")
+        if item['debit'] % 100 or item['credit'] % 100:
+            l.fail(f"Ligne {item['source_line']} — fraction de centime. Aucun arrondi automatique.")
+    lines = [dict(external_code=a['account_code'], **{k:format(Decimal(a[k]),'.2f') for k in FIELDS})
+             for a in accounts]
+    source = {k:info[k] for k in ('encoding','opening_code','lines','accounts','opening_lines',
+                                  'piece_groups','first_date','last_date','blank_reported_balance')}
+    return lines, dict(input_format='sage_i7_tsv', file_sha256=info['sha256'],
+                       input_rows=info['lines'], journal_source=source)
+
+
 def _balance_report(rec, cid, body):
     if isinstance(body, BalancePreview):
         return balance_preview(rec, cid, body)
-    try:
-        lines, file_hash = balance_csv.parse(body.csv_base64, MAX_ACCOUNTS)
-    except balance_csv.BalanceError as exc:
-        l.fail(str(exc), exc.status)
-    scope = body.model_dump(exclude={'csv_base64','confirm_identical_codes'})
+    if isinstance(body, JournalFile):
+        lines, source = _journal_balance(rec, cid, body)
+    else:
+        try:
+            lines, file_hash = balance_csv.parse(body.csv_base64, MAX_ACCOUNTS)
+        except balance_csv.BalanceError as exc:
+            l.fail(str(exc), exc.status)
+        source = dict(input_format='csv_10_utf8', file_sha256=file_hash, input_rows=len(lines))
+    scope = body.model_dump(include=set(BalanceScope.model_fields))
     if any(not re.fullmatch('[0-9]{10}', x.external_code) for x in body.accounts):
-        l.fail('Le modèle CSV exige des correspondances à dix chiffres.')
+        l.fail('Le fichier exige des correspondances à dix chiffres.')
     added = []
     if body.confirm_identical_codes:
         packages, *_ = registry(rec)
@@ -350,7 +406,7 @@ def _balance_report(rec, cid, body):
     request = BalancePreview(**scope, lines=lines)
     result = balance_preview(rec, cid, request)
     result.pop('sha256')
-    result.update(input_format='csv_10_utf8', file_sha256=file_hash, input_rows=len(lines),
+    result.update(**source,
                   identical_codes_confirmed=body.confirm_identical_codes,
                   identical_pairs=added)
     return evidence_digest(result)
@@ -364,7 +420,7 @@ def _checked_balance(wid, req, request, user):
 
 
 @router.post('/workspaces/{wid}/sage-exchange/balance-preview',dependencies=[Depends(c.write_guard)])
-def preview_balance(wid:str,req:BalancePreview | BalanceFile,request:HttpRequest,response:Response,
+def preview_balance(wid:str,req:BalanceInput,request:HttpRequest,response:Response,
                     user=Depends(c.require_user)):
     response.headers['Cache-Control']='no-store'
     return _checked_balance(wid,req,request,user)

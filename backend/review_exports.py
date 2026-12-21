@@ -89,8 +89,12 @@ def balance_download(wid, report, fmt):
                 entry[name+'_'+field] = row[name][field] if row[name] is not None else None
         rows.append(entry)
     totals = [dict(source=k, **report[k+'_totals']) for k in ('local','external')]
-    dataset = finish('controle_balance', schemas,
-                     dict(Source=[source], Balance=rows, Totals=totals, IdentityPairs=report.get('identical_pairs',[])),
+    tables = dict(Source=[source], Balance=rows, Totals=totals, IdentityPairs=report.get('identical_pairs',[]))
+    if 'journal_source' in report:
+        schemas['Journal'] = fields('encoding opening_code', dates='first_date last_date',
+                                    integer='lines accounts opening_lines piece_groups blank_reported_balance')
+        tables['Journal'] = [report['journal_source']]
+    dataset = finish('controle_balance', schemas, tables,
                      ['IdentityPairs indique les correspondances par code identique ajoutées pour ce calcul.'],
                      'Écarts en MAD calculés par DIAVIFIN moins la balance externe. Les cellules vides '
                      'signalent des données absentes ou non comparables. Consultez les réserves dans Source. '

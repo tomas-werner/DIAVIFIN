@@ -27,6 +27,18 @@ Les correspondances historiques restent prioritaires. Si les deux plans ont ét�
 
 Vérifier **Source** pour les réserves, les bornes, le nombre d’écritures en attente et l’empreinte SHA-256 des octets du CSV. Examiner **Balance**, **Totals** et **IdentityPairs**. Le serveur recalcule et compare le rapport pour chaque export Excel ou CSV. La modification d’une option invalide le résultat.
 
+### Comparer directement un journal Sage i7
+
+Une extraction indépendante du journal peut aussi servir au rapprochement. Dans le même écran, choisir **Journal Sage i7 tabulé**, charger le fichier TXT ou TSV, indiquer son encodage (CP850, Windows 1252 ou UTF-8) et le code réel des à-nouveaux. Le fichier doit commencer à l’ouverture de l’exercice. Limites de lecture de 8 Mio, 20 000 lignes et 2 000 comptes.
+
+Le fichier contient neuf champs séparés par des tabulations, sans en-tête. Dans l’ordre, fournir le compte général à dix chiffres, la date JJMMAA, le journal, la pièce, le libellé, le lettrage, le débit, le crédit et le solde cumulé signé par compte. Conserver les zéros initiaux et les tabulations des champs vides. Le solde cumulé peut rester vide uniquement si le cumul calculé est nul.
+
+1. Vérifier l’origine indépendante, le dossier, la période en MAD et le plan. Confirmer les codes identiques uniquement après contrôle. Toute modification du journal ou des options de lecture impose une nouvelle confirmation.
+2. Cliquer sur **Calculer les écarts**. Le serveur vérifie les cumuls, les à-nouveaux et l’équilibre de chaque groupe date, journal et pièce. Il refuse les références absentes et les fractions de centime avant de regrouper les mouvements. En cas de refus, utiliser l’aperçu d’**Import Sage** pour localiser les anomalies. Ne jamais inventer une pièce ou une écriture d’ouverture.
+3. Comparer les ouvertures nettes, mouvements et clôtures nettes. Dans Excel ou dans les CSV pour Power Query, **Journal** indique les dates réellement observées, l’encodage, le journal d’ouverture et les compteurs. **Source** donne la période demandée et l’empreinte des octets reçus. Une dernière écriture antérieure à la date de fin ne permet pas de déduire que la période est complète.
+
+Le serveur refuse un fichier dont l’empreinte figure déjà sur un reçu d’import Sage de cet exercice et de cette société. Une empreinte différente ne démontre pas l’indépendance des sources. Le rapprochement vérifie les soldes et mouvements par compte. Il ne certifie ni les pièces individuelles ni un transfert vers Sage. Aucun lot ou brouillon comptable n’est créé.
+
 ## Examiner toutes les anomalies de pièces
 
 Dans **Import Sage**, choisir le fichier à neuf colonnes tabulées, son encodage, la période et le journal d’ouverture. Faire l’aperçu, puis demander le ZIP des contrôles de source et des pièces à vérifier. Le serveur relit le fichier et vérifie la révision et l’empreinte. L’écran présente au maximum 100 éléments par liste. Le ZIP couvre le périmètre complet du diagnostic.

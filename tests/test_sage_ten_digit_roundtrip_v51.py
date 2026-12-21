@@ -311,6 +311,65 @@ def main(output=None, postgres=False, projection=False):
         linked = post(a, exchange+"/balance-preview", balance)
         assert linked["match_on_declared_scope"] and linked["identical_pairs"]==body["accounts"]
         assert rev()==body["revision"] and not linked["official_posting"] and not linked["saved"]
+        # Independent nine-column file, including a netted opening and accented text.
+        tsv = ("3421000000\t010127\tRAN\tOP\tÀ nouveau\t\t25\t\t25\r\n"
+               "3421000000\t010127\tRAN\tOP\tReprise\t\t\t25\t0\r\n"
+               "3421000000\t150127\tVT\tV1\tVente\t\t1234,5600\t\t1234,56\r\n"
+               "7111000000\t150127\tVT\tV1\tVente\t\t\t1234,56\t-1234,56\r\n")
+        def journal(text=tsv, encoding="cp850"):
+            data = text.encode({"windows1252":"cp1252", "utf8":"utf-8-sig"}.get(encoding, encoding))
+            req = {k:v for k,v in balance.items() if k!="csv_base64"}
+            return dict(req, encoding=encoding, opening_code="RAN", journal_base64=b64encode(data).decode())
+        compare = exchange+"/balance-preview"
+        for encoding in ("cp850","windows1252","utf8"):
+            result = post(a, compare, journal(encoding=encoding))
+            assert result["match_on_declared_scope"] and result["rows"]==linked["rows"]
+            assert result["journal_source"]["piece_groups"]==2 and result["input_rows"]==4
+            assert result["journal_source"]["first_date"]=="2027-01-01"
+            assert result["journal_source"]["last_date"]=="2027-01-15"
+            assert "À nouveau" not in json.dumps(result,ensure_ascii=False)
+        source = journal()
+        matched = post(a, compare, source)
+        assert matched["file_sha256"]==hashlib.sha256(tsv.encode("cp850")).hexdigest()
+        for flag in ("confirm_identical_codes","confirm_coverage","confirm_independent"):
+            assert not post(a, compare, dict(source, **{flag:False}))["match_on_declared_scope"]
+        assert not post(a, compare, journal(tsv.replace("1234,56","1234,55")))["match_on_declared_scope"]
+        for bad_source in (tsv.replace("\tV1\t","\t\t"), tsv.replace("\tV1\t","\tV2\t",1),
+                           tsv.replace("3421000000","3421"), tsv.replace("150127","010227"),
+                           tsv.replace("-1234,56","0"), tsv.replace("25","25,0001"),
+                           tsv.replace("RAN","OD"), tsv+tsv):
+            post(a, compare, journal(bad_source), 422)
+        for bad in (dict(source,opening_code=" "),dict(source,journal_base64="!"),dict(source,**balance)):
+            post(a, compare, bad, 422)
+        post(v, compare, source, 403)
+        post(o, compare, source, 404)
+        post(a, compare, dict(source,revision=rev()-1), 409)
+        export = dict(selection=source, report_sha256=matched["sha256"], format="xlsx")
+        download = url+exchange+"/balance-export"
+        workbook = load_workbook(io.BytesIO(a.post(download,headers=H,json=export).raise_for_status().content))
+        headers, values = workbook["Journal"].values
+        metadata = dict(zip(headers,values))
+        assert metadata["opening_lines"]==2 and metadata["encoding"]=="cp850"
+        import zipfile
+        content = a.post(download,headers=H,json=dict(export,format="csv")).raise_for_status().content
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            assert matched["file_sha256"].encode() in archive.read("Source.csv")
+            assert b"cp850" in archive.read("Journal.csv")
+        post(a, exchange+"/balance-export", dict(export,selection=journal(tsv.replace("Vente","Ventes"))),409)
+        post(v, exchange+"/balance-export", export,403)
+        # An attestation cannot override an existing receipt for the same file.
+        from fastapi import HTTPException
+        from backend.sage_intake import MARKER
+        rec = c.record_map(approved["state"])
+        saved_source = dict(engine=MARKER,sha256=matched["file_sha256"])
+        rec["prior"] = ("imports.batch",row("prior",dict(mapping=json.dumps(saved_source)),"co","fy"))
+        try:
+            ss._balance_report(rec,"co",ss.JournalFile(**source))
+        except HTTPException as exc:
+            assert exc.status_code==409
+        else:
+            raise AssertionError("An imported file cannot be independent")
+        assert current()==approved and not matched["saved"] and not matched["official_posting"]
         package = post(e, exchange + "/preview", body)
         check(
             "mapping_and_auxiliary_attestation",
