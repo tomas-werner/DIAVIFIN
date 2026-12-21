@@ -64,7 +64,7 @@ def migrate_candidate(conn):
     return candidate
 
 
-def verify_existing_candidate(conn):
+def verify_existing_candidate(conn,*,check_contents=False):
     """Read-only preflight of a pre-existing, isolated 20-table candidate.
 
     The caller must supply a stable read snapshot. Never create missing
@@ -99,17 +99,30 @@ def verify_existing_candidate(conn):
         raise ValueError('Unsupported dialect')
     candidate=candidate_metadata()
     exact_schema(conn,metadata=candidate)
-    table=candidate.tables[h.TABLE]
-    markers=conn.execute(select(c.actions.c.target,c.actions.c.actor_id).where(
-        c.actions.c.action==h.AUDIT_ACTION)).mappings().all()
-    with conn.execute(select(table).order_by(table.c.scope_key,table.c.version_no)
-            .execution_options(stream_results=True,max_row_buffer=1)).mappings() as rows:
-        count=h.verify_inventory(rows,markers)
+    count=verify_receipts(conn,candidate)
+    if check_contents:
+        from .pilot_transfer import verify_contents
+        verify_contents(conn)
     return dict(tables_verified=20,group_budget_versions_verified=count,
                 production_authorized=False,operational_activation=False)
 
 
-def verify_candidate_engine(engine):
+def verify_receipts(conn,metadata):
+    """Check the complete journal, including markers left behind by a dropped table."""
+    from sqlalchemy import select
+    count=expected_count(metadata)
+    markers=conn.execute(select(c.actions.c.target,c.actions.c.actor_id).where(
+        c.actions.c.action==h.AUDIT_ACTION)).mappings().all()
+    if count==19:
+        if markers:raise ValueError('Group budget history missing from source or target')
+        return 0
+    table=metadata.tables[h.TABLE]
+    with conn.execute(select(table).order_by(table.c.scope_key,table.c.version_no)
+            .execution_options(stream_results=True,max_row_buffer=1)).mappings() as rows:
+        return h.verify_inventory(rows,markers)
+
+
+def verify_candidate_engine(engine,*,check_contents=False):
     """Check a previously migrated candidate via an independent read transaction.
 
     Does not bootstrap or publish an engine, mount routes, or authorize a
@@ -120,7 +133,7 @@ def verify_candidate_engine(engine):
         if conn.dialect.name=='postgresql':
             with conn.begin():
                 conn.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
-                return verify_existing_candidate(conn)
+                return verify_existing_candidate(conn,check_contents=check_contents)
         if conn.dialect.name!='sqlite':
             raise ValueError('Unsupported dialect')
         previous=conn.exec_driver_sql('PRAGMA query_only').scalar_one()
@@ -128,7 +141,7 @@ def verify_candidate_engine(engine):
         try:
             conn.exec_driver_sql('PRAGMA query_only=ON')
             conn.exec_driver_sql('BEGIN')
-            return verify_existing_candidate(conn)
+            return verify_existing_candidate(conn,check_contents=check_contents)
         finally:
             conn.rollback()
             # Preserve the prior connection policy even after a failed check.

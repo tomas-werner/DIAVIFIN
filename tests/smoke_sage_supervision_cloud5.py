@@ -76,6 +76,16 @@ with tempfile.TemporaryDirectory() as td:
         assert saved['journal_source']['opening_code']=='AN'
         page.set_viewport_size({'width':390,'height':844})
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')
+        page.locator('#pieceCheck').check()
+        assert page.locator('#pieceSetup').is_visible() and not page.locator('#balanceCoverage').is_checked()
+        page.locator('#balanceIndependent').check()
+        page.locator('#balanceCoverage').check()
+        page.locator('#balanceCheck').click()
+        page.wait_for_selector('#pieceInfo:has-text("lignes rapprochées")')
+        assert 'Écarts par pièce' in page.locator('#balanceSummary').inner_text()
+        assert page.locator('#pieceRows tr').count()>=2
+        page.locator('#pieceCheck').uncheck()
+        assert page.locator('#pieceResult').is_hidden()
         page.locator('#balanceOpening').fill('RAN')
         assert page.locator('#balanceExcel').is_disabled() and not page.locator('#balanceCoverage').is_checked()
         page.locator('#balanceCheck').click()

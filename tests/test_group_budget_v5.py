@@ -18,20 +18,32 @@ from tests.test_records import H,row
 BASE='/api/collab/group-budget'
 
 
-def run_restart_recipe(engine,payload):
+def run_restart_recipe(engine,payload=None):
     """Run the full application in a new interpreter, on the same test DB."""
     import subprocess
     # Do not let a real project .env, Cloudinary configuration or runtime DSN
     # leak into the child. Only the already-guarded synthetic target is passed.
     env={k:v for k,v in os.environ.items()
          if not k.startswith('DIAVIFIN_') and k not in ('DATABASE_URL','CLOUDINARY_URL')}
-    env.update(DIAVIFIN_RECIPE_NO_DOTENV='1',
+    env.update(DIAVIFIN_RECIPE_NO_DOTENV='1',DIAVIFIN_SYNTHETIC_PILOT='1',
                DIAVIFIN_GROUP_BUDGET_REOPEN_RECIPE='1',
                DIAVIFIN_CLOUD_MIRROR='0',
                DIAVIFIN_DB_MODE=engine.dialect.name,
                DIAVIFIN_DATABASE_URL=engine.url.render_as_string(hide_password=False))
     if engine.dialect.name=='postgresql':
         env['DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST']='1'
+    if payload is None:
+        for mode,ok in [('--check',False),('--add-history',True),('--check',True),('--add-history',False)]:
+            proc=subprocess.run([sys.executable,'-m','backend.group_budget_recipe',mode],
+                text=True,capture_output=True,timeout=120,cwd=str(Path(__file__).resolve().parents[1]),env=env)
+            assert (proc.returncode==0)==ok,(mode,proc.returncode,proc.stderr[:160])
+            if ok:
+                proof=json.loads(proc.stdout)
+                assert proof['tables_verified']==20 and proof['group_budget_versions_verified']==0
+                assert not proof['production_authorized'] and not proof['operational_activation']
+            else:
+                assert not proc.stdout and 'Recette locale refusée' in proc.stderr
+        return
     subprocess.run([sys.executable,'-m','tests.test_group_budget_v5','--candidate-reopen-child'],
                    input=json.dumps(payload),text=True,check=True,timeout=120,
                    cwd=str(Path(__file__).resolve().parents[1]),env=env)
@@ -39,60 +51,36 @@ def run_restart_recipe(engine,payload):
 
 def restart_recipe_child():
     """One-shot test entry point, not a network server or production launcher."""
-    from sqlalchemy import create_engine, event
-    from sqlalchemy.engine import make_url
-    from backend import group_budget_schema as gs, group_budget_history as gh
-    from backend.group_budget_history_api import make_router
-    from backend.deployment import settings
-    from backend.pg_recipe_url import recipe_url
-    if (os.getenv('DIAVIFIN_GROUP_BUDGET_REOPEN_RECIPE')!='1'
-            or os.getenv('DIAVIFIN_RECIPE_NO_DOTENV')!='1' or settings.tls):
-        raise ValueError('Explicit local group-budget restart recipe required')
-    u=make_url(os.environ['DIAVIFIN_DATABASE_URL'])
-    if u.drivername=='postgresql+psycopg':
-        u=recipe_url(u)
-        if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1'
-                or u.host not in ('127.0.0.1','localhost','::1')
-                or u.database!='diavifin_test_rc301_group_budget_api'):
-            raise ValueError('Dedicated local PostgreSQL recipe required')
-    elif u.drivername=='sqlite':
-        path=Path(u.database or '')
-        if (u.query or not path.is_absolute() or path.name!='group-budget.sqlite3'
-                or path.is_symlink() or not path.is_file()
-                or not path.resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())):
-            raise ValueError('Existing disposable SQLite recipe file required')
-    else:
-        raise ValueError('Unsupported recipe database')
+    from backend import group_budget_recipe as recipe, group_budget_schema as gs
+    for override in [{'DIAVIFIN_SYNTHETIC_PILOT':'0'},{'DIAVIFIN_RECIPE_NO_DOTENV':'0'},
+                     {'DIAVIFIN_CLOUD_MIRROR':'1'},{'DATABASE_URL':'unexpected'},
+                     {'DIAVIFIN_DB_MODE':'auto'},{'DIAVIFIN_DEPLOYMENT_MODE':'tls-pilot'}]:
+        try:recipe.target({**os.environ,**override})
+        except ValueError:pass
+        else:raise AssertionError('Unsafe recipe accepted')
     payload=json.load(sys.stdin)
     history_path=BASE+'/intercompany/history'
     def history_mounted():
         return any(getattr(r,'path',None)==history_path for r in app.routes)
     assert c._engine is None and not history_mounted()
-    engine=create_engine(u,hide_parameters=True)
-    if u.drivername=='sqlite':
-        @event.listens_for(engine,'connect')
-        def candidate_sqlite(dbapi_connection,_):
-            cursor=dbapi_connection.cursor()
-            try:cursor.execute('PRAGMA foreign_keys=ON')
-            finally:cursor.close()
-    try:
+    with recipe.connection_pool() as engine:
         # Never publish an engine or mount a route before the complete
         # candidate has been verified, including all independent audit markers.
         if payload['corrupt']:
-            try:gs.verify_candidate_engine(engine)
+            try:recipe.open_candidate(engine,serve=True)
             except ValueError:pass
             else:raise AssertionError('Corrupt candidate accepted on restart')
             assert c._engine is None and not history_mounted()
             print('PASS full-server restart rejected before mounting history')
             return
-        proof=gs.verify_candidate_engine(engine)
+        proof=recipe.open_candidate(engine)
         assert proof==dict(tables_verified=20,group_budget_versions_verified=2,
                            production_authorized=False,operational_activation=False)
         # Bind only within this separate synthetic test interpreter. The normal
         # backend.server and collaboration bootstrap remain unchanged.
-        c._engine=engine
-        app.include_router(make_router(gs.candidate_metadata().tables[gh.TABLE]))
-        assert history_mounted()
+        assert c._engine is None and not history_mounted()
+        assert recipe.open_candidate(engine,serve=True)==proof
+        assert history_mounted() and c._engine is engine
         with TestClient(app) as reader:
             hs=payload['scope']
             assert reader.post(history_path,headers=H,json=hs).status_code==401
@@ -120,9 +108,7 @@ def restart_recipe_child():
             assert reader.post(history_path,headers=H,json=hs).status_code==401
         assert gs.verify_candidate_engine(engine)==proof
         print('PASS full-server restart: login, history, comparison, write refusal and logout')
-    finally:
-        if c._engine is engine:c._engine=None
-        engine.dispose()
+
 
 
 def main(postgres=False):
@@ -248,10 +234,9 @@ def main(postgres=False):
             budget_scenario_id=s['budget_scenario_id'],forecast_scenario_id=s['forecast_scenario_id'],
             actual_through_period_id=s['actual_through_period_id'],budget_scope=s['budget_scope']) for s in sels],key=lambda x:x['workspace_id'])
         post(dict(members=scope),status=404,path='/intercompany/history')
-        with c.engine().begin() as conn:
-            if not postgres:conn.exec_driver_sql('BEGIN IMMEDIATE')
-            candidate=gs.migrate_candidate(conn)
-        table=candidate.tables[gh.TABLE]
+        c.engine().dispose()
+        run_restart_recipe(c.engine())
+        table=gs.candidate_metadata().tables[gh.TABLE]
         app.include_router(make_router(table))
         hs=dict(members=scope)
         empty=post(hs,path='/intercompany/history').json()
@@ -282,6 +267,19 @@ def main(postgres=False):
         comp=post(dict(hs,base_version=1,target_version=2),path='/intercompany/compare').json()
         net=next(x for x in comp['rows'] if x['table']=='NetGroupTotals' and x['category']=='charges' and x['horizon']=='full_horizon' and x['metric']=='budget_entered')
         assert D(net['delta'])==D(25)
+        exp='/intercompany/compare-export'
+        compare_query=dict(hs,base_version=1,target_version=2,format='xlsx',
+            base_digest=comp['base']['receipt_digest'],target_digest=comp['target']['receipt_digest'])
+        file=post(compare_query,path=exp)
+        assert file.headers['cache-control']=='no-store'
+        wb=load_workbook(io.BytesIO(file.content),read_only=True,data_only=True)
+        assert wb['Differences'].max_row==len(comp['rows'])+1
+        assert list(wb['Versions'].values)[1][3]==compare_query['base_digest']
+        wb.close()
+        with zipfile.ZipFile(io.BytesIO(post(dict(compare_query,format='csv'),path=exp).content)) as z:
+            assert 'Differences.csv' in z.namelist()
+        post(dict(compare_query,target_digest='0'*64),status=409,path=exp)
+        post(dict(compare_query,target_version=3),status=404,path=exp)
         post(dict(hs,base_version=1,target_version=1),status=422,path='/intercompany/compare')
         # Open the already-migrated fixture through a new engine and a fresh,
         # isolated API instance. No automatic migration or operational route
@@ -323,6 +321,7 @@ def main(postgres=False):
         # One-company access is insufficient, including when a version is known.
         a.put('/api/collab/admin/workspaces/'+sels[0]['workspace_id']+'/members',headers=H,json={'user_id':clients['outsider'][0],'role':'viewer'}).raise_for_status()
         post(hs,who=o,status=404,path='/intercompany/history')
+        post(compare_query,who=o,status=404,path=exp)
         post(dict(hs,version_no=1),who=o,status=404,path='/intercompany/load')
         # A missing head is detected by the independent audit journal. Save
         # the synthetic receipt so physical readback can verify the repaired fixture.
@@ -330,6 +329,7 @@ def main(postgres=False):
             removed=dict(conn.execute(select(table).where(table.c.version_no==2)).mappings().one())
             conn.execute(delete(table).where(table.c.version_no==2))
         post(hs,status=503,path='/intercompany/history')
+        post(compare_query,status=503,path=exp)
         post(dict(hs,version_no=1),status=503,path='/intercompany/load')
         # A fresh process must also reject the corrupted candidate before any
         # engine is made available or history routes are installed.
@@ -343,6 +343,7 @@ def main(postgres=False):
             headers=H,json={'mode':'filtered','approved_only':True,'forms':{'planning.budget_line':['amount']}}).raise_for_status()
         post(q,status=403)
         post(hs,status=403,path='/intercompany/history')
+        post(compare_query,status=403,path=exp)
         print('PASS group budget: aligned dates, partial coverage, exact exports, history access and revision gates; dialect='+c.engine().dialect.name)
 
 

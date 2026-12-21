@@ -8,7 +8,45 @@ from backend import collaboration as c, form_center as fc
 from tests.test_business_integration_rc7 import setup,H,grant
 from tests.test_records import row
 
+def review_rules():
+    from backend.register_review import inspect
+    r=lambda key,**values:row(key,values,'co')
+    rows={
+        'core.period':[r('period')],
+        'core.project':[dict(r('gone'),deleted='2026-01-01')],
+        'accounting.account':[r('ac',code='0000000001'),r('ac2',code='O000000001')],
+        'accounting.balance_line':[r('x',account_id='ac',snapshot_id='s',opening_debit='5',opening_credit='0',
+            movement_debit='0',movement_credit='3',closing_debit='3',closing_credit='0'),
+            r('y',account_id='ac',snapshot_id='s',opening_debit='5')],
+        'accounting.journal_line':[r('line',entry_id='e',project_id='gone',debit='1',credit='2')],
+        'risk.register':[r('risk',probability='1.0001',residual_probability='NaN')],
+        'strategy.assessment':[r('factor',period_id='period',probability='-0.1')],
+        'tax.vat_detail':[r('ok',net_base='30.00',vat_rate='0.2',vat_amount='6.00',
+                               deductible_ratio='0.5',eligible_vat='3.00'),
+                          r('bad',net_base='30',vat_rate='0.2',vat_amount='5',
+                               deductible_ratio='0.5',eligible_vat='3')],
+        'valuation.model':[r('m',equity_weight='0.51',debt_weight='0.50')],
+        'local.unknown':[r('other')],
+    }
+    report=inspect(dict(rows=rows),fc.reference())
+    assert report['custom_rows_excluded']==1
+    errors={(x['record_id'],x['field'],x['rule']) for x in report['findings']}
+    assert {('ac2','code','ten_digits'),('x','closing_debit','rollforward'),('y','account_id','duplicate'),
+        ('y','opening_credit','partial'),('line','project_id','missing_link'),('line','debit','side'),
+        ('line','entry_id','imbalance'),('risk','probability','range'),('risk','residual_probability','number'),
+        ('factor','probability','range'),('bad','vat_amount','vat_check'),('bad','eligible_vat','vat_check'),
+        ('m','equity_weight','weights')}<=errors,errors
+    assert not any(rid in ('ac','ok','gone','other') and rule!='required' for rid,_,rule in errors)
+    assert not any(rid=='x' and rule=='imbalance' for rid,_,rule in errors)
+    rows={'accounting.account':[r(str(i),code='bad') for i in range(101)]}
+    pages=[inspect(dict(rows=rows),fc.reference(),i) for i in (0,100)]
+    full=inspect(dict(rows=rows),fc.reference(),export=True)
+    assert len(pages[0]['findings'])==100 and pages[0]['issues']==full['issues']>100
+    assert pages[0]['findings']+pages[1]['findings']==full['findings'][:200]
+
+
 def run():
+    review_rules()
     with tempfile.TemporaryDirectory() as td:
         db,ids,cl,wid,url,adm,state=setup(td)
         a,e,v,o=[cl[x] for x in ('admin','editor','viewer','outside')]; anon=TestClient(app)
@@ -136,9 +174,31 @@ def run():
             'year':None,'active':0,'archived':1,'last_revision':rev+2,'draft':0,'submitted':0,'reviewed':0,'approved':0})
         a.put(adm+'/members/'+ids['editor']+'/write-policy',headers=H,json={'restricted':True,'families':{}}).raise_for_status()
         check('policy restriction immediate',e.get(api).json()['summary']['grid_edit_forms']==0)
+        import io,zipfile
+        current=a.get(url).json()
+        def review(who,expected=200,**fields):
+            req={'expected_revision':current['revision'],**fields}
+            r=who.post(api+'/review',headers=H,json=req)
+            assert r.status_code==expected,(r.status_code,r.text[:100])
+            return r
+        review(anon,401)
+        review(o,404)
+        review(e,409,expected_revision=0)
+        review(v,422,format='csv')
+        report=review(v).json()
+        assert report['production_authorized'] is False and len(report['forms'])==115
+        assert next(f for f in report['forms'] if f['form']=='core.project')['archived']==1
+        review(v,409,expected_digest='0'*64,format='xlsx')
+        for fmt in ['xlsx','csv']:
+            file=review(v,expected_digest=report['source_digest'],format=fmt)
+            assert file.headers['cache-control']=='no-store'
+            with zipfile.ZipFile(io.BytesIO(file.content)) as z:
+                assert ('Findings.csv' if fmt=='csv' else 'xl/workbook.xml') in z.namelist()
+        assert current==a.get(url).json()
         grant(a,adm,ids['editor']);check('filtered API denied',e.get(api).status_code==403);check('filtered page denied',e.get(page).status_code==403)
         for path in ('financial-automation','financial-diagnostic','financial-scoring','fiscal-risk','tax-calendar'):
             check('filtered denied '+path,e.get('/workspace/'+wid+'/'+path).status_code==403)
+        review(e,403,expected_digest=report['source_digest'],format='xlsx')
         check('filtered original route preserved',e.get('/workspace/'+wid+'/read').status_code==200)
         print(f'PASS RC04 API: {len(checks)} checks; '+', '.join(checks))
 if __name__=='__main__':run()

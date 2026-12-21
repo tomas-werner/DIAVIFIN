@@ -74,6 +74,11 @@ def main():
             elif u.endswith('/group-budget/intercompany/load'):
                 assert r.request.post_data_json==dict(members=scope,version_no=2)
                 r.fulfill(json=dict(receipt=versions[-1],scope=scope,assumptions=ic_requests[-1],report=adjusted(ic_requests[-1]),source_freshness_verified=False,production_authorized=False))
+            elif u.endswith('/group-budget/intercompany/compare-export'):
+                q=r.request.post_data_json
+                assert q==dict(members=scope,base_version=1,target_version=2,base_digest=versions[0]['receipt_digest'],
+                               target_digest=versions[1]['receipt_digest'],format='csv')
+                r.fulfill(content_type='application/zip',body=b'PK')
             elif u.endswith('/group-budget/intercompany/compare'):
                 assert r.request.post_data_json==dict(members=scope,base_version=1,target_version=2)
                 r.fulfill(json=dict(base=versions[0],target=versions[1],rows=[dict(table='NetGroupTotals',horizon='full_horizon',category='charges',metric='budget_entered',base='300',target='275',delta='-25'),dict(table='NetGroupTotals',horizon='full_horizon',category='charges',metric='actual_entered',base=None,target=None,delta=None)],source_freshness_verified=False,production_authorized=False))
@@ -156,6 +161,8 @@ def main():
         page.locator('#ihCompare').click()
         page.locator('#ihComparison').wait_for(state='visible')
         assert '-25' in page.locator('#ihCompareRows').inner_text() and '—' in page.locator('#ihCompareRows').inner_text()
+        with page.expect_download() as dl:page.locator('#ihCsv').click()
+        assert dl.value.suggested_filename=='DIAVIFIN_ecarts_V1_V2.zip'
         assert page.locator('#icResult').is_visible()
         page.locator('#icDrafts button').click()
         assert page.locator('#icResult').is_hidden() and page.locator('#icCalculate').is_disabled()

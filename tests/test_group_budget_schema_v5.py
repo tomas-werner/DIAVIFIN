@@ -144,6 +144,21 @@ def main(postgres=False):
                     refuse(lambda:copy_into(src,target,metadata=candidate))
                 parity(restored,scratch/'copy.sqlite3',metadata=candidate)
                 assert reopen(target)['group_budget_versions_verified']==2
+                from backend.pilot_transfer import plan
+                from sqlalchemy import inspect
+                assert plan(restored,group_history=True)['tables'][h.TABLE]==2
+                refuse(lambda:plan(restored))
+                empty=sqlite_target(scratch/'rejected.sqlite3')
+                try:
+                    # A matching schema and perfectly copied bytes alone cannot
+                    # establish completeness. Leave the original intact.
+                    with target.connect() as src:
+                        src.execute(delete(table).where(table.c.version_no==2))
+                        refuse(lambda:copy_into(src,empty,metadata=candidate))
+                        assert not inspect(empty).get_table_names()
+                        src.rollback()
+                finally:
+                    empty.dispose()
                 # The actual copied candidate must refuse legacy bootstrap,
                 # including when the history table is missing but markers remain.
                 refuse(lambda:bootstrap(target,c.meta),RuntimeError)
@@ -151,6 +166,8 @@ def main(postgres=False):
                     conn.exec_driver_sql('DROP TABLE pilot_group_budget_snapshots')
                 refuse(lambda:bootstrap(target,c.meta),RuntimeError)
                 refuse(lambda:reopen(target))
+                with target.connect() as src:
+                    refuse(lambda:s.verify_receipts(src,c.meta))
                 with engine.connect() as conn:
                     assert fingerprint(conn,table)==original
                     assert conn.execute(select(c.sessions.c.digest)).scalar_one()=='f'*64

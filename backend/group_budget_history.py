@@ -84,15 +84,20 @@ def verify(row):
         b.fail('Historique intragroupe incoherent.',503)
 
 
+def _stream(conn,table,scope):
+    stmt=select(table).where(table.c.scope_key==key_of(scope)).order_by(table.c.version_no)
+    with conn.execute(stmt.execution_options(stream_results=True,max_row_buffer=1)).mappings() as rows:
+        previous=None
+        for i,r in enumerate(rows,1):
+            if i>MAX_VERSIONS:b.fail('Historique hors limite.',503)
+            v=verify(r)
+            if v['scope']!=scope or r['version_no']!=i or r['previous_digest']!=previous:b.fail('Chaine incoherente.',503)
+            previous=r['receipt_digest']
+            yield r,v
+
+
 def chain(conn,table,scope):
-    rows=conn.execute(select(table).where(table.c.scope_key==key_of(scope)).order_by(table.c.version_no)).mappings().all()
-    if len(rows)>MAX_VERSIONS:b.fail('Historique hors limite.',503)
-    result=[];previous=None
-    for i,r in enumerate(rows,1):
-        v=verify(r)
-        if v['scope']!=scope or r['version_no']!=i or r['previous_digest']!=previous:b.fail('Chaine incoherente.',503)
-        result.append((r,v));previous=r['receipt_digest']
-    return result
+    return list(_stream(conn,table,scope))
 
 
 def metadata(r,v):
@@ -107,10 +112,11 @@ def append_locked(conn,table,assumptions,report,reference,expected_version,previ
     if not isinstance(reference,str) or not 1<=len(reference.strip())<=200:b.fail('Reference obligatoire.')
     if type(expected_version) is not int or not 0<=expected_version<=MAX_VERSIONS:b.fail('Version attendue invalide.')
     if report['digest']!=preview_digest:b.fail('Resultat modifie.',409)
-    scope=report_scope(assumptions,report);history=chain(conn,table,scope)
+    scope=report_scope(assumptions,report)
+    history=[r['receipt_digest'] for r,_ in _stream(conn,table,scope)]
     if len(history)!=expected_version:b.fail('Historique modifie.',409)
     if len(history)>=MAX_VERSIONS:b.fail('Limite historique atteinte.',413)
-    previous=history[-1][0]['receipt_digest'] if history else None
+    previous=history[-1] if history else None
     v=dict(scope=scope,version_no=len(history)+1,previous_digest=previous,actor_id=actor,
            created=datetime.now(timezone.utc).isoformat(),reference=reference.strip(),assumptions=assumptions,report=report)
     payload=json.dumps(v,ensure_ascii=False,allow_nan=False,separators=(',',':'))
@@ -141,7 +147,13 @@ def load(conn,table,scope,n,user,request):
 def compare(conn,table,scope,base,target,user,request):
     authorize(conn,scope,user,request)
     if base==target:b.fail('Choisir deux versions distinctes.')
-    rows=chain(conn,table,scope);r1,v1=version(rows,base);r2,v2=version(rows,target)
+    rows=chain(conn,table,scope)
+    return compare_versions(version(rows,base),version(rows,target))
+
+
+def compare_versions(left_version,right_version):
+    r1,v1=left_version
+    r2,v2=right_version
     out=[]
     for name in ('GrossGroupTotals','NetGroupTotals'):
         a={(x['horizon'],x['category']):x for x in v1['report']['tables'][name]}
@@ -164,7 +176,7 @@ def audit_target(row):
     return row['scope_key']+':'+str(row['version_no'])+':'+row['receipt_digest']
 
 
-def verify_inventory(rows,markers):
+def verify_inventory(rows,markers,*,visit=None):
     """Streaming integrity verification including missing head/tail versions."""
     from fastapi import HTTPException
     expected={}
@@ -182,18 +194,35 @@ def verify_inventory(rows,markers):
             raise ValueError('Invalid group history chain')
         target=audit_target(r)
         if expected.pop(target,None)!=r['actor_id']:raise ValueError('Missing or inconsistent group history audit marker')
+        if visit is not None:visit(r,v)
         previous=r['receipt_digest'];count+=1
     if expected:raise ValueError('Missing group history versions')
     return count
 
 
-def verify_audit(conn,table,scope):
+def verify_audit(conn,table,scope,*,visit=None):
     key=key_of(scope)
     markers=conn.execute(select(c.actions.c.target,c.actions.c.actor_id).where(
         c.actions.c.action==AUDIT_ACTION,c.actions.c.target.like(key+':%'))).mappings()
     markers=list(markers)
-    rows=conn.execute(select(table).where(table.c.scope_key==key).order_by(table.c.version_no)).mappings()
-    return verify_inventory(rows,markers)
+    stmt=select(table).where(table.c.scope_key==key).order_by(table.c.version_no)
+    with conn.execute(stmt.execution_options(stream_results=True,max_row_buffer=1)).mappings() as rows:
+        return verify_inventory(rows,markers,visit=visit)
+
+
+def read_versions(conn,table,scope,requested=()):
+    # Callers hold all source locks. Consume the entire audited chain even
+    # when the caller only requests the first item. Never return partial data.
+    summaries=[]
+    selected={}
+    def keep(row,value):
+        if value['scope']!=scope:raise ValueError('Unexpected group scope')
+        summaries.append(metadata(row,value))
+        if row['version_no'] in requested:selected[row['version_no']]=(row,value)
+    try:verify_audit(conn,table,scope,visit=keep)
+    except ValueError:b.fail('Journal historique intragroupe incoherent.',503)
+    if set(selected)!=set(requested):b.fail('Version introuvable.',404)
+    return summaries,selected
 
 
 def append_audited(conn,table,assumptions,report,reference,expected_version,preview_digest,actor):

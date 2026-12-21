@@ -54,6 +54,7 @@ with tempfile.TemporaryDirectory() as td:
     settings.tls=True;settings.require_mfa=True;settings.require_read_policy=True;settings.require_write_policy=True
     before=hashlib.sha256(db.read_bytes()).hexdigest();r=assess(db,require_configured=True);after=hashlib.sha256(db.read_bytes()).hexdigest()
     assert before==after and r['checks']['sqlite_schema_integrity'] and r['checks']['all_active_mfa'] and r['checks']['review_candidates']
+    assert r['inspection']['coverage']['workspaces_without_distinct_budget_review_candidate']==1
     # Runtime installation is a separate gate; on a fully provisioned test machine expect success.
     assert r['tls_recipe_precheck_passed']==all(r['checks'].values()) and r['production_authorized'] is False
     assert all(x['status']=='external_validation_required' for x in r['external_gates'].values())

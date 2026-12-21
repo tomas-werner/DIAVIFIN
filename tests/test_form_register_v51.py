@@ -399,6 +399,10 @@ def exercise(*, verify_authors=False):
             post(editor, '/remote-grid/batch', dict(form_code=code, expected_workspace_revision=cur['revision'],
                  changes=[dict(values={'name': 'Forbidden'})]), 422)
     assert len(locked) == 8
+    report = post(viewer, '/form-center/review', dict(expected_revision=cur['revision']))
+    assert {x['form']:x['active'] for x in report['forms']} == counts
+    assert {x['form'] for x in report['forms'] if x['protected']} == locked
+    assert not report['issues'], report['findings'][:10]
     assert counts.keys() == forms.keys() and cur == current()
     if verify_authors:
         check_author_boundaries(admin, editor, viewer, outside, url, current, forms)

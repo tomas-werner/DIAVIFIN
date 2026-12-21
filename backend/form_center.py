@@ -4,8 +4,9 @@ No new persistence, inferred write rights, SQL execution, or V5 production acces
 import json
 from functools import lru_cache
 from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from . import collaboration as c, remote_grid as grid, grid_query as g
+from . import register_review
 
 router = APIRouter(prefix='/api/collab', tags=['form-center'])
 ROOT = Path(__file__).resolve().parents[1]
@@ -327,3 +328,8 @@ def center(wid:str,user=Depends(c.require_user)):
          'normalized_metadata_missing_forms':sum(r['sql_metadata_missing'] is True for r in standard),
          'normalized_metadata_missing_fields':sum(x['seed_missing'] for f in refs.values() for x in f['fields'])},
       'physical_postgresql_verified':False,'v5_normalized_runtime_connected':False,'production_authorized':False}
+
+
+@router.post('/workspaces/{wid}/form-center/review',dependencies=[Depends(c.write_guard)])
+def review(wid:str,body:register_review.Review,request:Request,response:Response,user=Depends(c.require_user)):
+    return register_review.review(wid,body,request,response,user,reference())

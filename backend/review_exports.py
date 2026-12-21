@@ -61,7 +61,7 @@ def approval_download(receipt, grid):
     return download(dataset,'xlsx')
 
 
-def balance_download(wid, report, fmt):
+def balance_download(wid, report, fmt, *, piece_gaps=None):
     from .modules.accounting.application.balance_csv import FIELDS
     statuses = 'account_id local_code external_code state'
     sources = ('local','external','difference')
@@ -94,6 +94,20 @@ def balance_download(wid, report, fmt):
         schemas['Journal'] = fields('encoding opening_code', dates='first_date last_date',
                                     integer='lines accounts opening_lines piece_groups blank_reported_balance')
         tables['Journal'] = [report['journal_source']]
+    if 'piece_check' in report:
+        from .sage_exchange import digest
+        check=report['piece_check']
+        if piece_gaps is None or len(piece_gaps)!=check['gap_count'] or digest(piece_gaps)!=check['gaps_sha256']:
+            raise ValueError('Incomplete piece report')
+        schemas['PieceCheck']=fields('gaps_sha256',integer='matched_lines local_only external_only unresolved gap_count')
+        schemas['JournalPairs']=fields('source_id external_code')
+        schemas['UnmappedJournals']=fields('source_id')
+        schemas['PieceGaps']=fields('journal piece account',money='debit credit',integer='local_count external_count',
+                                   boolean='opening',dates='date')
+        tables['PieceCheck']=[{k:check[k] for k in schemas['PieceCheck']}]
+        tables['JournalPairs']=check['journals']
+        tables['UnmappedJournals']=[dict(source_id=j) for j in check['missing_journals']]
+        tables['PieceGaps']=piece_gaps
     dataset = finish('controle_balance', schemas, tables,
                      ['IdentityPairs indique les correspondances par code identique ajoutées pour ce calcul.'],
                      'Écarts en MAD calculés par DIAVIFIN moins la balance externe. Les cellules vides '

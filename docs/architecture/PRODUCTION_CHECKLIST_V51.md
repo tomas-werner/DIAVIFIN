@@ -1,6 +1,10 @@
 # DIAVIFIN V5.1 - Plan de mise en production
 
-Date de situation : 13 décembre 2026. Branche cible : `v5.1/engineering-standard`.
+Le suivi courant sur `main` figure dans [Reprise et contrôles applicatifs](REPRISE_CONTROLES_V51.md). Le plan historique ci-dessous conserve les critères et les références de départ.
+
+## Situation historique du 13 décembre 2026
+
+La branche envisagée à cette date était `v5.1/engineering-standard`.
 Dernier commit GitHub confirmé dans les échanges : `165602ac06fa1dd3f21123d80ffbcd2dfc827f34`.
 Ce document est un plan de clôture proposé, pas un PV de recette, une autorisation de production ou un audit exhaustif. Les cases non cochées exigent des preuves. Les 47 critères de `docs/V5.0_CHECKLIST.md` restent applicables, sous réserve d'actualisation du candidat exact. Le modèle normalisé cible compte 162 tables; les registres historiques de 19 et 20 tables ne sont pas interchangeables avec cette cible. Les nombres de référence de la réception historique ne sont pas réattribués au candidat V5.1.
 

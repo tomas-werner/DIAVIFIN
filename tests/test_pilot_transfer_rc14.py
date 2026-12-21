@@ -79,7 +79,20 @@ def main():
     db=sqlite_target(root/'target.sqlite3')
     with verified_source(source) as (src,_):
         copied=copy_into(src,db);assert copied['tables']==report['tables'] and copied['readback_match']
+        contents=copied['verified_contents']
+        assert contents['workspace_histories']==report['source_integrity']['workspaces']
+        assert contents['documents']==contents['mfa_credentials']==1
+        assert contents['access_coverage']['active_memberships']>0
         refuse(lambda:copy_into(src,db))
+        # Simulate a post-copy validation failure after all 19 tables were
+        # inserted. Neither schema nor rows may survive a failed readback.
+        from unittest.mock import patch
+        invalid=sqlite_target(root/'invalid-readback.sqlite3')
+        try:
+            with patch('backend.pilot_transfer.verify_contents',side_effect=ValueError('Invalid readback')):
+                refuse(lambda:copy_into(src,invalid))
+            assert not inspect(invalid).get_table_names()
+        finally:invalid.dispose()
         # Deliberate SQL failure after some inserts: both data and created schema
         # must rollback, including a partially populated destination.
         broken=sqlite_target(root/'rollback.sqlite3')
@@ -96,6 +109,14 @@ def main():
     bad=root/'bad.sqlite3';backup(source,bad)
     with sqlite3.connect(bad) as con:con.execute('UPDATE pilot_vault_documents SET ciphertext=?',(b'tamper',));con.commit()
     refuse(lambda:plan(bad))
+    for label,statement in [
+            ('role', "UPDATE pilot_memberships SET role='unknown'"),
+            ('depositor', "UPDATE pilot_vault_events SET actor_id=(SELECT id FROM pilot_users "
+                          "WHERE id<>pilot_vault_events.actor_id LIMIT 1) WHERE action='deposit'")]:
+        altered=root/(label+'.sqlite3')
+        backup(source,altered)
+        with sqlite3.connect(altered) as con:assert con.execute(statement).rowcount>0
+        refuse(lambda:plan(altered))
     drift=root/'drift.sqlite3';backup(source,drift)
     with sqlite3.connect(drift) as con:con.execute('ALTER TABLE pilot_users ADD COLUMN unsupported TEXT');con.commit()
     refuse(lambda:plan(drift))
@@ -165,6 +186,7 @@ def main():
             finally:
                 migration_engine.dispose()
             assert actual['tables']==report['tables'] and actual['target_dialect']=='postgresql' and actual['preinstalled_empty_target']
+            assert actual['verified_contents']==contents
             print('PASS: dedicated restricted migration LOGIN, version-specific exclusive lock and exact readback',flush=True)
             with prepared.connect() as con:
                 assert before==con.execute(text("SELECT oid FROM pg_class WHERE oid='public.pilot_users'::regclass")).scalar_one()

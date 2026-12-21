@@ -4,6 +4,7 @@ import csv
 import copy
 import hashlib
 import io
+import zipfile
 import json
 from pathlib import Path
 import sys
@@ -328,6 +329,21 @@ def main(output=None, postgres=False, projection=False):
             assert result["journal_source"]["first_date"]=="2027-01-01"
             assert result["journal_source"]["last_date"]=="2027-01-15"
             assert "À nouveau" not in json.dumps(result,ensure_ascii=False)
+        # Identical trial balances can mask a changed voucher or a net-zero opening.
+        core=tsv.replace('V1','SYN-001')
+        strict=dict(journal(core),compare_pieces=True,journals=body['journals'])
+        exact=post(a,compare,strict)
+        assert not exact['match_on_declared_scope'] and exact['piece_check']['matched_lines']==2
+        assert exact['piece_check']['gap_count']==2 and all(g['opening'] for g in exact['piece_check']['preview'])
+        post(a,compare,dict(strict,journals=body['journals']*2),409)
+        missing=post(a,compare,dict(strict,journals=[]))
+        assert missing['piece_check']['missing_journals']==['vt'] and not missing['match_on_declared_scope']
+        for edited in [core.replace('SYN-001','OTHER'),core.replace('150127','160127')]:
+            relaxed=post(a,compare,journal(edited))
+            assert relaxed['match_on_declared_scope']
+            changed=post(a,compare,dict(journal(edited),compare_pieces=True,journals=body['journals']))
+            assert not changed['match_on_declared_scope'] and 'piece_differences' in changed['blockers']
+            assert changed['piece_check']['matched_lines']==0 and changed['piece_check']['gap_count']==6
         source = journal()
         matched = post(a, compare, source)
         assert matched["file_sha256"]==hashlib.sha256(tsv.encode("cp850")).hexdigest()
@@ -346,11 +362,24 @@ def main(output=None, postgres=False, projection=False):
         post(a, compare, dict(source,revision=rev()-1), 409)
         export = dict(selection=source, report_sha256=matched["sha256"], format="xlsx")
         download = url+exchange+"/balance-export"
+        proof=dict(selection=strict,report_sha256=exact['sha256'],format='xlsx')
+        book=load_workbook(io.BytesIO(a.post(download,headers=H,json=proof).raise_for_status().content))
+        assert book['PieceGaps'].max_row==3 and book['PieceCheck'].max_row==2
+        book.close()
+        post(a,exchange+'/balance-export',dict(proof,selection=dict(strict,compare_pieces=False,journals=[])),409)
+        split=''.join(core.splitlines(keepends=True)[:2])+''.join(
+            f'3421000000\t150127\tVT\tP{i}\tD\t\t1\t\t{i}\r\n'
+            f'7111000000\t150127\tVT\tP{i}\tC\t\t\t1\t-{i}\r\n' for i in range(1,31))
+        many=dict(journal(split),compare_pieces=True,journals=body['journals'])
+        gaps=post(a,compare,many)
+        assert gaps['piece_check']['gap_count']==64 and len(gaps['piece_check']['preview'])==50
+        checked=dict(selection=many,format='csv',report_sha256=gaps['sha256'])
+        with zipfile.ZipFile(io.BytesIO(a.post(download,headers=H,json=checked).raise_for_status().content)) as z:
+            assert len(z.read('PieceGaps.csv').splitlines())==65
         workbook = load_workbook(io.BytesIO(a.post(download,headers=H,json=export).raise_for_status().content))
         headers, values = workbook["Journal"].values
         metadata = dict(zip(headers,values))
         assert metadata["opening_lines"]==2 and metadata["encoding"]=="cp850"
-        import zipfile
         content = a.post(download,headers=H,json=dict(export,format="csv")).raise_for_status().content
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             assert matched["file_sha256"].encode() in archive.read("Source.csv")
@@ -361,6 +390,33 @@ def main(output=None, postgres=False, projection=False):
         from fastapi import HTTPException
         from backend.sage_intake import MARKER
         rec = c.record_map(approved["state"])
+        # Independent in-memory case with a genuine two-account opening.
+        # Do not modify the persisted two-line fixture consumed by projection tests.
+        opening=copy.deepcopy(rec)
+        opening['an']=('accounting.journal',rr('an',dict(code='AN',name='Opening',journal_type='opening')))
+        opening['bank']=('accounting.account',rr('bank',dict(code='5141000000',name='Bank',account_class='5',nature='asset')))
+        entries,lines=ss.l.group(opening)
+        header=copy.deepcopy(entries[eid])
+        header['id']='opening'
+        header['values'].update(accounting_date='2027-01-01',piece_date='2027-01-01',
+                                piece_reference='OP',entry_number='OP',journal_id='an')
+        opening['opening']=('accounting.journal_entry',header)
+        for original in lines[eid]:
+            debit=original['values']['account_id']=='receivable'
+            line=copy.deepcopy(original)
+            line['id']='open-'+line['id']
+            line['values'].update(entry_id='opening',debit='25' if debit else '0',credit='0' if debit else '25')
+            if not debit:
+                line['values']['account_id']='bank'
+                line['ledger_account_code']='5141000000'
+            opening[line['id']]=('accounting.journal_line',line)
+        text=core.replace('3421000000\t010127\tRAN\tOP\tReprise\t\t\t25\t0',
+                          '5141000000\t010127\tRAN\tOP\tReprise\t\t\t25\t-25')
+        text=text.replace('1234,5600\t\t1234,56','1234,5600\t\t1259,56')
+        query=dict(journal(text),compare_pieces=True,journals=[*body['journals'],dict(source_id='an',external_code='RAN')])
+        clean=ss._balance_report(opening,'co',ss.JournalFile(**query))
+        assert clean['match_on_declared_scope'] and clean['piece_check']['matched_lines']==4
+        assert not clean['piece_check']['preview'] and not clean['piece_check']['gap_count']
         saved_source = dict(engine=MARKER,sha256=matched["file_sha256"])
         rec["prior"] = ("imports.batch",row("prior",dict(mapping=json.dumps(saved_source)),"co","fy"))
         try:
@@ -380,6 +436,9 @@ def main(output=None, postgres=False, projection=False):
         pid = saved["id"]
         linked = post(a, exchange+"/balance-preview", dict(balance,revision=rev()))
         assert linked["match_on_declared_scope"] and linked["identical_pairs"]==[]
+        post(a,compare,dict(strict,revision=rev(),journals=[dict(source_id='vt',external_code='WRONG')]),409)
+        reused=post(a,compare,dict(strict,revision=rev(),journals=[]))
+        assert reused['piece_check']['matched_lines']==2 and not reused['piece_check']['missing_journals']
         check("not_automatically_transmitted", saved["official_posting"] is False)
         path = url + exchange + "/packages/" + pid
         doc = e.get(path).raise_for_status().json()

@@ -117,7 +117,29 @@ def main(postgres=False):
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=N) as pool:
             reads = list(pool.map(read, range(N)))
+        # Replay a stale report across all sessions, then request the same
+        # verified snapshot concurrently. Readers cannot change the head.
+        snapshot = a.get(url).json()
+        ready = threading.Barrier(N)
+
+        def review(i):
+            endpoint = url + "/form-center/review"
+            failed = clients[i].post(endpoint, headers=H, json={"expected_revision": 1})
+            assert failed.status_code == 409
+            ready.wait(timeout=20)
+            start = time.perf_counter()
+            response = clients[i].post(endpoint, headers=H, json={"expected_revision": snapshot["revision"]})
+            response.raise_for_status()
+            result = response.json()
+            assert result["revision"] == snapshot["revision"] and len(result["forms"]) == 115
+            assert sum(f["active"] for f in result["forms"]) == LINES + 1
+            return (time.perf_counter() - start) * 1000, result["source_digest"]
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=N) as pool:
+            reviews = list(pool.map(review, range(N)))
+        assert len({digest for _, digest in reviews}) == 1
         final = a.get(url).json()
+        assert final == snapshot
         actual = {r["id"]: r["values"]["name"] for r in final["state"]["rows"]["core.establishment"]}
         assert (
             len(actual) == LINES
@@ -173,6 +195,8 @@ def main(postgres=False):
             "write_latency": latency(lat),
             "collision_latency": latency([t for _, _, t in collision]),
             "paginated_read_latency": latency(reads),
+            "register_review_latency": latency([t for t, _ in reviews]),
+            "stale_reviews_rejected": len(reviews),
             "elapsed_s": round(time.perf_counter() - started, 2),
             "production_authorized": False,
             "scope": backend + "; in-process HTTP API; synthetic, no TLS network or actual business load",

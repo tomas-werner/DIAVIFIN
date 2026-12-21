@@ -119,3 +119,23 @@ leur procédure d'administration dédiée. L'import Sage reste disponible.
   les imports, Sage, les immobilisations et les clôtures, recontrôlent la
   session sur le serveur après le verrou du dossier puis celui du compte.
   En cas d'expiration, se reconnecter et contrôler la dernière révision.
+
+## Revoir les données après une reprise
+
+1. Dans le **Centre des formulaires**, ouvrir **Contrôler la reprise du dossier**. Choisir Français, English ou العربية pour ce panneau. En arabe, le sens de lecture change et les identifiants restent lisibles de gauche à droite.
+2. Cliquer sur **Lancer les contrôles**. Le résultat porte sur les lignes actives de tous les exercices, même si un seul exercice est sélectionné dans le catalogue. Les lignes archivées sont comptées séparément. Les lignes personnalisées sont exclues.
+3. Lire le formulaire, l’identifiant de ligne et le champ. Le bouton du formulaire ouvre sa fiche dans le catalogue. Vérifier la ligne dans le registre ou la fenêtre spécialisée, selon les droits disponibles. Un écart collectif est indiqué sur la première ligne du groupe dans l’ordre des identifiants.
+4. Parcourir les pages de 100 anomalies ou télécharger Excel ou CSV. L’export reprend tout le dossier contrôlé. Au-delà de 150 000 lignes de sortie, l’application refuse l’export complet. Elle ne fournit aucun fichier tronqué. Les trois tables sont **Review**, **Forms** et **Findings**. Conserver ces fichiers comme des documents confidentiels.
+5. Si un collègue modifie le dossier, recharger le catalogue et recommencer. Les contrôles et les exports ne créent aucune écriture. Un résultat sans anomalie sur un formulaire vide ne prouve pas son exhaustivité.
+
+**Exemple.** Une ouverture débitrice de 5 DH et un mouvement créditeur de 3 DH donnent un solde débiteur de 2 DH. Un solde saisi à 3 DH déclenche une alerte. Si le crédit d’ouverture est absent, le contrôle demande la valeur manquante. Seul un zéro explicite vaut zéro.
+
+## Comparer les pièces avec un journal Sage i7
+
+Dans **Échanges Sage**, choisir **Journal Sage i7 tabulé**, charger une extraction indépendante couvrant l’ouverture et la période, puis cocher **Vérifier aussi chaque ligne par pièce**. Renseigner les correspondances complémentaires de journaux. Par exemple, pour un identifiant interne fictif vt et un journal externe VT, saisir `[{"source_id":"vt","external_code":"VT"}]`. Les paires historiques restent obligatoires. Les codes de comptes à dix chiffres conservent les zéros initiaux.
+
+Le contrôle rapproche les lignes approuvées par date, journal, pièce, compte, nature d’ouverture, débit, crédit et nombre d’occurrences. Deux lignes de sens contraire peuvent donner une balance identique et rester absentes dans un des journaux. Les colonnes **Nb local** et **Nb Sage** permettent de les repérer. Les cinquante premiers écarts sont affichés. Excel et CSV contiennent la liste complète dans **PieceGaps**. Consulter aussi **PieceCheck** et **UnmappedJournals**. Vérifier séparément les tiers, les libellés et l’analytique. Aucune écriture n’est envoyée à Sage.
+
+## Historique des budgets consolidés
+
+Le [profil de recette dédié](architecture/REPRISE_CONTROLES_V51.md) est nécessaire. Dans le budget de groupe, conserver le périmètre des sociétés et des scénarios, charger l’historique et sélectionner deux versions distinctes. **Écarts Excel** et **Écarts CSV** exportent les deux références et les totaux bruts et nets. L’écart est la cible moins la base. Une valeur absente reste vide. Les hypothèses et les sources peuvent différer entre versions. Recalculer le budget courant pour connaître sa situation actuelle.

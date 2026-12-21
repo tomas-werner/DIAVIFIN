@@ -37,6 +37,9 @@ def verify(conn):
     if conn.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('Clés étrangères incohérentes')
     tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not REQUIRED<=tables:raise ValueError('Schéma pilote absent ou migration préalable nécessaire')
+    from .collaboration import ROLES
+    if any(row[0] not in ROLES for row in conn.execute('SELECT DISTINCT role FROM pilot_memberships')):
+        raise ValueError('Rôle de dossier inconnu.')
     # Foreign keys on actor and workspace alone cannot establish who wrote a
     # specific revision. Check every event, including superseded and baseline rows.
     orphan=conn.execute('''
@@ -185,8 +188,10 @@ def verify(conn):
         from .archive_key import load_key
         for r in conn.execute('SELECT * FROM pilot_vault_documents'):
             decrypt(r,load_key());documents+=1
-            ev=conn.execute('SELECT action FROM pilot_vault_events WHERE workspace_id=? AND document_id=?',(r['workspace_id'],r['id'])).fetchall()
-            if sum(x[0]=='deposit' for x in ev)!=1 or sum(x[0]=='withdraw' for x in ev)!=int(r['withdrawn']):raise ValueError('Historique documentaire incoherent')
+            ev=conn.execute('SELECT action,actor_id FROM pilot_vault_events WHERE workspace_id=? AND document_id=?',(r['workspace_id'],r['id'])).fetchall()
+            if ([x[1] for x in ev if x[0]=='deposit']!=[r['actor_id']] or
+                    sum(x[0]=='withdraw' for x in ev)!=int(r['withdrawn'])):
+                raise ValueError('Historique documentaire incoherent')
     rc5_tables={'pilot_mfa_credentials','pilot_write_policies'}
     if rc5_tables & tables and not rc5_tables<=tables:raise ValueError('Schema des habilitations RC5 incomplet')
     mfa_count=0

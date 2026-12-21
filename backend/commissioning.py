@@ -22,29 +22,42 @@ def coverage(conn):
     active = set(conn.execute(select(c.users.c.id).where(c.users.c.active.is_(True))).scalars())
     admins = set(conn.execute(select(c.users.c.id).where(c.users.c.active.is_(True), c.users.c.admin.is_(True))).scalars())
     enrolled = set(conn.execute(select(c.mfa_credentials.c.user_id)).scalars())
-    memberships = [(w,u,r) for w,u,r in conn.execute(select(c.members)) if u in active]
-    reads = {(w,u) for w,u in conn.execute(select(c.read_policies.c.workspace_id,c.read_policies.c.user_id))}
-    writes = {(w,u) for w,u in conn.execute(select(c.write_policies.c.workspace_id,c.write_policies.c.user_id))}
-    from .read_access import get_policy as read_policy
-    from .write_access import get_policy as write_policy
+    # Validate dormant grants too. A role change or account reactivation
+    # must not expose an unexamined policy after migration.
+    from .read_access import canonical as read_policy
+    from .write_access import canonical as write_policy
+    memberships=[]
+    for w,u,role in conn.execute(select(c.members)):
+        if role not in c.ROLES:raise ValueError('Unknown workspace role')
+        if u in active:memberships.append((w,u,role))
+    reads={}
+    writes={}
+    for w,u,raw in conn.execute(select(c.read_policies)):
+        p=json.loads(raw)
+        reads[w,u]=read_policy(p['mode'],p['forms'],p['approved_only'],p.get('edit_snapshot'),p.get('years'))['mode']
+    for w,u,raw in conn.execute(select(c.write_policies)):
+        p=json.loads(raw)
+        writes[w,u]=write_policy(p['families'],p['special'])['families']
     reviewers = set()
     editors = {}
     for w,u,r in memberships:
         # Require explicit policy even if compatibility defaults allow more.
         if (w,u) not in reads or (w,u) not in writes or r not in ('reviewer','editor'):
             continue
-        rp=read_policy(conn,w,u);wp=write_policy(conn,w,u)
-        if rp['mode']!='full' or wp is None:continue
-        for family,acts in wp['families'].items():
+        if reads[w,u]!='full':continue
+        for family,acts in writes[w,u].items():
             grants=set(acts)
             if r=='reviewer' and {'review','approve'}<=grants:reviewers.add((w,u,family))
             if {'create','edit','submit'}<=grants:editors.setdefault((w,family),set()).add(u)
     spaces=set(conn.execute(select(c.spaces.c.id)).scalars())
-    separable={w for w,u,family in reviewers if editors.get((w,family),set())-{u}}
+    pairs={(w,family) for w,u,family in reviewers if editors.get((w,family),set())-{u}}
+    separable={w for w,_ in pairs}
+    budget={w for w,family in pairs if family=='17'}
     return {'active_accounts':len(active),'active_admins':len(admins),
             'active_without_mfa':len(active-enrolled),'active_memberships':len(memberships),
             'missing_read_policies':sum((w,u) not in reads for w,u,r in memberships),
             'missing_write_policies':sum((w,u) not in writes for w,u,r in memberships if r in ('editor','reviewer')),
+            'workspaces_without_distinct_budget_review_candidate':len(spaces-budget),
             'workspaces':len(spaces),'workspaces_without_distinct_review_candidate':len(spaces-separable)}
 
 

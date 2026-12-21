@@ -26,6 +26,9 @@
 <label>Encodage du journal<select id="balanceEncoding"><option value="cp850">DOS CP850</option><option value="windows1252">Windows 1252</option><option value="utf8">UTF-8</option></select></label>
 <label>Journal d’ouverture<input id="balanceOpening" value="RAN" maxlength="20" disabled></label>
 </div>
+<label><input id="pieceCheck" type="checkbox"> Vérifier aussi chaque ligne par pièce</label>
+<div id="pieceSetup" hidden><p>La date, le journal, la pièce, le compte, la nature d’ouverture, le débit, le crédit et le nombre d’occurrences doivent correspondre. Les libellés et les axes analytiques sont exclus de ce contrôle.</p>
+<label>Correspondances complémentaires des journaux (JSON)<textarea id="pieceJournals" placeholder='[{"source_id":"vt","external_code":"VT"}]'>[]</textarea></label></div>
 </div>
 <label id="balanceJson">Balance Sage neutre (JSON)<textarea id="balanceLines" required placeholder='[{"external_code":"5141000000","opening_debit":"0.00","opening_credit":"0.00","movement_debit":"100.00","movement_credit":"0.00","closing_debit":"100.00","closing_credit":"0.00"}]'></textarea></label>
 <div id="balanceCsv" hidden>
@@ -42,6 +45,7 @@
 <p id="balanceStatus" role="alert"></p>
 <p id="balanceSummary" aria-live="polite"></p>
 <div id="balanceDetails" hidden>
+<div id="pieceResult" hidden><p id="pieceInfo"></p><div style="overflow:auto"><table><thead><tr><th>Date</th><th>Journal</th><th>Pièce</th><th>Compte</th><th>Ouverture</th><th>Débit</th><th>Crédit</th><th>Nb local</th><th>Nb Sage</th></tr></thead><tbody id="pieceRows"></tbody></table></div></div>
 <h3>Totaux en MAD</h3>
 <div class="scroll"><table><thead><tr><th>Source</th><th>Ouverture D / C</th><th>Mouvements D / C</th><th>Clôture D / C</th></tr></thead><tbody id="balanceTotals"></tbody></table></div>
 <label class="check"><input type="checkbox" id="balanceGaps">Afficher uniquement les écarts et les comptes à vérifier</label>
@@ -65,6 +69,7 @@ const originalLoad=load;
 const issueLabels={duplicate_source_line:'Ligne source en double',unknown_source_line:'Ligne source inconnue',invalid_amount:'Montant invalide',field_mismatch:'Champ divergent',duplicate_external_line:'Ligne externe en double',ambiguous_entry_mapping:'Correspondance ambiguë',external_entry_already_used:'Écriture externe déjà utilisée',missing_source_line:'Ligne source manquante'};
 let balanceSelection=null;
 function clearBalance(){
+  $('pieceResult').hidden=true;$('pieceRows').replaceChildren();$('pieceInfo').textContent='';
   balanceEpoch++;balanceReport=null;balanceSelection=null;
   for(const id of ['balanceDownload','balanceExcel','balanceCsvZip'])$(id).disabled=true;
   $('balanceRows').replaceChildren();$('balanceTotals').replaceChildren();
@@ -90,6 +95,8 @@ function balanceMode(mode){
   $('balanceLines').required=json;$('balanceFile').required=!json;
   $('balanceFormat').value=mode;
 }
+$('pieceCheck').onchange=()=>{$('pieceSetup').hidden=!$('pieceCheck').checked;unconfirmBalance()};
+$('pieceJournals').oninput=unconfirmBalance;
 function unconfirmBalance(){
   for(const id of ['balanceIdentity','balanceIndependent','balanceCoverage'])$(id).checked=false;
 }
@@ -144,11 +151,12 @@ async function balanceRequest(){
   let raw='';
   for(let i=0;i<bytes.length;i+=16384)raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
   if(journal)return {...q,confirm_identical_codes,journal_base64:btoa(raw),
-    encoding:$('balanceEncoding').value,opening_code:$('balanceOpening').value};
+    encoding:$('balanceEncoding').value,opening_code:$('balanceOpening').value,
+    ...($('pieceCheck').checked?{compare_pieces:true,journals:JSON.parse($('pieceJournals').value)}:{})};
   return {...q,confirm_identical_codes,csv_base64:btoa(raw)};
 }
 const states={match:'Concordant',unmapped_local:'Mapping manquant',missing_external:'Absent de Sage',gap:'Écart',external_only:'Absent du périmètre local',ambiguous_local_code:'Code local ambigu'};
-const blockers={coverage_or_independence_not_confirmed:'Couverture ou indépendance non confirmée',no_posted_entries:'Aucune écriture approuvée',pending_local_entries:'Écritures en validation',uncontrolled_history:'Historique non contrôlé',external_balance_unbalanced:'Balance Sage déséquilibrée',local_balance_unbalanced:'Balance locale déséquilibrée',unmatched_accounts_or_amounts:'Comptes ou montants non concordants'};
+const blockers={piece_differences:'Écarts par pièce',unresolved_piece_lines:'Lignes sans référence ou correspondance',coverage_or_independence_not_confirmed:'Couverture ou indépendance non confirmée',no_posted_entries:'Aucune écriture approuvée',pending_local_entries:'Écritures en validation',uncontrolled_history:'Historique non contrôlé',external_balance_unbalanced:'Balance Sage déséquilibrée',local_balance_unbalanced:'Balance locale déséquilibrée',unmatched_accounts_or_amounts:'Comptes ou montants non concordants'};
 function pair(row){
   return row?[row.opening_debit+' / '+row.opening_credit,row.movement_debit+' / '+row.movement_credit,
     row.closing_debit+' / '+row.closing_credit]:['—','—','—'];
@@ -186,6 +194,16 @@ $('balanceForm').onsubmit=e=>{
         '. Révision '+r.revision+'.'+source;
       $('balanceSummary').dataset.gap=String(!r.match_on_declared_scope);
       $('balanceDetails').hidden=false;
+      const p=r.piece_check;
+      if(p){
+        $('pieceResult').hidden=false;
+        $('pieceInfo').textContent=p.matched_lines+' lignes rapprochées · '+p.local_only+' uniquement en local · '+
+          p.external_only+' uniquement dans Sage · '+p.unresolved+' non comparables. '+p.gap_count+' écarts distincts.'+
+          (p.gap_count>p.preview.length?' Aperçu limité à 50 écarts. Excel et CSV contiennent le détail complet.':'')+
+          (p.missing_journals.length?' Journaux à associer — '+p.missing_journals.join(', '):'');
+        for(const row of p.preview)tr($('pieceRows'),[row.date,row.journal,row.piece,row.account,
+          row.opening?'Oui':'Non',row.debit,row.credit,String(row.local_count),String(row.external_count)]);
+      }
       tr($('balanceTotals'),['DIAVIFIN',...pair(r.local_totals)]);
       tr($('balanceTotals'),['Sage',...pair(r.external_totals)]);
       displayBalanceRows();

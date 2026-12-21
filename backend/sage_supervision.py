@@ -97,6 +97,8 @@ class BalanceFile(BalanceScope):
 
 
 class JournalFile(BalanceScope):
+    compare_pieces: StrictBool = False
+    journals: list[sx.Mapping] = Field(default_factory=list,max_length=100)
     journal_base64: StrictStr = Field(min_length=1, max_length=4*((sage_intake.MAX_BYTES+2)//3))
     encoding: Literal['cp850', 'windows1252', 'utf8']
     opening_code: StrictStr = Field(min_length=1, max_length=20)
@@ -365,15 +367,76 @@ def _journal_balance(rec, cid, body):
              for a in accounts]
     source = {k:info[k] for k in ('encoding','opening_code','lines','accounts','opening_lines',
                                   'piece_groups','first_date','last_date','blank_reported_balance')}
-    return lines, dict(input_format='sage_i7_tsv', file_sha256=info['sha256'],
+    return detail, lines, dict(input_format='sage_i7_tsv', file_sha256=info['sha256'],
                        input_rows=info['lines'], journal_source=source)
 
 
-def _balance_report(rec, cid, body):
+def _compare_pieces(rec,cid,body,report,detail):
+    """Compare multisets, preserving split lines, reversals and opening movements."""
+    packages,*_=registry(rec)
+    journals={k:v for r,m in packages.values() if r['company']==cid for k,v in m['journals']}
+    proposed=set()
+    for pair in body.journals:
+        l.row(l.JOURNAL,rec,pair.source_id,cid)
+        if pair.source_id in proposed or journals.get(pair.source_id,pair.external_code)!=pair.external_code:
+            l.fail('Journal dupliqué ou correspondance historique modifiée.',409)
+        journals[pair.source_id]=pair.external_code
+        proposed.add(pair.source_id)
+    if len(set(journals.values()))!=len(journals):
+        l.fail('Chaque journal doit posséder un code externe distinct.',409)
+    accounts={r['account_id']:r['external_code'] for r in report['rows'] if r['account_id']}
+    local,external=Counter(),Counter()
+    entries,lines=l.group(rec)
+    missing=set()
+    unresolved=0
+    for eid,entry in sorted(entries.items()):
+        if (entry['company']!=cid or entry['year']!=body.year_id or entry['status']!='approved'
+                or l.val(entry,'accounting_date')>report['end']):
+            continue
+        _,opening,_=l.validate_entry(rec,entry,lines[eid])
+        jid=l.val(entry,'journal_id')
+        journal=journals.get(jid)
+        piece=l.val(entry,'piece_reference')
+        if not journal:missing.add(jid)
+        for line in lines[eid]:
+            account=accounts.get(l.val(line,'account_id'))
+            if not journal or not account or not l.text(piece,500):
+                unresolved+=1
+                continue
+            key=(l.val(entry,'accounting_date'),journal,piece,account,opening,
+                 l.amount(l.val(line,'debit')),l.amount(l.val(line,'credit')))
+            local[key]+=1
+    for item in detail:
+        if not l.text(item['piece'],500) or not l.text(item['journal'],40):
+            l.fail('Référence de pièce ou journal illisible pour le contrôle détaillé.')
+        key=(item['date'],item['journal'],item['piece'],item['account_code'],
+             item['journal'].upper()==body.opening_code.upper(),
+             Decimal(item['debit'])/10000,Decimal(item['credit'])/10000)
+        external[key]+=1
+    gaps=[]
+    for key in sorted(local.keys()|external.keys()):
+        if local[key]==external[key]:continue
+        day,journal,piece,account,opening,debit,credit=key
+        gaps.append(dict(date=day,journal=journal,piece=piece,account=account,opening=opening,
+            debit=format(debit,'.2f'),credit=format(credit,'.2f'),
+            local_count=local[key],external_count=external[key]))
+    if unresolved:report['blockers'].append('unresolved_piece_lines')
+    if gaps:report['blockers'].append('piece_differences')
+    report['match_on_declared_scope']=not report['blockers']
+    report['piece_check']=dict(matched_lines=sum((local&external).values()),
+        local_only=sum((local-external).values()),external_only=sum((external-local).values()),
+        unresolved=unresolved,missing_journals=sorted(missing),gap_count=len(gaps),
+        gaps_sha256=sx.digest(gaps),preview=gaps[:50],
+        journals=[dict(source_id=k,external_code=v) for k,v in sorted(journals.items())])
+    return gaps
+
+
+def _balance_report(rec, cid, body, *, export_gaps=None):
     if isinstance(body, BalancePreview):
         return balance_preview(rec, cid, body)
     if isinstance(body, JournalFile):
-        lines, source = _journal_balance(rec, cid, body)
+        if body.journals and not body.compare_pieces:l.fail('Activez la comparaison par pièce.')
+        detail, lines, source = _journal_balance(rec, cid, body)
     else:
         try:
             lines, file_hash = balance_csv.parse(body.csv_base64, MAX_ACCOUNTS)
@@ -409,14 +472,17 @@ def _balance_report(rec, cid, body):
     result.update(**source,
                   identical_codes_confirmed=body.confirm_identical_codes,
                   identical_pairs=added)
+    if isinstance(body,JournalFile) and body.compare_pieces:
+        gaps=_compare_pieces(rec,cid,body,result,detail)
+        if export_gaps is not None:export_gaps.extend(gaps)
     return evidence_digest(result)
 
 
-def _checked_balance(wid, req, request, user):
+def _checked_balance(wid, req, request, user, *, export_gaps=None):
     with c.engine().begin() as conn:
         sp,role,state,rec=l.locked(conn,wid,user,req.revision,request=request)
         sx.permission(conn,wid,user,role,True)
-        return _balance_report(rec,sp['company_id'],req)
+        return _balance_report(rec,sp['company_id'],req,export_gaps=export_gaps)
 
 
 @router.post('/workspaces/{wid}/sage-exchange/balance-preview',dependencies=[Depends(c.write_guard)])
@@ -429,10 +495,11 @@ def preview_balance(wid:str,req:BalanceInput,request:HttpRequest,response:Respon
 @router.post('/workspaces/{wid}/sage-exchange/balance-export',dependencies=[Depends(c.write_guard)])
 def export_balance(wid:str,req:BalanceExport,request:HttpRequest,user=Depends(c.require_user)):
     from .review_exports import balance_download
-    result = _checked_balance(wid,req.selection,request,user)
+    gaps=[]
+    result = _checked_balance(wid,req.selection,request,user,export_gaps=gaps)
     if req.report_sha256 != result['sha256']:
         l.fail('La comparaison a changé. Recalculez les écarts.',409)
-    return balance_download(wid,result,req.format)
+    return balance_download(wid,result,req.format,piece_gaps=gaps)
 
 
 def file_preview(rec,cid,actor,req):

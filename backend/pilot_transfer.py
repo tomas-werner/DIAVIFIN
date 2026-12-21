@@ -17,6 +17,7 @@ from sqlalchemy.types import Boolean, Integer, LargeBinary, String, Text
 from .server import app  # register every pilot table, including vault and proofs
 from .collaboration import meta
 from .schema_guard import check_schema
+from . import group_budget_schema as group_schema
 from .restore_copy import restore_copy
 from .pg_recipe_url import recipe_url, supported_recipe_version
 
@@ -124,9 +125,11 @@ def verified_source(path, *, scratch=None, metadata=None):
             source.dispose()
 
 
-def plan(path):
-    with verified_source(path) as (src, report):
-        counts = {t.name:fingerprint(src,t)[0] for t in meta.sorted_tables}
+def plan(path, *, group_history=False):
+    metadata=group_schema.candidate_metadata() if group_history else meta
+    with verified_source(path,metadata=metadata) as (src, report):
+        group_schema.verify_receipts(src,metadata)
+        counts = {t.name:fingerprint(src,t)[0] for t in metadata.sorted_tables}
         return {'status':'source_verified_only','tables':counts,'total_rows':sum(counts.values()),
                 'sessions_revoked_in_candidate':report['revoked_sessions'],'source_integrity':report,
                 'production_authorized':False}
@@ -266,12 +269,60 @@ def check_preinstalled_target(target_url):
         engine.dispose()
 
 
+def verify_contents(conn):
+    """Semantic readback on the reserved destination, before commit.
+
+    The transaction is still private. Check credentials and documents one at
+    a time, with no plaintext, user identifiers or workspace names in reports.
+    """
+    from . import collaboration as c, document_vault as vault, mfa, pilot_repository as repo
+    from .commissioning import coverage
+    from .archive_key import load_key
+    checks=coverage(conn)
+    workspaces=documents=credentials=0
+    for space in conn.execute(select(c.spaces).execution_options(yield_per=1)).mappings():
+        repo.verify_head(conn,space)
+        repo.verify_history(conn,space)
+        workspaces+=1
+    deposits={}
+    withdrawals=set()
+    for w,d,actor,action in conn.execute(select(vault.events.c.workspace_id,vault.events.c.document_id,
+            vault.events.c.actor_id,vault.events.c.action).where(vault.events.c.action.in_(['deposit','withdraw']))):
+        if action=='deposit':
+            if (w,d) in deposits:raise ValueError('Duplicate deposit')
+            deposits[w,d]=actor
+        else:
+            if (w,d) in withdrawals:raise ValueError('Duplicate withdrawal')
+            withdrawals.add((w,d))
+    for row in conn.execute(select(vault.documents).execution_options(yield_per=1)).mappings():
+        key=(row['workspace_id'],row['id'])
+        if deposits.pop(key,None)!=row['actor_id'] or (key in withdrawals)!=row['withdrawn']:
+            raise ValueError('Invalid document history')
+        withdrawals.discard(key)
+        vault.decrypt(row,load_key())
+        documents+=1
+    if deposits or withdrawals:raise ValueError('Orphaned document event')
+    for row in conn.execute(select(c.mfa_credentials)).mappings():
+        if row['last_counter']<0:raise ValueError('Invalid MFA counter')
+        mfa.decrypt_secret(row)
+        credentials+=1
+    return dict(workspace_histories=workspaces,documents=documents,mfa_credentials=credentials,
+                access_coverage=checks)
+
+
 def copy_into(src, target, expected_database=None, *, metadata=None, preinstalled_empty=False):
     """Internal testable core. Target must be a new, exclusively reserved DB.
     SQLite target is only a local algorithm test; CLI refuses SQLite targets.
     """
     metadata=meta if metadata is None else metadata
     exact_schema(src,metadata=metadata)
+    versions=group_schema.verify_receipts(src,metadata)
+    candidate=group_schema.expected_count(metadata)==20
+    if candidate and target.dialect.name=='postgresql':
+        if (os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1'
+                or target.url.host not in ('localhost','127.0.0.1','::1')
+                or expected_database!=target.url.database):
+            raise ValueError('Disposable local PostgreSQL required')
     with target.begin() as dst:
         if preinstalled_empty and (dst.dialect.name!='postgresql' or len(metadata.tables)!=EXPECTED):
             raise ValueError('Le mode preinstalle exige le registre PostgreSQL historique de 19 tables.')
@@ -283,7 +334,7 @@ def copy_into(src, target, expected_database=None, *, metadata=None, preinstalle
             if not expected_database or not re.fullmatch(r'diavifin_test_[a-z0-9_]{1,40}',expected_database):
                 raise ValueError('Cible PostgreSQL de recette requise.')
             info = dst.execute(text("SELECT current_database(), current_setting('server_version_num')::int, current_setting('server_encoding'), current_user = session_user")).one()
-            if info[0]!=expected_database or info[1]<140000 or info[2]!='UTF8' or not info[3] or (preinstalled_empty and not supported_recipe_version(info[1])):
+            if info[0]!=expected_database or info[1]<140000 or info[2]!='UTF8' or not info[3] or ((preinstalled_empty or candidate) and not supported_recipe_version(info[1])):
                 raise ValueError('Identite, version ou encodage PostgreSQL incompatible.')
             dst.execute(text('SET LOCAL search_path TO public, pg_catalog'))
             dst.execute(text("SET LOCAL lock_timeout = '5s'"))
@@ -319,26 +370,34 @@ def copy_into(src, target, expected_database=None, *, metadata=None, preinstalle
             if expected != actual:
                 raise ValueError('Divergence apres relecture : '+table.name)
             copied[table.name]=expected[0]
+        if group_schema.verify_receipts(dst,metadata)!=versions:
+            raise ValueError('Group budget journal mismatch after transfer')
         if copied['pilot_sessions'] != 0:
             raise ValueError('Les sessions ne doivent pas etre transferees.')
         if dst.dialect.name=='sqlite' and dst.exec_driver_sql('PRAGMA foreign_key_check').fetchone():
             raise ValueError('Cles etrangeres cible incoherentes.')
+        contents=verify_contents(dst)
         # Deferred constraints, if any, must also pass before commit.
         if dst.dialect.name=='postgresql':
             dst.execute(text('SET CONSTRAINTS ALL IMMEDIATE'))
     return {'status':'verified_candidate_committed','tables':copied,'total_rows':sum(copied.values()),
-            'readback_match':True,'target_dialect':target.dialect.name,'production_authorized':False}
+            'readback_match':True,'verified_contents':contents,'target_dialect':target.dialect.name,'production_authorized':False}
 
 
-def transfer(path, target_url, *, preinstalled_empty=False):
+def transfer(path, target_url, *, preinstalled_empty=False, group_history=False):
     if os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')!='1':
         raise ValueError('Accord explicite de recette synthetique requis.')
     u=recipe_url(target_url)
+    if group_history and (preinstalled_empty or u.host not in ('127.0.0.1','localhost','::1')):
+        raise ValueError('Group history requires a fresh local recipe database')
+    metadata=group_schema.candidate_metadata() if group_history else meta
     # Never use DIAVIFIN_DATABASE_URL as a target or fallback.
     engine=create_engine(u, pool_pre_ping=True, hide_parameters=True, connect_args={'connect_timeout':5})
     try:
-        with verified_source(path) as (src, report):
-            result=copy_into(src,engine,u.database,preinstalled_empty=preinstalled_empty)
+        with verified_source(path,metadata=metadata) as (src, report):
+            result=copy_into(src,engine,u.database,metadata=metadata,preinstalled_empty=preinstalled_empty)
+            if group_history:
+                result.update(group_schema.verify_candidate_engine(engine))
             result['preinstalled_empty_target']=preinstalled_empty
             result['sessions_revoked_in_candidate']=report['revoked_sessions']
             result['source_integrity']=report
@@ -354,7 +413,10 @@ if __name__=='__main__':
     mode.add_argument('--apply-synthetic',action='store_true',help='Copier dans une base de recette vide (aucune activation)')
     mode.add_argument('--check-target',action='store_true',help='Controler la cible preinstallee vide en lecture seule, sans transfert')
     p.add_argument('--preinstalled-empty',action='store_true',help='Registre de recette deja installe, vide et arrete; aucune DDL')
+    p.add_argument('--group-history',action='store_true',help='Source de recette à 20 tables, cible locale neuve uniquement')
     a=p.parse_args()
+    if a.group_history and (a.preinstalled_empty or a.check_target):
+        p.error('--group-history exige une source et exclut les cibles préinstallées')
     if a.preinstalled_empty and not a.apply_synthetic:
         p.error('--preinstalled-empty exige --apply-synthetic')
     if a.check_target and a.source is not None:
@@ -365,9 +427,9 @@ if __name__=='__main__':
         if a.check_target:
             r=check_preinstalled_target(os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL',''))
         elif a.apply_synthetic:
-            r=transfer(a.source,os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL',''),preinstalled_empty=a.preinstalled_empty)
+            r=transfer(a.source,os.environ.get('DIAVIFIN_MIGRATION_TARGET_URL',''),preinstalled_empty=a.preinstalled_empty,group_history=a.group_history)
         else:
-            r=plan(a.source)
+            r=plan(a.source,group_history=a.group_history)
         print(json.dumps(r,indent=2,ensure_ascii=False))
     except Exception as e:
         # Do not log SQLAlchemy exception strings, DSNs, SQL values or source rows.

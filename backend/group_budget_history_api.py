@@ -29,6 +29,11 @@ class Compare(Scope):
     base_version:StrictInt=Field(ge=1,le=h.MAX_VERSIONS)
     target_version:StrictInt=Field(ge=1,le=h.MAX_VERSIONS)
 
+class CompareExport(Compare):
+    base_digest:StrictStr=Field(pattern=ga.HASH)
+    target_digest:StrictStr=Field(pattern=ga.HASH)
+    format:Literal['xlsx','csv']
+
 class Save(b.StrictBody):
     adjustment:ga.Request
     reference:StrictStr=Field(min_length=1,max_length=200)
@@ -54,7 +59,6 @@ def make_router(table):
     def read_context(conn,body,user,request):
         scope=scope_of(body)
         h.authorize(conn,scope,user,request)
-        verify_journal(conn,table,scope)
         return scope
 
     @router.post('/save',dependencies=[Depends(c.write_guard)])
@@ -83,14 +87,14 @@ def make_router(table):
         response.headers['Cache-Control']='no-store'
         with c.engine().begin() as conn:
             schema(conn);scope=read_context(conn,body,user,request)
-            rows=h.chain(conn,table,scope)
+            rows,_=h.read_versions(conn,table,scope)
             try:
                 h.authorize(conn,scope,user,request,write=True)
                 can_save=True
             except HTTPException as exc:
                 if exc.status_code!=403:raise
                 can_save=False
-            return dict(head_version=len(rows),versions=[h.metadata(r,v) for r,v in reversed(rows)],can_save=can_save,
+            return dict(head_version=len(rows),versions=rows[::-1],can_save=can_save,
                         scope=scope,source_freshness_verified=False,production_authorized=False)
 
     @router.post('/load',dependencies=[Depends(c.write_guard)])
@@ -98,15 +102,41 @@ def make_router(table):
         response.headers['Cache-Control']='no-store'
         with c.engine().begin() as conn:
             schema(conn);scope=read_context(conn,body,user,request)
-            r,v=h.version(h.chain(conn,table,scope),body.version_no)
+            _,selected=h.read_versions(conn,table,scope,(body.version_no,))
+            r,v=selected[body.version_no]
             return dict(receipt=h.metadata(r,v),scope=scope,assumptions=v['assumptions'],
                         report=v['report'],source_freshness_verified=False,production_authorized=False)
+
+    def comparison(body,user,request):
+        with c.engine().begin() as conn:
+            schema(conn)
+            scope=read_context(conn,body,user,request)
+            a,z=body.base_version,body.target_version
+            if a==z:b.fail('Choisir deux versions distinctes.')
+            _,selected=h.read_versions(conn,table,scope,(a,z))
+        return h.compare_versions(selected[a],selected[z])
 
     @router.post('/compare',dependencies=[Depends(c.write_guard)])
     def compare(body:Compare,request:Request,response:Response,user=Depends(c.require_user)):
         response.headers['Cache-Control']='no-store'
-        with c.engine().begin() as conn:
-            schema(conn);scope=read_context(conn,body,user,request)
-            # compare also rechecks live access through the existing service.
-            return h.compare(conn,table,scope,body.base_version,body.target_version,user,request)
+        return comparison(body,user,request)
+
+    @router.post('/compare-export',dependencies=[Depends(c.write_guard)])
+    def export(body:CompareExport,request:Request,user=Depends(c.require_user)):
+        from . import pilot_budget_exports as ex
+        data=comparison(body,user,request)
+        if (data['base']['receipt_digest']!=body.base_digest or
+                data['target']['receipt_digest']!=body.target_digest):
+            b.fail('Versions modifiées. Recharger la comparaison.',409)
+        versions=[dict(side=side,**ex.pick(data[side],(
+            'scope_key','receipt_digest','report_digest','created_at','version_no',
+            'source_freshness_verified','production_authorized'))) for side in ('base','target')]
+        schemas=dict(Versions=ex.fields('side scope_key receipt_digest report_digest created_at',
+            integer='version_no',boolean='source_freshness_verified production_authorized'),
+            Differences=ex.fields('table horizon category metric',money='base target delta'))
+        bundle=ex.finish('GroupBudgetComparison',schemas,
+            dict(Versions=versions,Differences=data['rows']),[],
+            'Historique en DH. Écart = cible moins base. Une cellule vide représente une donnée inconnue. '
+            'Les hypothèses peuvent différer. Les sources actuelles ne sont pas contrôlées.')
+        return ex.download(bundle,body.format)
     return router
