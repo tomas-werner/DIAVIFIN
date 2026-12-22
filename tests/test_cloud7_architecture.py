@@ -51,7 +51,38 @@ def relation_regression():
     assert relation_details(inv)[2]
 
 
+def page_regression():
+    # Compare the bindings of the real page factory, never arbitrary file URLs.
+    from dataclasses import replace
+    from tempfile import TemporaryDirectory
+    from backend.web.navigation import PAGES, WORKSPACE
+    from backend.web.pages import build_page_router
+    from tools.audit_rc312 import audit_ui_assets
+
+    with TemporaryDirectory() as td:
+        root = Path(td)
+        routes = build_page_router(root).routes
+        (root / 'frontend').mkdir()
+        for page in PAGES:
+            directory = root if page.path == WORKSPACE else root / 'frontend'
+            (directory / page.asset).touch()
+        assets, errors = audit_ui_assets(routes, root)
+        assert not errors and len(assets) == len(PAGES), errors
+        _, errors = audit_ui_assets(routes[:-1], root)
+        assert errors == ['Missing UI route: ' + routes[-1].path]
+        _, errors = audit_ui_assets([*routes, routes[-1]], root)
+        assert errors == ['Duplicate UI route: ' + routes[-1].path]
+        wrong = (replace(PAGES[0], asset=PAGES[1].asset), *PAGES[1:])
+        assert wrong[0].asset != PAGES[0].asset
+        _, errors = audit_ui_assets(routes, root, wrong)
+        assert len(errors) == 1 and 'UI file differs from catalogue' in errors[0]
+        (root / 'DIAVIFIN.html').unlink()
+        _, errors = audit_ui_assets(routes, root)
+        assert errors == ['Missing UI asset: DIAVIFIN.html']
+
+
 def main():
+    page_regression()
     guard_regression()
     relation_regression()
     report = audit()

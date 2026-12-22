@@ -3,12 +3,14 @@ Static paths only; dynamic URL construction and actual PG execution require sepa
 """
 import argparse,ast,inspect,json,re,subprocess,sys,tempfile
 from html.parser import HTMLParser
+from textwrap import dedent
 from pathlib import Path
 from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from fastapi.routing import APIRoute
 from tools.audit_rc311 import audit as previous_audit,MIGRATIONS,Inventory
 from backend.server import app
+from backend.web.navigation import PAGES, WORKSPACE
 from backend import normalized_read as nr,normalized_bridge as nb
 from backend.legacy_normalization import ALIASES
 from backend.accounting_ledger import JOURNAL, AXES
@@ -35,6 +37,68 @@ def resolve_file(node):
     if isinstance(node,ast.Name) and node.id=='ROOT':return ROOT
     if isinstance(node,ast.BinOp) and isinstance(node.op,ast.Div) and isinstance(node.right,ast.Constant) and isinstance(node.right.value,str):return resolve_file(node.left)/node.right.value
     raise ValueError('Non-literal asset path')
+
+def _response_arg(handler):
+    """Check the concrete file renderer, including an indented factory function."""
+    tree = ast.parse(dedent(inspect.getsource(handler)))
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Name) and node.func.id == 'FileResponse']
+    if len(calls) != 1 or not calls[0].args:
+        raise ValueError('UI endpoint without unique FileResponse')
+    return calls[0].args[0]
+
+
+def _page_file(route, page, root):
+    """Compare the live file binding with the independently declared catalogue."""
+    if (route.name != page.name or route.methods != {'GET'}
+            or route.include_in_schema != page.in_schema):
+        raise ValueError('Page metadata differs from catalogue')
+    # A shell can be its own renderer. Other handlers capture a single renderer
+    # to be called after their checks. Never invoke a route during this audit.
+    bindings = inspect.getclosurevars(route.endpoint).nonlocals
+    renderers = [value for value in bindings.values() if inspect.isfunction(value)]
+    if len(renderers) > 1:
+        raise ValueError('Ambiguous UI renderer')
+    renderer = renderers[0] if renderers else route.endpoint
+    arg = _response_arg(renderer)
+    if not isinstance(arg, ast.Name):
+        raise ValueError('Expected fixed UI file binding')
+    bound = inspect.getclosurevars(renderer).nonlocals.get(arg.id)
+    directory = root if page.path == WORKSPACE else root / 'frontend'
+    expected = directory / page.asset
+    if bound != expected or Path(page.asset).name != page.asset:
+        raise ValueError('UI file differs from catalogue')
+    return expected
+
+
+def audit_ui_assets(routes, root=ROOT, catalog=PAGES):
+    """Account for every page exactly once, including the direct server assets."""
+    assets, errors = [], []
+    expected = {page.path: page for page in catalog}
+    seen = set()
+    if len(expected) != len(catalog):
+        errors.append('Duplicate catalogue path')
+    for route in routes:
+        if route.path.startswith('/api/'):
+            continue
+        if route.path in seen:
+            errors.append('Duplicate UI route: ' + route.path)
+        seen.add(route.path)
+        page = expected.get(route.path)
+        try:
+            path = (_page_file(route, page, root) if page is not None
+                    else resolve_file(_response_arg(route.endpoint)))
+            rel = path.relative_to(root).as_posix()
+        except (ValueError, TypeError, IndexError, OSError, SyntaxError) as exc:
+            errors.append(f'Unknown UI asset: {route.path} ({exc})')
+            continue
+        exists = path.is_file()
+        assets.append({'route': route.path, 'asset': rel, 'exists': exists})
+        if not exists:
+            errors.append('Missing UI asset: ' + rel)
+    errors.extend('Missing UI route: ' + path for path in sorted(expected.keys() - seen))
+    return assets, errors
+
 
 def audit(include_private=False):
     prev=previous_audit();inv=Inventory()
@@ -95,17 +159,11 @@ def audit(include_private=False):
     for t,cols in {'pilot_bridge.projection_manifest':'workspace_id company_id source_revision source_state_sha256 summary','pilot_bridge.source_map':'workspace_id source_revision source_id target_table target_id source_status row_sha256'}.items():
         missing=sorted(set(cols.split())-set(dynamic_inventory.tables.get(t,{}).get('columns',{})));contracts.append({'table':t,'columns_checked':len(cols.split()),'missing':missing,'runtime_ddl':True})
         if missing:errors.append('Missing runtime bridge columns: '+t)
-    routes=[r for r in app.routes if isinstance(r,APIRoute)];assets=[];literal_links=[];direct_fetch=[];workspace_bases=[];dynamic=[];js_files=[];py_files=[]
+    routes=[r for r in app.routes if isinstance(r,APIRoute)];literal_links=[];direct_fetch=[];workspace_bases=[];dynamic=[];js_files=[];py_files=[]
     def matches(path,method=None):return any(r.path_regex.fullmatch(path) and (method is None or method in r.methods) for r in routes)
-    for r in routes:
-        if r.path.startswith('/api/'):continue
-        tree=ast.parse(inspect.getsource(r.endpoint));found=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='FileResponse']
-        if len(found)!=1:errors.append('UI endpoint without unique FileResponse: '+r.path);continue
-        try:p=resolve_file(found[0].args[0]);rel=p.relative_to(ROOT).as_posix()
-        except (ValueError,TypeError,IndexError):errors.append('Unknown UI asset: '+r.path);continue
-        assets.append({'route':r.path,'asset':rel,'exists':p.is_file()})
-        if not p.is_file():errors.append('Missing UI asset: '+rel)
-    for p in sorted((ROOT/'backend').glob('*.py')):
+    assets, asset_errors = audit_ui_assets(routes)
+    errors.extend(asset_errors)
+    for p in sorted((ROOT/'backend').rglob('*.py')):
         try:compile(p.read_text(encoding='utf-8'),p.name,'exec');py_files.append(p.name)
         except (SyntaxError,UnicodeError):errors.append('Python syntax: '+p.name)
     frontend=ROOT/'frontend';pages=sorted(p for p in frontend.glob('*.html') if p.name!='index.template.html');pages+=[ROOT/'DIAVIFIN.html']
