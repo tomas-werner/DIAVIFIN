@@ -139,6 +139,7 @@ V5_BROWSER_TESTS=['test_market_editor_browser_v5.py','test_budget_approval_brows
 PY.extend(V5_PY)
 PY.append("test_engineering_boundaries_v51.py")
 PY.append("test_web_routes_v51.py")
+PY.extend(["test_assignment_v51.py","test_release_guards_v51.py"])
 PY.append("test_provider_boundaries_v51.py")
 PY.append("test_accounting_boundaries_v51.py")
 PY.append("test_treasury_tax_boundaries_v51.py")

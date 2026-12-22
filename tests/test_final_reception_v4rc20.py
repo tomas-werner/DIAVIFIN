@@ -41,6 +41,10 @@ assert len(p.PROFILES)==60
 assert p.env_for({},'security-admin',55431,'a'*48,'/tmp')['PGDATABASE']=='diavifin_test_rc19_security'
 assert p.env_for({},'db-runtime',55431,'a'*48,'/tmp')['PGDATABASE']=='diavifin_test_rc10_runtime'
 result = check(reports)
+assert set(result['budget_synthetic_evidence'])=={f'B{i:02d}' for i in range(1,19)}
+assert all(not case['mpi_signoff'] for case in result['budget_synthetic_evidence'].values())
+assert all(set(names)<=set(f.expected('local')+f.expected('browser')) for names in f.BUDGET_CASES.values())
+assert not check(reports[1:])['budget_synthetic_evidence']['B18']['technical_scripts_passed']
 assert all(result['checks'].values()) and result['production_authorized'] is False
 assert all(g['status']=='not_validated_by_this_tool' for g in result['external_gates'].values())
 assert {'group_budget_history','budget_mpi','runtime','normalized_cutover','hosting','hosted_browser_ci','windows_distribution'} <= set(result['external_gates'])

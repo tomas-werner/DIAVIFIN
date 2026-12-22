@@ -365,6 +365,18 @@ def main():
                         if cumulative:
                             denied(viewer,'SELECT count(*) FROM cloud4.login_scope')
                             assert not viewer.execute("SELECT has_schema_privilege(session_user,'cloud4','USAGE')").fetchone()[0]
+                        # A revoked company must disappear even from an already
+                        # connected reader. These are isolated autocommit sessions.
+                        foreign=expected_scopes[2-n]
+                        assert not viewer.execute('SELECT 1 FROM accounting.account WHERE company_id=%s',(foreign,)).fetchall()
+                        denied(viewer,'DELETE FROM accounting.sage_reader_scope')
+                        denied(viewer,'SET ROLE diavifin_test')
+                        denied(viewer,'CREATE TABLE accounting.synthetic_forbidden(id integer)')
+                        assert c.execute('DELETE FROM accounting.sage_reader_scope WHERE role_name=%s',(login,)).rowcount==1
+                        assert not viewer.execute('SELECT company_id FROM accounting.account').fetchall()
+                        assert not viewer.execute('SELECT company_id FROM accounting.sage_reader_scope').fetchall()
+                        c.execute('INSERT INTO accounting.sage_reader_scope(role_name,company_id) VALUES (%s,%s)',(login,expected_scopes[n-1]))
+                        assert viewer.execute('SELECT DISTINCT company_id FROM accounting.account').fetchall()==[(expected_scopes[n-1],)]
             if cumulative:
                 for n,(login,lgpw) in enumerate(grants,1):
                     with connect(port,lgpw,'diavifin_test_restore_recovery_acl',user=login) as reader:
@@ -378,7 +390,7 @@ def main():
             else: raise AssertionError('Restore overwrote non-empty DB')
         assert not (temp/'target'/'data'/'postmaster.pid').exists()
         assert not list((temp/'scratch').iterdir())
-        evidence={'scope':'synthetic disposable PostgreSQL only','server_version':restored['server_version_num'], 'source_stopped_before_target_restoration':True,
+        evidence={'live_scope_revocations':len(grants),'scope':'synthetic disposable PostgreSQL only','server_version':restored['server_version_num'], 'source_stopped_before_target_restoration':True,
                   'backup':created,'restore':restored,'archive_verified_on_separate_instance':True,'duration_seconds_local_only':{'backup':backup_seconds,'restore':restore_seconds},
                   'readback':{'tables':len(after['tables']),'rows':sum(v[0] for v in after['tables'].values()),'sequences':len(after['seq']),'views_columns_options_and_fixture_rows_equal':len(after['views']),'views_with_different_deparsed_text':textual_changes,
                               'reparsed_view_definitions_equal':len(original_definitions),'policies':len(after['policy']),'equal':True,'balances':after['totals']},

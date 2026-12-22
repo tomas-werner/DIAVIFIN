@@ -96,6 +96,9 @@ def prepare(state,wid,revision):
         'journal_dimension_fields_not_projected':analytic_plan['report']['journal_dimension_fields_not_projected'],
         'approvals_transferred':False,'postgresql_validated':False,
         'production_cutover':False,'exact_readback':'required_on_disposable_target'}
+    owners=sum(bool(r.get('pilot_assignee')) and not r.get('deleted') for r in state['rows'].get('workflow.task',[]))
+    if owners:
+        report['cutover']['task_assignments_requiring_explicit_identity']=owners
     p['base']['summary']['rc312_unified']=report
     p['base']['summary']['rc312_lineage']=links
     return {'legacy':p,'provenance_rows':origins,'code_policy_rows':policy_rows,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'markets':market_plan,'report':report}

@@ -70,14 +70,19 @@ def form_matrix():
     return rows
 
 
-def generate(output=DIR):
+def generate(output=DIR, *, candidate=False):
     state=baseline()
-    if not state['preserved']: raise ValueError('Baseline missing or changed outside the RC01 allowlist')
+    if candidate:
+        from tools.candidate_integrity import verify
+        if output.resolve()==DIR.resolve():
+            raise ValueError('Candidate evidence requires a separate directory')
+        state=verify(private=True)
+    elif not state['preserved']: raise ValueError('Baseline missing or changed outside the RC01 allowlist')
     rows=form_matrix(); con=contract(); inv=inventory()
     output.mkdir(parents=True,exist_ok=True)
     with (output/'MATRICE_RACCORDEMENT_115.csv').open('w',encoding='utf-8-sig',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter=';');writer.writeheader();writer.writerows(rows)
-    report={'release':'5.0-rc01','baseline':state,'catalogue':con['summary'],'sql_baseline_rc22':inv['reference'],
+    report={'release':'5.1' if candidate else '5.0-rc01','baseline':state,'catalogue':con['summary'],'sql_baseline_rc22':inv['reference'],
             'explicit_projection_http_forms':sum(bool(x['api_projection_candidate']) for x in rows),
             'explicit_service_candidates':sum(bool(x['explicit_services']) for x in rows),
             'forms_runtime_validated':0,'physical_postgresql_verified':False,'production_authorized':False,
@@ -85,7 +90,7 @@ def generate(output=DIR):
             'limitations':['Matrice conservatrice: seules les listes explicites de quatre services sont rapprochees.',
                            'Le SQL de base ne contient pas les extensions Alpha; le registre detaille conserve leur inventaire.',
                            'Les metadonnees manquantes ont un correctif historique, a recetter sur PostgreSQL.']}
-    (output/'AUDIT_RC01.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+    (output/('AUDIT_V51.json' if candidate else 'AUDIT_RC01.json')).write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     return report
 
 

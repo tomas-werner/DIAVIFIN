@@ -9,7 +9,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy import Column, ForeignKey, String, Text, Integer, Table, Index, ForeignKeyConstraint, select, insert, update, func
-from . import collaboration as c
+from . import collaboration as c, task_assignment
 from .read_access import get_policy as read_policy
 from .write_access import get_policy as write_policy, catalog
 
@@ -87,7 +87,7 @@ def board(wid:str,view:Literal['all','mine','review','late']='all',offset:int=Qu
         base=tasks.c.workspace_id==wid;open_=tasks.c.status.not_in(TERMINAL);late=tasks.c.due_on<today().isoformat()
         filters={'all':[], 'mine':[tasks.c.assignee==user['id']], 'review':[tasks.c.status=='submitted'],'late':[open_,late]}[view]
         rows=[dict(r) for r in conn.execute(select(tasks).where(base,*filters).order_by(tasks.c.due_on,tasks.c.id).offset(offset).limit(limit)).mappings()]
-        names=dict(conn.execute(select(c.users.c.id,c.users.c.name)).all())
+        names={r['id']:r['name'] for r in members}
         for r in rows:r['actions']=actions_for(conn,wid,r,user,role);r['assignee_name']=names.get(r['assignee'],'Compte retiré')
         counts={s:0 for s in STATES};team={}
         for uid,s,n in conn.execute(select(tasks.c.assignee,tasks.c.status,func.count()).where(base).group_by(tasks.c.assignee,tasks.c.status)):
@@ -99,7 +99,7 @@ def board(wid:str,view:Literal['all','mine','review','late']='all',offset:int=Qu
         for uid,m in conn.execute(select(events.c.actor,func.sum(events.c.minutes)).where(events.c.workspace_id==wid,events.c.minutes>0).group_by(events.c.actor)):
             t=team.setdefault(uid,{'name':names.get(uid,'Compte retiré'),'open':0,'review':0,'approved':0,'minutes':0,'late':0});t['minutes']=m
         total=conn.execute(select(func.count()).select_from(tasks).where(base,*filters)).scalar_one()
-        return {'label':space['label'],'role':role,'user_id':user['id'],'today':today().isoformat(),'can_create':role=='reviewer' and right(conn,wid,user['id'],'create'),'members':roster,'counts':counts,'late':sum(t['late'] for t in team.values()),'team':list(team.values()),'items':rows,'total':total,'offset':offset}
+        return {'workflow_tasks':task_assignment.pending(space),'revision':space['revision'],'label':space['label'],'role':role,'user_id':user['id'],'today':today().isoformat(),'can_create':role=='reviewer' and right(conn,wid,user['id'],'create'),'members':roster,'counts':counts,'late':sum(t['late'] for t in team.values()),'team':list(team.values()),'items':rows,'total':total,'offset':offset}
 
 @router.post('',dependencies=[Depends(c.write_guard)])
 def create_task(wid:str,body:Create,user=Depends(c.require_user)):
@@ -148,3 +148,9 @@ def act(wid:str,tid:str,body:Action,user=Depends(c.require_user)):
         if changed!=1:raise HTTPException(409,'Conflit de version.')
         emit(conn,row,user,a,note,body.minutes or 0,body.work_date)
         return {'ok':True,'revision':row['revision']}
+
+
+@router.post('/workflow', dependencies=[Depends(c.write_guard)])
+def workflow(wid: str, body: task_assignment.Command, user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        return task_assignment.execute(conn, wid, user, body)

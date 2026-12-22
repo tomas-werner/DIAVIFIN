@@ -53,6 +53,7 @@ def parse(raw,encoding,start,end,opening_code='RAN',detail=None,*,source_issues=
     if any(ord(x)<32 and x not in '\t\r\n' or 127<=ord(x)<160 for x in txt):fail('Caractères de contrôle interdits.')
     lines=re.split(r'\r\n|\r|\n',txt)
     if len(lines)>MAX_LINES+1:fail('Fichier supérieur à 20 000 lignes.',413)
+    canonical=[]
     accounts={};last={};last_date={};seen=set();issues=[];counts=Counter();journals=Counter();groups=defaultdict(int)
     min_date=None;max_date=None;valid=0;missing_piece=0;blank_balance=0;ran=0;dups=0;group_missing=0;debit=credit=0
     def issue(code,n):
@@ -81,6 +82,9 @@ def parse(raw,encoding,start,end,opening_code='RAN',detail=None,*,source_issues=
             issue(code if code in {'FIELD','DATE_FORMAT','DATE_SCOPE','MISSING_BOTH_AMOUNTS','TWO_SIDES'} else 'INVALID_DATE_OR_AMOUNT',n);continue
         if detail is not None:detail.append({'source_line':n,'account_code':ac,'date':day.isoformat(),'journal':j,'piece':p,'label':label,'matching_code':letter,'debit':dr,'credit':cc})
         key=(ac,day.isoformat(),j,p,label,letter,dr,cc,cum)
+        # Preserve multiplicity and leading zeros. Ignore encoding, numeric
+        # presentation, ordering and redundant running balances already checked.
+        canonical.append(key[:-1])
         if key in seen:dups+=1;issue('POTENTIAL_DUPLICATE',n)
         seen.add(key)
         if ac in last_date and day<last_date[ac]:issue('ACCOUNT_DATE_ORDER',n)
@@ -112,6 +116,7 @@ def parse(raw,encoding,start,end,opening_code='RAN',detail=None,*,source_issues=
         if totals[idx]!=totals[idx+1]:issue(name,0)
     if any(x>MAX_UNITS for x in totals+[debit,credit]+gross):issue('TOTAL_OVERFLOW',0)
     summary={'sha256':sha256(raw).hexdigest(),'encoding':encoding,'opening_code':opening_code,'lines':valid,'accounts':len(output),'first_date':str(min_date) if min_date else None,'last_date':str(max_date) if max_date else None,'period_start':str(start),'period_end':str(end),'gross_debit':dec(debit),'gross_credit':dec(credit),'gross_opening_debit':dec(gross[0]),'gross_opening_credit':dec(gross[1]),'totals':dict(zip(FIELDS,map(dec,totals))),'opening_lines':ran,'missing_piece':missing_piece,'blank_reported_balance':blank_balance,'potential_duplicates':dups,'unbalanced_piece_groups':sum(v!=0 for v in groups.values()),'piece_groups':len(groups),'journals':dict(sorted(journals.items())),'blocking_counts':dict(counts),'issues':issues,'eligible':not counts}
+    summary['journal_content_sha256']=sha256(c.dumps(sorted(canonical)).encode()).hexdigest()
     return summary,output
 
 def active(state,code):return [r for r in state['rows'].get(code,[]) if not r.get('deleted')]
@@ -302,6 +307,11 @@ def plan(state,revision,raw,encoding,period_id,opening_code,detail=None,*,source
         else:x['account_id']=found[0]['id']
     existing=[(r,receipt(r)) for r in state['rows'].get('imports.batch',[])]
     duplicate=any(m and m.get('sha256')==summary['sha256'] and r.get('year')==yr['id'] for r,m in existing)
+    equivalent=any(m and m.get('journal_content_sha256')==summary['journal_content_sha256']
+                   and r.get('year')==yr['id'] and m.get('sha256')!=summary['sha256']
+                   for r,m in existing)
+    summary['equivalent_export']=equivalent
+    duplicate=duplicate or equivalent
     revs=[]
     for r in state['rows'].get('accounting.balance_snapshot',[]):
         if r['values'].get('period_id')==period_id:

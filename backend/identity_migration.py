@@ -103,6 +103,19 @@ def prepare(snap, wid, binding):
         if not r or r['values'].get('active') is not True or r.get('company') or r.get('year') or not account or not account['active'] or uid not in members:
             raise ValueError('Inactive, absent or out-of-workspace identity')
         links[local]={'pilot_user_id':uid,'external_subject':subject};pilot_ids.add(uid);subjects.add(subject)
+    assignments=[]
+    deferred=0
+    for task in rows.get('workflow.task', []):
+        uid=task.get('pilot_assignee')
+        if not uid or task.get('deleted'):
+            continue
+        local=task['values'].get('collaborator_id')
+        candidate=projected.get(task['id'])
+        if (not candidate or candidate['table']!='workflow.task' or not local or
+                links.get(local,{}).get('pilot_user_id')!=uid or members.get(uid) not in ('editor','reviewer')):
+            deferred+=1
+            continue
+        assignments.append(dict(task_id=task['id'],directory_id=local,fiscal_year_id=task['year']))
     planned=[]; counts=Counter()
     for r in rows.get(FORM,[]):
         counts['source_rows']+=1
@@ -138,7 +151,8 @@ def prepare(snap, wid, binding):
         counts['candidate_rows']+=1
     if counts['source_rows']!=sum(v for k,v in counts.items() if k!='source_rows'):raise ValueError('Unreconciled work-log inventory')
     return {'workspace_id':wid,'revision':rev,'source_state_sha256':b.state_digest(state),'projection':p,
-            'links':links,'rows':planned,'report':{'counts':dict(counts),'explicit_bindings':len(links),
+            'links':links,'rows':planned,'assignments':assignments,
+            'report':{'assignment_candidates':len(assignments),'deferred_assignments':deferred,'counts':dict(counts),'explicit_bindings':len(links),
             'source_of_truth':'pilot_register','approval_transfer':False,'permission_transfer':False,
             'historical_authorization_verified':False,'production_authorized':False}}
 
@@ -163,7 +177,7 @@ def verified_target(conn, plan):
     return company,ids
 
 
-def target_values(conn, plan):
+def _resolve(conn, plan):
     """Resolve explicit users, without provisioning or granting rights."""
     company,ids=verified_target(conn,plan)
     target_users={};used=set()
@@ -175,9 +189,34 @@ def target_values(conn, plan):
             WHERE u.external_subject=:s AND u.active AND m.active AND c.id=:c'''),{'s':link['external_subject'],'c':company}).scalars().all()
         if len(candidates)!=1 or candidates[0] in used:raise ValueError('Target identity not uniquely authorized for company')
         target_users[local]=candidates[0];used.add(candidates[0])
+    return company,ids,target_users
+
+
+def target_values(conn, plan):
+    company,ids,target_users=_resolve(conn,plan)
     values=[{**r['values'],'company_id':company,'task_id':ids[r['task_id']],
              'fiscal_year_id':ids[r['fiscal_year_id']],'collaborator_id':target_users[r['directory_id']]} for r in plan['rows']]
     return company,values
+
+
+def _assign_synthetic(conn, plan):
+    """Run after explicit resolution and before the enclosing mandatory rollback."""
+    if plan['report']['deferred_assignments']:
+        raise ValueError('Unresolved pilot task identity')
+    company,ids,users=_resolve(conn,plan)
+    for task in plan['assignments']:
+        params=dict(company=company,task=ids[task['task_id']],year=ids[task['fiscal_year_id']],
+                    directory=ids[task['directory_id']],uid=users[task['directory_id']])
+        stmt=text("""UPDATE workflow.task SET assigned_to=:uid
+            WHERE company_id=:company AND id=:task AND fiscal_year_id=:year
+              AND collaborator_id=:directory AND assigned_to IS NULL
+              AND validation_status='draft' RETURNING assigned_to""")
+        if conn.execute(stmt,params).scalar_one_or_none()!=params['uid']:
+            raise ValueError('Unverified task assignment')
+        if conn.execute(text('SELECT assigned_to FROM workflow.task WHERE company_id=:company AND id=:task'),
+                        params).scalar_one()!=params['uid']:
+            raise ValueError('Task assignment readback mismatch')
+    return len(plan['assignments'])
 
 
 def verify(conn, company, expected):
@@ -215,7 +254,9 @@ def postgres_synthetic(snap, wid, binding, url):
                     raise ValueError('Wrong target database')
                 conn.execute(text('LOCK TABLE workflow.work_log IN ACCESS EXCLUSIVE MODE'))
                 company, values=target_values(conn,plan)
+                assigned=_assign_synthetic(conn,plan)
                 expected=_insert_synthetic(conn,company,values); proof=verify(conn,company,expected)
+                proof['assignments_verified']=assigned
             finally:tx.rollback()
         return {**plan['report'],**proof,'rolled_back':True,'postgresql_executed':True,'production_authorized':False}
     finally:engine.dispose()

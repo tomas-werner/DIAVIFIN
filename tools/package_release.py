@@ -637,6 +637,10 @@ REQUIRED.update({
 })
 
 
+REQUIRED.update({'backend/production_check.py','backend/task_assignment.py','backend/commitment_limits.py',
+                 'tools/candidate_integrity.py','docs/patrimoine/V51_delta.json','tools/migration_versions.py',
+                 'database/v51_revisions.json','tests/test_assignment_v51.py','tests/test_release_guards_v51.py'})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):

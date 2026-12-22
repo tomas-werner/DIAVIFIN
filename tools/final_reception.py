@@ -140,6 +140,37 @@ def bound(envelope, kind, manifest, commit, *, public_recipe=False):
             and envelope.get('production_authorized') is False and isinstance(envelope.get('result'), dict))
 
 
+# Technical coverage only. B17 uses an offline mirror, B11 an export fixture.
+BUDGET_CASES = {
+    'B01': ('test_sage_ten_digit_roundtrip_v51.py','test_sage_reference_plans_v5.py'),
+    'B02': ('test_sage_intake_rc11.py','test_sage_distribution_v4.py','test_sage_incremental_commit_v5.py'),
+    'B03': ('test_budget_monthly_import_v5.py','test_budget_import_http_excel.py'),
+    'B04': ('test_budget_outlook_browser_v51.py','test_budget_actual_after_approval_v5.py'),
+    'B05': ('test_market_draft_pilot_v5.py','test_budget_approval_browser_v5.py'),
+    'B06': ('test_market_commitment_evidence_v5.py','test_market_detail_design_v5.py'),
+    'B07': ('test_budget_commitment_reconciliation_v5.py','test_budget_commitments_v5.py','test_market_draft_pilot_v5.py'),
+    'B08': ('test_pilot_cost_price_v5.py','test_allocation_correction_browser_v5.py'),
+    'B09': ('test_pilot_project_forecast_v5.py','test_cost_price_forecast_browser_v5.py'),
+    'B10': ('test_pilot_cash_forecast_v5.py',),
+    'B11': ('test_pilot_budget_exports_v5.py','test_verify_budget_bi.py'),
+    'B12': ('test_budget_actual_after_approval_v5.py','test_budget_dossier_contract.py'),
+    'B13': ('test_market_draft_pilot_v5.py','test_budget_approval_browser_v5.py'),
+    'B14': ('test_market_draft_pilot_v5.py','test_budget_dossier_contract.py'),
+    'B15': ('test_budget_actual_after_approval_v5.py','test_budget_approval_browser_v5.py'),
+    'B16': ('test_market_draft_pilot_v5.py','test_budget_actual_after_approval_v5.py'),
+    'B17': ('test_vault_independent_recovery_v5.py','test_document_vault.py','test_recovery_drill_rc20.py'),
+    'B18': ('test_assignment_v51.py','test_access_matrix_rc325a.py','test_team_work_rc8.py'),
+}
+
+
+def budget_evidence(by_kind, coverage):
+    passed = {row['script'] for kind in ('local','browser') if coverage[kind]['passed']
+              for row in by_kind[kind][0]['result']['results']
+              if row['status']=='passed' and not row.get('explicit_skips')}
+    return {case:dict(scripts=list(names), technical_scripts_passed=set(names)<=passed,
+                      mpi_signoff=False) for case,names in BUDGET_CASES.items()}
+
+
 def evaluate(reports, manifest, commit, *, public_recipe=False):
     """Fail closed on missing, stale, duplicate, skipped or mismatched evidence."""
     pg.validate_commit(commit)
@@ -193,6 +224,7 @@ def evaluate(reports, manifest, commit, *, public_recipe=False):
             'scope': 'final_public_technical_reception_not_production' if public_recipe else 'final_technical_reception_not_production',
             'package_scope': 'public_recipe' if public_recipe else 'full_release', 'checks': checks, 'coverage': coverage,
             'postgresql': consolidated, 'malformed_reports': malformed,
+            'budget_synthetic_evidence': budget_evidence(by_kind,coverage),
             'status': ('public_technical_recipe_passed_full_release_and_external_gates_required' if public_recipe else 'technical_recipe_passed_external_gates_required') if all(checks.values()) else 'blocked_or_incomplete',
             'external_gates': {k: {'status': 'not_validated_by_this_tool', 'requirement': v} for k, v in external_requirements(public_recipe=public_recipe).items()},
             **({'historical_register_verified': False} if public_recipe else {}),

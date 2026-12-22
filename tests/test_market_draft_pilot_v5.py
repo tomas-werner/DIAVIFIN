@@ -169,6 +169,12 @@ def main():
         a.put(policy,headers=H,json=dict(restricted=True,families={'04':['create']},special=[])).raise_for_status()
         post('/reconcile/save',save,status=403)
         a.put(policy,headers=H,json=dict(restricted=True,families={'17':['create']},special=['vault_deposit'])).raise_for_status()
+        assert calc['limit']['status']=='incomplete'
+        with patch.dict('os.environ',DIAVIFIN_BUDGET_LIMIT_MODE='block'):
+            recalculated=post('/reconcile/calculate',body)
+            assert recalculated['limit']['blocked']
+            post('/reconcile/save',dict(save,preview_digest=recalculated['digest']),status=409)
+            assert a.get(url).json()['revision']==rq['revision']
         saved=post('/reconcile/save',save)
         assert saved['receipt']['version_no']==1
         post('/reconcile/save',save,status=409)

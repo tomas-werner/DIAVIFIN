@@ -6,15 +6,14 @@ from tools import patrimoine_v5 as p
 
 
 def main():
-    baseline=p.baseline();assert baseline['preserved'] and baseline['baseline_files']==1306
-    assert not baseline['missing'] and not baseline['unexpected_changes']
     rows=p.form_matrix();assert len(rows)==115 and sum(r['fields'] for r in rows)==1645
     assert sum(r['seed_sql']=='missing' for r in rows)==8 and sum(r['missing_field_seeds'] for r in rows)==52
     assert all(r['physical_recipe_verified']=='non' and r['normalized_http_write_verified']=='non' for r in rows)
     with tempfile.TemporaryDirectory() as td:
-        d=Path(td);a=p.generate(d)
+        d=Path(td);a=p.generate(d,candidate=True)
+        assert a['baseline']['historical_register_verified']
         assert a['forms_runtime_validated']==0 and a['production_authorized'] is False
-        assert json.loads((d/'AUDIT_RC01.json').read_text())==a
+        assert json.loads((d/'AUDIT_V51.json').read_text())==a
         assert len(list(csv.DictReader((d/'MATRICE_RACCORDEMENT_115.csv').open(encoding='utf-8-sig'),delimiter=';')))==115
     # Prove a missing historical file is actually detected without touching source.
     with tempfile.TemporaryDirectory() as td:

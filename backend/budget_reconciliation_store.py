@@ -86,11 +86,19 @@ def metadata(row,v,current):
                 remaining_commitments=v['calculation']['remaining_commitments'],
                 unassigned_count=v['calculation']['unassigned_count'])
 
+def preview(src,inventory,body):
+    from .commitment_limits import evaluate
+    calculation=cr.calculate(inventory,body)
+    del calculation['digest']
+    calculation['limit']=evaluate(src,calculation['remaining_commitments'])
+    calculation['digest']=sb.digest(calculation)
+    return calculation
+
 def create(state,src,inventory,body,actor,records):
     key=scope(src);history=chain(records,key)
     if len(history)!=body.expected_version:
         ds.fail('Historique modifie : recharger les versions.',409)
-    calculation=cr.calculate(inventory,body)
+    calculation=preview(src,inventory,body)
     if calculation['digest']!=body.preview_digest:
         ds.fail('Calcul modifie : recalculer le rapprochement.',409)
     v=dict(engine=ENGINE,scope=key,version_no=len(history)+1,

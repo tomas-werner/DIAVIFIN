@@ -46,6 +46,11 @@ def test_sql(engine,plan):
             for sql in bad_target:
                 with conn.begin_nested() as sp:
                     conn.execute(text(sql));reject(im.target_values,conn,plan);sp.rollback()
+            with conn.begin_nested() as sp:
+                assert im._assign_synthetic(conn,plan)==1
+                assert conn.execute(text('SELECT assigned_to FROM workflow.task WHERE assigned_to IS NOT NULL')).scalar_one()==101
+                reject(im._assign_synthetic,conn,plan)
+                sp.rollback()
             expected=im._insert_synthetic(conn,company,values)
             assert im.verify(conn,company,expected)=={'rows_checked':2,'fields_checked':28}
             reject(im._insert_synthetic,conn,company,values)
@@ -68,8 +73,11 @@ def main():
             for who,action in ((e,'submit'),(a,'review'),(a,'approve')):
                 who.post(url+'/accounting-ledger/entries/'+entry['id']+'/action',headers=H,json={'revision':current()['revision'],'action':action}).raise_for_status()
         raw=current();state=add_mission(raw['state'])
+        state['rows']['workflow.task'][-1]['values']['status']='open'
         state['rows'][im.FORM]=[row('log-1',dict(task_id='task-test',collaborator_id='mission-collaborator',work_date='2026-02-05',summary='Controle des comptes',minutes=0,next_step='Verification'), 'co','fy'),row('log-2',dict(task_id='task-test',collaborator_id='mission-collaborator',work_date='2026-02-06',summary='Analyse documentaire'),'co','fy')]
         a.put(url,headers=H,json={'revision':raw['revision'],'state':state}).raise_for_status()
+        a.post(url+'/team/workflow',headers=H,json=dict(action='assign',task_id='task-test',year_id='fy',
+               revision=current()['revision'],assignee=ids['editor'])).raise_for_status()
         raw=a.get(url).raise_for_status().json();state=raw['state'];rev=raw['revision']
         c._engine.dispose();c._engine=None
         folder=Path(td)/'frozen';folder.mkdir(mode=0o700);source=folder/'source.sqlite3';backup(db,source);source.chmod(0o600)
@@ -81,6 +89,8 @@ def main():
         assert mp.report(snap,'0'*64)['identity_inventory']==im.inventory(snap)
         bound=binding(snap,wid,ids['editor']);p=im.prepare(snap,wid,bound);assert p['report']['counts']=={'source_rows':2,'candidate_rows':2}
         none={**bound,'links':[]};assert im.prepare(snap,wid,none)['report']['counts']['identity_preserve']==2
+        assert im.prepare(snap,wid,none)['report']['deferred_assignments']==1
+        assert p['report']['assignment_candidates']==1
         for mutate in (lambda x:x.update(source_digest='0'*64),lambda x:x.update(workspace_id='other'),lambda x:x['links'][0].update(pilot_user_id=ids['outside']),lambda x:x['links'][0].update(directory_id='other'),lambda x:x['links'][0].update(external_subject=''),lambda x:x['links'].append(copy.deepcopy(x['links'][0])),lambda x:x['links'][0].update(extra='not allowed')):
             bad=copy.deepcopy(bound);mutate(bad);reject(im.prepare,snap,wid,bad)
         bad=copy.deepcopy(snap);bad['identity']['users'][ids['editor']]['active']=False;reject(im.prepare,bad,wid,bound);reject(im.prepare,bad,wid,binding(bad,wid,ids['editor']))

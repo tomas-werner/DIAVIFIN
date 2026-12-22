@@ -20,8 +20,8 @@ with tempfile.TemporaryDirectory() as td:
     lat=[];start=time.perf_counter()
     for rd in range(ROUNDS):
         base=a.get(url).json();rows={r['id']:r for r in base['state']['rows']['core.establishment']};bar=threading.Barrier(N)
-        def write(i):
-            rid='e'+str(rd*N+i);r=copy.deepcopy(rows[rid]);r['values']['name']='Changed '+str(rd)+'-'+str(i);r['version']+=1
+        def write(i, conflict=False):
+            rid='e'+str(0 if conflict else rd*N+i);r=copy.deepcopy(rows[rid]);r['values']['name']='Changed '+str(rd)+'-'+str(i);r['version']+=1
             body={'base_revision':base['revision'],'changes':[{'form_code':'core.establishment','record':r,'expected_revision':base['row_revisions'][rid]}]}
             bar.wait(timeout=10);t0=time.perf_counter();resp=clients[i].patch(url+'/records',headers=H,json=body);return resp.status_code,(time.perf_counter()-t0)*1000
         with concurrent.futures.ThreadPoolExecutor(max_workers=N) as pool:out=list(pool.map(write,range(N)))
@@ -30,5 +30,13 @@ with tempfile.TemporaryDirectory() as td:
     for rd in range(ROUNDS):
         for i in range(N):assert actual['e'+str(rd*N+i)]=='Changed '+str(rd)+'-'+str(i)
     assert final['state']['rows']['core.company'][0]['values']['code']=='LOAD'
-    data={'concurrent_editors':N,'rounds':ROUNDS,'source_records_excluding_company':LINES,'successful_writes':len(lat),'lost_updates':0,'median_ms':round(statistics.median(lat),1),'p95_ms':round(sorted(lat)[math.ceil(.95*len(lat))-1],1),'max_ms':round(max(lat),1),'elapsed_s':round(time.perf_counter()-start,2),'scope':'SQLite; in-process HTTP API; synthetic, no TLS network or actual business load'}
+    # All clients now race on the same row at exactly the same revision.
+    base=final
+    bar=threading.Barrier(N)
+    rows={r['id']:r for r in final['state']['rows']['core.establishment']}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=N) as pool:
+        collisions=list(pool.map(lambda i:write(i,True),range(N)))
+    assert sorted(status for status,_ in collisions)==[200]+[409]*(N-1),collisions
+    assert a.get(url).json()['revision']==final['revision']+1
+    data={'conflicts_rejected':N-1,'concurrent_editors':N,'rounds':ROUNDS,'source_records_excluding_company':LINES,'successful_writes':len(lat),'lost_updates':0,'median_ms':round(statistics.median(lat),1),'p95_ms':round(sorted(lat)[math.ceil(.95*len(lat))-1],1),'max_ms':round(max(lat),1),'elapsed_s':round(time.perf_counter()-start,2),'scope':'SQLite; in-process HTTP API; synthetic, no TLS network or actual business load'}
     print('PASS RC4 benchmark '+json.dumps(data,ensure_ascii=False),flush=True)

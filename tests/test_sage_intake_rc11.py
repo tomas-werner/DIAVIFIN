@@ -61,6 +61,14 @@ def main():
         ok=request(e,url,'commit',**args);ok.raise_for_status();out=ok.json();assert out['accounts']==3 and out['revision']==2
         assert request(e,url,'commit',**args).status_code==409
         assert request(e,url).json()['summary']['duplicate_import']
+        converted=('\r\n'.join(TEXT.splitlines())+'\r\n\r\n').encode('utf-8')
+        retry=request(e,url,raw=converted,encoding='utf8').json()['summary']
+        assert retry['equivalent_export'] and retry['duplicate_import'] and not retry['eligible']
+        assert retry['sha256']!=s['sha256'] and retry['journal_content_sha256']==s['journal_content_sha256']
+        for detailed in ('true','false'):
+            again=dict(args,preview_id=retry['preview_id'],revision='2',encoding='utf8',detailed=detailed,confirm_groups='true')
+            assert request(e,url,'commit',raw=converted,**again).status_code==422
+        assert a.get(url).json()['revision']==2
         state=a.get(url).json()['state'];assert len(state['rows']['accounting.account'])==3 and len(state['rows']['accounting.balance_line'])==3 and not state['imports'];assert all(r['status']=='draft' for r in state['rows']['accounting.balance_line'])
         result=analyze(state,out['snapshot_id']);assert result['balance_complete'] and all(Decimal(x)==0 for x in result['balance_gaps'].values()) and not result['journal_comparable']
         endpoint=url+'/sage-intake/receipts/'+out['batch_id'];receipt=a.get(endpoint);receipt.raise_for_status();d=receipt.json();assert d['matches_original'] and d['receipt']['engine']==MARKER and sum(len(x['source_lines']) for x in d['receipt']['lines_manifest'])==6

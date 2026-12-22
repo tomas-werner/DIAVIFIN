@@ -81,6 +81,10 @@ def generate(root, sha, *, expected_count=33, known_drift=KNOWN_DRIFT, template_
              'required_session_opt_in': 'diavifin.v51_isolated_recipe=1',
              'sql_executed': False, 'physical_postgresql_verified': False,
              'production_authorized': False}
+    if template_blob == TEMPLATE_BLOB:
+        from tools.migration_versions import LOCK, verify
+        lock = json.loads(git(root, 'cat-file', 'blob', sha+':'+LOCK))
+        proof['revision_head'] = verify(lock, sources)
     return payload, proof
 
 

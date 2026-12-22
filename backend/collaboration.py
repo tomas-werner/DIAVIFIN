@@ -669,13 +669,15 @@ def validate_record_scope(state, previous, records, company):
             raise HTTPException(422,'Ce formulaire ne porte pas de contexte société/exercice.')
 
 
-def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None,server_budget_reconciliation_id=None,server_account_code_policy_id=None,server_party_account_link_id=None,server_project_forecast_id=None,server_cash_forecast_id=None,server_actual_allocation=None):
+def commit_workspace(c,old,role,user,state,server_report_id=None,server_sage_batch_id=None,server_statement_batch_id=None,ledger_operation=None,server_reference_batch_id=None,server_closing_batch_id=None,server_exchange_batch_id=None,server_external_batch_id=None,server_annual_batch_id=None,server_chart_batch_id=None,server_import_center_batch_id=None,server_market_draft_id=None,server_budget_reconciliation_id=None,server_account_code_policy_id=None,server_party_account_link_id=None,server_project_forecast_id=None,server_cash_forecast_id=None,server_actual_allocation=None,server_task_id=None):
     wid=old['id']
     if role not in ('editor','reviewer'): raise HTTPException(403,'Lecture seule.')
     verified_revisions=ensure_record_index(c,old)
     state,serialized,company,records=normalize_state(state,old['company_id'])
     prev=json.loads(old['state']); editors=json.loads(old['editors'])
     previous_records=record_map(prev)
+    from .task_assignment import guard as task_guard
+    task_guard(previous_records,records,server_task_id)
     from .write_access import enforce_state
     enforce_state(c,wid,user,prev,state,records,ledger_operation)
     from .entry_controls import validate_entry_controls, validate_record_authors

@@ -45,11 +45,17 @@ input[type=date],#pageCount{direction:ltr}
 <div class="notice">Recette sur données fictives. Les tâches approuvées ne valent pas approbation des écritures ni des états financiers.</div><div class="spread"><div><h1>Centre de travail collaboratif</h1><p id="context" class="muted">Chargement du dossier…</p></div><button id="refresh">Actualiser</button></div><div id="message" class="status" role="status" hidden></div><div id="content" hidden>
 <div class="metrics" id="metrics"></div><div class="layout"><section><div class="panel"><div class="spread"><h2>Registre des travaux</h2><span id="pageCount" class="muted"></span></div><div class="tools" id="filters"><button data-view="all" class="active">Équipe</button><button data-view="mine">Mes tâches</button><button data-view="review">À contrôler</button><button data-view="late">En retard</button></div><div class="scroll"><table><thead><tr><th>Tâche / mission</th><th>Responsable</th><th>Échéance</th><th>État</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div><div class="tools"><button id="prev">Précédent</button><button id="next">Suivant</button></div></div>
 <div id="detail" class="panel" hidden><div class="spread"><h2 id="taskTitle" dir="auto"></h2><button id="closeDetail">Fermer</button></div><p class="desc" id="description" dir="auto"></p><p class="muted" id="taskMeta"></p><form id="actionForm"><div class="fields"><label>Action<select id="action"></select></label><label id="targetWrap" hidden>Nouveau responsable<select id="target"></select></label><label id="minutesWrap" hidden>Minutes travaillées<input id="minutes" type="number" min="1" max="1440" value="30"></label><label id="dateWrap" hidden>Date de travail<input id="workDate" type="date"></label></div><label>Commentaire / motif<textarea id="note" dir="auto" maxlength="2000"></textarea></label><button class="primary" type="submit">Enregistrer l'action</button></form><h2 style="margin-top:22px">Historique et commentaires</h2><ol id="history"></ol><button id="moreHistory" hidden>Historique suivant</button></div></section><aside>
+<div id="workflowPanel" class="panel" hidden><h2>Tâches du dossier</h2><div id="workflowRows"></div></div>
 <div class="panel" id="createPanel" hidden><h2>Nouvelle affectation</h2><form id="createForm"><label>Titre<input id="title" dir="auto" maxlength="160" required placeholder="Ex. Rapprochement bancaire"></label><label>Mission / regroupement<input id="mission" dir="auto" maxlength="120" placeholder="Clôture mensuelle"></label><label>Responsable<select id="assignee" required></select></label><div class="fields"><label>Échéance<input type="date" id="due" required></label><label>Priorité<select id="priority"><option value="normal">Normale</option><option value="low">Basse</option><option value="high">Haute</option><option value="urgent">Urgente</option></select></label></div><label>Travail attendu<textarea id="newDesc" dir="auto" maxlength="4000"></textarea></label><button class="primary" type="submit">Affecter la tâche</button></form></div>
 <div class="panel"><h2>Charge de l'équipe</h2><p class="muted">Tâches ouvertes, retards et temps déclaré par auteur, dans ce dossier.</p><div id="team"></div></div></aside></div></div></main>
 <script>
 'use strict';const $=id=>document.getElementById(id),wid=decodeURIComponent(location.pathname.split('/')[2]),base='/api/collab/workspaces/'+encodeURIComponent(wid)+'/team',labels={assigned:'À faire',in_progress:'En cours',submitted:'À contrôler',returned:'À corriger',approved:'Approuvée',cancelled:'Annulée'},actionLabels={create:'Affectation',start:'Démarrer',submit:'Soumettre',return:'Retour pour correction',approve:'Approuver la tâche',cancel:'Annuler',comment:'Commenter',log:'Déclarer du temps',reassign:'Réaffecter'},priorityLabels={low:'Basse',normal:'Normale',high:'Haute',urgent:'Urgente'};let data=null,view='all',offset=0,current=null,busy=false;
 const translations={
+'Tâches du dossier':['Workspace tasks','مهام الملف'],
+'Affecter':['Assign','إسناد'],
+'Commencer':['Start','بدء'],
+'Terminer':['Finish','إنهاء'],
+'Non affectée':['Unassigned','غير مسندة'],
  "TRAVAIL COLLABORATIF · V5.1":["TEAM WORKSPACE · V5.1","العمل الجماعي · V5.1"],
  "Retour aux dossiers": [
   "Back to workspaces",
@@ -438,7 +444,43 @@ language.onchange=()=>{
 let events=[];
 applyLanguage();
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}function msg(text,error=false){statusText=text;$('message').hidden=!text;$('message').textContent=translate(text);$('message').classList.toggle('error',error)}async function api(path,opt={}){let r=await fetch(base+path,{...opt,headers:{'Content-Type':'application/json','X-DIAVIFIN-Request':'workspace'},cache:'no-store'});let v=await r.json();if(!r.ok)throw Error(typeof v.detail==='string'?v.detail:translate('Requête refusée')+' ('+r.status+').');return v}function option(select,value,label){let n=el('option',label);n.value=value;select.append(n)}function roster(select,except){select.replaceChildren();for(const r of data.members.filter(x=>x.eligible&&x.id!==except))option(select,r.id,r.name)}function metric(label,value){const n=el('div',undefined,'metric');n.append(el('span',label,'muted'),el('strong',String(value)));return n}function closeDetail(){current=null;events=[];$('detail').hidden=true;$('history').replaceChildren();$('note').value=''}
+function renderWorkflow(){
+ const box=$('workflowRows');
+ box.replaceChildren();
+ $('workflowPanel').hidden=!data.workflow_tasks.length;
+ for(const task of data.workflow_tasks){
+  const row=el('div',undefined,'panel');
+  const owner=data.members.find(m=>m.id===task.owner);
+  row.append(el('b',workspaceText(task.title)),el('p',workspaceText(task.year||task.year_id)+' · '+(owner?workspaceText(owner.name):translate('Non affectée'))));
+  const select=el('select');
+  const revision=data.revision;
+  function action(label,op){
+   const button=el('button',translate(label));
+   button.onclick=async()=>{
+    button.disabled=true;
+    try{
+     const body={revision,task_id:task.id,year_id:task.year_id,action:op};
+     if(op==='assign')body.assignee=select.value;
+     await api('/workflow',{method:'POST',body:JSON.stringify(body)});
+     await load();
+    }catch(error){msg(error.message,true);button.disabled=false}
+   };
+   row.append(button);
+  }
+  if(data.role==='reviewer'){
+   roster(select,task.owner);
+   select.setAttribute('aria-label',translate('Responsable'));
+   if(select.options.length){row.append(select);action('Affecter','assign')}
+  }
+  if(task.owner===data.user_id&&owner?.eligible){
+   if(task.status==='open')action('Commencer','start');
+   else action('Terminer','finish');
+  }
+  box.append(row);
+ }
+}
 function renderList(){
+ renderWorkflow();
  $('context').textContent=workspaceText(data.label)+' · '+translate({viewer:'Lecture',editor:'Collaborateur',reviewer:'Contrôleur'}[data.role])+' · '+translate('échéances UTC');$('metrics').replaceChildren(metric(translate('Travaux ouverts'),data.counts.assigned+data.counts.in_progress+data.counts.returned+data.counts.submitted),metric(translate('À contrôler'),data.counts.submitted),metric(translate('En retard'),data.late),metric(translate('Approuvés'),data.counts.approved));$('rows').replaceChildren();
  for(const r of data.items){let tr=el('tr'),name=el('td'),a=el('td',r.assignee_name),due=el('td',r.due_on),state=el('td'),act=el('td');name.append(el('b',workspaceText(r.title)),el('small',(r.mission?workspaceText(r.mission):translate('Sans mission'))+' · '+translate(priorityLabels[r.priority])));if(!['approved','cancelled'].includes(r.status)&&r.due_on<data.today)due.append(el('small',translate('En retard'),'pill late'));state.append(el('span',translate(labels[r.status]),'pill '+r.status));let b=el('button',translate('Ouvrir'));b.addEventListener('click',()=>open(r));act.append(b);
  a.dataset.label=translate('Responsable');due.dataset.label=translate('Échéance');state.dataset.label=translate('État');

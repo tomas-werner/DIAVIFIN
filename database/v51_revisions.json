@@ -1,0 +1,200 @@
+[
+  {
+    "revision": "7ac0e5d2d7c83a3f717c6ca28d4f3e9dbb249bbeef3f5f4d5312d75ff1a32f4e",
+    "parent": null,
+    "path": "database/DIAVIFIN_database.sql",
+    "sha256": "72f778a1485ae04e46229759f6d3507299d3785ad8a6877b702a8205cb7b1e8e"
+  },
+  {
+    "revision": "b4cb378a3f183ecaed0e7a5880b51f5bb62202e740dc7338d18fb10f5e06392a",
+    "parent": "7ac0e5d2d7c83a3f717c6ca28d4f3e9dbb249bbeef3f5f4d5312d75ff1a32f4e",
+    "path": "database/migrations/0002_collaboration_DRAFT.sql",
+    "sha256": "40117aa6b445d504c78f8951aba3879f4745f5e162c412102e381e363dc5cf0e"
+  },
+  {
+    "revision": "7933a868bfff2311cc5fd1342238bdc4d6abde39cf6f2a6ca605ea5c60a88a13",
+    "parent": "b4cb378a3f183ecaed0e7a5880b51f5bb62202e740dc7338d18fb10f5e06392a",
+    "path": "database/migrations/009_reporting_dashboard.sql",
+    "sha256": "b8dd3ac65f973e9466623bb77a526f5beaed7a5be6fd134c1e611420de7a991a"
+  },
+  {
+    "revision": "c251eb1e6924d5bb138557c8e77e6b9239c050efa2ebd1dd40e5082ee9e95759",
+    "parent": "7933a868bfff2311cc5fd1342238bdc4d6abde39cf6f2a6ca605ea5c60a88a13",
+    "path": "database/migrations/010_group_review.sql",
+    "sha256": "9dc53e9799b4356e500c8c389f3c6bcfd5fdfc26d270edd7ccd81173b1b5b1de"
+  },
+  {
+    "revision": "3fd64b30e9fd80238234052ac6fae64bbd0db34af7cb9fdfcaca2f9a9874b955",
+    "parent": "c251eb1e6924d5bb138557c8e77e6b9239c050efa2ebd1dd40e5082ee9e95759",
+    "path": "database/migrations/016_normalized_integrity_RC12.sql",
+    "sha256": "855cf0348da23e031537c4f45daf8e1fdc4b8b380d058c13220398f65ecab84a"
+  },
+  {
+    "revision": "09ed3539bb3859df4c1b1154eca7d06c7454dbc50360115685c7f9a111f68d4d",
+    "parent": "3fd64b30e9fd80238234052ac6fae64bbd0db34af7cb9fdfcaca2f9a9874b955",
+    "path": "database/migrations/017_accounting_relations_RC24.sql",
+    "sha256": "afaf0da4be0386db749d3124314e9bae0c1185e84e95ca954d3781eeccb3b660"
+  },
+  {
+    "revision": "40fdfbc29c4a5a81b99d6521eaa0ecf55b0c386431986381aee837265b7fb10f",
+    "parent": "09ed3539bb3859df4c1b1154eca7d06c7454dbc50360115685c7f9a111f68d4d",
+    "path": "database/migrations/018_sage_security_RC25.sql",
+    "sha256": "e9e37a3f6f61853334ab3f7f58ea90e5b9809b7ffb5fa3d5ffa277079fb82ffa"
+  },
+  {
+    "revision": "15ee5ca6344ed52f2cc079482683d43e5e2e86c2e2c2b8c417d3277d7ff08e44",
+    "parent": "40fdfbc29c4a5a81b99d6521eaa0ecf55b0c386431986381aee837265b7fb10f",
+    "path": "database/migrations/019_ledger_bridge_RC26.sql",
+    "sha256": "1e7e977a432d7d7400803e899edd25caa9297090dd5551cfba47aa9bc2135640"
+  },
+  {
+    "revision": "d8065d6da0f34550d4c17da9b3f8253e41ea1f00110a5f7002971da9959fcd9e",
+    "parent": "15ee5ca6344ed52f2cc079482683d43e5e2e86c2e2c2b8c417d3277d7ff08e44",
+    "path": "database/migrations/020_integrity_RC261.sql",
+    "sha256": "fe6c94cfea6987ea630324d8af26770070379b333536b8a17346b1e802f9e50f"
+  },
+  {
+    "revision": "24c5cce0cd498b9b79f1f2ebcaec9ab9ac756aa4a4c848d72089a1a1802d91cb",
+    "parent": "d8065d6da0f34550d4c17da9b3f8253e41ea1f00110a5f7002971da9959fcd9e",
+    "path": "database/migrations/021_business_relations_RC262.sql",
+    "sha256": "e2651bf479d0882274fefc3bf18e92bb9bb44156b5d1208bf9bdf8ba5d53a837"
+  },
+  {
+    "revision": "544264881ac2717fd2f7755763908a333f50c673834297381387734cbac8a2c2",
+    "parent": "24c5cce0cd498b9b79f1f2ebcaec9ab9ac756aa4a4c848d72089a1a1802d91cb",
+    "path": "database/migrations/022_legacy_normalization_RC311.sql",
+    "sha256": "c1b72b34bd3b1983f24f3b866a1e8bf475b575243b3e0706d1d2975802f6f9c8"
+  },
+  {
+    "revision": "2bdbd51f61d1d67f1b8e074aaf5ae47ea281f29b1c05ed8e90e0a2bdccc3dbe7",
+    "parent": "544264881ac2717fd2f7755763908a333f50c673834297381387734cbac8a2c2",
+    "path": "database/migrations/023_journal_analytic_RC321D.sql",
+    "sha256": "98df3e7a55fc2ee32a4930e5fdf984878aed71ef7c7fdfe5d25e9fd5445b1e06"
+  },
+  {
+    "revision": "6f107a1f16b01c2e5fc9f3621f02093aa7749f13e5993e4cf5946248053f3d42",
+    "parent": "2bdbd51f61d1d67f1b8e074aaf5ae47ea281f29b1c05ed8e90e0a2bdccc3dbe7",
+    "path": "database/migrations/024_budget_grain_RC321E.sql",
+    "sha256": "7f59cda8eca1eaab4fe530d9320d71a124b6025d724a6818154cbe24f8a9265e"
+  },
+  {
+    "revision": "7ead8b24c48de019635e79552dc949db4832c7339fb6e291d9af3c31db70c5c0",
+    "parent": "6f107a1f16b01c2e5fc9f3621f02093aa7749f13e5993e4cf5946248053f3d42",
+    "path": "database/migrations/025_cloud4_transaction_recipe.sql",
+    "sha256": "d5e2f370a4b37fb476c09d888ff55639ed2357578acbee6d68968528e3dea988"
+  },
+  {
+    "revision": "d7f4c096b27ed575b53e28609be0059ca3e25ef5fb2c3804973b2d2bb02d07b1",
+    "parent": "7ead8b24c48de019635e79552dc949db4832c7339fb6e291d9af3c31db70c5c0",
+    "path": "database/migrations/026_cloud7_relation_indexes.sql",
+    "sha256": "81feae01a194ca81c2af157f33953c7c724324029c0b66c57534b61bd39bad89"
+  },
+  {
+    "revision": "33ee801c66baf806e981be04a8cb50b84015c4bfbac6d4e7ce35a4b15b44d62e",
+    "parent": "d7f4c096b27ed575b53e28609be0059ca3e25ef5fb2c3804973b2d2bb02d07b1",
+    "path": "integrations/neutral/v5_preferences/01_INSTALL_RECETTE.sql",
+    "sha256": "2f6a02855a2c1b1cab726c39b03f6f1681460dc2b715507e07b4c288aa62ce64"
+  },
+  {
+    "revision": "3733e25789b7fb35693191d4e8a049c05d47b004932514fe46c0ac6dd9722505",
+    "parent": "33ee801c66baf806e981be04a8cb50b84015c4bfbac6d4e7ce35a4b15b44d62e",
+    "path": "integrations/neutral/v5_references/01_INSTALL_RECETTE.sql",
+    "sha256": "e4ee98d019ac147670454e4248802298d72fb921df29eff3b91d115fb4030196"
+  },
+  {
+    "revision": "54cbe1b2fb34c31cbd77fad9ee8e92b9cfe7824a52ba69164e976a99c42dfff5",
+    "parent": "3733e25789b7fb35693191d4e8a049c05d47b004932514fe46c0ac6dd9722505",
+    "path": "integrations/neutral/v5_commercial_references/01_INSTALL_RECETTE.sql",
+    "sha256": "f75ef491a2f5d72c454b23d40a6d26ee9ec4756916c1042ac0fdc46b8279f628"
+  },
+  {
+    "revision": "ec16f1e0da4634e6595a15f937f1d01e05fdebd608471b3282d39454d70690c7",
+    "parent": "54cbe1b2fb34c31cbd77fad9ee8e92b9cfe7824a52ba69164e976a99c42dfff5",
+    "path": "integrations/neutral/v5_accounting_setup/01_INSTALL_RECETTE.sql",
+    "sha256": "da4ed88b5399778cc7bf2cd390802a6cbe6cc2b4663def9a9a0865c010c7cf07"
+  },
+  {
+    "revision": "b6f44741a2d0a024c429f4e3155b90079c132ba84ba59303786f6757802f1172",
+    "parent": "ec16f1e0da4634e6595a15f937f1d01e05fdebd608471b3282d39454d70690c7",
+    "path": "integrations/neutral/v5_accounting_approval/01_INSTALL_RECETTE.sql",
+    "sha256": "379bfd776af827de1afe87d34e07280c81d6639eee4e74be96b60ccec59325fa"
+  },
+  {
+    "revision": "bfa7fc7d02670396ee679f2e494b40358e70877fb8b7ebb4dde847000614bf1d",
+    "parent": "b6f44741a2d0a024c429f4e3155b90079c132ba84ba59303786f6757802f1172",
+    "path": "integrations/neutral/v5_numbered_journal/01_INSTALL_RECETTE.sql",
+    "sha256": "052eae5c999ea5f726d2ba888786f3261b8d085b18521cd09a8a564fdadd17b2"
+  },
+  {
+    "revision": "5c641ff18f3f8ac02ea2fe4685f8512a5eb783d6684dd681ccc4ac5bb12ccafa",
+    "parent": "bfa7fc7d02670396ee679f2e494b40358e70877fb8b7ebb4dde847000614bf1d",
+    "path": "integrations/neutral/v5_ledger_report/01_INSTALL_RECETTE.sql",
+    "sha256": "aa22f20771c98850afad71701589595aff6cfe67a92fa34b92d53b6accee7e20"
+  },
+  {
+    "revision": "0fea70117930dec19caec21eda8828f4ef7736640a6436235940e16319d3b414",
+    "parent": "5c641ff18f3f8ac02ea2fe4685f8512a5eb783d6684dd681ccc4ac5bb12ccafa",
+    "path": "integrations/neutral/v5_reversal/01_INSTALL_RECETTE.sql",
+    "sha256": "2ac233c62993d607c87cf8f1420879dc386e4c1e2021ec40e481612abf6a6c2e"
+  },
+  {
+    "revision": "d28d31101455c7f94bf9ebd60c201d2036ea7fab325c58599d70c76b186be4c6",
+    "parent": "0fea70117930dec19caec21eda8828f4ef7736640a6436235940e16319d3b414",
+    "path": "integrations/neutral/v5_matching/01_INSTALL_RECETTE.sql",
+    "sha256": "adde94c8f977d7dbb804b445cb4f125a66257ae6772e6669434508acbc87ec7d"
+  },
+  {
+    "revision": "39ed9753228c3e6f6afb12e8c01ebe5044681cd2d618fddbd7ba5e3f9029cae3",
+    "parent": "d28d31101455c7f94bf9ebd60c201d2036ea7fab325c58599d70c76b186be4c6",
+    "path": "integrations/neutral/v5_bank_reconciliation/01_INSTALL_RECETTE.sql",
+    "sha256": "5038c55ece93367ce4d9600765496e578f066e877b5a1b0d2e4c20eae0788181"
+  },
+  {
+    "revision": "7aea13fecdc7b284ec4f888296655ccfe0e2a9548497c33f98d1c0556f390368",
+    "parent": "39ed9753228c3e6f6afb12e8c01ebe5044681cd2d618fddbd7ba5e3f9029cae3",
+    "path": "integrations/neutral/v5_closure/01_INSTALL_RECETTE.sql",
+    "sha256": "f62043f2bc7b2b014aa4ed95358fe95bbaf2eff4a57bfc9d96b034312ba9f31e"
+  },
+  {
+    "revision": "7d79a1e4beae0f2c29bee0808d7879af4f3ed5401cd033ea45e5a824ac76ef86",
+    "parent": "7aea13fecdc7b284ec4f888296655ccfe0e2a9548497c33f98d1c0556f390368",
+    "path": "integrations/neutral/v5_opening/01_INSTALL_RECETTE.sql",
+    "sha256": "d350d6742bc1f17fea70c73d856a9761a8b4600dd5a8c6920db85dd1b5632368"
+  },
+  {
+    "revision": "ba170eaeaba63e25bba0547d70bf7e8355029b5c3ef2efe8464323eb3c0d7a4d",
+    "parent": "7d79a1e4beae0f2c29bee0808d7879af4f3ed5401cd033ea45e5a824ac76ef86",
+    "path": "integrations/neutral/v5_bank_continuity/01_INSTALL_RECETTE.sql",
+    "sha256": "c257c6506680931675f3d95e4f930d3bf1464117c0c52dc2c2fae00ed533c7c9"
+  },
+  {
+    "revision": "f607701b2748ad25b026401e643e30fd311978b0e4cb283678b196ddb58f44c3",
+    "parent": "ba170eaeaba63e25bba0547d70bf7e8355029b5c3ef2efe8464323eb3c0d7a4d",
+    "path": "integrations/neutral/v5_statements/01_INSTALL_RECETTE.sql",
+    "sha256": "0a8aa61e33ae4a35c1618ee26570f038b0bdb30b1e9ca87af1cd3d016738cc38"
+  },
+  {
+    "revision": "427bc663c5827d4eb9dc004fabcb7a3cb0ab7dcb7111582d5c1db6bd3c8c2d07",
+    "parent": "f607701b2748ad25b026401e643e30fd311978b0e4cb283678b196ddb58f44c3",
+    "path": "integrations/neutral/v5_result/01_INSTALL_RECETTE.sql",
+    "sha256": "ad904ad92c904b0acee25e574589c0a5b4ddee7decb339a3b80314f27b028c8a"
+  },
+  {
+    "revision": "b5e062a9694b41613bbf9df69cab448278aa673d2d890b0ed4bd921864293137",
+    "parent": "427bc663c5827d4eb9dc004fabcb7a3cb0ab7dcb7111582d5c1db6bd3c8c2d07",
+    "path": "integrations/neutral/v5_funding/01_INSTALL_RECETTE.sql",
+    "sha256": "40d08424d2c87a08bbf3e8b3c4ccf57ab154902d413645983af3111ec6687a07"
+  },
+  {
+    "revision": "938dd45363b84ec383b043bd6e0484e4a42152802094e158d123763b6ee12cfb",
+    "parent": "b5e062a9694b41613bbf9df69cab448278aa673d2d890b0ed4bd921864293137",
+    "path": "integrations/neutral/v5_etic/01_INSTALL_RECETTE.sql",
+    "sha256": "dfdd37018015193179c1ac38aa1a7bf56e81b556f8a62a91b2d69fe7a1e601ad"
+  },
+  {
+    "revision": "6c5dec523f731e7b4963c09e070f5e4c6b752b223a28070cf65f4154947a278e",
+    "parent": "938dd45363b84ec383b043bd6e0484e4a42152802094e158d123763b6ee12cfb",
+    "path": "integrations/neutral/v5_rc054_adapter/01_ROLE_RECETTE.sql",
+    "sha256": "aa7aabe45d4a5b30bc7947cd14d9670772b405abe6babb6f0443f2ca95f9519f"
+  }
+]

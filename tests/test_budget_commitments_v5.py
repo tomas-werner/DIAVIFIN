@@ -6,6 +6,26 @@ from fastapi import HTTPException
 from backend import budget_commitments as m
 
 class CommitmentTests(unittest.TestCase):
+    def test_server_limits(self):
+        from unittest.mock import patch
+        from backend.commitment_limits import enforce, evaluate
+        src=dict(budget_entered='200000',actual_entered='150000')
+        with patch.dict('os.environ',DIAVIFIN_BUDGET_LIMIT_MODE='block',DIAVIFIN_BUDGET_WARNING_PERCENT='90'):
+            self.assertEqual(enforce(src,'29999.9999')['status'],'within')
+            self.assertEqual(enforce(src,'30000')['status'],'warning')
+            self.assertEqual(enforce(src,'50000')['status'],'warning')
+            self.assertEqual(evaluate(src,'70000')['excess'],'20000')
+            for s,r in [(src,'50000.0001'),(dict(src,budget_missing_grains=1),'0'),
+                        (dict(src,budget_entered='0'),'0'),(dict(src,actual_entered=None),'0')]:
+                with self.assertRaises(HTTPException) as ctx:
+                    enforce(s,r)
+                self.assertEqual(ctx.exception.status_code,409)
+        with patch.dict('os.environ',DIAVIFIN_BUDGET_LIMIT_MODE='warn'):
+            self.assertFalse(enforce(src,'70000')['blocked'])
+        with patch.dict('os.environ',DIAVIFIN_BUDGET_LIMIT_MODE='off'):
+            with self.assertRaises(HTTPException):
+                enforce(src,'0')
+
     def test_exact_available(self):
         r=m.metrics(D('1200000'),D('650000'),D('300000'),D('100000'),True)
         self.assertEqual(D(r['available_to_engage']),D('150000'))

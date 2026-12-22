@@ -78,6 +78,8 @@ def plan(state, summary, balance, source):
         if len(issues) < 100:
             issues.append({'code': code, 'detail': detail})
     same = [(r, m) for r in active(state, 'imports.batch') if (m:=receipt(r)) and m.get('sha256') == summary['sha256'] and r.get('year') == year]
+    if summary.get('equivalent_export'):
+        issue('EQUIVALENT_EXPORT', 'Journal identique sous un autre format. Reprendre le fichier original.')
     recovery = None
     if same:
         if len(same) != 1 or same[0][1].get('journal_manifest'):

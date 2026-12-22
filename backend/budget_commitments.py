@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, StrictBool, StrictInt, StrictStr
+from . import commitment_limits
 from . import budget_builder as b, analytic_budget as a, collaboration as c
 from . import accounting_ledger as l, planning_controls as pc, statement_builder as sb
 from . import market_commitment_evidence as me, market_detail_design as md, market_draft_store as ds, market_documents as docs
@@ -209,6 +210,7 @@ def simulate(src,body):
                 metrics=metrics(budget,actual,remaining,other,body.coverage_confirmed),
                 result_type='conditional_design_simulation',production_authorized=False,
                 note='Hypothèses non enregistrées : coûts engagés restant à reconnaître sur l’horizon, en MAD et sur la même base que les charges comptables, nets du réalisé déjà inclus. Autres engagements hors marchés sans chevauchement. Le disponible ne vaut pas autorisation de dépense. Aucun coût de stock, CAPEX ou décaissement inféré.')
+    result['limit']=commitment_limits.evaluate(src,remaining+other,confirmed=body.coverage_confirmed)
     result['digest']=sb.digest(result)
     return result
 
@@ -313,7 +315,8 @@ def reconcile_calculate(wid:str,body:Reconcile,request:Request,response:Response
     with c.engine().begin() as conn:
         sp,_,state=b._space(conn,wid,user,request,body.revision)
         response.headers['Cache-Control']='no-store'
-        return cr.calculate(reconciliation_inventory(state,sp['company_id'],body),body)
+        src,inventory=reconciliation_context(state,sp['company_id'],body)
+        return rs.preview(src,inventory,body)
 
 
 @router.post('/workspaces/{wid}/budget-commitments/reconcile/history',dependencies=[Depends(c.write_guard)])
@@ -344,6 +347,7 @@ def reconcile_save(wid:str,body:ReconcileSave,request:Request,response:Response,
         c.ensure_record_index(conn,sp)
         src,inventory=reconciliation_context(state,sp['company_id'],body)
         row,receipt=rs.create(state,src,inventory,body,user['id'],c.record_map(state))
+        decision=commitment_limits.enforce(src,row['values']['calculation']['remaining_commitments'])
         result=c.commit_workspace(conn,sp,role,user,state,server_budget_reconciliation_id=row['id'])
         current=source(result['state'],sp['company_id'],body.model_copy(update={'revision':result['revision']}))
         current_inventory=cr.actual_inventory(c.record_map(result['state']),current)
@@ -351,7 +355,7 @@ def reconcile_save(wid:str,body:ReconcileSave,request:Request,response:Response,
             b.fail('Les sources ont change pendant la sauvegarde : transaction annulee.',503)
         response.headers['Cache-Control']='no-store'
         return dict(receipt=receipt,revision=result['revision'],source_digest=current['digest'],
-                    inventory=current_inventory,production_authorized=False)
+                    inventory=current_inventory,limit=decision,production_authorized=False)
 
 
 @router.post('/workspaces/{wid}/budget-commitments/completion-preview',dependencies=[Depends(c.write_guard)])
