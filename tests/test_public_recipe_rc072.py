@@ -21,8 +21,19 @@ def main():
                          'database/migrations/028_normalized_allocation_candidates_TEST.sql',
                          'tests/test_budget_actual_after_approval_v5.py'}
     assert allocation_assets <= REQUIRED and allocation_assets <= public
-    deployment_assets = set(["compose.neon-private.yaml","Dockerfile.cloud6","backend/private_neon_host.py","deployment/neon-host.env.example","deployment/diavifin-neon-private.service.example","deployment/DEPLOIEMENT_V5.md"])
+    deployment_assets = set(["compose.neon-private.yaml","Dockerfile.cloud6","backend/private_neon_host.py","deployment/neon-host.env.example","deployment/diavifin-neon-private.service.example","README.md"])
     assert deployment_assets <= REQUIRED and deployment_assets <= public, 'Incomplete portable deployment kit'
+    # Check the guide in the checkout and again from the unpacked ZIP.
+    assert {name for name in public if name.lower().endswith(('.md', '.markdown', '.mdx'))} == {'README.md'}
+    guide = (ROOT / 'README.md').read_text(encoding='utf-8')
+    assert '## HTTPS privé' in guide.splitlines()
+    for number in range(1, 19):
+        assert guide.count(f'| B{number:02d} |') == 1, number
+    if (ROOT / '.git').exists():
+        import subprocess
+        tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
+        assert [p for p in tracked if p.lower().endswith(('.md', '.markdown', '.mdx'))
+                or Path(p).stem.lower() == 'readme'] == ['README.md']
     # Full-release gate must still require the historical workbook.
     if not (ROOT / REGISTRY_PATH).exists():
         try:

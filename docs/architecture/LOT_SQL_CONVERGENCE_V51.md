@@ -1,9 +1,0 @@
-# V5.1 — Audit de convergence SQL, lot 1
-
-Base auditée : 17d27137e7e664d33f1d2bcb559e750912d5ef30. Aucun SQL exécuté, aucun changement des bases, aucune autorisation de production.
-
-Inventaire Git : 148 fichiers SQL (54 database, 44 integrations, 37 KIT_NEON_CLOUDINARY, 13 docs), 37 groupes de blobs SQL identiques. Les 33 sources originales de l'installateur RC06.5 correspondent à 32 blobs actuels et une divergence identifiée. La source actuelle database/migrations/021_business_relations_RC262.sql (e9f0dc1cf64ec7b24c11d1fba8df7cdc628045ea) contient le correctif SECURITY DEFINER avec search_path fixe pour le trigger différé operations.rc262_check ; le blob archivé 8853ac16530cf55c399408724e9d8ae642718a5d ne le contient pas. Les archives restent historiques, ne pas les rejouer comme installateur V5.1. Les deux copies du SQL cumulatif historique sont identiques et leurs 33 marqueurs de sections suivent le manifeste.
-
-L'audit Git en lecture seule tools/sql_kit_inventory_v51.py contrôle les empreintes des sources historiques, les cinq miroirs de distribution, les 33 sections et la paire de blobs divergente connue. Toute nouvelle divergence exige une revue. Huit tests synthétiques locaux réussis ; l'exécution sur le dépôt complet est raccordée à la CI, non encore confirmée. Aucun test physique PostgreSQL attribué à ce lot.
-
-Sources de développement : database/ et scripts d'installation spécialisés integrations/neutral/. La recette normalisée, le registre pilot historique et les candidats d'allocation 027/028 restent distincts. L'installateur cumulatif V5.1 doit être reconstruit dans un lot distinct, testé sur une base vierge isolée avec comparaison des contraintes, fonctions, droits et RLS, puis soumis à réception. Aucun remplacement destructif des fichiers historiques. NO-GO exploitation.

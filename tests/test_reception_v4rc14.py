@@ -14,10 +14,14 @@ for component in (
     'backend/modules/budgeting/application/monthly_coverage.py',
     'backend/review_exports.py',
     'tools/v51_object_acl.py',
-    'docs/architecture/CONTROLES_MENSUELS_V51.md',
+    'README.md',
 ):
     path = root / component
     assert path.is_file() and not path.is_symlink() and path.stat().st_size, component
+
+guide = (root / 'README.md').read_text(encoding='utf-8')
+for section in ('## Contrôles mensuels', '## Rapprochement Sage', '## Clôture du projet'):
+    assert section in guide.splitlines(), section
 
 names=list(DEFERRED_POSTGRES)
 assert set(names)<=set(PY) and all(profile in PROFILES for _,profile in DEFERRED_POSTGRES.values())
