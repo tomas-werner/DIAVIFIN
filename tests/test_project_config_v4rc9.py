@@ -23,6 +23,9 @@ class ProjectConfigTests(unittest.TestCase):
         local = dotenv_values(ROOT/'.env.example', interpolate=False)
         neon = dotenv_values(ROOT/'.env.neon.example', interpolate=False)
         self.assertEqual(set(local),set(neon))
+        for env in (local,neon):
+            self.assertEqual(env['DIAVIFIN_BUDGET_LIMIT_MODE'],'warn')
+            self.assertEqual(env['DIAVIFIN_BUDGET_WARNING_PERCENT'],'100')
         self.assertEqual(validate_runtime(local),(8080,None,None))
         with self.assertRaises(ConfigError): validate_runtime(neon)
         self.assertEqual(validate_runtime({**neon,'DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST':'1','DIAVIFIN_DATABASE_URL':PG})[1],PG.replace('postgresql://','postgresql+psycopg://'))
@@ -57,7 +60,10 @@ class ProjectConfigTests(unittest.TestCase):
 
     def test_fail_closed_and_public_contract(self):
         base = {'DIAVIFIN_DB_MODE':'sqlite','DIAVIFIN_PORT':'8080','DIAVIFIN_PUBLIC_ENV_LABEL':'demonstration'}
-        for extra in ({'DIAVIFIN_PORT':'0'}, {'DIAVIFIN_PORT':'abc'}, {'DIAVIFIN_DEPLOYMENT_MODE':'production'},
+        for extra in ({'DIAVIFIN_BUDGET_LIMIT_MODE':'disabled'},
+                      {'DIAVIFIN_BUDGET_WARNING_PERCENT':'101'},
+                      {'DIAVIFIN_BUDGET_WARNING_PERCENT':'0'},
+                      {'DIAVIFIN_PORT':'0'}, {'DIAVIFIN_PORT':'abc'}, {'DIAVIFIN_DEPLOYMENT_MODE':'production'},
                       {'DIAVIFIN_PUBLIC_ENV_LABEL':'private-sentinel'}, {'DIAVIFIN_REQUIRE_MFA':'true'},
                       {'DIAVIFIN_ENABLE_LEDGER_PROJECTION':'1'}, {'DATABASE_URL':PG},
                       {'DIAVIFIN_DB_MODE':'postgresql'}, {'DIAVIFIN_DB_MODE':'postgresql','DIAVIFIN_DATABASE_URL':PG}):

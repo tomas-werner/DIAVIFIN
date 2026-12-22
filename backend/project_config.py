@@ -2,6 +2,7 @@
 No credentials, file paths, hostnames or user data may enter the frontend.
 """
 import os
+import re
 from pathlib import Path
 from .cloud_config import ConfigError, ROOT, database_url
 from .cloudinary_storage import config as mirror_config
@@ -30,11 +31,20 @@ def public_config(scope, env=None):
             'scope': scope, 'api_base_path': '/api', 'production_authorized': False}
 
 
+def budget_limits(env):
+    mode=env.get('DIAVIFIN_BUDGET_LIMIT_MODE','warn')
+    percent=env.get('DIAVIFIN_BUDGET_WARNING_PERCENT','100')
+    if mode not in ('warn','block') or not isinstance(percent,str) or not re.fullmatch(r'[1-9][0-9]?|100',percent):
+        raise ConfigError('Configuration du seuil budgétaire invalide.')
+    return mode,int(percent)
+
+
 def validate_runtime(env=None):
     """Validate configuration without network, database creation or key creation."""
     env = os.environ if env is None else env
     public_label(env)
     runtime_limits(env)
+    budget_limits(env)
     if env.get('DIAVIFIN_DEPLOYMENT_MODE', 'local') != 'local':
         raise ConfigError('Le lanceur .env est reserve au profil local. Utiliser le lanceur TLS dedie.')
     for name in FLAG_NAMES:

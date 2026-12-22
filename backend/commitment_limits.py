@@ -1,19 +1,19 @@
 """Server policy on a project horizon. No implicit expense authorization."""
 
 import os
-import re
+from .project_config import budget_limits, ConfigError
 from decimal import Decimal
 from fastapi import HTTPException
 
 
 def evaluate(src, remaining, *, confirmed=True):
-    mode = os.getenv("DIAVIFIN_BUDGET_LIMIT_MODE", "warn")
-    threshold = os.getenv("DIAVIFIN_BUDGET_WARNING_PERCENT", "100")
-    if mode not in ("warn", "block") or not re.fullmatch(r"[1-9][0-9]?|100", threshold):
-        raise HTTPException(503, "Configuration du seuil budgétaire invalide.")
+    try:
+        mode, threshold = budget_limits(os.environ)
+    except ConfigError as exc:
+        raise HTTPException(503, str(exc)) from None
     result = dict(
         mode=mode,
-        warning_percent=int(threshold),
+        warning_percent=threshold,
         blocked=False,
         status="incomplete",
         message="Couverture incomplète. Vérifier le budget et le réalisé.",
@@ -42,7 +42,7 @@ def evaluate(src, remaining, *, confirmed=True):
             message="Dépassement du budget. "
             + ("Enregistrement bloqué." if mode == "block" else "Alerte."),
         )
-    elif total > 0 and total * 100 >= budget * int(threshold):
+    elif total > 0 and total * 100 >= budget * threshold:
         result.update(
             status="warning", message=f"Seuil de vigilance de {threshold} % atteint."
         )
