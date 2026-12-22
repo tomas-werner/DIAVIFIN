@@ -630,6 +630,13 @@ REQUIRED.update({'database/V51_budget_reader_isolated.sql',
     'backend/modules/budgeting/infrastructure/monthly_reader.py', 'tests/test_budget_readback_v51.py'})
 
 
+REQUIRED.update({
+    'backend/web/__init__.py', 'backend/web/navigation.py', 'backend/web/pages.py',
+    'backend/web/features.py', 'backend/web/intake.py', 'backend/web/exports.py',
+    'tests/test_web_routes_v51.py',
+})
+
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):

@@ -4,7 +4,7 @@ Application financière multisociété pour le suivi des dossiers, la comptabili
 
 **État au 22 décembre 2026 — recette sur données fictives.** Le registre pilote conserve les décisions budgétaires. La mise en service avec des données réelles reste à autoriser. La priorité métier pendant la conception est la **budgétisation**.
 
-[Installation locale](#installation-locale) · [Dossier](#dossier-et-habilitations) · [Sage](#rapprochement-sage) · [Budget](#contrôles-mensuels) · [Clôture](#clôture-du-projet) · [Tests et livraison](#tests-et-livraison) · [Exploitation](#https-prive) · [Historique](#historique-et-références)
+[Installation locale](#installation-locale) · [Dossier](#dossier-et-habilitations) · [Sage](#rapprochement-sage) · [Budget](#contrôles-mensuels) · [Clôture](#clôture-du-projet) · [Architecture](#architecture-et-responsabilités) · [Tests et livraison](#tests-et-livraison) · [Exploitation](#https-prive) · [Historique](#historique-et-références)
 
 ## Installation locale
 
@@ -110,24 +110,28 @@ Rapprocher ouverture, mouvements et clôture par compte, puis les pièces par da
 
 ## Clôture du projet
 
-Le [rapport de référence avant regroupement](https://github.com/tomas-werner/DIAVIFIN/actions/runs/50819083838) concerne le [commit 499e05c3](https://github.com/tomas-werner/DIAVIFIN/commit/499e05c302f429530ed46d8d9e21a98f5eae7961). Il couvre 266 scripts locaux, 115 parcours navigateur et 60 profils PostgreSQL 16, y compris les contrôles différés vers PostgreSQL. Il distingue **16 validations externes**. Consulter [GitHub Actions](https://github.com/tomas-werner/DIAVIFIN/actions) pour le résultat du candidat actuel.
+Le dernier point de comparaison avant la réorganisation du serveur est [df58c575](https://github.com/tomas-werner/DIAVIFIN/commit/df58c575211f53d522ce4aacd2af95d954f7f907). Sur cette version, [la réception technique](https://github.com/tomas-werner/DIAVIFIN/actions/runs/51002182658) a abouti avec 266 scripts locaux, 115 parcours navigateur et 60 profils PostgreSQL 16. Le rapport recense 16 vérifications externes à examiner séparément. Chaque nouvelle version nécessite ses propres [résultats GitHub Actions](https://github.com/tomas-werner/DIAVIFIN/actions).
 
-### Ordre de décision
+### Plan de travail par dépendance
 
-| Étape | Pilote proposé | Preuve attendue avant de passer à la suite |
-|---|---|---|
-| 1. Figer la version | Direction et développement | Périmètre retenu, liste des fonctions différées, SHA complet, contrôle des dépendances et manifeste de l’archive. Affecter un responsable à chaque écart. |
-| 2. Examiner les quatre tickets | Développement et relecteur indépendant | Revue des changements, résultats positifs et refus attendus sur la même version. Conserver les preuves privées et référencer leur emplacement sans secret dans les tickets. |
-| 3. Répéter la migration | IT et responsable des données | Une source de référence, historique conservé, reprise sur cible vide, totaux rapprochés, droits testés et restauration chronométrée. |
-| 4. Réceptionner le budget | Analyste, responsable et direction | B01 à B18, écarts résolus, reçus par version et procès-verbal budgétaire. |
-| 5. Terminer la qualification | Finance, IT et utilisateurs | Après conception, valider les parcours retenus, les intégrations, les calculs, les langues, la charge et la sécurité. Documenter les anomalies bloquantes et les refaire tester après correction. |
-| 6. Décider et livrer | Direction, Finance et IT | Signer le périmètre et le manifeste exacts. Créer une version GitHub sur le commit accepté avec notes, empreintes et livrables autorisés. Pour une ouverture réelle, obtenir une décision distincte, vérifier les soldes et les accès après ouverture puis assurer le suivi. |
+**Premier dossier à traiter** — choisir une société fictive, un exercice, un projet et un mois déjà arrêté dans la source de comparaison. Préparer deux sociétés de test, trois acteurs budgétaires distincts et un lecteur. Conserver un jeu de référence immuable pour rejouer exactement le même cas après chaque modification.
 
-**Pour clôturer une version locale**, retenir explicitement un périmètre de démonstration et publier, après recette et accord, une préversion identifiée comme telle. L’hébergement et l’exploitation sur données réelles restent séparés de cette livraison.
+| Ordre | Responsable proposé et points couverts | Travail à réaliser | Condition pour passer à la suite |
+|---|---|---|---|
+| A · Accès et données | Développement et IT · 1, 2, 9 | Traiter [les affectations](https://github.com/tomas-werner/DIAVIFIN/issues/3) et [les droits](https://github.com/tomas-werner/DIAVIFIN/issues/4). Désigner la source de chaque opération. Identifier les fiches en lecture seule et les huit contrats protégés. | Pour chacun des 115 formulaires, consigner le rôle, la société, la lecture, les écritures prévues et les refus. Vérifier les accès croisés et révoqués sur une copie isolée. |
+| B · Reprise et Sage | Développement, IT et comptabilité · 3, 4, 5 | Rejouer la migration, contrôler les pièces, les tiers et les axes. Tester un second import puis une reprise après interruption. Traiter le [rapprochement historique](https://github.com/tomas-werner/DIAVIFIN/issues/2). | Aucun écart inexpliqué sur les soldes, montants et pièces. Aucun doublon après relance. Restaurer la base et le coffre sur une cible vierge. |
+| C · Budget | Analyste, responsable et direction · 7 | Reprendre le mois témoin. Exécuter [B01 à B18](#contrôles-mensuels) sur un dossier autorisé, puis comparer la version approuvée avec sa révision. | Dix-huit résultats documentés, anomalies traitées, justificatif historique inchangé et procès-verbal budgétaire. La validation métier pendant la conception se limite à cette étape. |
+| D · Autres parcours | Finance, utilisateurs et développement · 6, 8, 10, 11 | En fin de conception, comparer les calculs aux cas de référence par exercice et régime. Vérifier les exports, les trois langues, le mobile, les droits BI et le volume de travail attendu. | Cas métier acceptés, résultats chiffrés rapprochés, temps de réponse mesurés et anomalies bloquantes rejouées après correction. |
+| E · Livraison | Développement, direction et IT · 12 et contrôle final du point 9 | Refaire l’installation sur poste vierge, examiner le différentiel et le manifeste, vérifier le [profil serveur](https://github.com/tomas-werner/DIAVIFIN/issues/5) et chronométrer le retour arrière. | Version, périmètre et preuves identifiés. Séparer la livraison locale de la décision d’exploiter des données réelles. |
+
+Traiter les écarts techniques dès leur identification. Appliquer les critères de passage au périmètre de la livraison retenue. Pour chaque anomalie, relever le SHA, le scénario, le résultat attendu, le résultat observé, son responsable et la référence privée du test après correction.
+
+- **Livraison locale** — figer la version testée avec ses limites, fournir le paquet de recette et documenter les fonctions différées. L’hébergement en ligne reste à la charge de l’exploitant.
+- **Exploitation réelle** — prévoir une revue indépendante des changements, les validations externes pertinentes, une décision signée et un responsable de la reprise. Après accord, publier la version acceptée et vérifier les accès et les soldes après ouverture. En cas d’écart bloquant, appliquer la [procédure de reprise](#sauvegarde-et-reprise).
 
 ### Revue GitHub du 22 décembre 2026
 
-Les demandes [nº 1](https://github.com/tomas-werner/DIAVIFIN/pull/1) et [nº 6](https://github.com/tomas-werner/DIAVIFIN/pull/6) sont fusionnées. Aucune revue formelle n’y était enregistrée à la date du relevé. La nº 6 documente une intégration technique. Les commentaires des tickets apportent des preuves datées sur des versions antérieures.
+Les demandes [nº 1](https://github.com/tomas-werner/DIAVIFIN/pull/1) et [nº 6](https://github.com/tomas-werner/DIAVIFIN/pull/6) sont fusionnées. Aucune revue formelle n’y était enregistrée à la date du relevé. La nº 6 documente une intégration technique. Les commentaires des tickets apportent des preuves datées sur des versions antérieures. Avant la livraison officielle, définir la [protection de la branche principale](https://docs.github.com/fr/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) et les contrôles requis avec le propriétaire du dépôt.
 
 | Ticket ouvert au relevé | Déjà documenté | Vérification à joindre pour le solder |
 |---|---|---|
@@ -165,6 +169,7 @@ python build.py
 python -m tools.prepare_public_recipe
 python tests/test_public_recipe_rc072.py
 python tests/test_reception_v4rc14.py
+python tests/test_web_routes_v51.py
 python tests/test_form_register_v51.py
 python tests/test_sage_ten_digit_roundtrip_v51.py
 python tests/test_restore_copy.py
@@ -177,15 +182,43 @@ Extraire le ZIP dans un répertoire neuf et lancer `python tools/verify_release.
 
 Avant de livrer, vérifier sur **le même SHA** les sept workflows de [.github/workflows](.github/workflows) et les artefacts correspondants. Contrôler la recette synthétique, PostgreSQL 16, PostgreSQL 18, l’infrastructure, HTTPS, Windows et le rapport consolidé `final-reception.json`. Examiner `checks`, `coverage`, `external_gates` et les contrôles différés. Les outils de recette ne délivrent aucune autorisation de production.
 
-### Repères pour maintenir le code
+### Architecture et responsabilités
 
-| Chemin | Usage |
+DIAVIFIN reste une application modulaire déployée en un seul serveur. Les écrans Web et le client Windows partagent les API. Le schéma indique la répartition des responsabilités. Les anciens modules migrent progressivement, en conservant les contrats des clients.
+
+```mermaid
+flowchart TD
+    W[Navigateur] --> S[Serveur FastAPI]
+    C[Client Windows] --> S
+    S --> P[Pages et navigation]
+    S --> I[Import et export de fichiers]
+    S --> R[API métier]
+    R --> A[Services applicatifs]
+    A --> D[Règles de gestion]
+    A --> T[Adaptateurs de stockage]
+    T --> B[(Base du profil choisi)]
+    T --> V[Coffre documentaire]
+```
+
+| Besoin | Point d’entrée et règle de maintenance |
 |---|---|
-| [backend/modules](backend/modules) et [backend/server.py](backend/server.py) | Règles des domaines, cas d’usage, accès aux données et API FastAPI. Contrôler les droits côté serveur. |
-| [frontend/features](frontend/features) et [tools/frontend_sources.py](tools/frontend_sources.py) | Sources par fonctionnalité et assemblage. Maintenir les copies de compatibilité tant que leurs consommateurs existent. |
-| [database](database) et [tools/sql_kit_inventory_v51.py](tools/sql_kit_inventory_v51.py) | Migrations et comparaison avec le kit SQL historique. Examiner les écarts avant toute répétition. |
-| [integrations](integrations), [deployment](deployment) et [desktop/windows](desktop/windows) | Échanges neutres, exemples d’exploitation et client Windows. |
-| [tests](tests), [run_recipe.py](run_recipe.py) et [tools/final_reception.py](tools/final_reception.py) | Parcours fonctionnels, inventaire et consolidation des résultats. |
+| Démarrer le serveur | [backend/server.py](backend/server.py) garde le démarrage, les exigences réseau, les erreurs, le diagnostic et le montage des routeurs. |
+| Ajouter un écran | Déclarer le chemin, le nom, le fichier et le contrôle dans [navigation.py](backend/web/navigation.py). [pages.py](backend/web/pages.py) applique les politiques. L’[inventaire des formulaires](tools/v5_form_readiness.py) lit le même catalogue hors ligne. |
+| Ajouter une opération métier | Monter explicitement son routeur dans [features.py](backend/web/features.py). Préserver les contrôles par action dans l’API. Les parcours expérimentaux restent hors du profil ordinaire. |
+| Lire ou générer un fichier | [intake.py](backend/web/intake.py) gère les limites de lecture, l’OCR, les PDF et les classeurs. [exports.py](backend/web/exports.py) valide les rapports et produit les fichiers Excel, Word et PowerPoint. |
+| Modifier une règle | Dans [backend/modules](backend/modules), isoler les calculs dans le domaine, la coordination dans la couche applicative, SQL et les fournisseurs dans l’infrastructure. Pour le code historique, vérifier les consommateurs avant de retirer une ancienne entrée. |
+| Modifier l’interface | Travailler dans [frontend/features](frontend/features) et contrôler [l’assemblage](tools/frontend_sources.py) avec `python build.py`. |
+| Contrôler les données | [database](database) contient les migrations. Comparer les sources avec le [kit SQL historique](tools/sql_kit_inventory_v51.py). Répéter le transfert sur une cible distincte avant toute décision. |
+| Préparer une livraison | [integrations](integrations), [deployment](deployment) et [desktop/windows](desktop/windows) contiennent les adaptateurs, les exemples d’exploitation et le client. Le [lanceur](run_recipe.py) et [la réception](tools/final_reception.py) consolident les contrôles. |
+
+**Les quatre politiques du catalogue** — `SHELL` sert une page sans données du dossier. `SIGNED_IN` exige une session. `MEMBER` contrôle l’accès au dossier. `INDEXED` vérifie aussi la lecture sur index. Les contrôles des API restent obligatoires pour toute opération sur les données. Le [test de navigation](tests/test_web_routes_v51.py) vérifie les 72 écrans, dont 31 protégés par dossier et un par session, avec des comptes fictifs.
+
+### Références de conception
+
+- [FastAPI et APIRouter](https://fastapi.tiangolo.com/tutorial/bigger-applications/) et [migration progressive](https://learn.microsoft.com/en-us/azure/architecture/patterns/strangler-fig) orientent le découpage par responsabilité. Comparer les URL, les méthodes, les autorisations et les schémas de réponse avant de remplacer un parcours.
+- [PostgreSQL 18 et sécurité des lignes](https://www.postgresql.org/docs/18/ddl-rowsecurity.html) explique les exceptions pour les rôles privilégiés et les propriétaires. Vérifier les accès avec les identités applicatives réelles de recette et distinguer les privilèges du compte de migration.
+- [Sage 100 et formats paramétrables](https://fr-kb.sage.com/portal/app/portlets/results/viewsolution.jsp?solutionid=211010150051441&view=print) documente les échanges de fichiers. Vérifier l’édition i7 installée et les interfaces disponibles avant de retenir un mécanisme de synchronisation.
+- [Microsoft et modèle en étoile pour Power BI](https://learn.microsoft.com/en-us/power-bi/guidance/star-schema) guide la séparation des montants et des axes de lecture. Pour le suivi budgétaire, rapprocher le réalisé et le budget au même niveau de détail avant de comparer les totaux.
 
 ### Registres et migration
 

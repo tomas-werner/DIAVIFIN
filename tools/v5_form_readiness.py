@@ -5,31 +5,14 @@ and the historical normalized-service contract. None of these proves runtime
 authorization, data migration completeness, or business acceptance.
 """
 import argparse
-import ast
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
 from tools import v5_form_contract, v5_rc02_audit
 from backend import form_center, remote_grid, grid_query
+from backend.web.navigation import workspace_pages
 
-ROOT=Path(__file__).resolve().parents[1]
 VERSION='diavifin.v5.form-readiness.v1'
-
-
-def workspace_pages():
-    tree=ast.parse((ROOT/'backend/server.py').read_text(encoding='utf-8'))
-    result=set()
-    for node in ast.walk(tree):
-        if not isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)):continue
-        for d in node.decorator_list:
-            if not isinstance(d,ast.Call) or not isinstance(d.func,ast.Attribute) or d.func.attr!='get' or not d.args:continue
-            if not isinstance(d.func.value,ast.Name) or d.func.value.id!='app':continue
-            path=d.args[0]
-            if not isinstance(path,ast.Constant) or not isinstance(path.value,str):continue
-            parts=path.value.split('/')
-            if len(parts)==4 and parts[1]=='workspace' and parts[2].startswith('{') and parts[2].endswith('}'):
-                result.add(parts[3])
-    return result
 
 
 def build():
