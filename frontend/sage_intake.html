@@ -61,12 +61,13 @@ $('diagnosticExport').onclick=async()=>{
 };
 function showReconciliation(r,sourceBlocked){
     const c=r.counts;
-    $('reviewCounts').textContent=c.review_lines+' lignes à justifier sur les lignes lisibles · '+
-        c.missing_lines+' sans pièce hors centralisation · '+c.imbalanced_groups+' groupes en écart · '+
-        c.balanced_single_account_groups+' groupes équilibrés sur un seul compte.';
-    const notes=[];
+    const count=(n,singular,plural)=>n+' '+(n===1?singular:plural);
+    $('reviewCounts').textContent=count(c.review_lines,'ligne à justifier','lignes à justifier')+' · '+
+        c.missing_lines+' sans pièce hors centralisation · '+count(c.imbalanced_groups,'groupe en écart','groupes en écart')+' · '+
+        count(c.balanced_single_account_groups,'groupe équilibré','groupes équilibrés')+' sur un seul compte.';
+    const notes=['Le contrôle porte sur les lignes lisibles. Le lettrage Sage est conservé.'];
     if(sourceBlocked)notes.push('Corriger les contrôles de source et du plan avant de conclure.');
-    if(c.monthly_checks)notes.push(c.monthly_lines+' lignes rapprochées au mois, dont '+c.counter_lines+' lignes de centralisation sans pièce.');
+    if(c.monthly_checks)notes.push(c.monthly_lines+' lignes rapprochées au mois, dont '+count(c.counter_lines,'ligne de centralisation sans pièce.','lignes de centralisation sans pièce.'));
     if(c.candidate_pairs)notes.push('Les montants opposés sont des pistes à vérifier sur justificatif. Aucune fusion automatique.');
     if(c.review_groups+c.missing_lines>r.review_preview.length)notes.push('Aperçu limité à 100 éléments. Le ZIP contient la liste complète.');
     $('reviewNote').textContent=notes.join(' ');

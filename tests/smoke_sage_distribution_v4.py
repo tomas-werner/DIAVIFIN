@@ -25,8 +25,10 @@ with tempfile.TemporaryDirectory() as td:
         pg.locator('#file').set_input_files({'name':'test.txt','mimeType':'text/plain','buffer':bad})
         pg.locator('#preview').click()
         pg.wait_for_selector('#groupDiagnostic',state='visible')
-        assert '2 lignes sans pièce' in pg.locator('#groupCounts').inner_text()
+        assert '2 sans pièce hors centralisation' in pg.locator('#reviewCounts').inner_text()
         pg.locator('#rawProof summary').click()
+        pg.wait_for_selector('#rawProof[open] #groupCounts',state='visible')
+        assert '2 lignes sans pièce' in pg.locator('#groupCounts').inner_text()
         assert pg.locator('#groupRows tr').count()==4
         assert '<b>001</b>' in pg.locator('#groupRows').inner_text() and not pg.locator('#groupRows b').count()
         assert pg.locator('#detailed').is_disabled()
@@ -43,6 +45,7 @@ with tempfile.TemporaryDirectory() as td:
         assert 'même libellé' in pg.locator('#reviewRows').inner_text()
         assert '0 sans pièce' in pg.locator('#reviewCounts').inner_text()
         pg.locator('#monthlyProof summary').click()
+        pg.wait_for_selector('#monthlyProof[open] #monthlyRows tr',state='visible')
         assert pg.locator('#monthlyRows tr').count()==1
         assert pg.locator('#monthlyRows').inner_text().count('12.3400')==2
         assert pg.locator('#detailed').is_disabled()
