@@ -46,7 +46,22 @@ def main():
         root = Path(td)
         for name in EXPECTED:
             (root / name).parent.mkdir(parents=True, exist_ok=True)
+        chart = root / 'integrations/neutral/v5_chart_batch'
+        chart.rmdir()  # A fresh Git checkout has no empty directories.
+        if sys.platform.startswith('linux'):
+            outside = root / 'other'
+            outside.mkdir()
+            chart.symlink_to(outside, target_is_directory=True)
+            try:
+                prepare(root)
+            except ValueError:
+                assert not list(outside.iterdir())
+                assert not any((root / name).exists() for name in EXPECTED)
+            else:
+                raise AssertionError('Linked chart directory accepted')
+            chart.unlink()
         assert prepare(root) == EXPECTED
+        assert chart.is_dir() and not chart.is_symlink()
         assert prepare(root) == EXPECTED
         bad = root / next(iter(EXPECTED))
         bad.write_bytes(b'changed')

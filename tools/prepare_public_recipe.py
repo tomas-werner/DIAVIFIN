@@ -45,14 +45,22 @@ def verify(root=ROOT):
 def prepare(root=ROOT):
     root = Path(root).resolve()
     data = payloads()
+    # Git omits the chart batch directory when it contains no tracked files.
+    # Only this generated leaf can be absent, never its parent or source directories.
+    chart_dir = root / 'integrations/neutral/v5_chart_batch'
     for name, payload in data.items():
         path = root / name
         if hashlib.sha256(payload).hexdigest() != EXPECTED[name]:
             raise ValueError('Neutral fixture changed; explicit review required: ' + name)
-        if not path.parent.is_dir() or any(p.is_symlink() for p in (path, *path.parents) if root in p.parents):
+        new_chart = path.parent == chart_dir and not chart_dir.exists() and chart_dir.parent.is_dir()
+        if (not path.parent.is_dir() and not new_chart) or any(
+                p.is_symlink() for p in (path, *path.parents) if root in p.parents):
             raise ValueError('Missing or linked fixture path: ' + name)
         if path.exists() and (not path.is_file() or path.read_bytes() != payload):
             raise ValueError('Existing fixture differs; refusing overwrite: ' + name)
+    # Keep validation ahead of any writes, including directory creation.
+    if not chart_dir.exists():
+        chart_dir.mkdir()
     for name, payload in data.items():
         path = root / name
         if not path.exists():
