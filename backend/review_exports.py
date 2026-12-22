@@ -116,14 +116,16 @@ def balance_download(wid, report, fmt, *, piece_gaps=None):
     return download(dataset, fmt)
 
 
-def diagnostic_download(wid, summary, lines, issues):
+def diagnostic_download(wid, summary, lines, issues, *, include_ledger=False):
     """Report each flagged parsed line once, and each referenced gap only once."""
     from .sage_distribution import diagnose
     from .sage_intake import dec
-    groups = []
+    from .sage_reconciliation import analyse
+    groups, anomalies = [], []
     by_line = {}
 
     def add_group(item):
+        anomalies.append(item)
         group_id = len(groups) + 1
         for line in item['source_lines']:
             by_line[line] = group_id
@@ -131,12 +133,27 @@ def diagnostic_download(wid, summary, lines, issues):
         groups.append(dict(group, group_id=group_id, reasons='|'.join(item['flags'])))
 
     report = diagnose(lines, preview_limit=0, collect=add_group)
-    rows = []
+    totals, checks, monthly, _, review = analyse(summary, lines, anomalies)
+    rows, ledger, outstanding = [], [], []
     for line in lines:
         n = line['source_line']
+        if include_ledger or n in review:
+            status = 'piece_equilibree'
+            if n in monthly:
+                status = 'detail_mensuel' if line['piece'] else 'centralisation'
+            elif n in review:
+                status = review[n]['reason']
+            rec = dict(**{k:line[k] for k in ('source_line','date','journal','account_code','label','matching_code')},
+                       piece=line['piece'] or None, debit=dec(line['debit']), credit=dec(line['credit']),
+                       group_id=by_line.get(n), control_id=monthly.get(n), status=status,
+                       candidate_piece=review.get(n,{}).get('candidate_piece'))
+            if include_ledger:
+                ledger.append(rec)
+            if n in review:
+                outstanding.append(rec)
         if line['piece'] and n not in by_line:
             continue
-        rows.append(dict(source_line=n, group_id=by_line.get(n), date=line['date'],
+        rows.append(dict(source_line=n, group_id=by_line.get(n), control_id=monthly.get(n), date=line['date'],
                          journal=line['journal'], piece=line['piece'] or None,
                          missing_piece=not line['piece'], account_code=line['account_code'],
                          debit=dec(line['debit']), credit=dec(line['credit'])))
@@ -155,15 +172,28 @@ def diagnostic_download(wid, summary, lines, issues):
                               'missing_piece_lines imbalanced_groups single_account_groups single_line_groups'),
         Groupes=fields('journal piece reasons', money='debit credit gap',
                        integer='group_id account_count line_count', dates='date'),
-        Lignes=fields('journal piece account_code', money='debit credit', integer='source_line group_id',
+        Lignes=fields('journal piece account_code', money='debit credit', integer='source_line group_id control_id',
                       boolean='missing_piece', dates='date'),
         Controles=fields('issue',integer='source_line'),
     )
-    dataset = finish('controle_pieces', schemas,
-                     dict(Source=[source], Groupes=groups, Lignes=rows, Controles=issues),
-                     ['Lignes.group_id → Groupes.group_id. Une pièce manquante reste sans groupe.',
-                      'Controles.source_line désigne la ligne du fichier. Une valeur vide indique un contrôle global.'],
-                     'Seules les lignes lisibles avec une pièce absente ou signalée figurent dans Lignes. '
-                     'Chaque écart débit moins crédit apparaît une seule fois dans Groupes. '
-                     'Les contrôles de source restent distincts des conditions de création de brouillons.')
+    detail_schema = fields('journal piece account_code label matching_code status candidate_piece',
+                           integer='source_line group_id control_id', money='debit credit', dates='date')
+    schemas.update(Synthese=fields(integer=' '.join(totals)),
+                   Centralisations=fields('journal counter_account', dates='month_end',
+                       integer='control_id detail_lines counter_lines piece_groups',
+                       money='detail_debit detail_credit counter_debit counter_credit'),
+                   A_verifier=detail_schema)
+    tables = dict(Source=[source], Groupes=groups, Lignes=rows, Controles=issues,
+                  Synthese=[totals], Centralisations=checks, A_verifier=outstanding)
+    if include_ledger:
+        schemas['Grand_livre'] = detail_schema
+        tables['Grand_livre'] = ledger
+    dataset = finish('controle_pieces', schemas, tables,
+                     ['Lignes.group_id → Groupes.group_id. Les deux tables conservent les alertes brutes.',
+                      'Controles.source_line indique la ligne source. Une valeur vide indique un contrôle global.',
+                      'control_id relie les lignes centralisées à Centralisations. Comparer chaque sens au sens opposé.',
+                      'A_verifier contient les lignes restant à justifier. candidate_piece est une piste sans fusion.'],
+                     'Le contrôle porte sur les lignes lisibles. Examiner aussi Controles avant toute utilisation. '
+                     'Les journaux centralisés sont rapprochés au mois. Les dates et références restent inchangées. '
+                     'Aucune écriture créée. Ne pas additionner les différentes vues des mêmes lignes.')
     return download(dataset,'csv')

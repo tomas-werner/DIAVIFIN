@@ -71,6 +71,14 @@ compte;ouverture_debit;ouverture_credit;mouvement_debit;mouvement_credit;cloture
 
 Rapprocher ouverture, mouvements et clôture par compte, puis les pièces par date, journal, numéro, compte, nature d’ouverture, montants et nombre d’occurrences. Vérifier les lignes sans pièce, les doublons, les écritures en attente et les correspondances ambiguës. Garder l’empreinte de la source et exporter les écarts. La comparaison est en lecture seule. La liaison native aller-retour avec Sage reste à qualifier sur une installation de test.
 
+### Centralisations et pièces à justifier
+
+Dans **Intégration comptable contrôlée**, lancer l’aperçu et ouvrir les contrôles mensuels par journal. Pour une source MAD lisible et sans blocage, DIAVIFIN reconnaît le libellé de [centralisation de fin de mois de Sage](https://fr-kb.sage.com/portal/app/portlets/results/viewdocument.jsp?solutionid=220125200004187#page=533) sur un seul compte 5141… ou 5161…, à la date de fin du mois couvert. Il exige au plus une ligne sans pièce par sens, sans lettrage, et contrôle séparément les débits et les crédits du détail contre les montants opposés de la centralisation. Un simple solde net ne suffit pas.
+
+- Dans le ZIP, commencer par `Controles.csv`, puis `A_verifier.csv`. Les paires suggérées ont des écarts opposés uniques à date et journal identiques. Vérifier les références sur justificatif. Pour les groupes à compte unique, rapprocher le tiers, le motif et le lettrage.
+- `Centralisations.csv` détaille les deux égalités. Les alertes brutes restent dans `Groupes.csv` et `Lignes.csv`. L’option confidentielle `Grand_livre.csv` restitue chaque ligne lisible une fois avec son numéro source, sa date et sa référence, même vide. Garder les codes en texte et les fichiers hors du dépôt.
+- La balance suit ses contrôles habituels. Une centralisation reconnue ne fournit aucune contrepartie individuelle. Pour créer des brouillons, obtenir de Sage un export avec contrepartie par opération et relancer la prévisualisation. Ne pas redistribuer les montants mensuels.
+
 ## Contrôles mensuels
 
 1. Dans **Validation des versions budgétaires**, choisir un scénario et charger l’aperçu. Vérifier les comptes de classes 6 et 7, le projet, le centre de coûts et la période. Lors d’un import Excel, fournir les montants explicites de la feuille `Budget`, sans formule dans les cellules d’entrée. Le montant signé est le débit moins le crédit.

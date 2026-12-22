@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
 from playwright.sync_api import sync_playwright
 from tests.test_sage_intake_rc11 import setup
 from tests.test_sage_distribution_v4 import RAW_CENTS as RAW
+from tests.test_sage_reconciliation_v51 import MIXED
 ROOT=Path(__file__).resolve().parent.parent
 with tempfile.TemporaryDirectory() as td:
     db,ids,clients,wid,url,adm=setup(td);client=clients['editor']
@@ -25,7 +26,7 @@ with tempfile.TemporaryDirectory() as td:
         pg.locator('#preview').click()
         pg.wait_for_selector('#groupDiagnostic',state='visible')
         assert '2 lignes sans pièce' in pg.locator('#groupCounts').inner_text()
-        pg.locator('#groupDiagnostic summary').click()
+        pg.locator('#rawProof summary').click()
         assert pg.locator('#groupRows tr').count()==4
         assert '<b>001</b>' in pg.locator('#groupRows').inner_text() and not pg.locator('#groupRows b').count()
         assert pg.locator('#detailed').is_disabled()
@@ -35,6 +36,25 @@ with tempfile.TemporaryDirectory() as td:
             assert b'<b>001</b>' in z.read('Groupes.csv')
             assert len(z.read('Lignes.csv').splitlines())==5
         pg.wait_for_selector('#diagnosticState:has-text("Aucune écriture")')
+        pg.locator('#file').set_input_files({'name':'monthly.txt','mimeType':'text/plain','buffer':MIXED})
+        pg.locator('#preview').click()
+        pg.wait_for_selector('#reviewCounts:has-text("4 lignes à justifier")')
+        assert pg.locator('#reviewRows tr').count()==3
+        assert 'même libellé' in pg.locator('#reviewRows').inner_text()
+        assert '0 sans pièce' in pg.locator('#reviewCounts').inner_text()
+        pg.locator('#monthlyProof summary').click()
+        assert pg.locator('#monthlyRows tr').count()==1
+        assert pg.locator('#monthlyRows').inner_text().count('12.3400')==2
+        assert pg.locator('#detailed').is_disabled()
+        pg.locator('#includeLedger').check()
+        with pg.expect_download() as downloaded:pg.locator('#diagnosticExport').click()
+        with zipfile.ZipFile(downloaded.value.path()) as z:
+            assert len(z.read('Grand_livre.csv').splitlines())==11
+            assert len(z.read('A_verifier.csv').splitlines())==5
+        pg.wait_for_selector('#diagnosticExport:enabled')
+        pg.locator('#file').set_input_files([])
+        assert not pg.locator('#includeLedger').is_checked()
+        assert not pg.locator('#reviewRows tr').count() and not pg.locator('#monthlyRows tr').count()
         pg.locator('#file').set_input_files({'name':'recette.txt','mimeType':'text/plain','buffer':RAW});pg.locator('#preview').click();pg.wait_for_selector('#results',state='visible');assert pg.locator('#groupDiagnostic').is_hidden() and not pg.locator('#groupRows tr').count();assert pg.locator('#rows tr').count()==3;assert pg.locator('#commit').is_disabled();pg.locator('#coverage').check();pg.locator('#confirmOpening').check();assert pg.locator('#commit').is_disabled();pg.locator('#provisional').check();assert pg.locator('#detailed').is_checked();assert pg.locator('#commit').is_disabled();pg.locator('#confirmGroups').check();assert pg.locator('#commit').is_enabled();pg.locator('#commit').click();pg.wait_for_selector('#message:has-text("3 écritures et 6 lignes de journal")');pg.wait_for_selector('#distributionSaved',state='visible');assert '3 brouillons, 6 lignes' in pg.locator('#destinations').inner_text();assert pg.locator('#destinations a[href$="view=journal"]').count()==1;assert pg.locator('#destinations a[href$="view=ledger"]').count()==1;assert client.get(url+'/accounting-ledger').json()['total']==3;assert not errors,errors
         browser.close()
     print('PASS V4 Chromium: detailed import, explicit grouping, 3 drafts and 6 persisted lines, destinations.')

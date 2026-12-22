@@ -255,6 +255,7 @@ REQUIRED.update({'docs/CLOUD9_TEST_RESULTS.json', 'backend/ledger_bridge.py',
     'frontend/ledger_projection.html', 'tests/test_ledger_bridge_rc26.py',
     'tests/smoke_ledger_projection_rc26.py'})
 REQUIRED.update({'docs/CLOUD10_TEST_RESULTS.json', 'tests/test_workflow_cloud10.py'})
+REQUIRED.update({'backend/sage_reconciliation.py', 'tests/test_sage_reconciliation_v51.py'})
 REQUIRED.update({'backend/sage_distribution.py', 'tests/test_sage_distribution_v4.py',
     'tests/smoke_sage_distribution_v4.py', 'docs/V4_TEST_RESULTS.json', 'docs/V4_AUDIT.json'})
 REQUIRED.update({'backend/import_center.py', 'frontend/import_center.html',

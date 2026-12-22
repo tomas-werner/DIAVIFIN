@@ -364,16 +364,16 @@ def preview(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=
         space,role=c.indexed_read(conn,wid,user);permissions(conn,wid,user,role)
         state=json.loads(space['state']);detail=[]
         summary,rows=plan(state,space['revision'],raw,encoding,period_id,opening_code,detail)
-        from .sage_distribution import plan as distribution_plan, diagnose
-        distribution,_=distribution_plan(state,summary,rows,detail)
-        distribution['group_diagnostic'] = diagnose(detail)
+        from .sage_distribution import plan as distribution_plan
+        distribution,_=distribution_plan(state,summary,rows,detail,with_diagnostic=True)
         return {'summary':summary,'balance':rows,'distribution':distribution}
 
 @router.post('/workspaces/{wid}/sage-intake/diagnostic-export',dependencies=[Depends(c.write_guard)])
 def export_diagnostic(wid:str,request:Request,file:UploadFile=File(...),
                       period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),
                       opening_code:str=Form('RAN'),preview_id:str=Form(...,pattern='^[a-f0-9]{64}$'),
-                      revision:int=Form(...,ge=0),user=Depends(c.require_user)):
+                      revision:int=Form(...,ge=0),include_ledger:bool=Form(False),
+                      user=Depends(c.require_user)):
     from .review_exports import diagnostic_download
     raw=file.file.read(MAX_BYTES+1)
     with c.engine().begin() as conn:
@@ -388,7 +388,7 @@ def export_diagnostic(wid:str,request:Request,file:UploadFile=File(...),
                        detail,source_issues=issues)
         if summary['preview_id']!=preview_id:
             fail('Source ou options modifiées. Refaire l’aperçu.',409)
-    return diagnostic_download(wid,summary,detail,issues)
+    return diagnostic_download(wid,summary,detail,issues,include_ledger=include_ledger)
 
 
 @router.post('/workspaces/{wid}/sage-intake/commit',dependencies=[Depends(c.write_guard)])

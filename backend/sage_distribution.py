@@ -67,7 +67,8 @@ def diagnose(source, preview_limit=100, *, collect=None):
                 omitted_missing_piece_lines=counts['missing_piece_lines']-len(missing))
 
 
-def plan(state, summary, balance, source):
+def plan(state, summary, balance, source, *, with_diagnostic=False):
+    from . import sage_reconciliation
     from .sage_intake import active, receipt, FIELDS
     co = active(state, 'core.company')[0]
     cid, year = co['id'], summary['year_id']
@@ -132,14 +133,23 @@ def plan(state, summary, balance, source):
     for j in active(state,ledger.JOURNAL):
         if j.get('company') == cid and isinstance(j['values'].get('code'),str):
             existing[j['values']['code']].append(j)
+    # One blocking draft condition per proven journal/month. A monthly total
+    # is not a missing voucher, and cannot be split into daily counterparties.
+    monthly, central = sage_reconciliation.monthly_controls(summary, source)
+    for check in monthly:
+        issue('CENTRALIZED_JOURNAL',
+              f'{check["month_end"]} / {check["journal"]} · centralisation rapprochée. '
+              'Pour les brouillons, fournir un journal avec contrepartie par opération.')
     missing = {}; groups = defaultdict(list)
     for line in source:
         key = (line['date'],line['journal'],line['piece'])
-        # A missing reference still blocks detail below. It cannot identify an entry.
+        # Keep the original reference inventory even for a centralized journal.
         if line['piece']:
             groups[key].append(line)
         code=line['journal']; opening=code.upper()==summary['opening_code']
-        if not ledger.valid_journal_code(code) or not ledger.text(line['piece'],120) or not ledger.text(line['label']) or len(line['matching_code'])>80:
+        closing_line = line['source_line'] in central and not line['piece']
+        if (not ledger.valid_journal_code(code) or not (closing_line or ledger.text(line['piece'],120))
+                or not ledger.text(line['label']) or len(line['matching_code'])>80):
             issue('GROUP_FIELDS',f'Champs incompatibles avec le journal controle, ligne {line["source_line"]}.')
         if line['debit'] % 100 or line['credit'] % 100 or (line['debit']>0)==(line['credit']>0):
             issue('JOURNAL_PRECISION',f'Ligne {line["source_line"]} : deux decimales exactes et un seul sens positif requis.')
@@ -155,12 +165,19 @@ def plan(state, summary, balance, source):
     for (day,j,piece),ls in groups.items():
         if len(ls) > MAX_GROUP_LINES:
             issue('GROUP_SIZE_LIMIT', f'{day} / {j} / {piece or "sans pièce"} · {len(ls)} lignes. Vérifier les références dans Sage avant de réimporter.')
+        if ls[0]['source_line'] in central:
+            continue
         if len(ls)<2 or len({x['account_code'] for x in ls})<2 or sum(x['debit']-x['credit'] for x in ls)!=0:
             issue('UNBALANCED_GROUP',f'Groupe {day} / {j} / {piece or "sans piece"} non equilibrable ou incomplet.')
-    return {'eligible':bool(groups) and not issues, 'issues':issues,
+    result = {'eligible':bool(groups) and not issues, 'issues':issues,
             'max_detail_lines':MAX_DETAIL_LINES, 'max_group_lines':MAX_GROUP_LINES,
             'issue_counts':dict(issue_counts), 'omitted_issue_count':sum(issue_counts.values())-len(issues),
-            'entries':len(groups),'lines':len(source),'missing_journals':sorted(missing),'journal_types':missing,'recovery_batch_id':recovery,'provisional_classes':provisional_classes}, groups
+            'entries':len(groups),'lines':len(source),'missing_journals':sorted(missing),'journal_types':missing,'recovery_batch_id':recovery,'provisional_classes':provisional_classes}
+    if with_diagnostic:
+        anomalies = []
+        result['group_diagnostic'] = diagnose(source, collect=anomalies.append)
+        result['reconciliation'] = sage_reconciliation.preview(summary, source, anomalies, (monthly, central))
+    return result, groups
 
 
 def materialize(state, summary, distribution, groups, batch_id, *, period_by_group=None):
