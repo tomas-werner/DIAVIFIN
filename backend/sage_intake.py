@@ -8,7 +8,7 @@ from decimal import Decimal
 from hashlib import sha256
 from uuid import uuid4
 import json, re
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Request, Response
 from . import collaboration as c
 from .write_access import get_policy, catalog
 
@@ -117,6 +117,12 @@ def parse(raw,encoding,start,end,opening_code='RAN',detail=None,*,source_issues=
     if any(x>MAX_UNITS for x in totals+[debit,credit]+gross):issue('TOTAL_OVERFLOW',0)
     summary={'sha256':sha256(raw).hexdigest(),'encoding':encoding,'opening_code':opening_code,'lines':valid,'accounts':len(output),'first_date':str(min_date) if min_date else None,'last_date':str(max_date) if max_date else None,'period_start':str(start),'period_end':str(end),'gross_debit':dec(debit),'gross_credit':dec(credit),'gross_opening_debit':dec(gross[0]),'gross_opening_credit':dec(gross[1]),'totals':dict(zip(FIELDS,map(dec,totals))),'opening_lines':ran,'missing_piece':missing_piece,'blank_reported_balance':blank_balance,'potential_duplicates':dups,'unbalanced_piece_groups':sum(v!=0 for v in groups.values()),'piece_groups':len(groups),'journals':dict(sorted(journals.items())),'blocking_counts':dict(counts),'issues':issues,'eligible':not counts}
     summary['journal_content_sha256']=sha256(c.dumps(sorted(canonical)).encode()).hexdigest()
+    # A new matching code must not recreate balances or accounting entries.
+    # Sort *after* dropping the code so a relettering cannot reorder tied rows.
+    # This additional fingerprint is only a veto, never proof for recovery.
+    movements = sorted((ac, day, journal, piece, label, dr, cr)
+                       for ac, day, journal, piece, label, _, dr, cr in canonical)
+    summary['journal_without_matching_sha256'] = sha256(c.dumps(movements).encode()).hexdigest()
     return summary,output
 
 def active(state,code):return [r for r in state['rows'].get(code,[]) if not r.get('deleted')]
@@ -288,6 +294,16 @@ def permissions(conn,wid,user,role,need_accounts=False):
     codes=['imports.batch','accounting.balance_snapshot','accounting.balance_line']+(['accounting.account'] if need_accounts else [])
     if 'imports' not in policy['special'] or any('create' not in policy['families'].get(fam[x],[]) for x in codes):fail('Import hors habilitation.',403)
 
+def checked_workspace(conn, wid, request, user, *, for_import):
+    """Revalidate the session under the same locks as the Sage operation."""
+    space, role = c.indexed_read(conn, wid, user)
+    c.lock_accounts(conn, user['id'])
+    c.live_session(conn, request, user)
+    if for_import:
+        permissions(conn, wid, user, role)
+    return space, role
+
+
 def plan(state,revision,raw,encoding,period_id,opening_code,detail=None,*,source_issues=None):
     co,yr,p,currency,start,end=context(state,period_id)
     summary,rows=parse(raw,encoding,start,end,opening_code,detail,source_issues=source_issues)
@@ -305,13 +321,21 @@ def plan(state,revision,raw,encoding,period_id,opening_code,detail=None,*,source
         elif not found:missing.append(ac)
         elif len(found)!=1 or found[0].get('year') not in ('',None) or found[0]['values'].get('active') in (False,'false','0',0):invalid.append(ac)
         else:x['account_id']=found[0]['id']
-    existing=[(r,receipt(r)) for r in state['rows'].get('imports.batch',[])]
-    duplicate=any(m and m.get('sha256')==summary['sha256'] and r.get('year')==yr['id'] for r,m in existing)
-    equivalent=any(m and m.get('journal_content_sha256')==summary['journal_content_sha256']
-                   and r.get('year')==yr['id'] and m.get('sha256')!=summary['sha256']
-                   for r,m in existing)
+    existing = [m for r in state['rows'].get('imports.batch', [])
+                if r.get('year') == yr['id'] and (m := receipt(r))]
+    duplicate = any(m.get('sha256') == summary['sha256'] for m in existing)
+    equivalent = not duplicate and any(
+        m.get('journal_content_sha256') == summary['journal_content_sha256'] for m in existing)
+    # Always prefer an exact receipt. A balance can be resumed in detail only
+    # from that original file. Never infer a missing fingerprint on old receipts.
+    matching_only = not (duplicate or equivalent) and any(
+        m.get('journal_without_matching_sha256') == summary['journal_without_matching_sha256']
+        and m.get('journal_content_sha256')
+        and m['journal_content_sha256'] != summary['journal_content_sha256']
+        for m in existing)
     summary['equivalent_export']=equivalent
-    duplicate=duplicate or equivalent
+    summary['matching_only_change']=matching_only
+    duplicate=duplicate or equivalent or matching_only
     revs=[]
     for r in state['rows'].get('accounting.balance_snapshot',[]):
         if r['values'].get('period_id')==period_id:
@@ -344,9 +368,11 @@ def make_rows(state,summary,rows,provisional,detailed=False):
     return sid,bid
 
 @router.get('/workspaces/{wid}/sage-intake')
-def options(wid:str,user=Depends(c.require_user)):
+def options(wid:str,request:Request,response:Response,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,role=c.indexed_read(conn,wid,user);state=json.loads(space['state']);periods=[]
+        space,role=checked_workspace(conn,wid,request,user,for_import=False)
+        response.headers['Cache-Control']='no-store'
+        state=json.loads(space['state']);periods=[]
         for p in active(state,'core.period'):
             try:co,yr,_,curr,start,end=context(state,p['id'])
             except HTTPException:continue
@@ -354,14 +380,22 @@ def options(wid:str,user=Depends(c.require_user)):
         history=[]
         for r in active(state,'imports.batch'):
             m=receipt(r)
-            if m:history.append({'id':r['id'],'snapshot_id':m['snapshot_id'],'sha256':m['sha256'],'lines':m['lines'],'period_end':m['period_end'],'first_date':m['first_date'],'last_date':m['last_date'],'journal_entries':len(cumulative_manifest(m)),'new_journal_entries':len(m.get('journal_manifest',[])),'parent_batch_id':m.get('parent_batch_id'),'incremental_parent_id':m.get('incremental_parent_id')})
+            if m:
+                history.append(dict(id=r['id'], snapshot_id=m['snapshot_id'], sha256=m['sha256'],
+                                    lines=m['lines'], period_end=m['period_end'], first_date=m['first_date'],
+                                    last_date=m['last_date'], journal_entries=len(cumulative_manifest(m)),
+                                    new_journal_entries=len(m.get('journal_manifest', [])),
+                                    parent_batch_id=m.get('parent_batch_id'),
+                                    incremental_parent_id=m.get('incremental_parent_id'),
+                                    review_at_import=m.get('review_at_import')))
         return {'label':space['label'],'revision':space['revision'],'role':role,'periods':periods,'receipts':history}
 
 @router.post('/workspaces/{wid}/sage-intake/preview',dependencies=[Depends(c.write_guard)])
-def preview(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),opening_code:str=Form('RAN'),user=Depends(c.require_user)):
+def preview(wid:str,request:Request,response:Response,file:UploadFile=File(...),period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),opening_code:str=Form('RAN'),user=Depends(c.require_user)):
     raw=file.file.read(MAX_BYTES+1)
     with c.engine().begin() as conn:
-        space,role=c.indexed_read(conn,wid,user);permissions(conn,wid,user,role)
+        space,role=checked_workspace(conn,wid,request,user,for_import=True)
+        response.headers['Cache-Control']='no-store'
         state=json.loads(space['state']);detail=[]
         summary,rows=plan(state,space['revision'],raw,encoding,period_id,opening_code,detail)
         from .sage_distribution import plan as distribution_plan
@@ -377,10 +411,7 @@ def export_diagnostic(wid:str,request:Request,file:UploadFile=File(...),
     from .review_exports import diagnostic_download
     raw=file.file.read(MAX_BYTES+1)
     with c.engine().begin() as conn:
-        space,role=c.indexed_read(conn,wid,user)
-        c.lock_accounts(conn,user['id'])
-        c.live_session(conn,request,user)
-        permissions(conn,wid,user,role)
+        space,role=checked_workspace(conn,wid,request,user,for_import=True)
         if space['revision']!=revision:
             fail('Dossier modifié. Refaire l’aperçu.',409)
         detail=[];issues=[]
@@ -392,27 +423,34 @@ def export_diagnostic(wid:str,request:Request,file:UploadFile=File(...),
 
 
 @router.post('/workspaces/{wid}/sage-intake/commit',dependencies=[Depends(c.write_guard)])
-def commit(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),opening_code:str=Form('RAN'),preview_id:str=Form(...,max_length=64),revision:int=Form(...,ge=0),confirm_coverage:bool=Form(False),confirm_opening:bool=Form(False),provisional:bool=Form(False),detailed:bool=Form(False),confirm_groups:bool=Form(False),auto_statements:bool=Form(False),confirm_preclosing:bool=Form(False),user=Depends(c.require_user)):
+def commit(wid:str,request:Request,response:Response,file:UploadFile=File(...),period_id:str=Form(...,max_length=128),encoding:str=Form('cp850'),opening_code:str=Form('RAN'),preview_id:str=Form(...,max_length=64),revision:int=Form(...,ge=0),confirm_coverage:bool=Form(False),confirm_opening:bool=Form(False),provisional:bool=Form(False),detailed:bool=Form(False),confirm_groups:bool=Form(False),auto_statements:bool=Form(False),confirm_preclosing:bool=Form(False),user=Depends(c.require_user)):
     if not confirm_coverage or not confirm_opening:fail('Confirmer la couverture de la période et le journal de reports à nouveau.')
     raw=file.file.read(MAX_BYTES+1)
     with c.engine().begin() as conn:
-        space,role=c.lock_workspace(conn,wid,user);permissions(conn,wid,user,role)
+        space,role=checked_workspace(conn,wid,request,user,for_import=True)
+        response.headers['Cache-Control']='no-store'
         if revision!=space['revision']:fail('Dossier modifié : refaire la prévisualisation.',409)
         state=json.loads(space['state']);detail=[]
         summary,rows=plan(state,revision,raw,encoding,period_id,opening_code,detail)
         if preview_id!=summary['preview_id']:fail('Fichier ou paramètres modifiés : refaire la prévisualisation.',409)
         permissions(conn,wid,user,role,bool(summary['missing_accounts']))
         from .sage_distribution import plan as distribution_plan, materialize
-        distribution,groups=distribution_plan(state,summary,rows,detail)
+        distribution,groups=distribution_plan(state,summary,rows,detail,with_diagnostic=True)
         if detailed and (not confirm_groups or not distribution['eligible']):fail('Reprise détaillée bloquée : confirmer les groupes et corriger les anomalies du journal.')
         if detailed and distribution['provisional_classes'] and not provisional:fail('Confirmer le classement des anciens comptes provisoires.')
         if auto_statements and not confirm_preclosing:fail('Confirmer une balance avant clôture pour générer les états.')
         recovery=distribution['recovery_batch_id'] if detailed else None
+        # Freeze only server-computed counts. The file, labels and matching
+        # codes of unresolved lines are not copied into a balance-only receipt.
+        summary['review_at_import']=distribution['reconciliation']['counts']
         if recovery:
             old=c.record_map(state)[recovery][1];m=receipt(old);sid=m['snapshot_id']
             r=new_row(old['company'],old['year'],{**old['values'],'target_code':'accounting.journal_entry'})
             state['rows']['imports.batch'].append(r);bid=r['id']
-            manifest={**m,'parent_batch_id':recovery}
+            manifest={**m,'parent_batch_id':recovery,
+                      'review_at_import':summary['review_at_import'],
+                      'journal_without_matching_sha256':summary['journal_without_matching_sha256'],
+                      'journal_content_sha256':summary['journal_content_sha256']}
         else:
             sid,bid=make_rows(state,summary,rows,provisional,detailed)
             r=c.record_map(state)[bid][1];manifest=receipt(r)
@@ -431,9 +469,11 @@ def commit(wid:str,file:UploadFile=File(...),period_id:str=Form(...,max_length=1
             'balance_created':not bool(recovery),'journal_entries':len(entries),'journal_lines':sum(len(x['line_ids']) for x in entries),'statements':statement}
 
 @router.get('/workspaces/{wid}/sage-intake/receipts/{rid}')
-def get_receipt(wid:str,rid:str,user=Depends(c.require_user)):
+def get_receipt(wid:str,rid:str,request:Request,response:Response,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,_=c.indexed_read(conn,wid,user);state=json.loads(space['state']);records=c.record_map(state);pair=records.get(rid)
+        space,_=checked_workspace(conn,wid,request,user,for_import=False)
+        response.headers['Cache-Control']='no-store'
+        state=json.loads(space['state']);records=c.record_map(state);pair=records.get(rid)
         m=receipt(pair[1]) if pair and pair[0]=='imports.batch' and not pair[1].get('deleted') else None
         if not m:fail('Reçu introuvable.',404)
         # The receipt is original evidence, not a guarantee of current draft values.

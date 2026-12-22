@@ -2,19 +2,22 @@
 
 import csv
 import io
+import json
 import sys
 import tempfile
 import zipfile
 from copy import deepcopy
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend.sage_intake import parse
+from backend import collaboration as c
+from backend.sage_intake import parse, plan
 from backend.sage_distribution import diagnose
 from backend.sage_reconciliation import analyse, monthly_controls
 from tests.test_sage_intake_rc11 import setup, request
-from tests.test_sage_distribution_v4 import post
+from tests.test_sage_distribution_v4 import post, RAW_SALE
 
 
 CENTRAL = (
@@ -95,6 +98,7 @@ def checks():
 
     counts, _, by_line, items, review = evaluate(rows)
     assert counts["review_groups"] == 3 and counts["candidate_pairs"] == 1
+    assert counts["review_with_matching_code"] == counts["review_without_matching_code"] == 2
     assert set(by_line) == {3, 4, 5, 6} and set(review) == {7, 8, 9, 10}
     assert items[0]["candidate_piece"] == "010" and items[1]["candidate_piece"] == "004"
     assert items[0]["reason"] == "ecarts_opposes_meme_libelle"
@@ -186,13 +190,87 @@ def integration():
                 ledger[8]["matching_code"] == "A" and ledger[9]["matching_code"] == "B"
             )
             assert rows("A_verifier") == ledger[6:] and len(rows("Lignes")) == 8
-            assert rows("Synthese")[0]["candidate_pairs"] == "1"
+            summary = rows("Synthese")[0]
+            assert summary["candidate_pairs"] == "1"
+            assert summary["review_with_matching_code"] == summary["review_without_matching_code"] == "2"
         assert editor.get(url).json() == before
+        saved = post(editor, url, MIXED, request(editor, url, raw=MIXED).json(), detailed="false")
+        history = editor.get(url + "/sage-intake").raise_for_status().json()["receipts"]
+        record = editor.get(url + "/sage-intake/receipts/" + saved["batch_id"]).raise_for_status().json()
+        assert history[0]["review_at_import"] == record["receipt"]["review_at_import"] == totals
+        assert not record["journal"] and record["matches_original"]
+        assert all(type(count) is int for count in totals.values())
+        assert "Tiers" not in str(record["receipt"]) and "=Test" not in str(record["receipt"])
+    c.engine().dispose()
+    c._engine = None
     print(
         "PASS Sage monthly control, gross cross-checks, isolated exceptions, protected exports, no postings"
     )
 
 
+def relettering():
+    """Only the exact receipt may resume detail; a changed code never duplicates a balance."""
+    with tempfile.TemporaryDirectory() as folder:
+        _, _, clients, _, url, _ = setup(folder)
+        editor = clients["editor"]
+        first = request(editor, url, raw=RAW_SALE).raise_for_status()
+        assert first.headers["cache-control"] == "no-store"
+        # A session expiring between the first authorization and the workspace
+        # lock may not read receipts, preview or persist data.
+        original_lock = c.lock_accounts
+
+        def expire(conn, *ids):
+            original_lock(conn, *ids)
+            conn.execute(c.sessions.update().where(c.sessions.c.user_id.in_(ids)).values(expires=1))
+
+        before = editor.get(url).json()
+        with patch.object(c, "lock_accounts", expire):
+            assert editor.get(url + "/sage-intake").status_code == 401
+            assert request(editor, url, raw=RAW_SALE).status_code == 401
+            post(editor, url, RAW_SALE, first.json(), 401, detailed="false")
+        assert editor.get(url).json() == before
+        saved = post(editor, url, RAW_SALE, first.json(), detailed="false")
+        endpoint = url + "/sage-intake/receipts/" + saved["batch_id"]
+        original = editor.get(endpoint).raise_for_status()
+        assert original.headers["cache-control"] == "no-store"
+        assert original.json()["receipt"]["review_at_import"]["review_lines"] == 0
+        with patch.object(c, "lock_accounts", expire):
+            assert editor.get(endpoint).status_code == 401
+        before = editor.get(url).json()
+        for code in (b"", b"l1", b"002"):
+            alternate = RAW_SALE.replace(b"\tL1\t", b"\t" + code + b"\t", 1)
+            alternate = b"\r\n".join(alternate.splitlines()[1:] + alternate.splitlines()[:1])
+            result = request(editor, url, raw=alternate).raise_for_status().json()
+            s, d = result["summary"], result["distribution"]
+            assert s["duplicate_import"] and s["matching_only_change"] and not s["equivalent_export"]
+            assert not s["eligible"] and not d["eligible"] and not d["recovery_batch_id"]
+            assert d["issue_counts"]["MATCHING_ONLY_CHANGE"] == 1
+            assert s["journal_content_sha256"] != first.json()["summary"]["journal_content_sha256"]
+            for mode in ("true", "false"):
+                post(editor, url, alternate, result, 422, detailed=mode)
+        assert editor.get(url).json() == before and editor.get(endpoint).json() == original.json()
+        for field in (b"P001", b"Vente"):
+            revised = alternate.replace(field, field + b"2")
+            other = request(editor, url, raw=revised).raise_for_status().json()["summary"]
+            assert other["eligible"] and not other["matching_only_change"]
+        # Never backfill an old fingerprint by assuming a group or a balance
+        # uniquely identifies the label, original code or number of occurrences.
+        legacy = deepcopy(before["state"])
+        batch = legacy["rows"]["imports.batch"][0]
+        old = json.loads(batch["values"]["mapping"])
+        old.pop("journal_without_matching_sha256")
+        batch["values"]["mapping"] = c.dumps(old)
+        assert plan(legacy, 2, RAW_SALE, "cp850", "period", "RAN")[0]["duplicate_import"]
+        exact = request(editor, url, raw=RAW_SALE).raise_for_status().json()
+        assert exact["distribution"]["recovery_batch_id"] == saved["batch_id"]
+        assert not post(editor, url, RAW_SALE, exact)["balance_created"]
+        assert len(editor.get(url).json()["state"]["rows"]["accounting.balance_snapshot"]) == 1
+    c.engine().dispose()
+    c._engine = None
+    print("PASS matching-only changes, session expiry, no reimport and exact recovery")
+
+
 if __name__ == "__main__":
     checks()
     integration()
+    relettering()

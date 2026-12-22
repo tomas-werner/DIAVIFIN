@@ -143,7 +143,8 @@ def bound(envelope, kind, manifest, commit, *, public_recipe=False):
 # Technical coverage only. B17 uses an offline mirror, B11 an export fixture.
 BUDGET_CASES = {
     'B01': ('test_sage_ten_digit_roundtrip_v51.py','test_sage_reference_plans_v5.py'),
-    'B02': ('test_sage_intake_rc11.py','test_sage_distribution_v4.py','test_sage_incremental_commit_v5.py'),
+    'B02': ('test_sage_intake_rc11.py','test_sage_distribution_v4.py','test_sage_reconciliation_v51.py',
+            'test_sage_incremental_commit_v5.py','smoke_sage_distribution_v4.py','test_sage_incremental_browser_v5.py'),
     'B03': ('test_budget_monthly_import_v5.py','test_budget_import_http_excel.py'),
     'B04': ('test_budget_outlook_browser_v51.py','test_budget_actual_after_approval_v5.py'),
     'B05': ('test_market_draft_pilot_v5.py','test_budget_approval_browser_v5.py'),

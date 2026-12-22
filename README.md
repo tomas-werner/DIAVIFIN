@@ -79,6 +79,12 @@ Dans **Intégration comptable contrôlée**, lancer l’aperçu et ouvrir les co
 - `Centralisations.csv` détaille les deux égalités. Les alertes brutes restent dans `Groupes.csv` et `Lignes.csv`. L’option confidentielle `Grand_livre.csv` restitue chaque ligne lisible une fois avec son numéro source, sa date et sa référence, même vide. Garder les codes en texte et les fichiers hors du dépôt.
 - La balance suit ses contrôles habituels. Une centralisation reconnue ne fournit aucune contrepartie individuelle. Pour créer des brouillons, obtenir de Sage un export avec contrepartie par opération et relancer la prévisualisation. Ne pas redistribuer les montants mensuels.
 
+### Suivi du lettrage
+
+L’historique des imports présente, pour chaque nouveau reçu, le nombre de lignes à justifier au moment de l’import et leur répartition avec ou sans code de lettrage. Le reçu JSON et la table `Synthese.csv` du diagnostic reprennent ces compteurs. « Non disponible » désigne un ancien reçu sans ce contrôle. Un code de lettrage ne prouve ni l’identité du tiers ni la validité de la pièce. Conserver le fichier source et le diagnostic en privé pour le contrôle manuel ultérieur.
+
+Pour les nouveaux reçus, si seul le lettrage change dans un même exercice, le serveur refuse de recréer la balance et les écritures. Il compare les lignes, y compris les occurrences, les libellés, les montants et les références. La reprise détaillée d’une balance exige toujours le fichier d’origine. Lors d’une comparaison de cumuls, les groupes dont seul le lettrage diffère sont signalés et la reprise reste suspendue. Les reçus antérieurs gardent leurs contrôles d’origine.
+
 ## Contrôles mensuels
 
 1. Dans **Validation des versions budgétaires**, choisir un scénario et charger l’aperçu. Vérifier les comptes de classes 6 et 7, le projet, le centre de coûts et la période. Lors d’un import Excel, fournir les montants explicites de la feuille `Budget`, sans formule dans les cellules d’entrée. Le montant signé est le débit moins le crédit.

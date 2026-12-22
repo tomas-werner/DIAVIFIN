@@ -81,6 +81,8 @@ def plan(state, summary, balance, source, *, with_diagnostic=False):
     same = [(r, m) for r in active(state, 'imports.batch') if (m:=receipt(r)) and m.get('sha256') == summary['sha256'] and r.get('year') == year]
     if summary.get('equivalent_export'):
         issue('EQUIVALENT_EXPORT', 'Journal identique sous un autre format. Reprendre le fichier original.')
+    if summary.get('matching_only_change'):
+        issue('MATCHING_ONLY_CHANGE', 'Seul le lettrage diffère. Utiliser le fichier original pour toute reprise détaillée.')
     recovery = None
     if same:
         if len(same) != 1 or same[0][1].get('journal_manifest'):

@@ -44,6 +44,10 @@ result = check(reports)
 assert set(result['budget_synthetic_evidence'])=={f'B{i:02d}' for i in range(1,19)}
 assert all(not case['mpi_signoff'] for case in result['budget_synthetic_evidence'].values())
 assert all(set(names)<=set(f.expected('local')+f.expected('browser')) for names in f.BUDGET_CASES.values())
+assert result['budget_synthetic_evidence']['B02']['technical_scripts_passed']
+assert {'test_sage_reconciliation_v51.py','smoke_sage_distribution_v4.py',
+        'test_sage_incremental_browser_v5.py'} <= set(f.BUDGET_CASES['B02'])
+assert not check([reports[0], *reports[2:]])['budget_synthetic_evidence']['B02']['technical_scripts_passed']
 assert not check(reports[1:])['budget_synthetic_evidence']['B18']['technical_scripts_passed']
 assert all(result['checks'].values()) and result['production_authorized'] is False
 assert all(g['status']=='not_validated_by_this_tool' for g in result['external_gates'].values())

@@ -44,6 +44,7 @@ with tempfile.TemporaryDirectory() as td:
         assert pg.locator('#reviewRows tr').count()==3
         assert 'même libellé' in pg.locator('#reviewRows').inner_text()
         assert '0 sans pièce' in pg.locator('#reviewCounts').inner_text()
+        assert '2 avec code de lettrage et 2 sans code' in pg.locator('#reviewNote').inner_text()
         pg.locator('#monthlyProof summary').click()
         pg.wait_for_selector('#monthlyProof[open] #monthlyRows tr',state='visible')
         assert pg.locator('#monthlyRows tr').count()==1
@@ -59,5 +60,16 @@ with tempfile.TemporaryDirectory() as td:
         assert not pg.locator('#includeLedger').is_checked()
         assert not pg.locator('#reviewRows tr').count() and not pg.locator('#monthlyRows tr').count()
         pg.locator('#file').set_input_files({'name':'recette.txt','mimeType':'text/plain','buffer':RAW});pg.locator('#preview').click();pg.wait_for_selector('#results',state='visible');assert pg.locator('#groupDiagnostic').is_hidden() and not pg.locator('#groupRows tr').count();assert pg.locator('#rows tr').count()==3;assert pg.locator('#commit').is_disabled();pg.locator('#coverage').check();pg.locator('#confirmOpening').check();assert pg.locator('#commit').is_disabled();pg.locator('#provisional').check();assert pg.locator('#detailed').is_checked();assert pg.locator('#commit').is_disabled();pg.locator('#confirmGroups').check();assert pg.locator('#commit').is_enabled();pg.locator('#commit').click();pg.wait_for_selector('#message:has-text("3 écritures et 6 lignes de journal")');pg.wait_for_selector('#distributionSaved',state='visible');assert '3 brouillons, 6 lignes' in pg.locator('#destinations').inner_text();assert pg.locator('#destinations a[href$="view=journal"]').count()==1;assert pg.locator('#destinations a[href$="view=ledger"]').count()==1;assert client.get(url+'/accounting-ledger').json()['total']==3;assert not errors,errors
+        pg.wait_for_selector('#receipts:has-text("0 ligne")')
+        changed=RAW.replace(b'F001\tVentes\t\t',b'F001\tVentes\tB\t')
+        assert changed != RAW
+        pg.locator('#file').set_input_files({'name':'matching.txt','mimeType':'text/plain','buffer':changed})
+        pg.locator('#preview').click()
+        pg.wait_for_selector('#errors:has-text("Seul le lettrage diffère")')
+        assert pg.locator('#detailed').is_disabled()
+        pg.locator('#coverage').check()
+        pg.locator('#confirmOpening').check()
+        assert pg.locator('#commit').is_disabled()
+        assert client.get(url+'/accounting-ledger').json()['total']==3 and not errors
         browser.close()
     print('PASS V4 Chromium: detailed import, explicit grouping, 3 drafts and 6 persisted lines, destinations.')

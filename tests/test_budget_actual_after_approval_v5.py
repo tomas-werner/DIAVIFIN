@@ -182,9 +182,18 @@ def main(browser_check=None, incremental_check=False):
         check('increment_unchanged_two_new_one',dr['counts']==dict(unchanged=2,changed=0,removed=0,late=0,new=1))
         check('increment_exact_new_amount',dr['new_debit']=='20.0000' and dr['new_credit']=='20.0000' and dr['additive_candidate'] and dr['can_commit'])
         check('increment_preview_read_only',current()==before and delta()==dr)
+        rematched = FEB.replace(b'Synthetic payment\t\t\t60', b'Synthetic payment\tA\t\t60')
+        changed_code = delta(raw=rematched)
+        check('increment_matching_change_isolated',
+              len(changed_code['changed']) == 1 and changed_code['changed'][0]['matching_only']
+              and changed_code['changed'][0]['piece'] == 'S001'
+              and 'CHANGED_GROUPS' in changed_code['blockers'] and not changed_code['can_commit'])
+        other_change = delta(raw=rematched.replace(b'Synthetic payment', b'Other payment', 1))
+        check('increment_distinct_change_not_matching', not other_change['changed'][0].get('matching_only'))
         if incremental_check:
-            def commit_delta(digest,who=e,revision=None,confirm=True):
-                return who.post(url+'/sage-intake/incremental-commit',headers=H,files={'previous':('old.txt',RAW,'text/plain'),'current':('new.txt',FEB,'text/plain')},data=dict(parent_batch_id=imp['batch_id'],period_id='ytd',revision=rev() if revision is None else revision,preview_digest=digest,encoding='utf8',opening_code='RAN',confirm_groups=str(confirm).lower(),confirm_coverage='true',confirm_opening='true'))
+            def commit_delta(digest,who=e,revision=None,confirm=True,raw=FEB):
+                return who.post(url+'/sage-intake/incremental-commit',headers=H,files={'previous':('old.txt',RAW,'text/plain'),'current':('new.txt',raw,'text/plain')},data=dict(parent_batch_id=imp['batch_id'],period_id='ytd',revision=rev() if revision is None else revision,preview_digest=digest,encoding='utf8',opening_code='RAN',confirm_groups=str(confirm).lower(),confirm_coverage='true',confirm_opening='true'))
+            check('increment_matching_change_refused',commit_delta(changed_code['digest'], raw=rematched).status_code==409 and current()==before)
             check('increment_wrong_digest_atomic',commit_delta('0'*64).status_code==409 and current()==before)
             check('increment_viewer_cannot_commit',commit_delta(dr['digest'],who=v).status_code==403 and current()==before)
             check('increment_requires_attestation',commit_delta(dr['digest'],confirm=False).status_code==422 and current()==before)
@@ -196,6 +205,7 @@ def main(browser_check=None, incremental_check=False):
             check('increment_budget_frozen',frozen()==original and receipt()==proof)
             check('increment_replay_refused',commit_delta(dr['digest'],revision=before['revision']).status_code==409 and current()==newstate)
             check('increment_cumulative_receipt',v.get(url+'/sage-intake/receipts/'+out['batch_id']).json()['matches_original'])
+            check('increment_receipt_review_counts',v.get(url+'/sage-intake/receipts/'+out['batch_id']).json()['receipt']['review_at_import']['review_lines']==0)
             approve(new_entry['id']);check('increment_posted_only_after_approval',any(x['actual']=='20.0000' for x in report(period='feb')['rows'] if x['actual'] is not None) or any(Decimal(x['actual'])==20 for x in report(period='feb')['rows'] if x['actual'] is not None))
             print('PASS incremental commit: draft, immutable history, replay refusal, approved actual')
             c._engine.dispose();c._engine=None

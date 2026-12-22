@@ -194,6 +194,7 @@ def analyse(summary, source, anomalies, *, monthly=None):
         len(x["source_lines"]) for x in pending
     ):
         raise ValueError("Inconsistent reconciliation scope")
+    with_code = sum(bool(lines[n]["matching_code"]) for n in review)
     counts = dict(
         monthly_checks=len(checks),
         monthly_lines=len(by_line),
@@ -201,6 +202,8 @@ def analyse(summary, source, anomalies, *, monthly=None):
         monthly_groups=sum(c["piece_groups"] for c in checks),
         ordinary_lines=len(source) - len(by_line) - len(review),
         review_lines=len(review),
+        review_with_matching_code=with_code,
+        review_without_matching_code=len(review) - with_code,
         missing_lines=missing,
         review_groups=len(pending) - missing,
         balanced_single_account_groups=sum(

@@ -26,10 +26,11 @@ def group_key(row):
     return (row['date'], row['journal'], row['piece'])
 
 
-def signature(rows):
+def signature(rows, *, with_matching=True):
     # Running balance and source row numbers can change on re-export. Preserve
     # all economic source fields and multiplicity, independent of file order.
-    fields = ('account_code', 'label', 'matching_code', 'debit', 'credit')
+    fields = (('account_code', 'label', 'matching_code', 'debit', 'credit') if with_matching
+              else ('account_code', 'label', 'debit', 'credit'))
     return sorted(tuple(x[k] for k in fields) for x in rows)
 
 
@@ -95,6 +96,10 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
     common = set(old) & set(new)
     same = {k for k in common if signature(old[k]) == signature(new[k])}
     changed = common - same
+    # Report the reason for an old group changing without relaxing the veto
+    # or joining individual lines by amount, account or display order.
+    matching_only = {k for k in changed
+                     if signature(old[k], with_matching=False) == signature(new[k], with_matching=False)}
     removed = set(old) - set(new)
     added = set(new) - set(old)
     late = {k for k in added if k[0] <= m['period_end']}
@@ -109,10 +114,12 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
     if not confirmed_groups: blockers.append('GROUP_IDENTITY_NOT_ATTESTED')
     if new_summary['missing_accounts'] or new_summary['invalid_accounts']:
         blockers.append('ACCOUNT_REFERENCES')
-    distribution, _ = dist.plan(state, new_summary, balances, new_rows)
+    distribution, _ = dist.plan(state, new_summary, balances, new_rows, with_diagnostic=internal)
+    if internal:
+        new_summary['review_at_import'] = distribution['reconciliation']['counts']
     # Only the existing overlap is expected at preview stage. All other
     # native distribution restrictions remain in force.
-    for code in sorted({x['code'] for x in distribution['issues']} - {'OVERLAPPING_JOURNAL'}):
+    for code in sorted(set(distribution['issue_counts']) - {'OVERLAPPING_JOURNAL'}):
         blockers.append('NATIVE_'+code)
     if distribution['missing_journals'] or distribution['provisional_classes']:
         blockers.append('JOURNAL_OR_CLASS_REFERENCES')
@@ -154,6 +161,9 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
                overlapping_entry_ids=sorted(overlapping), blockers=blockers,
                additive_candidate=not blockers, group_identity_certified=False,
                can_commit=not blockers, production_authorized=False)
+    for group in out['changed']:
+        if group_key(group) in matching_only:
+            group['matching_only'] = True
     out['digest'] = digest(out)
     if internal:
         return out, new_summary, balances, distribution, old, new, manifest, forward, period_by_group
@@ -161,14 +171,14 @@ def compare_exports(state, revision, company, parent_id, old_raw, new_raw,
 
 
 @router.post('/workspaces/{wid}/sage-intake/incremental-preview', dependencies=[Depends(c.write_guard)])
-def incremental_preview(wid:str, response:Response, previous:UploadFile=File(...), current:UploadFile=File(...),
+def incremental_preview(wid:str, request:Request, response:Response, previous:UploadFile=File(...), current:UploadFile=File(...),
                         parent_batch_id:str=Form(...,max_length=128), period_id:str=Form(...,max_length=128),
                         revision:int=Form(...,ge=0), encoding:str=Form('cp850'), opening_code:str=Form('RAN'),
                         confirm_groups:bool=Form(False), user=Depends(c.require_user)):
     old = previous.file.read(s.MAX_BYTES+1); new = current.file.read(s.MAX_BYTES+1)
     if len(old)>s.MAX_BYTES or len(new)>s.MAX_BYTES: l.fail('Fichier trop volumineux.',413)
     with c.engine().begin() as conn:
-        space,role=c.indexed_read(conn,wid,user);s.permissions(conn,wid,user,role)
+        space,role=s.checked_workspace(conn,wid,request,user,for_import=True)
         if revision != space['revision']:l.fail('Revision modifiee.',409)
         out=compare_exports(json.loads(space['state']),revision,space['company_id'],parent_batch_id,old,new,period_id,encoding,opening_code,confirm_groups)
         response.headers['Cache-Control']='no-store'
@@ -208,11 +218,8 @@ def incremental_commit(wid:str, request:Request, response:Response,
     old_raw=previous.file.read(s.MAX_BYTES+1);new_raw=current.file.read(s.MAX_BYTES+1)
     if len(old_raw)>s.MAX_BYTES or len(new_raw)>s.MAX_BYTES:l.fail('Fichier trop volumineux.',413)
     with c.engine().begin() as conn:
-        space,role=c.lock_workspace(conn,wid,user)
-        c.lock_accounts(conn,user['id']);c.live_session(conn,request,user)
-        s.permissions(conn,wid,user,role)
+        space,role=s.checked_workspace(conn,wid,request,user,for_import=True)
         if revision!=space['revision']:l.fail('Révision modifiée : refaire la comparaison.',409)
-        c.ensure_record_index(conn,space)
         state=json.loads(space['state'])
         report,summary,balances,distribution,old,new,manifest,forward,periods=compare_exports(
             state,revision,space['company_id'],parent_batch_id,old_raw,new_raw,

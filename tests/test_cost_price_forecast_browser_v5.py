@@ -109,11 +109,14 @@ def main():
         page.locator('#rules textarea').fill('Synthetic class')
         page.locator('#calculate').click()
         page.locator('#unitDetailPanel').wait_for(state='visible')
-        assert page.locator('#forecastDetailOption').is_disabled()
+        # Check the native option itself, independently of its parent select.
+        detail_option = page.locator('#forecastDetailOption')
+        assert detail_option.evaluate("option => option.disabled && option.matches(':disabled')")
         page.locator('#unitDirect select').select_option('u1')
         page.locator('#unitDirect textarea').fill('Synthetic direct')
         page.locator('#unitDetailCalculate').click()
         page.locator('#unitDetailResult').wait_for(state='visible')
+        assert detail_option.evaluate("option => !option.disabled && option.matches(':enabled')")
         page.locator('#forecastMode').select_option('detail')
         page.locator('#forecastFutureBasis').select_option('unit')
         page.locator('#forecastFutureReason').fill('Synthetic future')
@@ -170,7 +173,7 @@ def main():
         assert page.locator('#forecastForm').is_hidden()
         assert not page.locator('#forecastCoverage').is_checked()
         page.locator('#unitDirect textarea').fill('Changed assignment')
-        assert page.locator('#forecastDetailOption').is_disabled()
+        assert detail_option.evaluate("option => option.disabled && option.matches(':disabled')")
         assert page.locator('#forecastMode').input_value()==''
         # Recalculate a fresh preview and save; this must clear the old calculation.
         page.locator('#unitDirect textarea').fill('Synthetic direct')
