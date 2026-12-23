@@ -79,8 +79,10 @@ def enforce_state(conn,wid,user,prev,state,records,ledger_operation=None):
 
 
 @router.get('/admin/write-policies')
-def list_admin(user=Depends(c.require_admin)):
-    with c.engine().connect() as conn:
+def list_admin(request:Request,user=Depends(c.require_admin)):
+    with c.engine().begin() as conn:
+        c.lock_accounts(conn,user['id'])
+        c.live_session(conn,request,user,admin=True)
         rows=[dict(r) for r in conn.execute(select(c.members)).mappings()]
         for r in rows:
             policy=get_policy(conn,r['workspace_id'],r['user_id'])
@@ -106,7 +108,9 @@ def set_policy(wid:str,uid:str,body:Policy,request:Request,user=Depends(c.requir
     return {'ok':True,'restricted':body.restricted or settings.require_write_policy}
 
 @router.get('/workspaces/{wid}/write-policy')
-def get_own(wid:str,user=Depends(c.require_user)):
-    with c.engine().connect() as conn:
-        _,role=c.access(conn,wid,user)
+def get_own(wid:str,request:Request,user=Depends(c.require_user)):
+    with c.engine().begin() as conn:
+        _,role=c.lock_workspace(conn,wid,user)
+        c.lock_accounts(conn,user['id'])
+        c.live_session(conn,request,user)
         return {'role':role,'policy':get_policy(conn,wid,user['id']),'mandatory':settings.require_write_policy,'families':catalog()[1]}

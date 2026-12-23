@@ -31,6 +31,12 @@ def main():
         q=t.put(endpoint,headers=headers,json=body);assert q.status_code==expected,(q.status_code,q.text,expected);return q.json()
     def payload(m,years=['fy'],snapshot=None):return {'expected_digest':m['digest'],'confirm':True,'read':{'mode':'filtered','forms':forms,'approved_only':False,'edit_snapshot':snapshot,'years':years},'write':{'families':{family:['edit']},'special':[]}}
     assert e.get(path).status_code==403 and o.get(path).status_code==403
+    data=a.get(path).json()
+    assert len({f['code'] for f in data['standard_forms']})==115 and not data['budget_path']
+    assert sum(f['protected'] for f in data['standard_forms'])==8
+    assert set(f['code'] for f in data['standard_forms'] if f['grid_edit'])=={
+        'core.establishment','core.cost_center','core.project','operations.warehouse','operations.party','operations.item'}
+    assert 'SECRET-2027' not in json.dumps(data)
     base=a.get(url).json();m=member();assert m['role']=='editor' and 'WRITE_UNRESTRICTED' in m['warnings'] and 'review' not in m['effective_row_ceiling'][family]
     b=payload(m);result(b,403,t=e);result(b,403,headers={});assert member()['digest']==m['digest']
     invalid=copy.deepcopy(b);invalid['read']['years']=['other-dossier'];result(invalid,422);assert member()['digest']==m['digest']
@@ -63,6 +69,24 @@ def main():
     # Grant existing RC7 partial editor on the selected year and snapshot.
     saved=result(payload(saved,['fy'],'target'));assert saved['partial_amount_edit']
     rr=rows();assert rr['total']==2 and all(rr['edit_tokens']);tok=rr['edit_tokens'][0]
+    original_lock=c.lock_accounts
+    def expire(conn,*uids):
+        original_lock(conn,*uids)
+        conn.execute(c.sessions.update().where(c.sessions.c.user_id.in_(uids)).values(expires=1))
+    with patch.object(c,'lock_accounts',expire):
+        for endpoint in (B+'/admin/read-policies',B+'/admin/write-policies',url+'/write-policy',url+'/workflow-policy'):
+            assert a.get(endpoint).status_code==401,endpoint
+        assert e.get(url+'/filtered').status_code==401
+        assert e.get(url+'/filtered/records',params={'form_code':'accounting.statement_line'}).status_code==401
+        assert e.patch(url+'/filtered/amount',headers=H,json={'token':tok,'amount':'12'}).status_code==401
+    from backend.workflow_builder import admin_lock
+    def expire_admin(conn,wid,user):
+        space=admin_lock(conn,wid,user)
+        conn.execute(c.sessions.update().where(c.sessions.c.user_id==user['id']).values(expires=1))
+        return space
+    with patch('backend.access_matrix.admin_lock',expire_admin),patch('backend.workflow_builder.admin_lock',expire_admin):
+        assert a.get(path).status_code==401 and a.get(adm+'/workflow-policy').status_code==401
+    assert rows()['rows']==rr['rows'] and member()['digest']==saved['digest']
     # An administrator changes the year and target atomically; previous token fails.
     new=result(payload(saved,['fy27'],'s27'));assert new['partial_amount_edit'];assert rows()['total']==1 and rows()['rows'][0]['line_label']=='SECRET-2027'
     q=e.patch(url+'/filtered/amount',headers=H,json={'token':tok,'amount':'12'});assert q.status_code==409,q.text
@@ -87,5 +111,24 @@ def main():
         from backend.archive_key import init_key
         os.environ['DIAVIFIN_ARCHIVE_KEY_FILE']=str(Path(td)/'archive.key');init_key()
         report=restore_copy(db,Path(td)/'restored.sqlite3');assert report['read_policies_verified']==1 and report['write_policies_verified']==1
-    print('PASS RC32.5A: atomic ACL, year-scoped pagination and globals exclusion, partial token invalidation, valid amount edit, legacy safeguard, role/revision/policy/account conflicts, authorization and restore.')
+    # Separate explicit grants and a live route are required for budgeting.
+    from backend.production_check import account_checks
+    budget=wa.catalog()[0]['planning.scenario']
+    a.put(adm+'/members',headers=H,json=dict(user_id=ids['viewer'],role='reviewer')).raise_for_status()
+    for who,actions in [('other',['create','edit','submit']),('admin',['review']),('viewer',['approve'])]:
+        p=adm+'/members/'+ids[who]
+        a.put(p+'/read-policy',headers=H,json={'mode':'full'}).raise_for_status()
+        a.put(p+'/write-policy',headers=H,json={'restricted':True,'families':{budget:actions}}).raise_for_status()
+    assert not a.get(path).json()['budget_path']
+    policy=dict(expected_version=0,reason='Synthetic roles',rules={
+        'planning.scenario':dict(reviewers=[ids['admin']],approvers=[ids['viewer']])})
+    a.put(adm+'/workflow-policy',headers=H,json=policy).raise_for_status()
+    assert a.get(path).json()['budget_path']
+    with c.engine().connect() as conn:
+        checks=account_checks(conn)
+        assert checks['separate_budget_actors'] and not checks['mfa_registered']
+    a.put(p+'/write-policy',headers=H,json={'restricted':True,'families':{}}).raise_for_status()
+    assert not a.get(path).json()['budget_path']
+    with c.engine().connect() as conn:assert not account_checks(conn)['separate_budget_actors']
+    print('PASS RC32.5A: atomic ACL, year-scoped pagination, expired sessions, partial edit, restore, 115 forms, budget roles and revocation.')
 if __name__=='__main__':main()

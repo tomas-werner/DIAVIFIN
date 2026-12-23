@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 from sqlalchemy import create_engine, inspect, select, func
@@ -15,6 +16,39 @@ from . import document_vault, financial_server  # register complete metadata
 from .schema_guard import check_schema
 from .restore_copy import verify
 from .deployment import settings
+
+
+def budget_path(conn, wid, members):
+    """Check current routing and explicit ACLs without taking write locks."""
+    from .workflow_builder import current
+    from .write_access import catalog
+    from .modules.governance.domain.workflow import routing_principal
+
+    code = 'planning.scenario'
+    rule = current(conn, wid)['rules'].get(code)
+    if not rule or not rule['distinct']:
+        return False
+    family = catalog()[0][code]
+    editors = {u for u, (role, families) in members.items()
+               if role in ('editor', 'reviewer')
+               and {'create', 'edit', 'submit'} <= set(families.get(family, []))}
+    if not editors:
+        return False
+
+    def eligible(uid, form, action):
+        role, families = members.get(uid, (None, {}))
+        return role == 'reviewer' and action in families.get(catalog()[0][form], [])
+
+    at = int(time.time())
+    def actors(slot):
+        for uid in members:
+            principal = routing_principal(uid, code, rule, slot, at, eligible=eligible)
+            if principal:
+                yield {uid, principal}
+
+    approvers = list(actors('approvers'))
+    return any(review.isdisjoint(approve) and editors - review - approve
+               for review in actors('reviewers') for approve in approvers)
 
 
 def coverage(conn):
@@ -40,11 +74,13 @@ def coverage(conn):
         writes[w,u]=write_policy(p['families'],p['special'])['families']
     reviewers = set()
     editors = {}
+    eligible = {}
     for w,u,r in memberships:
         # Require explicit policy even if compatibility defaults allow more.
         if (w,u) not in reads or (w,u) not in writes or r not in ('reviewer','editor'):
             continue
         if reads[w,u]!='full':continue
+        eligible.setdefault(w,{})[u]=(r,writes[w,u])
         for family,acts in writes[w,u].items():
             grants=set(acts)
             if r=='reviewer' and {'review','approve'}<=grants:reviewers.add((w,u,family))
@@ -58,6 +94,7 @@ def coverage(conn):
             'missing_read_policies':sum((w,u) not in reads for w,u,r in memberships),
             'missing_write_policies':sum((w,u) not in writes for w,u,r in memberships if r in ('editor','reviewer')),
             'workspaces_without_distinct_budget_review_candidate':len(spaces-budget),
+            'workspaces_without_budget_path':sum(not budget_path(conn,w,eligible.get(w,{})) for w in spaces),
             'workspaces':len(spaces),'workspaces_without_distinct_review_candidate':len(spaces-separable)}
 
 

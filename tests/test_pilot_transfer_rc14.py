@@ -178,6 +178,20 @@ def main():
                 assert all(con.execute(select(t).limit(1)).first() is None for t in c.meta.sorted_tables)
             migration_engine=create_engine(migration_url,hide_parameters=True)
             try:
+                # Table grants alone cannot detect delegation on a single column.
+                with connect(owner_dsn,autocommit=True) as owner:
+                    for grant,revoke in (
+                        ('SELECT (name) ON pilot_users TO diavifin_rc14_loader WITH GRANT OPTION',
+                         'SELECT (name) ON pilot_users FROM diavifin_rc14_loader'),
+                        ('REFERENCES (id) ON pilot_users TO diavifin_rc14_loader',
+                         'REFERENCES (id) ON pilot_users FROM diavifin_rc14_loader'),
+                        ('diavifin_pilot_runtime TO diavifin_rc14_loader WITH INHERIT FALSE, SET TRUE',
+                         'diavifin_pilot_runtime FROM diavifin_rc14_loader'),
+                    ):
+                        owner.execute('GRANT '+grant)
+                        with migration_engine.begin() as con:
+                            refuse(lambda:verify_migration_login(con,c.meta))
+                        owner.execute('REVOKE '+revoke)
                 with migration_engine.begin() as con:
                     verify_migration_login(con,c.meta)
                     assert con.execute(text("SELECT current_user=session_user")).scalar_one()
@@ -211,6 +225,16 @@ def main():
             diag=inspect_runtime(conn,u.database);assert diag['recipe_runtime_ready'],diag
             version=conn.execute(text("SELECT current_setting('server_version_num')::int")).scalar_one()
             assert supported_recipe_version(version)
+        with connect(owner_dsn,autocommit=True) as owner:
+            grants=['UPDATE (reason) ON pilot_workflow_policies','REFERENCES (id) ON pilot_users']
+            if version>=170000:grants.append('MAINTAIN ON pilot_users')
+            for grant in grants:
+                owner.execute('GRANT '+grant+' TO diavifin_rc14_app')
+                with target.begin() as conn:
+                    assert not inspect_runtime(conn,u.database)['recipe_runtime_ready']
+                owner.execute('REVOKE '+grant+' FROM diavifin_rc14_app')
+        with target.begin() as conn:
+            assert inspect_runtime(conn,u.database)['recipe_runtime_ready']
         parity=reconcile(source,target,u.database);assert parity['content_parity'] and parity['tables_matched']==19 and parity['target_dialect']=='postgresql'
         # Same-count content drift must fail parity under the real runtime role.
         with target.begin() as conn:

@@ -51,8 +51,10 @@ def get_policy(conn,wid,uid):
 
 
 @router.get('/admin/read-policies')
-def list_admin(user=Depends(c.require_admin)):
-    with c.engine().connect() as conn:
+def list_admin(request:Request,user=Depends(c.require_admin)):
+    with c.engine().begin() as conn:
+        c.lock_accounts(conn,user['id'])
+        c.live_session(conn,request,user,admin=True)
         rows=[dict(r) for r in conn.execute(select(c.members)).mappings()]
         for r in rows:
             r['policy']=get_policy(conn,r['workspace_id'],r['user_id'])
@@ -100,10 +102,12 @@ def validate_target(space,role,p,status=422):
             raise HTTPException(status,'Version cible de brouillon, exercice ou role incompatible.')
 
 
-def filtered_context(conn,wid,user):
+def filtered_context(conn,wid,user,request):
     # Same serialization boundary as workspace edits and ACL changes.
     c.membership(conn,wid,user)
     c.serialize_workspace(conn,wid)
+    c.lock_accounts(conn,user['id'])
+    c.live_session(conn,request,user)
     space,_=c.membership(conn,wid,user);policy=get_policy(conn,wid,user['id'])
     if policy['mode']!='filtered':raise HTTPException(409,'Utiliser le dossier complet.')
     if policy.get('years') is not None and not set(policy['years'])<=set(fiscal_years(space)):
@@ -117,15 +121,15 @@ def columns(code,policy):
 
 
 @router.get('/workspaces/{wid}/filtered')
-def filtered_forms(wid:str,user=Depends(c.require_user)):
+def filtered_forms(wid:str,request:Request,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,p=filtered_context(conn,wid,user)
+        space,p=filtered_context(conn,wid,user,request)
         return {'label':space['label'],'approved_only':p['approved_only'],'edit_snapshot':p['edit_snapshot'] if can_edit(conn,wid,user,p) else None,'forms':[{'code':code,'label':catalog()[0][code]['label'],'family':catalog()[0][code]['family'],'columns':columns(code,p)} for code in p['forms']]}
 
 @router.get('/workspaces/{wid}/filtered/records')
-def filtered_rows(wid:str,form_code:str=Query(min_length=1,max_length=200),offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),user=Depends(c.require_user)):
+def filtered_rows(wid:str,request:Request,form_code:str=Query(min_length=1,max_length=200),offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,p=filtered_context(conn,wid,user)
+        space,p=filtered_context(conn,wid,user,request)
         if form_code not in p['forms']:raise HTTPException(404,'Formulaire non disponible.')
         cols=columns(form_code,p);t=c.record_index
         cond=[t.c.workspace_id==wid,t.c.form_code==form_code,t.c.deleted==False]
@@ -174,9 +178,9 @@ class AmountEdit(BaseModel):
 
 
 @router.patch('/workspaces/{wid}/filtered/amount',dependencies=[Depends(c.write_guard)])
-def edit_amount(wid:str,body:AmountEdit,user=Depends(c.require_user)):
+def edit_amount(wid:str,request:Request,body:AmountEdit,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        space,p=filtered_context(conn,wid,user)
+        space,p=filtered_context(conn,wid,user,request)
         if not can_edit(conn,wid,user,p):raise HTTPException(403,'Saisie partielle non autorisee.')
         try:
             token=json.loads(_CAPABILITIES.decrypt(body.token.encode(),ttl=900))

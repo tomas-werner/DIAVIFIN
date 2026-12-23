@@ -2,7 +2,7 @@
 No new role grants. Matrix is a ceiling for generic operations, not a workflow
 or business validation decision. Full-read membership still sees the entire dossier.
 """
-import hashlib
+import hashlib,json
 from fastapi import APIRouter,Depends,HTTPException,Request
 from pydantic import BaseModel,ConfigDict,Field,StrictBool
 from sqlalchemy import select,insert,delete
@@ -57,12 +57,40 @@ def snapshot(conn,space,member):
 def roster(conn,wid):
     return [dict(x) for x in conn.execute(select(c.users.c.id,c.users.c.name,c.users.c.login,c.users.c.active,c.users.c.admin,c.members.c.role).join(c.members,c.members.c.user_id==c.users.c.id).where(c.members.c.workspace_id==wid).order_by(c.users.c.name,c.users.c.id)).mappings()]
 
+def standard_forms(space):
+    """Use the same reference fields and restrictions as the generic entry screen."""
+    from . import form_center, remote_grid as grid
+    state = json.loads(space['state'])
+    company = space['company_id']
+    refs = form_center.reference()
+    forms = []
+    for form in grid.g.catalog()['forms']:
+        code = form['code']
+        _, edit, create = grid.field_contract(state, form, company)
+        rights = grid.permissions(None, 'editor', form)
+        forms.append(dict(code=code, label=form['label'], family=form['family'],
+                          protected=bool(refs[code]['seed_missing']),
+                          grid_create=bool(company and create and rights['can_create']),
+                          grid_edit=bool(company and edit and rights['can_edit'])))
+    return forms
+
+
 @router.get('/admin/workspaces/{wid}/access-matrix')
-def matrix(wid:str,user=Depends(c.require_admin)):
+def matrix(wid:str,request:Request,user=Depends(c.require_admin)):
     with c.engine().begin() as conn:
         space=admin_lock(conn,wid,user)
+        c.live_session(conn,request,user,admin=True)
         forms,_=r.catalog()
-        return {'workspace_id':wid,'label':space['label'],'revision':space['revision'],'years':r.fiscal_years(space),'members':[snapshot(conn,space,m) for m in roster(conn,wid)],'forms':list(forms.values()),'families':w.catalog()[1],'actions':w.ACTIONS,'special':w.SPECIAL,'mandatory':{'read':settings.require_read_policy,'write':settings.require_write_policy}}
+        members=[snapshot(conn,space,m) for m in roster(conn,wid)]
+        from .commissioning import budget_path
+        eligible={m['id']:(m['role'],m['write']['families']) for m in members
+                  if m['active'] and m['read_explicit'] and m['write_explicit']
+                  and m['read']['mode']=='full' and m['write'] is not None}
+        return {'workspace_id':wid,'label':space['label'],'revision':space['revision'],
+                'years':r.fiscal_years(space),'members':members,'forms':list(forms.values()),
+                'standard_forms':standard_forms(space),'budget_path':budget_path(conn,wid,eligible),
+                'families':w.catalog()[1],'actions':w.ACTIONS,'special':w.SPECIAL,
+                'mandatory':{'read':settings.require_read_policy,'write':settings.require_write_policy}}
 
 @router.put('/admin/workspaces/{wid}/members/{uid}/access-matrix',dependencies=[Depends(c.write_guard)])
 def apply(wid:str,uid:str,body:Change,request:Request,user=Depends(c.require_admin)):

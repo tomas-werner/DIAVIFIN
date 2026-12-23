@@ -18,6 +18,14 @@ with tempfile.TemporaryDirectory() as td:
   assert pg.locator('#save').is_disabled();pg.locator('#confirm').check();pg.locator('#save').click();pg.wait_for_selector('text=Les deux politiques ont été enregistrées.');assert 'Saisie partielle : non disponible' in pg.locator('#effective').inner_text()
   q=e.get(url+'/filtered/records',params={'form_code':'accounting.statement_line'});q.raise_for_status();assert q.json()['total']==3 and set(q.json()['rows'][0])=={'amount'}
   assert pg.locator('#yearChoices input[value="fy"]').is_checked();assert not pg.locator('#yearChoices input[value="fy27"]').is_checked()
+  pg.locator('#formSummary').click()
+  assert '1 / 115' in pg.locator('#formSummary').inner_text() and pg.locator('#rightsRows tr').count()==115
+  assert pg.locator('#rightsRows tr').filter(has_text='Protégé').count()==8
+  pg.locator('#rightsFilter').fill('accounting.statement_line')
+  assert pg.locator('#rightsRows tr').count()==1 and 'Filtrée · 1 champ' in pg.locator('#rightsRows').inner_text()
+  assert pg.locator('#rightsRows td[data-allowed=true]').count()==0
+  pg.set_viewport_size({'width':390,'height':844});assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')
+  pg.locator('#formSummary').click()
   # Change the policy externally before saving the loaded matrix.
   a.put(adm+'/members/'+ids['editor']+'/write-policy',headers=H,json={'restricted':True,'families':{}}).raise_for_status()
   pg.locator('#confirm').check();pg.locator('#save').click();pg.wait_for_selector('#msg.error');assert 'Actualiser' in pg.locator('#msg').inner_text();assert pg.locator('#save').is_disabled()

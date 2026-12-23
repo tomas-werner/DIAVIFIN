@@ -115,9 +115,11 @@ def admin_lock(conn,wid,user):
     return conn.execute(select(c.spaces).where(c.spaces.c.id==wid)).mappings().one()
 
 @router.get('/admin/workspaces/{wid}/workflow-policy')
-def get_admin(wid:str,user=Depends(c.require_admin)):
+def get_admin(wid:str,request:Request,user=Depends(c.require_admin)):
     with c.engine().begin() as conn:
-        space=admin_lock(conn,wid,user);p=current(conn,wid)
+        space=admin_lock(conn,wid,user)
+        c.live_session(conn,request,user,admin=True)
+        p=current(conn,wid)
         hist=[dict(x) for x in conn.execute(select(c.workflow_policies.c.version,c.workflow_policies.c.base_revision,c.workflow_policies.c.actor_id,c.workflow_policies.c.created,c.workflow_policies.c.reason).where(c.workflow_policies.c.workspace_id==wid).order_by(c.workflow_policies.c.version.desc()).limit(50)).mappings()]
         return {'policy':p,'forms':FORMS,'threshold_forms':sorted(THRESHOLD_FORMS),'members':roster(conn,wid),
                 'history':hist,'label':space['label'],'company_id':space['company_id'],
@@ -164,9 +166,12 @@ def set_admin(wid:str,b:Change,request:Request,user=Depends(c.require_admin)):
         return {'version':version,'rules':rules}
 
 @router.get('/workspaces/{wid}/workflow-policy')
-def get_member(wid:str,user=Depends(c.require_user)):
+def get_member(wid:str,request:Request,user=Depends(c.require_user)):
     with c.engine().begin() as conn:
-        _,role=c.lock_workspace(conn,wid,user);p=current(conn,wid)
+        _,role=c.lock_workspace(conn,wid,user)
+        c.lock_accounts(conn,user['id'])
+        c.live_session(conn,request,user)
+        p=current(conn,wid)
         # Show routing for this member only, not the complete administrator roster.
         now=int(time.time());uid=user['id']
         return {'version':p['version'],'rules':{code:{'distinct':r['distinct'],'threshold_mad':r['threshold_mad'],

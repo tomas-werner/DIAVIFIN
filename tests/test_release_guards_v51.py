@@ -7,6 +7,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.production_check import profile
+from tools.prepare_production_registry import statements
 from tools import candidate_integrity as ci, migration_versions as mv
 
 
@@ -19,6 +20,16 @@ def reject(fn, *args):
 
 
 def main():
+    args = ("diavifin_live", "diavifin_app", "diavifin_loader")
+    sql = list(statements(*args))
+    assert sum(s.startswith("CREATE TABLE") for s in sql) == 19
+    assert sum(s.startswith("CREATE ROLE") and " NOLOGIN " in s for s in sql) == 2
+    assert not any(s.startswith(("INSERT ", "DROP ", "DELETE ", "UPDATE ", "COPY ")) for s in sql)
+    assert all("pilot_workflow_policies" not in s for s in sql if s.startswith("GRANT UPDATE"))
+    for db in ("postgres", "diavifin_test_demo", "diavifin_bad;--", "diavifin_"+"x"*55):
+        reject(list, statements(db, *args[1:]))
+    reject(list, statements(args[0], args[1], args[1]))
+    reject(list, statements(args[0], args[1], "public"))
     env = dict(
         DIAVIFIN_REQUIRE_MFA="1",
         DIAVIFIN_REQUIRE_READ_POLICY="1",

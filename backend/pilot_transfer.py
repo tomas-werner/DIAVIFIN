@@ -166,30 +166,12 @@ def verify_migration_login(conn, metadata):
     """)).scalar_one()
     if not safe:
         raise ValueError('Compte de migration LOGIN non proprietaire et restreint requis.')
-    lock_privilege = 'MAINTAIN' if version >= 170000 else 'UPDATE'
-    allowed = {'SELECT', 'INSERT', lock_privilege}
-    privileges = ('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER')
-    if version >= 170000:
-        privileges += ('MAINTAIN',)
-    acl = text("""
-        SELECT has_table_privilege(current_user,:table_name,:privilege),
-               has_table_privilege(current_user,:table_name,:grant_privilege)
-    """)
-    for table in metadata.sorted_tables:
-        name = 'public.' + table.name
-        for privilege in privileges:
-            actual, grantable = conn.execute(acl, {
-                'table_name':name, 'privilege':privilege,
-                'grant_privilege':privilege+' WITH GRANT OPTION',
-            }).one()
-            if bool(actual) != (privilege in allowed) or grantable:
-                raise ValueError('Habilitations du compte de migration non conformes.')
-        # Refuse column-only UPDATE/REFERENCES that table-level checks may miss.
-        for privilege in ('UPDATE','REFERENCES'):
-            if privilege not in allowed and conn.execute(text(
-                "SELECT has_any_column_privilege(current_user,:table_name,:privilege)"
-            ), {'table_name':name,'privilege':privilege}).scalar_one():
-                raise ValueError('Habilitations de colonne non conformes.')
+    from .registry_privileges import isolated_login, table_checks
+
+    if not all(isolated_login(conn).values()):
+        raise ValueError('Accès indirect ou délégation interdite au compte de migration.')
+    if not all(table_checks(conn, metadata, version, migration=True).values()):
+        raise ValueError('Habilitations du compte de migration non conformes.')
 
 
 def verify_preinstalled_empty(dst, metadata, *, exclusive=True):

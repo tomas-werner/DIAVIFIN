@@ -44,6 +44,21 @@ def profile(env):
     return url
 
 
+def account_checks(conn):
+    from .commissioning import coverage
+
+    counts = coverage(conn)
+    return {
+        "active_administration": counts["active_admins"] > 0,
+        "workspace_members": counts["workspaces"] > 0 and counts["active_memberships"] > 0,
+        "mfa_registered": counts["active_accounts"] > 0 and not counts["active_without_mfa"],
+        "explicit_grants": counts["active_memberships"] > 0 and not (
+            counts["missing_read_policies"] or counts["missing_write_policies"]
+        ),
+        "separate_budget_actors": counts["workspaces"] > 0 and not counts["workspaces_without_budget_path"],
+    }
+
+
 def inspect_service(conn, url):
     from .postgres_readiness import inspect_runtime
 
@@ -55,30 +70,11 @@ def inspect_service(conn, url):
         tls=bool(conn.connection.driver_connection.pgconn.ssl_in_use),
     )
     checks["read_only"] = conn.scalar(text("SHOW transaction_read_only")) == "on"
-    checks["no_role_switch"] = not conn.scalar(
-        text("""
-        SELECT EXISTS (SELECT FROM pg_catalog.pg_roles r WHERE r.rolname <> session_user
-                       AND pg_has_role(session_user,r.oid,'SET'))""")
-    )
-    checks["no_definer_execution"] = not conn.scalar(
-        text("""
-        SELECT EXISTS (SELECT FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
-           WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog','information_schema')
-             AND has_schema_privilege(session_user,n.oid,'USAGE')
-             AND has_function_privilege(session_user,p.oid,'EXECUTE'))""")
-    )
-    checks["no_user_schema_create"] = not conn.scalar(
-        text("""
-        SELECT EXISTS (SELECT FROM pg_catalog.pg_namespace n WHERE n.nspname !~ '^pg_'
-            AND has_schema_privilege(session_user,n.oid,'CREATE'))""")
-    )
-    checks["no_indirect_write"] = not conn.scalar(
-        text("""
-        SELECT EXISTS (SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-           WHERE n.nspname='public' AND ((c.relkind IN ('v','m','f') AND
-              has_table_privilege(session_user,c.oid,'INSERT,UPDATE,DELETE'))
-           OR (c.relname='pilot_workflow_policies' AND has_any_column_privilege(session_user,c.oid,'UPDATE'))))""")
-    )
+    from .registry_privileges import isolated_login
+    if checks["pg18"]:
+        checks.update(isolated_login(conn))
+    if all(checks.values()):
+        checks.update(account_checks(conn))
     return checks
 
 
@@ -117,7 +113,7 @@ def main():
                 checks=checks,
                 database_checked="read_only" in checks,
                 https_verified=False,
-                mfa_enrolment_verified=False,
+                mfa_enrolment_verified=checks.get("mfa_registered", False),
                 production_authorized=False,
             )
         )
