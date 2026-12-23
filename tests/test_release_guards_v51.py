@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.production_check import profile
 from backend.private_registry import database_target
 from tools.prepare_production_registry import statements
+from tools.frontend_sources import read_sources
 from tools import candidate_integrity as ci, migration_versions as mv
 
 
@@ -21,6 +22,8 @@ def reject(fn, *args):
 
 
 def main():
+    runtime_config = read_sources(ci.ROOT / "frontend")["runtime-config.js"]
+    assert "tls-registry" in runtime_config and "Registre privé" in runtime_config
     args = ("diavifin_live", "diavifin_app", "diavifin_loader")
     sql = list(statements(*args))
     assert sum(s.startswith("CREATE TABLE") for s in sql) == 19

@@ -54,8 +54,9 @@
     document.documentElement.dataset.runtimeScope = config.scope;
   };
   const valid = d => d && d.app === 'DIAVIFIN' && /^\d+\.\d+-rc\d+$/.test(d.release) &&
-    ['Recette','Developpement','Demonstration'].includes(d.environment_label) &&
-    ['local-only','tls-pilot'].includes(d.scope) && d.api_base_path === '/api' && d.production_authorized === false;
+    ((['Recette','Developpement','Demonstration'].includes(d.environment_label) && ['local-only','tls-pilot'].includes(d.scope)) ||
+     (d.scope === 'tls-registry' && d.environment_label === 'Registre privé')) &&
+    d.api_base_path === '/api' && d.production_authorized === false;
   const ready = async () => {
     if (!['http:','https:'].includes(window.location.protocol)) { apply(); return fallback; }
     try {
