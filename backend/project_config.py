@@ -25,6 +25,9 @@ def public_label(env=None):
 
 def public_config(scope, env=None):
     """Safe by construction: never serialize settings or os.environ."""
+    if scope == 'tls-registry':
+        return {'app': 'DIAVIFIN', 'release': RELEASE, 'environment_label': 'Registre privé',
+                'scope': scope, 'api_base_path': '/api', 'production_authorized': False}
     if scope not in {'local-only', 'tls-pilot'}:
         raise ConfigError('Profil public inconnu.')
     return {'app': 'DIAVIFIN', 'release': RELEASE, 'environment_label': public_label(env),

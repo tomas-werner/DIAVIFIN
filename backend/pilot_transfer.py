@@ -181,12 +181,20 @@ def verify_preinstalled_empty(dst, metadata, *, exclusive=True):
         names=', '.join('public."'+t.name+'"' for t in metadata.sorted_tables)
         dst.execute(text('LOCK TABLE '+names+' IN ACCESS EXCLUSIVE MODE'))
         exact_schema(dst,metadata=metadata)
+    verify_registry_objects(dst)
+    for table in metadata.sorted_tables:
+        if dst.execute(select(next(iter(table.c))).limit(1)).first() is not None:
+            raise ValueError('La cible preinstallee doit etre integralement vide.')
+
+
+def verify_registry_objects(dst):
+    """Reject extra database behaviour on both empty and provisioned targets."""
     unsafe=dst.execute(text("""
         SELECT EXISTS (
             SELECT 1 FROM pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
             WHERE n.nspname='public' AND (
-                c.relkind NOT IN ('r','i','I') OR c.relrowsecurity OR c.relforcerowsecurity
+                c.relkind NOT IN ('r','i','I') OR c.relrowsecurity OR c.relforcerowsecurity OR c.relhasrules
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger g WHERE g.tgrelid=c.oid AND NOT g.tgisinternal)
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid=c.oid AND NOT k.convalidated)
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indexrelid=c.oid AND (NOT i.indisvalid OR NOT i.indisready))
@@ -199,9 +207,6 @@ def verify_preinstalled_empty(dst, metadata, *, exclusive=True):
     """)).scalar_one()
     if unsafe:
         raise ValueError('Comportement SQL supplementaire dans la cible preinstallee.')
-    for table in metadata.sorted_tables:
-        if dst.execute(select(next(iter(table.c))).limit(1)).first() is not None:
-            raise ValueError('La cible preinstallee doit etre integralement vide.')
 
 
 def verify_direct_recipe_transport(conn, url):

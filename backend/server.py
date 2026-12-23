@@ -7,6 +7,8 @@ Run from project root: python -m backend.server. Never bind publicly.
 if __name__ == "__main__":
     import os
 
+    if os.getenv("DIAVIFIN_DEPLOYMENT_MODE") == "tls-registry":
+        raise SystemExit("Utiliser python -m backend.private_registry --serve")
     if os.getenv("DIAVIFIN_DEPLOYMENT_MODE", "local") != "tls-pilot":
         from backend.cloud_start import main
 
@@ -51,6 +53,19 @@ XLSX_MAX_CELLS, XLSX_MAX_TEXT = intake.XLSX_MAX_CELLS, intake.XLSX_MAX_TEXT
 
 @asynccontextmanager
 async def recipe_lifespan(app):
+    if settings.registry:
+        from backend.collaboration import engine
+        from starlette.concurrency import run_in_threadpool
+
+        try:
+            registry = await run_in_threadpool(engine)
+        except Exception:
+            raise RuntimeError("Registre privé indisponible. Exécuter le diagnostic privé.") from None
+        try:
+            yield
+        finally:
+            await run_in_threadpool(registry.dispose)
+        return
     if settings.tls:
         from backend.commissioning import assess
         from starlette.concurrency import run_in_threadpool
@@ -116,13 +131,19 @@ async def local_only(request: Request, call_next):
         return JSONResponse({"detail": "Local upstream only."}, status_code=403)
     origin = request.headers.get("origin")
     if settings.tls:
-        if not settings.proxy_authorized(request.headers.get("x-diavifin-proxy-token", "")):
+        if settings.registry:
+            if (request.scope["scheme"] != "https"
+                    or any(k.lower().startswith("x-forwarded-") or k.lower() in (
+                        "forwarded", "x-diavifin-proxy-token", "x-real-ip"
+                    ) for k in request.headers)
+                    or len(request.headers.getlist("host")) != 1
+                    or len(request.headers.getlist("origin")) > 1):
+                return JSONResponse({"detail": "Direct HTTPS required."}, status_code=403)
+        elif (not settings.proxy_authorized(request.headers.get("x-diavifin-proxy-token", ""))
+              or request.headers.get("x-forwarded-proto") != "https"):
             return JSONResponse({"detail": "HTTPS proxy required."}, status_code=403)
-        if (
-            request.headers.get("host", "").lower() != settings.authority
-            or request.headers.get("x-forwarded-proto") != "https"
-        ):
-            return JSONResponse({"detail": "HTTPS proxy required."}, status_code=403)
+        if request.headers.get("host", "").lower() != settings.authority:
+            return JSONResponse({"detail": "Host denied."}, status_code=403)
         if (origin and origin != settings.origin) or (
             request.method not in {"GET", "HEAD", "OPTIONS"} and origin != settings.origin
         ):
@@ -154,7 +175,7 @@ def index():
 def runtime_public_config():
     from .project_config import public_config
 
-    return public_config("tls-pilot" if settings.tls else "local-only")
+    return public_config(settings.mode if settings.tls else "local-only")
 
 
 @app.get("/assets/runtime-config.js", include_in_schema=False)
@@ -166,6 +187,8 @@ def runtime_config_asset():
 def health():
     from .release import RELEASE
 
+    if settings.registry:
+        return {"app": "DIAVIFIN", "scope": settings.mode, "release": RELEASE}
     return {
         "app": "DIAVIFIN",
         "version": "3.0-rc32.0",

@@ -8,11 +8,11 @@ import json
 import os
 import re
 import sys
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 
 
-def profile(env):
+def profile(env, *, key="DIAVIFIN_AUDIT_SERVICE_URL"):
     for flag in ("REQUIRE_MFA", "REQUIRE_READ_POLICY", "REQUIRE_WRITE_POLICY"):
         if env.get("DIAVIFIN_" + flag) != "1":
             raise ValueError("Missing mandatory access policy")
@@ -25,12 +25,13 @@ def profile(env):
     ):
         if env.get("DIAVIFIN_" + flag, "0") != "0":
             raise ValueError("Conflicting recipe flag")
-    url = make_url(env.get("DIAVIFIN_AUDIT_SERVICE_URL", ""))
+    url = make_url(env.get(key, ""))
     if (
         url.drivername != "postgresql+psycopg"
         or not url.username
         or not url.password
         or not re.fullmatch(r"[A-Za-z0-9.-]+", url.host or "")
+        or url.port is not None and not 1 <= url.port <= 65535
         or "-pooler" in url.host.lower()
         or not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", url.database or "")
         or url.database.startswith("diavifin_test_")
@@ -59,7 +60,7 @@ def account_checks(conn):
     }
 
 
-def inspect_service(conn, url):
+def inspect_service(conn, url, *, accounts=True):
     from .postgres_readiness import inspect_runtime
 
     # Must be the first SQL operation. inspect_runtime sets transaction read only.
@@ -73,8 +74,16 @@ def inspect_service(conn, url):
     from .registry_privileges import isolated_login
     if checks["pg18"]:
         checks.update(isolated_login(conn))
+        checks["login_matches"] = conn.scalar(text("SELECT current_user")) == url.username
+        checks["dedicated_schema"] = all(
+            name.startswith("pg_") or name in {"public", "information_schema"}
+            for name in inspect(conn).get_schema_names()
+        )
     if all(checks.values()):
-        checks.update(account_checks(conn))
+        from .pilot_transfer import verify_registry_objects
+        verify_registry_objects(conn)
+        if accounts:
+            checks.update(account_checks(conn))
     return checks
 
 

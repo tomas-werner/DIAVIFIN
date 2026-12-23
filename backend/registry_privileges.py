@@ -52,6 +52,10 @@ def isolated_login(conn):
               AND pg_has_role(session_user,r.oid,'SET')
         ) AS no_role_switch,
         NOT EXISTS (
+            SELECT FROM pg_catalog.pg_auth_members m
+            WHERE m.admin_option AND pg_has_role(session_user,m.member,'USAGE')
+        ) AS no_role_administration,
+        NOT EXISTS (
             SELECT FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
             WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog','information_schema')
               AND has_schema_privilege(session_user,n.oid,'USAGE')

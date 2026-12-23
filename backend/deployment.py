@@ -1,4 +1,4 @@
-"""RC4: explicit local or restricted TLS recipe profile, never a production grant."""
+"""Separate local, synthetic HTTPS and private registry profiles."""
 import os,re,threading,hmac
 from urllib.parse import urlsplit
 from starlette.responses import JSONResponse
@@ -6,7 +6,8 @@ from starlette.responses import JSONResponse
 class Settings:
     def __init__(self):
         self.mode=os.getenv('DIAVIFIN_DEPLOYMENT_MODE','local')
-        self.tls=self.mode=='tls-pilot'
+        self.registry=self.mode=='tls-registry'
+        self.tls=self.mode in {'tls-pilot','tls-registry'}
         def flag(name):
             value=os.getenv(name,'0')
             if value not in ('0','1'):raise RuntimeError(name+' must be 0 or 1')
@@ -32,9 +33,20 @@ class Settings:
             raise RuntimeError('Invalid internal proxy configuration')
         self.origin=None
         self.host=None
-        if self.mode not in {'local','tls-pilot'}:
+        if self.mode not in {'local','tls-pilot','tls-registry'}:
             raise RuntimeError('Unknown deployment mode')
-        if self.tls:
+        if self.registry:
+            if (self.proxy_token or self.hosted_neon_recipe
+                    or not all((self.require_mfa,self.require_read_policy,self.require_write_policy))
+                    or os.getenv('DIAVIFIN_SYNTHETIC_PILOT','0')!='0'):
+                raise RuntimeError('Private registry requires direct TLS, MFA and explicit policies')
+            self.origin=os.getenv('DIAVIFIN_REGISTRY_ORIGIN','')
+            match=re.fullmatch(r'https://localhost:([1-9][0-9]{3,4})',self.origin)
+            if not match or not 1024<=int(match[1])<=65535:
+                raise RuntimeError('Private loopback HTTPS origin required')
+            self.host='localhost'
+            self.authority='localhost:'+match[1]
+        elif self.tls:
             if os.getenv('DIAVIFIN_SYNTHETIC_PILOT')!='1':
                 raise RuntimeError('TLS pilot requires explicit synthetic-only acknowledgement')
             value=os.getenv('DIAVIFIN_PILOT_ORIGIN','')

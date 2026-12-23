@@ -2,7 +2,7 @@
 
 Application financière multisociété pour le suivi des dossiers, la comptabilité, les budgets et le reporting. Elle associe une interface Web à un serveur Python FastAPI. Le client Windows utilise ce même serveur.
 
-**État au 22 décembre 2026 — recette sur données fictives.** Le registre pilote conserve les décisions budgétaires. La mise en service avec des données réelles reste à autoriser. La priorité métier pendant la conception est la **budgétisation**.
+**État au 23 décembre 2026 — recette sur données fictives.** Le registre pilote conserve les décisions budgétaires. La mise en service avec des données réelles reste à autoriser. La priorité métier pendant la conception est la **budgétisation**.
 
 [Installation locale](#installation-locale) · [Dossier](#dossier-et-habilitations) · [Sage](#rapprochement-sage) · [Budget](#contrôles-mensuels) · [Clôture](#clôture-du-projet) · [Architecture](#architecture-et-responsabilités) · [Tests et livraison](#tests-et-livraison) · [Exploitation](#https-prive) · [Historique](#historique-et-références)
 
@@ -168,7 +168,7 @@ Les demandes [nº 1](https://github.com/tomas-werner/DIAVIFIN/pull/1) et [nº 6]
 | [#2 · Patrimoine](https://github.com/tomas-werner/DIAVIFIN/issues/2) | L’archive Alpha a été retrouvée. Les 1 306 fichiers d’origine ont été rapprochés. Les 88 écarts concernaient le candidat étudié en décembre. | Refaire le différentiel sur le SHA retenu, expliquer les suppressions documentaires, examiner la migration 021 et approuver les écarts. Vérifier le registre privé et restaurer une sauvegarde indépendante. |
 | [#3 · Affectations](https://github.com/tomas-werner/DIAVIFIN/issues/3) | Contrat historique de `workflow.task` et champs réservés. | Rapprocher catalogue, API et SQL. Tester le service d’affectation, les transitions, la concurrence et les refus pour compte désactivé, société ou exercice étranger. |
 | [#4 · Droits](https://github.com/tomas-werner/DIAVIFIN/issues/4) | Des essais ciblés de lecture Sage et d’isolation ont été rapportés sur une copie de recette. | Inventorier objets, héritages, changements de rôle, vues et routines à privilèges élevés. Rejouer les refus, la projection comptable, la révocation et B12 à B18 sous des comptes distincts. |
-| [#5 · Profil serveur](https://github.com/tomas-werner/DIAVIFIN/issues/5) | Le générateur hors ligne prépare un registre vierge de 19 tables et sépare les profils de chargement et de service. | Qualifier un profil d’exploitation distinct sur PostgreSQL 18, sans création automatique du schéma. Tester le serveur connecté, MFA, HTTPS, séparation des rôles, restauration et retour arrière. |
+| [#5 · Profil serveur](https://github.com/tomas-werner/DIAVIFIN/issues/5) | Le générateur hors ligne prépare un registre vierge de 19 tables et sépare les profils de chargement et de service. | Valider le profil HTTPS privé et les identités sur l’hôte retenu. Rejouer les tests de restauration et de retour arrière en conditions d’exploitation. |
 
 ### Les douze points à suivre
 
@@ -275,6 +275,37 @@ Dans un processus neuf, utiliser `DIAVIFIN_RECIPE_NO_DOTENV=1`, `DIAVIFIN_SYNTHE
 <a name="https-prive"></a>
 
 ## HTTPS privé
+
+### Registre privé PostgreSQL 18 sur Linux
+
+Le profil `tls-registry` utilise une base préinstallée, une connexion directe PostgreSQL et un serveur HTTPS limité à la boucle locale. Il n’installe aucune table au démarrage. Il refuse les en-têtes de proxy et les paramètres de recette. Il conserve le registre applicatif à 19 tables. Une bascule du grand livre normalisé demande sa propre réception.
+
+**Préparer les accès**
+
+1. Préparer une base vierge avec le plan décrit dans « Base vierge ». Utiliser deux identités distinctes sans privilèges d’administration. Les URL restent dans le gestionnaire de secrets du processus concerné. Sur chaque connexion PostgreSQL, utiliser le pilote `postgresql+psycopg`, `sslmode=verify-full`, `channel_binding=require` et une autorité de confiance. Écarter les URL de pool, les autres URL de base et les réglages de recette.
+2. Préparer un nouveau registre SQLite privé, dans un répertoire réservé à l’opérateur. Créer uniquement les utilisateurs, les dossiers vierges, les affectations et les politiques explicites. Dans chaque dossier, habiliter trois personnes distinctes pour préparer, contrôler et approuver les budgets. Configurer le circuit sur `planning.scenario`. Enrôler les comptes avec `python -m backend.mfa enroll` depuis une console privée. Conserver la clé d’archive hors du dépôt. Arrêter le serveur local et protéger la source en mode 0600.
+3. Dans les processus de chargement et de service, fixer `DIAVIFIN_DB_MODE=postgresql` et `DIAVIFIN_REGISTRY_NAME` au nom exact de la base. Activer `DIAVIFIN_REQUIRE_MFA`, `DIAVIFIN_REQUIRE_READ_POLICY` et `DIAVIFIN_REQUIRE_WRITE_POLICY` à 1. Indiquer `DIAVIFIN_ARCHIVE_KEY_FILE` et un `TMPDIR` privé sur volume chiffré. Retirer `DATABASE_URL` et `DIAVIFIN_DATABASE_URL`.
+4. Dans le processus de chargement hors ligne uniquement, utiliser `DIAVIFIN_DEPLOYMENT_MODE=local` et `DIAVIFIN_LOADER_URL`. Exécuter `python -m backend.registry_onboarding --source /chemin/prive/comptes.sqlite3`. Ce contrôle est en lecture seule. Après vérification des identités et de la cible, ajouter `--install-accounts` pour la première installation. L’outil refuse toute activité métier, tout dossier déjà modifié et toute cible non vide. Il contrôle les 19 tables avant validation de la transaction. Révoquer ensuite l’accès de chargement.
+
+**Démarrer et vérifier**
+
+| Paramètre du service | Valeur attendue |
+|---|---|
+| `DIAVIFIN_DEPLOYMENT_MODE` | `tls-registry` |
+| `DIAVIFIN_REGISTRY_ORIGIN` | Origine locale exacte, par exemple `https://localhost:8443` |
+| `DIAVIFIN_SERVICE_URL` | URL du seul compte d’exécution, avec les paramètres TLS ci-dessus |
+| `DIAVIFIN_PRIVATE_KEY_DIR` | Répertoire contenant `archive.key` et `backup.key`, deux clés de 32 octets distinctes |
+| `DIAVIFIN_ARCHIVE_KEY_FILE`, `DIAVIFIN_BACKUP_KEY_FILE` | Chemins absolus de ces deux fichiers |
+| `DIAVIFIN_PRIVATE_TLS_DIR` | Répertoire de `server.pem`, `server.key` et `ca.pem` pour localhost |
+| `TMPDIR` | Répertoire de travail distinct de ceux des clés, des certificats et des sauvegardes |
+
+Utiliser des répertoires réservés au compte de service (0700), des fichiers privés (0600) et des chemins absolus sans lien symbolique. Exécuter `python -m backend.private_registry --check`, puis `python -m backend.private_registry --serve` uniquement après réception. Depuis une autre console privée, exécuter `python -m backend.private_registry --health` pour contrôler le certificat et la réponse HTTPS. Aucun de ces contrôles ne signe la réception métier.
+
+Pour une sauvegarde, exécuter `python -m backend.private_registry --backup /chemin/prive/instantane.dfb` avec un nouveau nom à chaque exécution. Le programme vérifie le déchiffrement et la relecture, exclut les sessions et refuse l’écrasement. Sauvegarder séparément les clés, les rôles et les paramètres du serveur. Planifier les sauvegardes sur l’hôte et vérifier une restauration isolée avant l’ouverture aux utilisateurs.
+
+Pour reproduire le test intégral avec données fictives sous un compte Linux sans privilèges, placer les outils PostgreSQL 18 dans le `PATH`, installer OpenSSL, Node 22 et Tesseract avec le français et l’anglais, puis lancer `python tests/registry_https_pg18_v51.py`. Le test crée son propre cluster temporaire.
+
+### Recette synthétique sous Docker
 
 La recette Web fonctionne sur une machine Linux de test autorisée avec Docker et Compose v2. Elle utilise des données fictives, une origine HTTPS privée et une écoute locale. Pour tester l’interface à distance, préférer un tunnel SSH. Ne pas publier les ports 8080 ou 8443 sur Internet.
 

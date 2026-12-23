@@ -45,6 +45,8 @@ def load_project_env(path=None):
 
 def database_url(env=None):
     env = os.environ if env is None else env
+    if env.get('DIAVIFIN_DEPLOYMENT_MODE')=='tls-registry' or env.get('DIAVIFIN_SERVICE_URL'):
+        raise ConfigError('Utiliser le lanceur du registre privé. Aucun repli local.')
     mode = env.get('DIAVIFIN_DB_MODE', 'auto').strip().lower()
     if mode not in {'auto', 'sqlite', 'postgresql'}:
         raise ConfigError('DIAVIFIN_DB_MODE invalide (auto, sqlite, postgresql).')

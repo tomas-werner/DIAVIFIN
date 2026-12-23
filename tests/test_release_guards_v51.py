@@ -7,6 +7,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.production_check import profile
+from backend.private_registry import database_target
 from tools.prepare_production_registry import statements
 from tools import candidate_integrity as ci, migration_versions as mv
 
@@ -39,6 +40,15 @@ def main():
     url = "postgresql+psycopg://service:synthetic@db.example.invalid/finance?sslmode=verify-full&channel_binding=require"
     env[key] = url
     assert profile(env).database == "finance"
+    runtime = {k:v for k,v in env.items() if k != key}
+    runtime.update(DIAVIFIN_SERVICE_URL=url.replace("/finance", "/diavifin_live"),
+                   DIAVIFIN_REGISTRY_NAME="diavifin_live",DIAVIFIN_DB_MODE="postgresql")
+    assert database_target(runtime).database=="diavifin_live"
+    for k,v in (("DIAVIFIN_REGISTRY_NAME","diavifin_other"),("DIAVIFIN_LOADER_URL",url),
+                ("DIAVIFIN_DATABASE_URL","sqlite:///fallback.db"),("PGHOSTADDR","127.0.0.1"),
+                ("DIAVIFIN_CLOUD_MIRROR","1"),("DIAVIFIN_HOSTED_NEON_RECIPE","1"),
+                ("DIAVIFIN_DB_MODE","auto"),("DIAVIFIN_INTERNAL_PROXY_TOKEN","1"*64)):
+        reject(database_target, {**runtime, k:v})
     for k in (
         "DIAVIFIN_REQUIRE_MFA",
         "DIAVIFIN_REQUIRE_READ_POLICY",

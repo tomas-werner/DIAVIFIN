@@ -4,7 +4,7 @@ from contextlib import closing
 from pathlib import Path
 # CLI only: load .env before deployment settings are instantiated; imports
 # remain side-effect free for synthetic tests and the isolated TLS launcher.
-if __name__ == '__main__' and os.getenv('DIAVIFIN_DEPLOYMENT_MODE','local') != 'tls-pilot':
+if __name__ == '__main__' and os.getenv('DIAVIFIN_DEPLOYMENT_MODE','local') == 'local':
     from backend.cloud_config import ROOT, load_project_env, ConfigError
     from backend.cloudinary_storage import MirrorError
     from backend.project_config import validate_runtime

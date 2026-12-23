@@ -122,6 +122,10 @@ def engine():
 
 def _initialize_engine():
     global _engine
+    if settings.registry and _engine is None:
+        from .private_registry import checked_engine
+        _engine=checked_engine()
+        return _engine
     if _engine is None:
         from .cloud_config import database_url
         url = database_url()

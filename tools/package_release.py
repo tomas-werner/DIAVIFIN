@@ -642,6 +642,11 @@ REQUIRED.update({'backend/production_check.py','backend/task_assignment.py','bac
                  'tools/candidate_integrity.py','docs/patrimoine/V51_delta.json','tools/migration_versions.py',
                  'database/v51_revisions.json','tests/test_assignment_v51.py','tests/test_release_guards_v51.py'})
 
+REQUIRED.update({
+    'backend/registry_privileges.py', 'backend/private_registry.py', 'backend/registry_onboarding.py',
+    'tools/prepare_production_registry.py', 'tests/registry_https_pg18_v51.py',
+})
+
 def safe_files(public_recipe=False):
     files=[]
     for p in ROOT.rglob('*'):
