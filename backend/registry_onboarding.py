@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import sys
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import inspect, text
 
 from . import collaboration as c
 from .pilot_transfer import (
@@ -18,26 +18,23 @@ from .pilot_transfer import (
 )
 from .private_host import private_path
 from .private_registry import connection_pool, database_target
-from .production_check import account_checks
+from .registry_setup import clean_accounts
+from .registry_privileges import database_scope
 
 
-def clean_accounts(src):
-    allowed = {
-        "pilot_users", "pilot_workspaces", "pilot_memberships", "pilot_versions",
-        "pilot_read_policies", "pilot_write_policies", "pilot_workflow_policies",
-        "pilot_admin_events", "pilot_mfa_credentials", "pilot_record_checkpoints",
-    }
-    for table in c.meta.sorted_tables:
-        if table.name not in allowed and src.execute(select(table).limit(1)).first():
-            raise ValueError("Non-administrative source data refused")
-    for table in (c.spaces, c.versions):
-        for row in src.execute(select(table)).mappings():
-            if row["revision"] != 0 or json.loads(row["state"]) != c.empty_state():
-                raise ValueError("Only new workspaces without activity are permitted")
-            if table is c.spaces and (row["company_id"] is not None or json.loads(row["editors"]) != {}):
-                raise ValueError("Workspace already assigned")
-    if not all(account_checks(src).values()):
-        raise ValueError("MFA, explicit policies and budget routing required")
+def verify_loader(dst, url, *, apply=False):
+    """Check the target inside the caller's read-only audit or installation transaction."""
+    info = dst.execute(text("""
+        SELECT current_database(), current_user, current_setting('server_version_num')::int / 10000,
+               current_schema(), current_setting('server_encoding'), current_setting('transaction_read_only')
+    """)).one()
+    if (tuple(info) != (url.database, url.username, 18, "public", "UTF8", "off" if apply else "on")
+            or not dst.connection.driver_connection.pgconn.ssl_in_use
+            or any(not name.startswith("pg_") and name not in ("public", "information_schema")
+                   for name in inspect(dst).get_schema_names())):
+        raise ValueError("Unexpected registry target")
+    verify_migration_login(dst, c.meta)
+    verify_preinstalled_empty(dst, c.meta, exclusive=apply)
 
 
 def install(source, *, apply=False):
@@ -59,17 +56,8 @@ def install(source, *, apply=False):
                 else:
                     # After waiting for locks, observe the latest committed target.
                     dst.execute(text("SET TRANSACTION ISOLATION LEVEL READ COMMITTED"))
-                info = dst.execute(text("""
-                    SELECT current_database(), current_user, current_setting('server_version_num')::int / 10000,
-                           current_schema(), current_setting('server_encoding'), current_setting('transaction_read_only')
-                """)).one()
-                if (tuple(info) != (url.database, url.username, 18, "public", "UTF8", "off" if apply else "on")
-                        or not dst.connection.driver_connection.pgconn.ssl_in_use
-                        or any(not name.startswith("pg_") and name not in ("public", "information_schema")
-                               for name in inspect(dst).get_schema_names())):
-                    raise ValueError("Unexpected registry target")
-                verify_migration_login(dst, c.meta)
-                verify_preinstalled_empty(dst, c.meta, exclusive=apply)
+                verify_loader(dst, url, apply=apply)
+                scope = database_scope(dst)
                 if apply:
                     for table in c.meta.sorted_tables:
                         if fingerprint(src, table, insert_into=dst) != fingerprint(dst, table):
@@ -79,7 +67,7 @@ def install(source, *, apply=False):
                     dst.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
         finally:
             engine.dispose()
-    return dict(tables_checked=19, accounts_installed=apply, read_only=not apply,
+    return dict(tables_checked=19, accounts_installed=apply, read_only=not apply, database_scope=scope,
                 business_data_imported=False, production_authorized=False)
 
 

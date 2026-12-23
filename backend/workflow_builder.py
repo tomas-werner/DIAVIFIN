@@ -160,10 +160,17 @@ def set_admin(wid:str,b:Change,request:Request,user=Depends(c.require_admin)):
                 if g['ends_at']>now and not eligible(conn,wid,g['delegate_id'],code,SLOTS[g['slot']]):reject('Delegue non habilite pour cette action.')
         version=old['version']+1
         if version>2000:reject('Limite de versions atteinte : audit requis.',409)
-        row=dict(workspace_id=wid,version=version,base_revision=space['revision'],actor_id=user['id'],created=int(time.time()),rules=c.dumps(rules),reason=b.reason.strip())
-        conn.execute(insert(c.workflow_policies).values(**row))
-        c.admin_event(conn,user['id'],'workflow_policy_set',wid+':'+str(version)+':'+policy_digest(row))
-        return {'version':version,'rules':rules}
+        return append_policy(conn, wid, user['id'], version, space['revision'], rules, b.reason.strip())
+
+
+def append_policy(conn, wid, actor, version, revision, rules, reason):
+    """Persist validated rules and their matching audit event together."""
+    row = dict(workspace_id=wid, version=version, base_revision=revision, actor_id=actor,
+               created=int(time.time()), rules=c.dumps(rules), reason=reason)
+    conn.execute(insert(c.workflow_policies).values(**row))
+    c.admin_event(conn, actor, 'workflow_policy_set', f'{wid}:{version}:{policy_digest(row)}')
+    return {'version': version, 'rules': rules}
+
 
 @router.get('/workspaces/{wid}/workflow-policy')
 def get_member(wid:str,request:Request,user=Depends(c.require_user)):

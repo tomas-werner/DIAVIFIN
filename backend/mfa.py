@@ -102,17 +102,23 @@ def _manage(a,c,engine):
     if a.command=='reset':
         if input('Confirmer la reinitialisation locale de '+a.login+' (REINITIALISER) : ')!='REINITIALISER':raise SystemExit('Annulé.')
         reset(a.login,engine=engine);print('MFA réinitialisé. Sessions révoquées. Réenrôler immédiatement.');return
+    enroll_console(a.login,engine)
+
+
+def enroll_console(login, engine):
+    from . import collaboration as c
+    login = c.clean_login(login)
     key() # fail before displaying any secret
     password=getpass('Mot de passe du compte : ')
     with engine.connect() as conn:
-        u=conn.execute(select(c.users).where(c.users.c.login==c.clean_login(a.login),c.users.c.active==True)).mappings().first()
+        u=conn.execute(select(c.users).where(c.users.c.login==c.clean_login(login),c.users.c.active==True)).mappings().first()
         if not u or not c.check_password(password,u['password']):raise SystemExit('Compte ou mot de passe invalide.')
         if conn.execute(select(c.mfa_credentials.c.user_id).where(c.mfa_credentials.c.user_id==u['id'])).scalar_one_or_none():raise SystemExit('MFA déjà activé.')
     secret=secrets.token_bytes(20)
     print('Dans votre application d’authentification : TOTP, SHA-1, 6 chiffres, 30 secondes.')
-    print('Nom du compte : DIAVIFIN / '+a.login)
+    print('Nom du compte : DIAVIFIN / '+login)
     print('Clé à saisir manuellement (confidentielle) : '+base64.b32encode(secret).decode('ascii'))
-    enroll(a.login,password,secret,getpass('Code à 6 chiffres : '),engine=engine)
+    enroll(login,password,secret,getpass('Code à 6 chiffres : '),engine=engine)
     print('MFA activé. Sessions révoquées. Attendre le prochain code pour se connecter.')
 
 if __name__=='__main__':main()

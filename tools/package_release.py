@@ -645,6 +645,7 @@ REQUIRED.update({'backend/production_check.py','backend/task_assignment.py','bac
 REQUIRED.update({
     'backend/registry_privileges.py', 'backend/private_registry.py', 'backend/registry_onboarding.py',
     'tools/prepare_production_registry.py', 'tests/registry_https_pg18_v51.py',
+    'backend/registry_setup.py', 'tests/test_registry_setup_v51.py',
 })
 
 def safe_files(public_recipe=False):

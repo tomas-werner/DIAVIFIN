@@ -87,9 +87,37 @@ def inspect_service(conn, url, *, accounts=True):
     return checks
 
 
+def review_access(kind):
+    """Inspect either dedicated login before installing user accounts or starting HTTPS."""
+    from .private_registry import database_target, connection_pool
+    from .registry_privileges import database_scope
+
+    if kind not in {"service", "loader"}:
+        raise ValueError("Unknown registry profile")
+    url = database_target(os.environ, loader=kind == "loader")
+    engine = connection_pool(url)
+    try:
+        with engine.connect().execution_options(isolation_level="REPEATABLE READ") as conn:
+            with conn.begin():
+                if kind == "loader":
+                    from .registry_onboarding import verify_loader
+                    conn.execute(text("SET TRANSACTION READ ONLY"))
+                    verify_loader(conn, url)
+                elif not all(inspect_service(conn, url, accounts=False).values()):
+                    raise ValueError("Unexpected service profile")
+                scope = database_scope(conn)
+                return dict(profile=kind, registry_grants_verified=True, read_only=True,
+                            database_scope=scope, accounts_checked=False, production_authorized=False)
+    finally:
+        engine.dispose()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--access", choices=("service", "loader"),
+                       help="Contrôler le profil PostgreSQL avant la préparation des comptes")
+    group.add_argument(
         "--connect",
         action="store_true",
         help="Check the configured service with read-only queries",
@@ -97,6 +125,9 @@ def main():
     args = parser.parse_args()
     checks = {}
     try:
+        if args.access:
+            print(json.dumps(review_access(args.access)))
+            return 0
         url = profile(os.environ)
         checks["configuration"] = True
         if args.connect:

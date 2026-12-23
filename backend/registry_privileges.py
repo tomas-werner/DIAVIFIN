@@ -80,3 +80,32 @@ def isolated_login(conn):
             AND NOT has_database_privilege(session_user,current_database(),'CONNECT WITH GRANT OPTION')
             AS limited_connection
     """)).mappings().one())
+
+
+def database_scope_sql(subject="session_user"):
+    """Aggregate effective database grants without disclosing any database name.
+
+    Only consult the local shared catalogue. A grant is not proof of network access.
+    Keep connection-enabled templates separate from other databases.
+    """
+    if subject not in {"session_user", "r.oid"}:
+        raise ValueError("Invalid catalogue subject")
+    return f"""
+        SELECT count(*) FILTER (WHERE NOT datistemplate) AS other_databases,
+               count(*) FILTER (WHERE NOT datistemplate AND can_connect) AS with_connect,
+               count(*) FILTER (WHERE NOT datistemplate AND can_temp) AS with_temp,
+               count(*) FILTER (WHERE NOT datistemplate AND can_create) AS with_create,
+               count(*) FILTER (WHERE datistemplate AND can_connect) AS templates_with_connect
+        FROM (
+            SELECT d.datistemplate,
+                has_database_privilege({subject},d.oid,'CONNECT') AS can_connect,
+                has_database_privilege({subject},d.oid,'TEMP') AS can_temp,
+                has_database_privilege({subject},d.oid,'CREATE') AS can_create
+            FROM pg_catalog.pg_database d
+            WHERE d.datallowconn AND d.datname <> current_database()
+        ) db
+    """
+
+
+def database_scope(conn):
+    return dict(conn.execute(text(database_scope_sql())).mappings().one())

@@ -9,7 +9,7 @@ import re
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateIndex, CreateTable
 
-from backend.registry_privileges import acl_sql
+from backend.registry_privileges import acl_sql, database_scope_sql
 
 
 def _identifier(name):
@@ -18,12 +18,57 @@ def _identifier(name):
     return name
 
 
-def statements(database, runtime, loader):
+def _validate_names(database, runtime, loader):
     for name in (database, runtime, loader):
         _identifier(name)
     if len({database, runtime, loader}) != 3 or database.startswith("diavifin_test_"):
         raise ValueError("Distinct production database and profiles required")
 
+
+def audit_statements(database, runtime, loader):
+    """Read-only operator review of both NOLOGIN profiles before any login exists."""
+    _validate_names(database, runtime, loader)
+    yield "SET LOCAL search_path = pg_catalog"
+    yield "SET LOCAL statement_timeout = '15s'"
+    yield f"""DO $guard$
+    BEGIN
+      IF current_database() <> '{database}' OR current_setting('server_version_num')::int / 10000 <> 18
+         OR (SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname IN ('{runtime}','{loader}')) <> 2
+      THEN RAISE EXCEPTION 'Unexpected database, version or missing registry profiles';
+      END IF;
+    END $guard$"""
+    yield f"""SELECT CASE r.rolname WHEN '{runtime}' THEN 'service' ELSE 'loader' END AS profile,
+        NOT (r.rolcanlogin OR r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication
+             OR r.rolbypassrls OR r.rolinherit) AS restricted_nologin,
+        has_database_privilege(r.oid,current_database(),'CONNECT') AS target_connect,
+        has_database_privilege(r.oid,current_database(),'CREATE,TEMP') AS target_create_or_temp,
+        grants.direct_members, grants.owner_admin_only, grants.login_members, grants.other_memberships,
+        peers.*
+        FROM pg_catalog.pg_roles r
+        CROSS JOIN LATERAL (
+          SELECT count(*) AS direct_members,
+                 count(*) FILTER (WHERE owner_admin_only) AS owner_admin_only,
+                 count(*) FILTER (WHERE restricted_login) AS login_members,
+                 count(*) FILTER (WHERE NOT owner_admin_only AND NOT restricted_login) AS other_memberships
+          FROM (
+            SELECT m.member=d.datdba AND m.admin_option AND NOT (m.set_option OR m.inherit_option)
+                       AS owner_admin_only,
+                   m.member<>d.datdba AND u.rolcanlogin AND m.inherit_option
+                       AND NOT (m.admin_option OR m.set_option OR u.rolsuper OR u.rolcreaterole
+                                OR u.rolcreatedb OR u.rolbypassrls OR u.rolreplication)
+                       AS restricted_login
+            FROM pg_catalog.pg_auth_members m
+            JOIN pg_catalog.pg_roles u ON u.oid=m.member
+            JOIN pg_catalog.pg_database d ON d.datname=current_database()
+            WHERE m.roleid=r.oid
+          ) memberships
+        ) grants
+        CROSS JOIN LATERAL ({database_scope_sql("r.oid")}) AS peers
+        WHERE r.rolname IN ('{runtime}','{loader}') ORDER BY profile"""
+
+
+def statements(database, runtime, loader):
+    _validate_names(database, runtime, loader)
     from backend import collaboration, document_vault, financial_server  # register all tables
 
     tables = collaboration.meta.sorted_tables
@@ -90,9 +135,12 @@ def main():
     parser.add_argument("--database", required=True)
     parser.add_argument("--runtime-role", required=True)
     parser.add_argument("--loader-role", required=True)
+    parser.add_argument("--audit", action="store_true", help="Émettre uniquement le bilan SQL en lecture seule")
     args = parser.parse_args()
-    sql = list(statements(args.database, args.runtime_role, args.loader_role))
-    print(";\n".join(["BEGIN", *sql, "COMMIT"]) + ";")
+    generate = audit_statements if args.audit else statements
+    sql = list(generate(args.database, args.runtime_role, args.loader_role))
+    begin = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" if args.audit else "BEGIN"
+    print(";\n".join([begin, *sql, "COMMIT"]) + ";")
 
 
 if __name__ == "__main__":

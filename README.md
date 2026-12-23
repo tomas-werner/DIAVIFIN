@@ -283,9 +283,42 @@ Le profil `tls-registry` utilise une base préinstallée, une connexion directe 
 **Préparer les accès**
 
 1. Préparer une base vierge avec le plan décrit dans « Base vierge ». Utiliser deux identités distinctes sans privilèges d’administration. Les URL restent dans le gestionnaire de secrets du processus concerné. Sur chaque connexion PostgreSQL, utiliser le pilote `postgresql+psycopg`, `sslmode=verify-full`, `channel_binding=require` et une autorité de confiance. Écarter les URL de pool, les autres URL de base et les réglages de recette.
-2. Préparer un nouveau registre SQLite privé, dans un répertoire réservé à l’opérateur. Créer uniquement les utilisateurs, les dossiers vierges, les affectations et les politiques explicites. Dans chaque dossier, habiliter trois personnes distinctes pour préparer, contrôler et approuver les budgets. Configurer le circuit sur `planning.scenario`. Enrôler les comptes avec `python -m backend.mfa enroll` depuis une console privée. Conserver la clé d’archive hors du dépôt. Arrêter le serveur local et protéger la source en mode 0600.
-3. Dans les processus de chargement et de service, fixer `DIAVIFIN_DB_MODE=postgresql` et `DIAVIFIN_REGISTRY_NAME` au nom exact de la base. Activer `DIAVIFIN_REQUIRE_MFA`, `DIAVIFIN_REQUIRE_READ_POLICY` et `DIAVIFIN_REQUIRE_WRITE_POLICY` à 1. Indiquer `DIAVIFIN_ARCHIVE_KEY_FILE` et un `TMPDIR` privé sur volume chiffré. Retirer `DATABASE_URL` et `DIAVIFIN_DATABASE_URL`.
-4. Dans le processus de chargement hors ligne uniquement, utiliser `DIAVIFIN_DEPLOYMENT_MODE=local` et `DIAVIFIN_LOADER_URL`. Exécuter `python -m backend.registry_onboarding --source /chemin/prive/comptes.sqlite3`. Ce contrôle est en lecture seule. Après vérification des identités et de la cible, ajouter `--install-accounts` pour la première installation. L’outil refuse toute activité métier, tout dossier déjà modifié et toute cible non vide. Il contrôle les 19 tables avant validation de la transaction. Révoquer ensuite l’accès de chargement.
+2. Examiner les deux profils avant de créer des identités de connexion. Sur une base existante, **garder l’option `--audit`** dans la commande ci-dessous. Elle produit une transaction de lecture seule à relire et exécuter sur la base concernée. Remplacer les trois noms d’exemple par ceux de l’installation.
+
+   ```bash
+   python -m tools.prepare_production_registry --audit --database diavifin_live \
+     --runtime-role diavifin_app --loader-role diavifin_loader
+   ```
+
+   Le bilan distingue le propriétaire chargé de l’administration sans héritage ni changement de rôle (`owner_admin_only`), les comptes de connexion directs à héritage limité (`login_members`) et les autres affectations à examiner (`other_memberships`). Vérifier séparément les droits de chaque identité. Les compteurs `with_connect`, `with_temp` et `with_create` portent sur les autres bases ouvertes aux connexions, hors modèles. Les modèles sont comptés séparément dans `templates_with_connect`. Ces droits peuvent venir de `PUBLIC`. Aucun droit n’est modifié. Examiner l’impact sur les autres applications avant toute intervention. Voir les [attributs des rôles](https://www.postgresql.org/docs/18/role-attributes.html) et les [privilèges PostgreSQL](https://www.postgresql.org/docs/18/ddl-priv.html).
+3. Préparer les personnes et les dossiers avec l’assistant hors ligne décrit ci-dessous. Un registre préparé manuellement doit aussi contenir uniquement les identités, dossiers vierges et droits explicites, avec trois intervenants distincts sur `planning.scenario` et le MFA activé.
+4. Dans les processus de chargement et de service, fixer `DIAVIFIN_DB_MODE=postgresql` et `DIAVIFIN_REGISTRY_NAME` au nom exact de la base. Activer `DIAVIFIN_REQUIRE_MFA`, `DIAVIFIN_REQUIRE_READ_POLICY` et `DIAVIFIN_REQUIRE_WRITE_POLICY` à 1. Indiquer `DIAVIFIN_ARCHIVE_KEY_FILE` et un `TMPDIR` privé sur volume chiffré. Retirer `DATABASE_URL` et `DIAVIFIN_DATABASE_URL`.
+5. Vérifier les droits réels depuis deux processus distincts. Pour le chargement, définir `DIAVIFIN_DEPLOYMENT_MODE=local` et `DIAVIFIN_LOADER_URL`, puis exécuter `python -m backend.production_check --access loader` sur la cible vierge. Pour le service, utiliser le profil du tableau ci-dessous et `python -m backend.production_check --access service`. Les contrôles sont en lecture seule et fonctionnent avant l’installation des comptes métier. Examiner aussi `database_scope`. La réussite du contrôle des droits sur la cible ne garantit pas l’isolement des bases voisines.
+6. Dans le processus de chargement uniquement, exécuter `python -m backend.registry_onboarding --source /chemin/prive/comptes.sqlite3`. Ce contrôle est en lecture seule. Après vérification des identités et de la cible, ajouter `--install-accounts` pour la première installation. L’outil refuse toute activité métier, tout dossier déjà modifié et toute cible non vide. Il contrôle les 19 tables avant validation de la transaction. Révoquer ensuite l’accès de chargement et refaire le bilan des profils.
+
+**Assistant hors ligne pour les comptes budgétaires**
+
+Depuis une console Linux privée sans enregistrement de session, préparer deux répertoires distincts en mode 0700 sur un volume chiffré, hors du projet. Dans une nouvelle session locale, renseigner uniquement `DIAVIFIN_ARCHIVE_KEY_FILE` avec le chemin absolu de la clé d’archive de 32 octets en mode 0600. Utiliser la même clé lors de l’installation et sur le serveur. N’indiquer aucune URL de base. Le fichier des comptes doit être nouveau.
+
+```bash
+python -m backend.registry_setup --source /chemin/prive/comptes.sqlite3 --create
+python -m backend.registry_setup --source /chemin/prive/comptes.sqlite3 --enroll
+python -m backend.registry_setup --source /chemin/prive/comptes.sqlite3 --check
+```
+
+- **Création.** Saisir le compte d’administration, le libellé du dossier, puis les trois comptes nominatifs. Chaque titulaire choisit son mot de passe sans écho. Ajouter `--reader` à la création pour un lecteur par dossier et `--workspaces 2` pour deux dossiers. La réutilisation d’un compte dans la même fonction sur un autre dossier demande confirmation. L’outil crée le fichier contrôlé en mode 0600 sans écrasement.
+- **Enrôlement.** Répéter la deuxième commande individuellement pour tous les comptes, administrateur compris. Chaque titulaire confirme son mot de passe, saisit la clé affichée dans son application TOTP et fournit un code valide. Fermer la console privée après chaque enrôlement et protéger son historique. Les mots de passe et les codes restent hors de la ligne de commande.
+- **Vérification.** La dernière commande relit le registre, les droits et les facteurs MFA. Elle renvoie un code d’échec tant que `mfa_pending` est positif. `ready_for_loader_check=true` permet de passer au contrôle du chargement. Conserver cette source confidentielle hors de Git et des archives distribuées.
+
+| Fonction initiale | Consultation | Actions initiales |
+|---|---|---|
+| Administration | Utilisateurs, affectations et habilitations. Aucun dossier métier attribué. | Administration des comptes et droits |
+| Préparation | Dossier complet, tous exercices | Créer, modifier, soumettre |
+| Contrôle | Dossier complet, tous exercices | Contrôler ou retourner |
+| Direction | Dossier complet, tous exercices | Approuver ou retourner |
+| Lecture facultative | Champs sélectionnés des scénarios et lignes approuvés uniquement | Aucune écriture |
+
+Les actions métier initiales concernent la famille 17 dans son ensemble, qui comprend la planification et le reporting. Aucun droit spécial d’import, de configuration ou de coffre n’est accordé. Pour saisir les référentiels du premier budget, habiliter séparément la personne désignée dans la matrice des droits. Vérifier la société, l’exercice, les périodes, le projet, le centre et les comptes, puis retirer les habilitations temporaires. Ne jamais utiliser un dossier financier existant pour initialiser des comptes.
 
 **Démarrer et vérifier**
 
@@ -303,7 +336,7 @@ Utiliser des répertoires réservés au compte de service (0700), des fichiers p
 
 Pour une sauvegarde, exécuter `python -m backend.private_registry --backup /chemin/prive/instantane.dfb` avec un nouveau nom à chaque exécution. Le programme vérifie le déchiffrement et la relecture, exclut les sessions et refuse l’écrasement. Sauvegarder séparément les clés, les rôles et les paramètres du serveur. Planifier les sauvegardes sur l’hôte et vérifier une restauration isolée avant l’ouverture aux utilisateurs.
 
-Pour reproduire le test intégral avec données fictives sous un compte Linux sans privilèges, placer les outils PostgreSQL 18 dans le `PATH`, installer OpenSSL, Node 22 et Tesseract avec le français et l’anglais, puis lancer `python tests/registry_https_pg18_v51.py`. Le test crée son propre cluster temporaire.
+Pour reproduire le test intégral avec données fictives sous un compte Linux sans privilèges, placer les outils PostgreSQL 18 dans le `PATH`, installer OpenSSL, Node 22 et Tesseract avec le français et l’anglais, puis lancer `python tests/registry_https_pg18_v51.py`. Le test crée son propre cluster temporaire, charge deux dossiers avec neuf comptes fictifs, vérifie les refus entre sociétés et la révocation du lecteur, redémarre le service puis compare le justificatif du budget approuvé avant et après restauration isolée.
 
 ### Recette synthétique sous Docker
 

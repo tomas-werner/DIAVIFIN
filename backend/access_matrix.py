@@ -112,12 +112,18 @@ def apply(wid:str,uid:str,body:Change,request:Request,user=Depends(c.require_adm
         r.validate_target(space,m['role'],rp)
         # Require explicit restricted write configuration, even in legacy mode.
         # Existing workflows retain all role, operation and maker-checker guards.
-        for table,value in ((c.read_policies,rp),(c.write_policies,wp)):
-            cond=(table.c.workspace_id==wid,table.c.user_id==uid)
-            raw=c.dumps(value)
-            conn.execute(delete(table).where(*cond));conn.execute(insert(table).values(workspace_id=wid,user_id=uid,policy=raw))
-            c.admin_event(conn,user['id'],'read_policy_set' if table is c.read_policies else 'write_policy_set',wid+':'+uid+':'+hashlib.sha256(raw.encode()).hexdigest())
+        store_policies(conn, wid, uid, user['id'], rp, wp)
         result=snapshot(conn,space,m)
         # Single transaction: neither half can commit alone. No financial revision change.
         c.admin_event(conn,user['id'],'access_matrix_set',wid+':'+uid+':'+result['digest'])
         return result
+
+
+def store_policies(conn, wid, uid, actor, read, write):
+    """Write both canonical policies and their evidence in the caller's transaction."""
+    for table, value, action in ((c.read_policies, read, 'read_policy_set'),
+                                 (c.write_policies, write, 'write_policy_set')):
+        conn.execute(delete(table).where(table.c.workspace_id == wid, table.c.user_id == uid))
+        raw = c.dumps(value)
+        conn.execute(insert(table).values(workspace_id=wid, user_id=uid, policy=raw))
+        c.admin_event(conn, actor, action, f'{wid}:{uid}:' + hashlib.sha256(raw.encode()).hexdigest())

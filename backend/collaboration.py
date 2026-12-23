@@ -513,19 +513,29 @@ def add_account(body: Account,request:Request,user=Depends(require_admin)):
     except IntegrityError:raise HTTPException(409,'Création du compte impossible ou identifiant déjà utilisé.')
     return {'id':values['id']}
 
+def initialize_workspace(conn, label, actor):
+    """Create revision zero in the caller's transaction. Membership is explicit."""
+    label = label.strip()
+    if not 1 <= len(label) <= 160:
+        raise HTTPException(422, 'Libellé de dossier invalide.')
+    wid = str(uuid4())
+    initial = dumps(empty_state())
+    conn.execute(insert(spaces).values(id=wid, label=label, revision=0, state=initial,
+                                       editors='{}', company_id=None))
+    conn.execute(insert(versions).values(workspace_id=wid, revision=0, actor_id=actor,
+                                        created=int(time.time()), state=initial, summary='Création du dossier'))
+    conn.execute(insert(index_checkpoints).values(workspace_id=wid, revision=0))
+    admin_event(conn, actor, 'create_workspace', wid)
+    return wid
+
+
 @router.post('/admin/workspaces',dependencies=[Depends(write_guard)])
 def add_space(body: Space,request:Request,user=Depends(require_admin)):
-    label=body.label.strip()
-    if not label: raise HTTPException(422,'Libellé obligatoire.')
-    wid=str(uuid4()); initial=dumps(empty_state())
     with engine().begin() as c:
         lock_accounts(c,user['id'])
         live_session(c,request,user,admin=True)
-        c.execute(insert(spaces).values(id=wid,label=label,revision=0,state=initial,editors='{}',company_id=None))
+        wid=initialize_workspace(c,body.label,user['id'])
         c.execute(insert(members).values(workspace_id=wid,user_id=user['id'],role='reviewer'))
-        c.execute(insert(versions).values(workspace_id=wid,revision=0,actor_id=user['id'],created=int(time.time()),state=initial,summary='Création du dossier'))
-        c.execute(insert(index_checkpoints).values(workspace_id=wid,revision=0))
-        admin_event(c,user['id'],'create_workspace',wid)
     return {'id':wid}
 
 @router.put('/admin/workspaces/{wid}/members',dependencies=[Depends(write_guard)])
