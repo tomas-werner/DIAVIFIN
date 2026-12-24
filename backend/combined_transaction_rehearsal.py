@@ -65,12 +65,28 @@ def _prepare_target(conn,snap,workspace,bindings):
         co,values=module.target_values(conn,plans[key])
         if co!=company:raise ValueError('Combined target company mismatch')
         resolved[key]=values
-    return dict(plans=plans,jplan=jplan,baseline=baseline,acl=acl,company=company,ids=ids,resolved=resolved)
+    work=plans['work_log']
+    if work['report']['deferred_assignments']:
+        raise ValueError('Unresolved pilot task identity')
+    assignments={}
+    if work['assignments']:
+        co,task_ids,users=identity._resolve(conn,work)
+        if co!=company or any(ids[k]!=v for k,v in task_ids.items()):
+            raise ValueError('Task assignment scope mismatch')
+        for task in work['assignments']:
+            local=task['directory_id']
+            key=ids[task['task_id']]
+            if key in assignments:raise ValueError('Duplicate assignment')
+            assignments[key]=(ids[task['fiscal_year_id']],ids[local],users[local],'draft')
+    return dict(assignments=assignments,plans=plans,jplan=jplan,baseline=baseline,acl=acl,company=company,ids=ids,resolved=resolved)
 
 
 def _stage(conn,target):
     journal._guard(conn)
     if not conn.in_nested_transaction():raise ValueError('Rollback-only savepoint required')
+    if target['assignments']:
+        if identity._assign_synthetic(conn,target['plans']['work_log'])!=len(target['assignments']):
+            raise ValueError('Task assignment count mismatch')
     expected={key:module._insert_synthetic(conn,target['company'],target['resolved'][key]) for key,(module,_) in COMPONENTS.items()}
     entries,lines,bank=journal._stage(conn,target['jplan'],target['company'],target['ids'])
     return expected,entries,lines,bank
@@ -81,6 +97,12 @@ def _verify(conn,target,staged):
     proof={key:module.verify(conn,target['company'],expected[key]) for key,(module,_) in COMPONENTS.items()}
     proof['journal']={**journal.verify(conn,entries,lines),**journal.verify_bank(conn,bank),
                       **journal.verify_source_mapping(conn,target['jplan'],target['company'],target['ids'])}
+    actual=conn.execute(text('''SELECT id,fiscal_year_id,collaborator_id,assigned_to,validation_status
+        FROM workflow.task WHERE company_id=:company AND assigned_to IS NOT NULL'''),
+        {'company':target['company']}).all()
+    if len(actual)!=len(target['assignments']) or {r[0]:tuple(r[1:]) for r in actual}!=target['assignments']:
+        raise ValueError('Task assignment readback mismatch')
+    proof['work_log']['assignments_verified']=len(actual)
     if _acl(conn)!=target['acl']:raise ValueError('Unexpected identity or ACL mutation')
     for key,(_,table) in COMPONENTS.items():
         if conn.execute(text('SELECT count(*) FROM '+table)).scalar_one()!=len(expected[key]):raise ValueError('Unexpected out-of-scope row: '+table)

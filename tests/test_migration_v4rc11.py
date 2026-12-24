@@ -236,6 +236,7 @@ def run():
         pg_state=add_accounting(pg_state)
         from tests.test_mission_projection_v4rc22 import add_mission
         pg_state=add_mission(pg_state)
+        next(t for t in pg_state['rows']['workflow.task'] if t['id']=='task-test')['pilot_assignee']='synthetic-pilot-user'
         from backend import accounting_cutover_preflight as accounting_preflight
         from tests.test_accounting_cutover_preflight_v4rc22 import fixture as preflight_fixture, OK_B, OK_R
         pg_state=preflight_fixture(pg_state,wid,rev)

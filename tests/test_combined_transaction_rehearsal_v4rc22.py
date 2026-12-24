@@ -35,6 +35,7 @@ def fixture(state,wid,rev):
     s['rows'][reviews.FORM]=[review_catalogue(rid,REVIEW_UID,created)]
     proof=dict(workspace_id=wid,record_id=rid,revision=rev,form='operations.invoice',actor_id=REVIEW_UID,created=created,previous_status='draft',new_status='submitted',company='co',year='fy',before_sha256='0'*64,after_sha256='1'*64)
     snap={'workspaces':{wid:{'state':s,'revision':rev}},'tables':{t:{'rows':1} for t in ('pilot_vault_documents','pilot_vault_events','pilot_record_events')},'integrity':{'documents_verified':1},'document_inventory':{'documents':[d],'events':1},'identity':{'users':{uid:{'active':True,'admin':False} for uid in (WORK_UID,REVIEW_UID)},'memberships':[(wid,uid,'editor') for uid in (WORK_UID,REVIEW_UID)],'actor_counts':{}},'review_inventory':{'events':[proof],'record_events_total':1}}
+    snap['identity']['task_eligible']=[(wid,WORK_UID)]
     bindings={key:dict(workspace_id=wid,source_digest=module.digest(snap,wid),links=links) for key,module,links in (
         ('work_log',identity,[dict(directory_id='mission-collaborator',pilot_user_id=WORK_UID,external_subject=WORK_SUBJECT)]),
         ('document_metadata',documents,[dict(source_id='doc-test',vault_id=did)]),
@@ -50,9 +51,28 @@ def reject(fn,*args):
 
 def exercise(conn,snap,wid,bindings,*,faults=True):
     baseline=copy.deepcopy(snap)
+    assigned=any(t.get('pilot_assignee') for t in snap['workspaces'][wid]['state']['rows']['workflow.task'])
     before=combined._acl(conn)
     result=combined.rehearse(conn,snap,wid,bindings)
     assert result['rollback_verified'] and not result['production_authorized'] and result['staged_tables']==6
+    assert result['components']['work_log']['assignments_verified']==int(assigned)
+    if assigned:
+        assert conn.scalar(text('SELECT count(*) FROM workflow.task WHERE assigned_to IS NOT NULL'))==0
+        revoked=copy.deepcopy(snap);revoked['identity']['task_eligible']=[]
+        changed=copy.deepcopy(bindings)
+        for key,(module,_) in combined.COMPONENTS.items():
+            changed[key]['source_digest']=module.digest(revoked,wid)
+        reject(combined.rehearse,conn,revoked,wid,changed)
+        verify_bank=journal.verify_bank
+        def lose_assignment(connection,expected):
+            assert connection.execute(text('UPDATE workflow.task SET assigned_to=NULL WHERE assigned_to IS NOT NULL')).rowcount==1
+            return verify_bank(connection,expected)
+        with patch.object(journal,'verify_bank',side_effect=lose_assignment):
+            try:combined.rehearse(conn,snap,wid,bindings)
+            except ValueError as exc:assert 'Task assignment readback mismatch' in str(exc)
+            else:raise AssertionError('Lost assignment accepted')
+        combined._empty(conn);assert combined._acl(conn)==before
+        assert conn.scalar(text('SELECT count(*) FROM workflow.task WHERE assigned_to IS NOT NULL'))==0
     assert result['normalized_rows_persisted']==0 and not result['historical_approval_transferred']
     assert all(result['components'][k]['rows_checked']==1 for k in combined.COMPONENTS)
     assert result['components']['journal']['entries_verified']==3 and result['components']['journal']['lines_verified']==6 and result['components']['journal']['bank_rows_verified']==1,result
@@ -157,6 +177,7 @@ def main():
             for who,action in ((e,'submit'),(a,'review'),(a,'approve')):
                 who.post(url+'/accounting-ledger/entries/'+ent['id']+'/action',headers=H,json={'revision':current()['revision'],'action':action}).raise_for_status()
         raw=current();rev=raw['revision'];state=preflight_fixture(add_mission(copy.deepcopy(raw['state'])),wid,rev)
+        next(t for t in state['rows']['workflow.task'] if t['id']=='task-test')['pilot_assignee']=WORK_UID
         snap,bindings=fixture(state,wid,rev);s=snap['workspaces'][wid]['state']
         local_transaction_adapter(s,wid,rev,lambda eng:local_target(eng,snap,wid,bindings))
         assert current()['revision']==rev
