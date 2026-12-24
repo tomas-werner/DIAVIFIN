@@ -214,6 +214,9 @@ def main():
             "UPDATE pilot_workflow_policies SET reason='Unexpected change'",
             "UPDATE pilot_users SET admin=1",
             "PRAGMA application_id=0",
+            "CREATE VIEW unexpected AS SELECT id FROM pilot_users",
+            """CREATE TRIGGER unexpected AFTER UPDATE ON pilot_users
+               BEGIN SELECT 1; END""",
         ):
             bad.write_bytes(source.read_bytes())
             bad.chmod(0o600)
@@ -221,9 +224,21 @@ def main():
                 db.execute(change)
             db.close()
             refuse(setup.inspect_source, bad)
-            if "pilot_read_policies SET" in change or "pilot_write_policies SET" in change:
+            if ("pilot_read_policies SET" in change or "pilot_write_policies SET" in change
+                    or change.startswith(("PRAGMA application_id", "CREATE VIEW", "CREATE TRIGGER"))):
                 with verified_source(bad, scratch=root) as (conn, _):
                     refuse(clean_accounts, conn)
+
+        # A valid-looking registry with an erased preparation marker must not
+        # bypass the exact initial role checks at installation.
+        bad.write_bytes(source.read_bytes())
+        with sqlite3.connect(bad) as db:
+            db.execute("PRAGMA application_id=0")
+            db.execute("""UPDATE pilot_write_policies SET policy='{"families":{},"special":["imports"]}'
+                WHERE user_id IN (SELECT id FROM pilot_users WHERE login='reader')""")
+        db.close()
+        with verified_source(bad, scratch=root) as (conn, _):
+            refuse(clean_accounts, conn)
         print("PASS offline accounts, two workspaces, mandatory MFA, role separation, atomic creation and read-only checks")
         from fastapi.testclient import TestClient
         from backend.server import app

@@ -148,6 +148,11 @@ def exercise(td, tls, port_pg, owner, owner_pw):
     with sqlite3.connect(dirty) as replica:
         replica.execute("UPDATE pilot_workspaces SET revision=1")
     run(setup[:-1] + [str(dirty), "--install-accounts"], env=loader, ok=False)
+    dirty.write_bytes(source.read_bytes())
+    with sqlite3.connect(dirty) as replica:
+        replica.execute("PRAGMA application_id=0")
+    run(setup[:-1] + [str(dirty)], env=loader, ok=False)
+    run(setup[:-1] + [str(dirty), "--install-accounts"], env=loader, ok=False)
     check = json.loads(run(setup, env=loader))
     assert check["read_only"] and not check["database_scope"]["with_connect"]
     with psycopg.connect(**options, dbname=DB) as db:

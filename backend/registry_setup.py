@@ -137,10 +137,22 @@ def check_blank_workspaces(src):
                 raise ValueError("Workspace already assigned")
 
 
+def verify_preparation_schema(conn):
+    if (conn.exec_driver_sql("PRAGMA application_id").scalar_one() != APPLICATION_ID
+            or conn.exec_driver_sql("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger','view')").first()):
+        raise SetupError("Source de préparation non reconnue.")
+
+
 def clean_accounts(src):
+    """Enforce the same initial roster contract for inspection, loading and readback."""
+    if src.dialect.name == "sqlite":
+        verify_preparation_schema(src)
+    elif src.dialect.name != "postgresql":
+        raise SetupError("Type de registre non reconnu.")
+    # PostgreSQL has no SQLite application_id. The loader still rechecks the
+    # roster after transferring the separately verified SQLite source.
     check_blank_workspaces(src)
-    if src.dialect.name == "sqlite" and src.exec_driver_sql("PRAGMA application_id").scalar_one() == APPLICATION_ID:
-        verify_roster(src)
+    verify_roster(src)
     if not all(account_checks(src).values()):
         raise ValueError("MFA, explicit policies and budget routing required")
 
@@ -150,9 +162,7 @@ def inspect_source(source):
     validate_paths(source)
     with local_engine(source, "ro") as db, db.connect() as conn:
         conn.exec_driver_sql("BEGIN")
-        if (conn.exec_driver_sql("PRAGMA application_id").scalar_one() != APPLICATION_ID
-                or conn.exec_driver_sql("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger','view')").first()):
-            raise SetupError("Source de préparation non reconnue.")
+        verify_preparation_schema(conn)
         exact_schema(conn)
         counts = coverage(conn)
         pending = counts["active_without_mfa"]
