@@ -224,8 +224,15 @@ def main():
                 db.execute(change)
             db.close()
             refuse(setup.inspect_source, bad)
-            if ("pilot_read_policies SET" in change or "pilot_write_policies SET" in change
-                    or change.startswith(("PRAGMA application_id", "CREATE VIEW", "CREATE TRIGGER"))):
+            if change.startswith(("CREATE VIEW", "CREATE TRIGGER")):
+                # The shared restoration guard must refuse before any write.
+                try:
+                    with verified_source(bad, scratch=root):
+                        raise AssertionError("Unexpected SQLite behaviour accepted")
+                except ValueError:
+                    pass
+            elif ("pilot_read_policies SET" in change or "pilot_write_policies SET" in change
+                    or change.startswith("PRAGMA application_id")):
                 with verified_source(bad, scratch=root) as (conn, _):
                     refuse(clean_accounts, conn)
 

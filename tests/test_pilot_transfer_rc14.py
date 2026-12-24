@@ -120,6 +120,14 @@ def main():
     drift=root/'drift.sqlite3';backup(source,drift)
     with sqlite3.connect(drift) as con:con.execute('ALTER TABLE pilot_users ADD COLUMN unsupported TEXT');con.commit()
     refuse(lambda:plan(drift))
+    for i, ddl in enumerate((
+            "CREATE TRIGGER unexpected AFTER DELETE ON pilot_sessions BEGIN UPDATE pilot_users SET admin=1; END",
+            "CREATE VIEW unexpected AS SELECT id FROM pilot_users")):
+        changed=root/f'object-{i}.sqlite3';backup(source,changed)
+        with sqlite3.connect(changed) as altered_conn:altered_conn.execute(ddl)
+        original=changed.read_bytes()
+        refuse(lambda:plan(changed))
+        assert changed.read_bytes()==original
     bad_bool=root/'bool.sqlite3';backup(source,bad_bool)
     with sqlite3.connect(bad_bool) as con:con.execute('UPDATE pilot_users SET active=2');con.commit()
     refuse(lambda:plan(bad_bool))

@@ -94,3 +94,25 @@ with tempfile.TemporaryDirectory() as td:
         conn.execute("UPDATE pilot_record_events SET action='baseline' WHERE revision=2")
     assert restore_copy(migrated,d/'migration-copy.sqlite3')['records']==1
     print('PASS restore: missing first and intermediate changes rejected, migration baseline accepted')
+
+    # Unrecognised SQL behaviour must never run when restored sessions are revoked.
+    for i, ddl in enumerate((
+        "CREATE TRIGGER unexpected AFTER DELETE ON pilot_sessions "
+        "BEGIN UPDATE pilot_users SET admin=1 WHERE admin=0; END",
+        "CREATE VIEW unexpected AS SELECT id FROM pilot_users",
+    )):
+        altered=d/f'object-{i}.sqlite3';candidate=d/f'object-copy-{i}.sqlite3'
+        backup(current,altered)
+        with sqlite3.connect(altered) as conn:
+            conn.execute(ddl)
+            assert conn.execute('SELECT count(*) FROM pilot_users WHERE admin=0').fetchone()[0]==1
+        original=altered.read_bytes()
+        try:
+            restore_copy(altered,candidate)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Unexpected SQLite behaviour accepted')
+        assert not candidate.exists() and altered.read_bytes()==original
+    print('PASS restore: unexpected triggers and views refused before session revocation')
+

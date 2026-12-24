@@ -33,6 +33,11 @@ def verify_record_history(conn, wid, head):
 
 def verify(conn):
     conn.row_factory=sqlite3.Row
+    # The canonical pilot (including its optional group history) has no views
+    # or triggers. Reject these before any restored session is deleted: a
+    # trigger could otherwise silently change accounts, grants or records.
+    if conn.execute("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger','view') LIMIT 1").fetchone():
+        raise ValueError('Comportement SQLite supplementaire dans le registre pilote.')
     if [r[0] for r in conn.execute('PRAGMA integrity_check')]!=['ok']:raise ValueError('Contrôle d’intégrité SQLite échoué')
     if conn.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('Clés étrangères incohérentes')
     tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
