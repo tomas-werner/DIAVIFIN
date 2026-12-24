@@ -30,10 +30,17 @@ def main():
             return admin.put(url, headers=H, json=dict(revision=rev, state=s))
 
         task = state["rows"]["workflow.task"][0]
+        # Operational status must agree with the catalog even via generic save.
+        for invalid in ("unknown", False, 0, [], {}):
+            task["values"]["status"] = invalid
+            assert save(1, state).status_code == 422, invalid
+        # A missing status is the historical default, open.
+        del task["values"]["status"]
         task["values"]["assigned_to"] = ids["editor"]
         assert save(1, state).status_code == 422
         del task["values"]["assigned_to"]
         save(1, state).raise_for_status()
+        assert admin.get(url + "/team").json()["workflow_tasks"][0]["status"] == "open"
 
         def act(client, revision=2, action="assign", **kw):
             body = dict(revision=revision, task_id="task", year_id="fy", action=action)

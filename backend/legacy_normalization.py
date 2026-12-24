@@ -11,6 +11,7 @@ from . import normalized_bridge as b
 from . import review_controls as rv
 from .backup import backup
 from .restore_copy import verify
+from .task_assignment import operational_status
 
 ALIASES={
  'local.group':'core.company_group',
@@ -157,7 +158,7 @@ def prepare(state,wid,revision):
             refs['period_id']=pid
         if not blank(v.get('collaborator_id')):
             rid=v['collaborator_id'];ref(rid,'local.collaborator');refs['collaborator_id']=rid
-        d={'module_code':exact(v,'module_code',100),'label':exact(v,'label',500),'description':exact(v,'description',10000,True),'status':b.enum(v,'status',{'open','in_progress','done','cancelled'}),'priority':None if blank(v.get('priority')) else b.posint(v,'priority'),'start_on':b.dt(v,'start_on',True),'due_on':b.dt(v,'due_on',True),'source_type':'import','validation_status':'draft'}
+        d={'module_code':exact(v,'module_code',100),'label':exact(v,'label',500),'description':exact(v,'description',10000,True),'status':operational_status(v),'priority':None if blank(v.get('priority')) else b.posint(v,'priority'),'start_on':b.dt(v,'start_on',True),'due_on':b.dt(v,'due_on',True),'source_type':'import','validation_status':'draft'}
         if d['priority'] is not None and d['priority']>5 or d['start_on'] and d['due_on'] and d['start_on']>d['due_on']:raise ValueError('Priorité ou dates de tâche invalides.')
         if not isinstance(v,dict) or any(k not in FIELDS['workflow.task'] and not blank(x) for k,x in v.items()):raise ValueError('Champ non mappe dans une tache.')
         if 'mission_id' in refs and refs['mission_id'] not in mission_ids:

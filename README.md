@@ -49,7 +49,7 @@ La [cartographie des formulaires](docs/v5_rc06_1/CARTOGRAPHIE.html) et le [catal
 
 `local.group`, `local.sector`, `local.collaborator`, `workflow.mission`, `workflow.work_log`, `reporting.dashboard_template`, `local.group_package` et `local.group_elimination`. Leur lecture ne crée aucun droit d’écriture.
 
-Dans `workflow.task`, réserver `assigned_to` au serveur. Un `collaborator_id` est une référence locale. Vérifier séparément le compte actif, la société et l’exercice. Distinguer `status` (`open`, `in_progress`, `done`, `cancelled`) de `validation_status` et du cycle des tâches d’équipe. Voir [le ticket sur les affectations](https://github.com/tomas-werner/DIAVIFIN/issues/3).
+Dans `workflow.task`, réserver `assigned_to` au serveur. Un `collaborator_id` est une référence locale. Vérifier séparément le compte actif, la société et l’exercice. Distinguer `status` (`open`, `in_progress`, `done`, `cancelled`) de `validation_status` et du cycle des tâches d’équipe. La saisie du pilote et la projection relationnelle refusent les états inconnus. Un état absent ou vide utilise le défaut `open` sans réécrire les versions historiques. Voir [le ticket sur les affectations](https://github.com/tomas-werner/DIAVIFIN/issues/3).
 
 </details>
 

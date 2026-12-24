@@ -7,6 +7,16 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 FORM = "workflow.task"
+STATUSES = ("open", "in_progress", "done", "cancelled")
+
+
+def operational_status(values):
+    value = values.get("status")
+    if value is None or value == "":
+        return "open"
+    if not isinstance(value, str) or value not in STATUSES:
+        raise ValueError("État opérationnel de tâche invalide.")
+    return value
 
 
 class Command(BaseModel):
@@ -25,6 +35,11 @@ def guard(before, after, authorized):
         old = before.get(rid, (None, {}))[1]
         if old == row:
             continue
+        if not row.get("deleted"):
+            try:
+                operational_status(row["values"])
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
         for key in ("assigned_to", "source_document_id"):
             old_value, new_value = (
                 old.get("values", {}).get(key),
@@ -91,7 +106,10 @@ def execute(conn, wid, user, body):
         raise HTTPException(404, "Tâche introuvable.")
     scope(records, row, sp["company_id"], body.year_id)
     values = row["values"]
-    status = values.get("status") or "open"
+    try:
+        status = operational_status(values)
+    except ValueError as exc:
+        raise HTTPException(409, "État historique de tâche à vérifier.") from exc
     if (
         row["status"] != "draft"
         or status not in ("open", "in_progress")
@@ -141,17 +159,22 @@ def pending(space):
         r["id"]: r["values"].get("label")
         for r in state["rows"].get("core.fiscal_year", [])
     }
-    return [
-        dict(
-            id=r["id"],
-            title=str(r["values"].get("label") or r["id"]),
-            year_id=r.get("year"),
-            year=years.get(r.get("year")),
-            owner=r.get("pilot_assignee"),
-            status=r["values"].get("status") or "open",
-        )
-        for r in state["rows"].get(FORM, [])
-        if not r.get("deleted")
-        and r["status"] == "draft"
-        and (r["values"].get("status") or "open") in ("open", "in_progress")
-    ]
+    tasks = []
+    for r in state["rows"].get(FORM, []):
+        if r.get("deleted") or r["status"] != "draft":
+            continue
+        try:
+            status = operational_status(r["values"])
+        except ValueError:
+            # Leave historical invalid values intact; do not offer them as open tasks.
+            continue
+        if status in ("open", "in_progress"):
+            tasks.append(dict(
+                id=r["id"],
+                title=str(r["values"].get("label") or r["id"]),
+                year_id=r.get("year"),
+                year=years.get(r.get("year")),
+                owner=r.get("pilot_assignee"),
+                status=status,
+            ))
+    return tasks

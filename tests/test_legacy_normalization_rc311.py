@@ -43,6 +43,16 @@ def main():
  try:l.b.apply_many_test([p['base']],'sqlite://','REFUSE');raise AssertionError('Extension dropped')
  except ValueError as ex:assert 'Extension RC31.1' in str(ex)
  extra={r['source_id']:r for r in p['extra']};assert extra['c']['values']['job_function']=='Contrôle' and extra['t']['references']['collaborator_id']=='c' and extra['t']['values']['validation_status']=='draft' and 'assigned_to' not in extra['t']['values']
+ # The optional frontend status uses the same default and enum in the SQL projection.
+ for value in (None, '', 'open', 'in_progress', 'done', 'cancelled'):
+  sample=copy.deepcopy(s)
+  values=sample['rows']['workflow.task'][0]['values']
+  if value is None:del values['status']
+  else:values['status']=value
+  task=next(row for row in l.prepare(sample,'test',4)['extra'] if row['source_id']=='t')
+  assert task['values']['status']==(value or 'open')
+ for invalid in ('unknown', False, 0, [], {}):
+  bad(s,lambda sample:sample['rows']['workflow.task'][0]['values'].update(status=invalid))
  assert extra['elim']['values']['amount']==Decimal('10.0000') and extra['c']['sha256']==l.sha(s['rows']['local.collaborator'][0]);assert not r['production_authorized'] and not r['full_migration']
  for change in (
   lambda x:x['rows']['core.company'][0]['values'].update(group_id='archive'),
