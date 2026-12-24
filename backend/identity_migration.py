@@ -28,6 +28,35 @@ COLS = ('company_id','fiscal_year_id','task_id','collaborator_id','work_date','s
         'minutes','next_step','source_document_id','validation_status','created_by','updated_by','deleted_at','row_version')
 
 
+def task_eligibility(conn, memberships, users):
+    """Apply team_work.eligible semantics on the frozen SQLite source."""
+    from . import read_access, write_access
+    from .deployment import settings
+    family=write_access.catalog()[0]['workflow.task']
+    reads={(w,u):raw for w,u,raw in conn.execute('SELECT workspace_id,user_id,policy FROM pilot_read_policies')}
+    writes={(w,u):raw for w,u,raw in conn.execute('SELECT workspace_id,user_id,policy FROM pilot_write_policies')}
+    eligible=[]
+    for wid,uid,role in memberships:
+        if role not in ('editor','reviewer') or not users.get(uid,{}).get('active'):
+            continue
+        key=(wid,uid)
+        try:
+            if key in reads:
+                r=json.loads(reads[key])
+                policy=read_access.canonical(r['mode'],r['forms'],r['approved_only'],r.get('edit_snapshot'),r.get('years'))
+                if policy['mode']!='full':continue
+            elif settings.require_read_policy:continue
+            if key in writes:
+                w=json.loads(writes[key])
+                policy=write_access.canonical(w['families'],w['special'])
+                if not {'edit','submit'}<=set(policy['families'].get(family,[])):continue
+            elif settings.require_write_policy:continue
+        except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
+            continue
+        eligible.append(key)
+    return eligible
+
+
 def capture(conn):
     """Called in the same read transaction as the verified frozen snapshot.
     Never select a password, MFA secret, login, name, email or session token.
@@ -41,7 +70,8 @@ def capture(conn):
             counts = conn.execute(f'SELECT count(t.{field}), count(u.id), coalesce(sum(CASE WHEN u.active=0 THEN 1 ELSE 0 END),0) FROM {table} t LEFT JOIN pilot_users u ON u.id=t.{field}').fetchone()
             if counts[0] != counts[1]: raise ValueError('Historical actor reference absent')
             actor_counts[table+'.'+field] = {'references':counts[0], 'inactive_actor_references':counts[2]}
-    return {'users':users, 'memberships':memberships, 'actor_counts':actor_counts}
+    return {'users':users, 'memberships':memberships, 'actor_counts':actor_counts,
+            'task_eligible':task_eligibility(conn,memberships,users)}
 
 
 def digest(snap, wid):
@@ -103,6 +133,7 @@ def prepare(snap, wid, binding):
         if not r or r['values'].get('active') is not True or r.get('company') or r.get('year') or not account or not account['active'] or uid not in members:
             raise ValueError('Inactive, absent or out-of-workspace identity')
         links[local]={'pilot_user_id':uid,'external_subject':subject};pilot_ids.add(uid);subjects.add(subject)
+    eligible={user for workspace,user in identity.get("task_eligible",[]) if workspace==wid}
     assignments=[]
     deferred=0
     for task in rows.get('workflow.task', []):
@@ -112,7 +143,7 @@ def prepare(snap, wid, binding):
         local=task['values'].get('collaborator_id')
         candidate=projected.get(task['id'])
         if (not candidate or candidate['table']!='workflow.task' or not local or
-                links.get(local,{}).get('pilot_user_id')!=uid or members.get(uid) not in ('editor','reviewer')):
+                links.get(local,{}).get('pilot_user_id')!=uid or members.get(uid) not in ('editor','reviewer') or uid not in eligible):
             deferred+=1
             continue
         assignments.append(dict(task_id=task['id'],directory_id=local,fiscal_year_id=task['year']))

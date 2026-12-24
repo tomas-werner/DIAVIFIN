@@ -91,6 +91,28 @@ def main():
         none={**bound,'links':[]};assert im.prepare(snap,wid,none)['report']['counts']['identity_preserve']==2
         assert im.prepare(snap,wid,none)['report']['deferred_assignments']==1
         assert p['report']['assignment_candidates']==1
+        # A policy change after assignment must not silently reinstate it.
+        import sqlite3
+        from backend import write_access
+        from contextlib import closing
+        family=write_access.catalog()[0]['workflow.task']
+        with closing(sqlite3.connect(':memory:')) as dbcopy, closing(sqlite3.connect(source.as_uri()+'?mode=ro',uri=True)) as frozen:
+            frozen.backup(dbcopy)
+            for table,policy in (
+                ('pilot_read_policies',json.dumps(dict(mode='filtered',forms={},approved_only=True))),
+                ('pilot_write_policies',json.dumps(dict(families={family:['edit']},special=[]))),
+                ('pilot_write_policies',json.dumps(dict(families={family:['submit']},special=[]))),
+                ('pilot_write_policies','invalid')):
+                dbcopy.execute('INSERT OR REPLACE INTO '+table+' VALUES (?,?,?)',(wid,ids['editor'],policy))
+                bad=copy.deepcopy(snap);bad['identity']=im.capture(dbcopy)
+                reject(im.prepare,bad,wid,bound)
+                changed=im.prepare(bad,wid,binding(bad,wid,ids['editor']))
+                assert changed['report']['deferred_assignments']==1 and not changed['assignments']
+                assert len(changed['rows'])==2
+                dbcopy.rollback()
+        for rights in ([],[('other',ids['editor'])]):
+            bad=copy.deepcopy(snap);bad['identity']['task_eligible']=rights
+            assert not im.prepare(bad,wid,binding(bad,wid,ids['editor']))['assignments']
         for mutate in (lambda x:x.update(source_digest='0'*64),lambda x:x.update(workspace_id='other'),lambda x:x['links'][0].update(pilot_user_id=ids['outside']),lambda x:x['links'][0].update(directory_id='other'),lambda x:x['links'][0].update(external_subject=''),lambda x:x['links'].append(copy.deepcopy(x['links'][0])),lambda x:x['links'][0].update(extra='not allowed')):
             bad=copy.deepcopy(bound);mutate(bad);reject(im.prepare,snap,wid,bad)
         bad=copy.deepcopy(snap);bad['identity']['users'][ids['editor']]['active']=False;reject(im.prepare,bad,wid,bound);reject(im.prepare,bad,wid,binding(bad,wid,ids['editor']))
