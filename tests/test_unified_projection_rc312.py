@@ -135,6 +135,32 @@ def setup(td,analytic=False):
     return admin,editor,outside,wid,url,eid
 
 
+def with_historical(state):
+    s=copy.deepcopy(state)
+    s['imports']=[dict(id='historical-fictional',company='co',year='fy',name='synthetic.txt',encoding='CP850',hash='a'*64,
+        lines=[['5141','2026-01-02','OD','TEST','Synthetic debit','',123456,0,123456,2],
+               ['7111','2026-01-02','OD','TEST','Synthetic credit','',0,123456,-123456,3]],
+        errors=[],alerts=[],totD=123456,totC=123456,openingD=0,openingC=0,ran=0,missing=0,balErrors=0,duplicates=0,
+        min='2026-01-02',max='2026-01-02',accounts=2,counts={'OD':2},periodError='',created='2026-01-02T00:00:00Z')]
+    return s
+
+
+def historical_checks(state,wid,rev):
+    p=u.prepare(state,wid,rev)['report']['historical_sage']
+    assert p['projected_batches']==p['selected_batches']==1 and p['projected_lines']==2 and p['preserved_batches']==0
+    for change in (lambda b:b.update(totD=0),lambda b:b['lines'][0].__setitem__(0,'nonexistent'),
+                   lambda b:b['lines'][0].__setitem__(9,3),lambda b:b.update(hash='bad'),
+                   lambda b:b['lines'][0].__setitem__(8,0)):
+        bad=copy.deepcopy(state);change(bad['imports'][0])
+        r=u.prepare(bad,wid,rev)['report']['historical_sage']
+        assert r['projected_batches']==0 and r['preserved_batches']==1
+    bad=copy.deepcopy(state);second=copy.deepcopy(bad['imports'][0]);second.update(id='another',hash='b'*64);bad['imports'].append(second)
+    r=u.prepare(bad,wid,rev)['report']['historical_sage'];assert r['projected_batches']==0 and r['preserved_batches']==2
+    second['deleted']='2026-01-03T00:00:00Z'
+    r=u.prepare(bad,wid,rev)['report']['historical_sage'];assert r['projected_batches']==2 and r['selected_batches']==1
+    print('PASS historical Sage controls, ambiguous selection and archived batch')
+
+
 def local_transaction_adapter(state,wid,rev,readback=None,origin_faults=()):
     """Exercise the shared extension with real SQLite transactions and toy target schema.
     Only the outer PG base loader is substituted, not the journal publisher/readback.
@@ -156,6 +182,11 @@ def local_transaction_adapter(state,wid,rev,readback=None,origin_faults=()):
         for ddl in ('ALTER TABLE core.company ADD COLUMN group_id INTEGER','ALTER TABLE core.company ADD COLUMN local_sector_id INTEGER','ALTER TABLE accounting.journal ADD COLUMN name TEXT','ALTER TABLE accounting.journal ADD COLUMN journal_type TEXT','ALTER TABLE accounting.journal ADD COLUMN source_type TEXT','ALTER TABLE accounting.journal ADD COLUMN validation_status TEXT','CREATE TABLE core.establishment(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,address TEXT,city TEXT,active BOOLEAN,source_type TEXT,validation_status TEXT)','CREATE TABLE core.cost_center(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,parent_id INTEGER,active BOOLEAN,source_type TEXT,validation_status TEXT)','CREATE TABLE core.project(id INTEGER PRIMARY KEY,company_id INTEGER,code TEXT,name TEXT,establishment_id INTEGER,cost_center_id INTEGER,start_date TEXT,end_date TEXT,budget TEXT,status TEXT,source_type TEXT,validation_status TEXT)','CREATE TABLE operations.invoice(id INTEGER PRIMARY KEY,company_id INTEGER,project_id INTEGER,cost_center_id INTEGER)','CREATE TABLE operations.invoice_line(id INTEGER PRIMARY KEY,company_id INTEGER,project_id INTEGER,cost_center_id INTEGER)','CREATE TABLE accounting.journal_entry(company_id INTEGER)','CREATE TABLE reporting.v_group_elimination_control(company_id INTEGER,within_limit BOOLEAN)','CREATE TABLE pilot_bridge.source_map(workspace_id TEXT,source_revision INTEGER,source_id TEXT,target_table TEXT,target_id INTEGER,source_status TEXT,row_sha256 TEXT,PRIMARY KEY(workspace_id,source_id))'):
             conn.exec_driver_sql(ddl)
     with engine.begin() as conn:
+        for ddl in (
+            'CREATE TABLE accounting.sage_batch(company_id INTEGER,batch_id INTEGER PRIMARY KEY,fiscal_year_id INTEGER,period_id INTEGER,source_sha256 TEXT,source_name TEXT,coverage_start TEXT,coverage_end TEXT,expected_lines INTEGER,expected_debit TEXT,expected_credit TEXT,sealed_at TEXT)',
+            'CREATE TABLE accounting.sage_line(company_id INTEGER,batch_id INTEGER,source_line INTEGER,account_code TEXT,journal_code TEXT,accounting_date TEXT,piece_reference TEXT,label TEXT,matching_code TEXT,debit TEXT,credit TEXT,reported_balance TEXT,PRIMARY KEY(batch_id,source_line))',
+            'CREATE TABLE accounting.sage_selection(company_id INTEGER,fiscal_year_id INTEGER,batch_id INTEGER,PRIMARY KEY(company_id,fiscal_year_id))'):
+            conn.exec_driver_sql(ddl)
         conn.exec_driver_sql('CREATE TABLE pilot_bridge.source_provenance(workspace_id TEXT, source_id TEXT, source_revision INTEGER, company_id INTEGER, target_table TEXT, target_id INTEGER, party_active BOOLEAN, original_kind TEXT)')
         conn.exec_driver_sql('CREATE TABLE pilot_bridge.projection_manifest(workspace_id TEXT PRIMARY KEY,company_id INTEGER,source_revision INTEGER,source_state_sha256 TEXT,summary TEXT)')
         conn.exec_driver_sql('CREATE TABLE planning.scenario(id INTEGER PRIMARY KEY, company_id INTEGER, code TEXT, label TEXT, scenario_type TEXT, revision INTEGER, start_date TEXT, end_date TEXT, notes TEXT, base_period_id INTEGER, source_type TEXT, validation_status TEXT, deleted_at TEXT)')
@@ -238,6 +269,13 @@ def local_transaction_adapter(state,wid,rev,readback=None,origin_faults=()):
             corruptions.extend([("UPDATE planning.budget_line SET amount='999'",'Contenu budgetaire'),("UPDATE planning.budget_line SET project_id=NULL WHERE project_id IS NOT NULL",'Contenu budgetaire'),("UPDATE planning.scenario SET validation_status='approved'",'Contenu budgetaire'),("UPDATE planning.budget_line SET deleted_at='2026-01-01'",'Contenu budgetaire'),("UPDATE core.period SET start_date='2026-04-01'",'Rapprochement budget/journal SQL divergent'),("UPDATE pilot_bridge.source_map SET source_status='approved' WHERE target_table='planning.budget_line' AND source_status='draft'",'source_map.source_status')])
         if expected['journal_references']:
             corruptions.append(("UPDATE accounting.journal SET name='Corrupted'",'RC11 contenu SQL divergent'))
+        if expected['historical_sage']['projected_batches']:
+            corruptions.extend((sql,'Historical Sage SQL readback differs') for sql in (
+                "UPDATE accounting.sage_line SET label='Corrupted'",
+                "UPDATE accounting.sage_line SET reported_balance='0' WHERE debit<>'0'",
+                "DELETE FROM accounting.sage_selection",
+                "UPDATE accounting.sage_batch SET sealed_at=NULL",
+                "UPDATE imports.batch SET mapping='{}' WHERE target_code='accounting.sage_line'"))
         corruptions.extend((sql,'provenance source') for sql in origin_faults)
         for statement,expected_error in corruptions:
             def corrupt(conn,*args,**kwargs):
@@ -313,7 +351,8 @@ def main():
         print('PASS eight invalid analytic source cases rejected')
         try:b.apply_test(p['legacy']['base'],'sqlite://','REFUSE');raise AssertionError('Extension dropped')
         except ValueError as ex:assert 'Extension RC31.1' in str(ex)
-        market_state=with_origins(add_market_fixture(s))
+        market_state=with_historical(with_origins(add_market_fixture(s)))
+        historical_checks(market_state,wid,rev)
         for form,field,value in (('operations.party','active',1),('operations.party','active','false'),
                 ('operations.credit_allocation','source_type','matching_v4'),
                 ('operations.credit_allocation','source_type','invalid'),('operations.payment_allocation','source_type',True)):
@@ -339,12 +378,14 @@ def main():
         def market_readback(engine):
             with engine.connect() as conn:
                 check_origins(conn,market_state,wid,rev)
+                from backend.unified_read import read_verified
+                assert read_verified(conn,market_state,wid,rev)['evidence']['historical_sage']['lines_verified']==2
                 assert conn.execute(text("SELECT c.reference,c.validation_status,c.amount FROM operations.contract c JOIN operations.invoice i ON i.company_id=c.company_id AND i.contract_id=c.id WHERE i.invoice_number='A-01'")).one()==('M-SYNTHETIC','draft','1000.1234')
         local_transaction_adapter(market_state,wid,rev,readback=market_readback,origin_faults=ORIGIN_FAULTS)
         if pg:
             from tests.test_journal_analytic_rc321d import exercise
             s,rev,p=exercise(a,e,o,url,wid)
-            s=with_origins(add_market_fixture(s));p=u.prepare(s,wid,rev)
+            s=with_historical(with_origins(add_market_fixture(s)));p=u.prepare(s,wid,rev)
             # Inject an exception AFTER all ledger inserts, before commit; both parts must roll back.
             eng=create_engine(target,hide_parameters=True)
             publish=u.ledger.publish
@@ -371,6 +412,9 @@ def main():
             result=u.apply_synthetic(s,wid,rev,target);assert result['report']['analytic_readback']['dimension_rows_verified']==4
             with eng.connect() as conn:
                 check_origins(conn,s,wid,rev)
+                from backend.unified_read import read_verified
+                evidence=read_verified(conn,s,wid,rev)['evidence']['historical_sage']
+                assert evidence['lines_verified']==2 and evidence['postgresql_views_verified']
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.seal')).scalar_one()==1
                 assert conn.execute(text('SELECT count(*) FROM accounting.journal_entry')).scalar_one()==0
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.line')).scalar_one()==7

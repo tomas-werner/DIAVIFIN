@@ -114,7 +114,8 @@ def verify(conn, plan, ids, company, *, organization=None):
         scope = 'id' if table == 'core.company' else 'organization_id' if table == 'core.company_group' else 'company_id'
         bound = organization if scope == 'organization_id' else company
         selected = [f'CAST({k} AS TEXT) AS {k}' if k in (imports.JSON_FIELDS.get(table, set()) | analysis.JSON_FIELDS.get(table, set())) else k for k in cols]
-        actual = conn.execute(text(f'SELECT {",".join(["id", *selected])} FROM {table} WHERE {scope}=:scope'), {'scope': bound}).mappings().all()
+        historical_filter = " AND id NOT IN (SELECT batch_id FROM accounting.sage_batch WHERE company_id=:scope)" if table == imports.BATCH and plan.get("historical_sage",{}).get("batches") else ""
+        actual = conn.execute(text(f'SELECT {",".join(["id", *selected])} FROM {table} WHERE {scope}=:scope{historical_filter}'), {'scope': bound}).mappings().all()
         got = {r['id']: r for r in actual}
         if len(got) != len(actual) or set(got) != set(expected):
             raise ValueError('RC11 identifiants SQL divergents : ' + table)

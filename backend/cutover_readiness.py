@@ -56,6 +56,7 @@ def inventory(state, workspace, revision):
             'mission_projection': plan['legacy']['report']['mission_projection'],
             'asset_projection': plan['assets']['report'],
             'import_history_projection': plan['import_history']['report'],
+            'historical_sage_projection':plan['historical_sage']['report'],
             'treasury_history_projection': plan['treasury_history']['report'],
             'analysis_history_projection': plan['analysis_history']['report'],
             'allocation_migration_preflight': plan['report']['allocation_migration'],

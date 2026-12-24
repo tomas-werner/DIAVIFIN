@@ -399,6 +399,12 @@ Le client vise Windows 11 x64 avec WebView2 Evergreen. L’IT configure une orig
 
 La construction de recette est non signée. Exécuter `python tools/windows_package_v51.py --self-test`, puis contrôler le ZIP avec `python tools/windows_package_v51.py PACKAGE.zip --commit SHA_COMPLET --sha256 EMPREINTE_EXTERNE`. Obtenir l’empreinte par un canal de confiance. Avant toute distribution d’exploitation, vérifier la signature Authenticode, l’identité de l’éditeur, les mises à jour signées et la procédure de retour arrière.
 
+### Intégration relationnelle des historiques Sage
+
+La projection combinée sélectionne les versions actives explicites, conserve les versions archivées représentables et refuse les exercices ambigus, les lots incomplets ou les contrôles incohérents. Les lignes historiques sont conservées dans `accounting.sage_batch`, `accounting.sage_line` et `accounting.sage_selection`, sans produire d'écritures officielles. L'empreinte du fichier source est portée par le manifeste ; l'empreinte canonique du lot et ses métadonnées sont également conservées. Les anomalies de pièces, doublons et soldes ne sont ni corrigées ni supprimées automatiquement. Les références aux journaux, comptes et périodes doivent être projetables.
+
+La recette rapproche chaque champ des lignes, les totaux débit/crédit, les à-nouveaux et mouvements par compte/exercice, la sélection active et, sur PostgreSQL, les vues SQL et le journal des sélections. Toute divergence empêche la validation de la transaction. L'authentification des fichiers bruts doit être menée séparément dans l'environnement privé. La recette SQLite ne certifie pas les contraintes PostgreSQL ; le profil `unified` sous PostgreSQL 18 teste le même parcours avec des données exclusivement fictives. Les données réelles ne doivent jamais être publiées sur GitHub.
+
 ## Historique et références
 
 Ce README est le guide maintenu du dépôt. Les versions antérieures des guides, notes de livraison et procédures ponctuelles restent consultables dans [l’arborescence avant regroupement](https://github.com/tomas-werner/DIAVIFIN/tree/499e05c302f429530ed46d8d9e21a98f5eae7961). Les manifestes, résultats d’audit, identifiants de build et rapports historiques conservent leurs références d’origine. Le préfixe d’archive `DIAVIFIN_V4_RC22` et l’affichage technique `4.0-rc22` relèvent de cet historique.

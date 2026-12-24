@@ -59,6 +59,7 @@ def prepare(state,wid,revision):
             if k not in r['values'] and value not in (None,''):
                 journal_omitted[l.JOURNAL+'.'+k]+=1
     if not required<=refs.keys():raise ValueError('Journal utilisé non couvert par la projection.')
+    history=imports.prepare_historical(state,p['base'],journals,cid,revision)
     origins=source_provenance.prepare(rec,p['base']['rows']+journals,cid)
     for eid in sorted(x['source_entry_id'] for x in lp['entries']):
         e=es[eid];v=e['values']
@@ -78,6 +79,7 @@ def prepare(state,wid,revision):
         if rid not in refs or refs[rid]['table']!=form or (kind,rid) in seen:raise ValueError('Pièce source non projetée ou liée plusieurs fois.')
         seen.add((kind,rid));links.append({'source_id':rid,'source_form':form,'entry_id':eid})
     coverage=legacy.coverage(state,p['base'],p['extra']+journals+analytic_plan['dimensions']+budget_plan['rows']+asset_plan['rows']+import_plan['rows']+treasury_plan['rows']+analysis_plan['rows']+policy_rows+[{'source_id':rid,'table':rec[rid][0]} for rid in sorted(book_ids)])
+    coverage['excluded_import_batches']=history['report']['preserved_batches']
     # The source record hash identifies one complete revision, not official balances.
     report={'status':'dry_run_completed','workspace_id':wid,'source_revision':revision,'source_state_sha256':b.state_digest(state),'coverage':coverage,'commercial_and_directory_rows':len(p['base']['rows'])+len(p['extra'])+len(analytic_plan['dimensions']),'journal_references':len(journals),'approved_entries':lp['entry_count'],'approved_lines':lp['line_count'],'total_debit':str(lp['total_debit']),'total_credit':str(lp['total_credit']),'explicit_proposal_links':len(links),'ledger_excluded_entries':sum(1 for code,r in rec.values() if code==l.ENTRY and l.active(r))-lp['entry_count'],'ledger_excluded_lines':sum(1 for code,r in rec.values() if code==l.LINE and l.active(r))-lp['line_count'],'official_posting':False,'production_authorized':False,'full_migration':False}
     # Coverage is not migration readiness: preserve the omitted-field inventory and
@@ -106,6 +108,7 @@ def prepare(state,wid,revision):
     report['budget']=budget_plan['report']
     report['assets']=asset_plan['report']
     report['import_history']=import_plan['report']
+    report['historical_sage']=history['report']
     report['treasury_history']=treasury_plan['report']
     report['analysis_history']=analysis_plan['report']
     report['cutover']={'source_of_truth':'pilot_register','status':'blocked',
@@ -124,9 +127,10 @@ def prepare(state,wid,revision):
     owners=sum(bool(r.get('pilot_assignee')) and not r.get('deleted') for r in state['rows'].get('workflow.task',[]))
     if owners:
         report['cutover']['task_assignments_requiring_explicit_identity']=owners
+    p['base']['summary']['sage_import_batches_excluded']=history['report']['preserved_batches']
     p['base']['summary']['rc312_unified']=report
     p['base']['summary']['rc312_lineage']=links
-    return {'legacy':p,'provenance_rows':origins,'code_policy_rows':policy_rows,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'markets':market_plan,'report':report}
+    return {'legacy':p,'provenance_rows':origins,'code_policy_rows':policy_rows,'journals':journals,'ledger':lp,'links':links,'analytic':analytic_plan,'budget':budget_plan,'assets':asset_plan,'import_history':import_plan,'historical_sage':history,'treasury_history':treasury_plan,'analysis_history':analysis_plan,'markets':market_plan,'report':report}
 
 
 def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
@@ -149,6 +153,7 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
             if any(out[k]!=x for k,x in v.items()):raise ValueError('Journal cible différent.')
             ids[r['source_id']]=out['id']
             conn.execute(text('INSERT INTO pilot_bridge.source_map VALUES (:wid,:rev,:sid,:tab,:tid,:status,:sha)'),{'wid':wid,'rev':revision,'sid':r['source_id'],'tab':l.JOURNAL,'tid':out['id'],'status':r['source_status'],'sha':r['sha256']})
+        imports.insert_historical(conn,p['historical_sage'],ids,company)
         conn.execute(text('INSERT INTO ledger_projection.binding(workspace_id,source_company_id,company_id) VALUES (:w,:s,:c)'),{'w':wid,'s':cid,'c':company})
         source_provenance.insert(conn,p['provenance_rows'],ids,company,wid,revision)
         ledger.publish(conn,wid,cid,revision,report['source_state_sha256'],p['ledger'],dimension_ids=ids)
@@ -159,6 +164,7 @@ def apply_synthetic(state,wid,revision,url,org_code='RC312_RECIPE'):
         report['exact_readback']=result
         report['analytic_readback']=analytic.verify(conn,p['analytic'],ids,company)
         report['budget_readback']=budget.verify(conn,p['budget'],ids,company,wid,revision)
+        report['historical_sage_readback']=imports.verify_historical(conn,p['historical_sage'],ids,company)
         report['migration_readback']=migration.verify(conn,p,ids,company,organization=org)
         from . import normalized_allocation_links
         report['allocation_link_readback']=normalized_allocation_links.verify(conn,state,wid,revision,company,cid)

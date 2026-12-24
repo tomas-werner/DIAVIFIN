@@ -14,6 +14,7 @@ from sqlalchemy.pool import NullPool
 from . import unified_projection as u, normalized_bridge as b, collaboration as c
 from . import projection_reconciliation as proof, analytic_projection as analytic
 from . import budget_projection as budget, accounting_ledger as ledger, migration_readback as migration
+from . import import_projection as imports
 from .pilot_transfer import recipe_url
 from .restore_copy import verify as verify_source
 
@@ -72,6 +73,9 @@ def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal
         raise ValueError('Preuve de provenance source divergente.')
     evidence['analytic'] = analytic.verify(conn, plan['analytic'], ids, company)
     evidence['budget'] = budget.verify(conn, plan['budget'], ids, company, workspace, revision)
+    evidence['historical_sage'] = imports.verify_historical(conn,plan['historical_sage'],ids,company)
+    if b.state_digest(marker.get('historical_sage')) != b.state_digest(plan['report']['historical_sage']) or b.state_digest(marker.get('historical_sage_readback')) != b.state_digest(evidence['historical_sage']):
+        raise ValueError('Preuve Sage historique divergente.')
     evidence['migration_readback'] = migration.verify(conn, plan, ids, company)
     evidence['reference_rows_verified'] = evidence['migration_readback']['reference_rows_verified']
     from . import normalized_allocation_links
