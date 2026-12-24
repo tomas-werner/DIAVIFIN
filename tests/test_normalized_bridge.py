@@ -13,6 +13,14 @@ H={'X-DIAVIFIN-Request':'workspace'}
 s=c.empty_state();s['rows']={'core.company':[row('co',dict(code='RECIPE',legal_name='Synthetic',country_code='MA',currency_code='MAD',accounting_standard='CGNC',active=True))], 'core.fiscal_year':[row('fy',dict(label='2025',start_date='2025-01-01',end_date='2025-12-31',closed=True),'co')], 'core.period':[row('p',dict(fiscal_year_id='fy',label='2025',period_type='year',start_date='2025-01-01',end_date='2025-12-31'),'co','fy')], 'accounting.statement_snapshot':[row('snap',dict(period_id='p',label='Bilan',revision=1),'co','fy')], 'accounting.statement_line':[row('sales',dict(snapshot_id='snap',statement_type='income_statement',line_code='DF_SALES',line_label='CA',side='income',amount='1000.1234',unit='MAD'),'co','fy')], 'core.establishment':[row('extra',dict(code='EX',name='Excluded'),'co')]}
 # All approved source statuses become draft for review in target.
 s['rows']['accounting.statement_line'][0]['status']='approved';p=prepare(s,'wid',3);assert len(p['rows'])==5 and p['summary']['excluded_forms']=={'core.establishment':1};assert p['rows'][-1]['values']['amount']==Decimal('1000.1234') and p['rows'][-1]['values']['validation_status']=='draft' and p['rows'][-1]['source_status']=='approved';assert p['rows'][1]['values']['closed'] is False
+assert p['summary']['omitted_nonempty_fields']['core.fiscal_year.closed']==1
+for flag in (False,True,'false',0):
+    closure=copy.deepcopy(s)
+    for form in ('core.fiscal_year','core.period'):closure['rows'][form][0]['values']['closed']=flag
+    result=prepare(closure,'wid',3)
+    for form in ('core.fiscal_year','core.period'):
+        assert (form+'.closed' in result['summary']['omitted_nonempty_fields']) is (flag is not False)
+        assert next(r for r in result['rows'] if r['table']==form)['values']['closed'] is False
 for kind in ['amount','reference','duplicate','date','unit','missing_country']:
     bad=copy.deepcopy(s);l=bad['rows']['accounting.statement_line'][0]
     if kind=='amount':l['values']['amount']='100.12345'

@@ -82,7 +82,7 @@ def verify(conn, plan, records, ids, workspace, revision, company):
     if proof is not None:
         evidence['account_code_policy'] = proof
     from . import source_provenance
-    origin = source_provenance.verify(conn, records, q['base']['rows'],
+    origin = source_provenance.verify(conn, records, q['base']['rows'] + plan['journals'],
                                       q['company_links']['company_source_id'],
                                       ids, company, workspace, revision)
     if origin is not None:

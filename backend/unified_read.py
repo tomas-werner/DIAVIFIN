@@ -46,6 +46,8 @@ def read_verified(conn, state, workspace, revision, *, journal_offset=0, journal
         raise ValueError('Manifeste combine de recette requis.')
     company = m['company_id']
     plan = u.prepare(state, workspace, revision)
+    if b.state_digest(marker.get('journal_reference_coverage')) != b.state_digest(plan['report']['journal_reference_coverage']):
+        raise ValueError('Preuve du répertoire des journaux divergente.')
     rows = conn.execute(text('SELECT source_id,target_id,target_table FROM pilot_bridge.source_map WHERE workspace_id=:w'), params).mappings().all()
     expected = migration.mapped_rows(plan)
     wanted = {r['source_id']: r['table'] for r in expected}

@@ -17,7 +17,6 @@ JOURNAL_TYPES={'purchase','sale','bank','cash','general','opening'}
 def prepare(state,wid,revision):
     p=legacy.prepare(state,wid,revision)
     cid=p['company_links']['company_source_id']; rec=c.record_map(state)
-    origins=source_provenance.prepare(rec,p['base']['rows'],cid)
     analytic_plan=analytic.prepare(state,p['base'],cid)
     budget_plan=budget.prepare(state,p['base'],analytic_plan['dimensions'],cid,revision)
     asset_plan=assets.prepare(state,p['base'],analytic_plan['dimensions'],cid)
@@ -29,18 +28,40 @@ def prepare(state,wid,revision):
     try: lp=ledger.approved_plan(state,cid)
     except HTTPException as exc: raise ValueError('Écriture contrôlée invalide : '+str(exc.detail)) from None
     analytic.extend_journal(analytic_plan,lp)
-    refs={r['source_id']:r for r in p['base']['rows']}; journals=[]; codes=set()
+    refs={r['source_id']:r for r in p['base']['rows']}; journals=[]
     journal_counts=collections.Counter(r['values'].get('code') for form,r in rec.values() if form==l.JOURNAL and l.active(r) and r.get('company')==cid and isinstance(r['values'].get('code'),str))
-    # Only journals actually used by approved controlled entries. Others remain outside.
+    # Migrate valid company-level references even without approved entries.
+    # Unusable unused references remain in the pilot; no ambiguous code is picked.
     es,ls=l.group(rec)
+    required={es[x['source_entry_id']]['values']['journal_id'] for x in lp['entries']}
+    preserved=collections.Counter(); journal_omitted=collections.Counter()
+    for jid,(form,j) in sorted(rec.items()):
+        if form!=l.JOURNAL or not l.active(j):continue
+        jv=j['values'];code=jv.get('code');kind=jv.get('journal_type');origin=jv.get('source_type')
+        reason=None
+        if j.get('company')!=cid or j.get('year') not in (None,''):
+            reason='scope'
+        elif not l.valid_journal_code(code) or not l.text(jv.get('name'),160) or not isinstance(kind,str) or kind not in JOURNAL_TYPES:
+            reason='invalid_reference'
+        elif journal_counts[code]!=1:
+            reason='ambiguous_code'
+        elif jv.get('source_document_id') not in (None,''):
+            reason='document_not_migrated'
+        elif origin not in (None,'') and (not isinstance(origin,str) or origin not in source_provenance.KINDS):
+            reason='invalid_origin'
+        if reason:
+            if jid in required:raise ValueError('Journal utilisé non conforme ou référence non projetable.')
+            preserved[reason]+=1;continue
+        r={'table':l.JOURNAL,'source_id':jid,'source_status':j['status'],'sha256':legacy.sha(j),
+           'values':{k:jv[k] for k in ('code','name','journal_type')},'references':{'company_id':cid}}
+        journals.append(r);refs[jid]=r
+        for k,value in jv.items():
+            if k not in r['values'] and value not in (None,''):
+                journal_omitted[l.JOURNAL+'.'+k]+=1
+    if not required<=refs.keys():raise ValueError('Journal utilisé non couvert par la projection.')
+    origins=source_provenance.prepare(rec,p['base']['rows']+journals,cid)
     for eid in sorted(x['source_entry_id'] for x in lp['entries']):
-        e=es[eid];v=e['values'];jid=v['journal_id']; j=rec[jid][1];jv=j['values']
-        if jid not in refs:
-            if not l.valid_journal_code(jv.get('code')) or not l.text(jv.get('name'),160) or jv.get('journal_type') not in JOURNAL_TYPES or jv['code'] in codes or journal_counts[jv['code']]!=1:
-                raise ValueError('Journal utilisé non conforme ou code ambigu.')
-            # Never silently transfer a document reference or metadata as an official approval.
-            if jv.get('source_document_id') not in (None,''):raise ValueError('Journal avec document source non projetable.')
-            codes.add(jv['code']);r={'table':l.JOURNAL,'source_id':jid,'source_status':j['status'],'sha256':legacy.sha(j),'values':{k:jv[k] for k in ('code','name','journal_type')},'references':{'company_id':cid}};journals.append(r);refs[jid]=r
+        e=es[eid];v=e['values']
         for rid,kind in [(v['period_id'],l.PERIOD),(e['year'],l.FY),*( (x['values']['account_id'],l.ACCOUNT) for x in ls[eid])]:
             if rid not in refs or refs[rid]['table']!=kind:raise ValueError('Référence du journal non couverte par la passerelle commerciale.')
     # Reconcile the exact source IDs, not labels, across every plan. A proposal link
@@ -62,6 +83,10 @@ def prepare(state,wid,revision):
     # Coverage is not migration readiness: preserve the omitted-field inventory and
     # never present a dry run as a successful transfer or production clearance.
     omitted=dict(p['report']['base_nonempty_fields_not_projected'])
+    omitted.update(journal_omitted)
+    report['journal_reference_coverage']={'projected':len(journals),'used_by_approved_entries':len(required),
+        'preserved':dict(preserved),'source_metadata_kept_separately':dict(journal_omitted),
+        'target_validation_status':'draft','official_posting':False}
     for field,count in analytic_plan['report']['recovered_base_fields'].items():
         if omitted.get(field)!=count:raise ValueError('Couverture des champs analytiques incoherente.')
         del omitted[field]

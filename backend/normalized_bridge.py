@@ -168,12 +168,16 @@ def prepare(state,wid,revision,*,local_sector_override=False):
     for r in active['core.fiscal_year']:
         v=r['values'];d={'label':req(v,'label'),'start_date':dt(v,'start_date'),'end_date':dt(v,'end_date'),'closed':False}
         if d['start_date']>d['end_date']:raise ValueError('Exercice inversé.')
-        unique(('year',d['label']));add('core.fiscal_year',r,d,{'label','start_date','end_date'},[('company_id',company_id)])
+        # An explicit False is reproduced exactly; true or noncanonical flags
+        # remain reported as omitted, since no official closure is transferred.
+        consumed={'label','start_date','end_date'} | ({'closed'} if v.get('closed') is False else set())
+        unique(('year',d['label']));add('core.fiscal_year',r,d,consumed,[('company_id',company_id)])
     for r in active['core.period']:
         v=r['values'];fy=req(v,'fiscal_year_id');y,_=ref(fy,'core.fiscal_year')
         d={'label':req(v,'label'),'period_type':enum(v,'period_type',{'month','quarter','year','custom'}),'start_date':dt(v,'start_date'),'end_date':dt(v,'end_date'),'closed':False}
         if not y['start_date']<=d['start_date']<=d['end_date']<=y['end_date'] or r.get('year')!=fy:raise ValueError('Période hors exercice.')
-        unique(('period',fy,d['period_type'],d['start_date'],d['end_date']));add('core.period',r,d,{'label','period_type','start_date','end_date','fiscal_year_id'},[('company_id',company_id),('fiscal_year_id',fy)])
+        consumed={'label','period_type','start_date','end_date','fiscal_year_id'} | ({'closed'} if v.get('closed') is False else set())
+        unique(('period',fy,d['period_type'],d['start_date'],d['end_date']));add('core.period',r,d,consumed,[('company_id',company_id),('fiscal_year_id',fy)])
     for r in active['accounting.statement_snapshot']:
         v=r['values'];pid=req(v,'period_id');_,p=ref(pid,'core.period')
         if r.get('year')!=p.get('year'):raise ValueError('Version hors exercice.')

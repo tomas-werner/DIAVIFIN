@@ -278,7 +278,7 @@ Dans un processus neuf, utiliser `DIAVIFIN_RECIPE_NO_DOTENV=1`, `DIAVIFIN_SYNTHE
 
 ### Registre privé PostgreSQL 18 sur Linux
 
-Le profil `tls-registry` utilise une base préinstallée, une connexion directe PostgreSQL et un serveur HTTPS limité à la boucle locale. Il n’installe aucune table au démarrage. Il refuse les en-têtes de proxy et les paramètres de recette. Il conserve le registre applicatif à 19 tables. Une bascule du grand livre normalisé demande sa propre réception.
+Le profil `tls-registry` utilise une base préinstallée, une connexion directe PostgreSQL et un serveur HTTPS limité à la boucle locale. Il n’installe aucune table au démarrage. Il refuse les en-têtes de proxy et les paramètres de recette. Il conserve le registre applicatif à 19 tables. Une bascule du grand livre normalisé demande sa propre réception. La projection relationnelle de recette reprend les journaux valides de la société, même sans écriture approuvée, en brouillon avec leur origine séparée. Les indicateurs explicites de période ou exercice ouvert sont restitués à l’identique ; les clôtures officielles ne sont pas transférées sans preuve. Les codes ambigus, références invalides ou documents non migrés restent préservés dans le registre ; une écriture approuvée dépendant d’un journal non projetable bloque le transfert.
 
 **Préparer les accès**
 

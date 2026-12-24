@@ -13,7 +13,7 @@ from .normalized_bridge import VALUE_COLUMNS
 
 PARTY = 'operations.party'
 
-ORIGIN_TABLES = frozenset(t for t, columns in VALUE_COLUMNS.items() if 'source_type' in columns)
+ORIGIN_TABLES = frozenset(t for t, columns in VALUE_COLUMNS.items() if 'source_type' in columns) | {'accounting.journal'}
 KINDS = ('manual', 'api', 'calculated', 'import')
 
 # The source map already binds each source ID to one table, SQL ID and hash.

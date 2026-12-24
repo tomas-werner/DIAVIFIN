@@ -154,7 +154,9 @@ def run():
         raw = current()
         p = u.prepare(raw['state'], wid, raw['revision'])
         assert p['report']['coverage']['active'] == 44
-        assert p['report']['coverage']['projected'] == 33
+        assert p['report']['coverage']['projected'] == 35
+        assert p['report']['journal_reference_coverage']['projected'] == 2
+        assert p['report']['journal_reference_coverage']['used_by_approved_entries'] == 0
         assert p['report']['coverage']['import_receipt_rows_outside_projection'] == 0
         assert p['report']['ledger_excluded_entries'] == 3
         assert p['report']['ledger_excluded_lines'] == 6

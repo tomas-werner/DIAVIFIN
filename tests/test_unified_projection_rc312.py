@@ -57,14 +57,17 @@ def check_origins(conn,state,wid,rev):
     proof=read_verified(conn,state,wid,rev)['evidence']['source_provenance']
     accounts=len(state['rows']['accounting.account'])
     assert accounts>0
-    assert proof=={'rows_checked':5+accounts,'fields':{'accounting.account.source_type':accounts,
+    journals=len(state['rows']['accounting.journal'])
+    assert proof=={'rows_checked':5+accounts+journals,'fields':{'accounting.account.source_type':accounts,'accounting.journal.source_type':journals,
             'operations.party.active':2,'operations.party.source_type':1,
             'operations.payment_allocation.source_type':2,'operations.credit_allocation.source_type':1}}
-    values=conn.execute(text('SELECT source_id,party_active,original_kind FROM pilot_bridge.source_provenance WHERE target_table != :t ORDER BY source_id'),{'t':'accounting.account'}).all()
+    values=conn.execute(text('SELECT source_id,party_active,original_kind FROM pilot_bridge.source_provenance WHERE target_table NOT IN (:t,:j) ORDER BY source_id'),{'t':'accounting.account','j':'accounting.journal'}).all()
     assert [tuple(r) for r in values]==[
         ('a1',None,'manual'),('a2',None,'matching_v4'),('ca',None,'api'),
         ('cust',False,'import'),('supp',True,None)]
     assert conn.scalar(text("SELECT count(*) FROM pilot_bridge.source_provenance WHERE target_table='accounting.account' AND original_kind='manual'"))==accounts
+    assert conn.scalar(text("SELECT count(*) FROM pilot_bridge.source_provenance WHERE target_table='accounting.journal' AND original_kind='manual'"))==journals
+    assert set(conn.execute(text('SELECT source_type,validation_status FROM accounting.journal')).all())=={('import','draft')}
     for table in ('operations.payment_allocation','operations.credit_allocation'):
         assert set(conn.execute(text('SELECT source_type,validation_status FROM '+table)).all())=={('import','draft')}
     sp=conn.begin_nested()
@@ -95,6 +98,7 @@ ORIGIN_FAULTS=(
     "UPDATE pilot_bridge.source_provenance SET source_revision=source_revision+1 WHERE source_id='ca'",
     "UPDATE pilot_bridge.source_provenance SET target_id=target_id+10000 WHERE source_id='supp'",
     "DELETE FROM pilot_bridge.source_provenance WHERE source_id='ca'",
+    "UPDATE pilot_bridge.source_provenance SET original_kind='api' WHERE source_id=(SELECT source_id FROM pilot_bridge.source_provenance WHERE target_table='accounting.journal' ORDER BY source_id LIMIT 1)",
 )
 
 
@@ -232,6 +236,8 @@ def local_transaction_adapter(state,wid,rev,readback=None,origin_faults=()):
             corruptions.extend([("UPDATE ledger_projection.line SET project_id=NULL WHERE project_id IS NOT NULL",'line.project_id'),("UPDATE ledger_projection.line SET cost_center_id=999 WHERE cost_center_id IS NOT NULL",'line.cost_center_id'),("UPDATE ledger_projection.line SET establishment_id=NULL WHERE establishment_id IS NOT NULL",'line.establishment_id')])
         if expected['budget']['budget_rows']:
             corruptions.extend([("UPDATE planning.budget_line SET amount='999'",'Contenu budgetaire'),("UPDATE planning.budget_line SET project_id=NULL WHERE project_id IS NOT NULL",'Contenu budgetaire'),("UPDATE planning.scenario SET validation_status='approved'",'Contenu budgetaire'),("UPDATE planning.budget_line SET deleted_at='2026-01-01'",'Contenu budgetaire'),("UPDATE core.period SET start_date='2026-04-01'",'Rapprochement budget/journal SQL divergent'),("UPDATE pilot_bridge.source_map SET source_status='approved' WHERE target_table='planning.budget_line' AND source_status='draft'",'source_map.source_status')])
+        if expected['journal_references']:
+            corruptions.append(("UPDATE accounting.journal SET name='Corrupted'",'RC11 contenu SQL divergent'))
         corruptions.extend((sql,'provenance source') for sql in origin_faults)
         for statement,expected_error in corruptions:
             def corrupt(conn,*args,**kwargs):
@@ -264,10 +270,18 @@ def main():
         assert os.getenv('DIAVIFIN_ALLOW_DISPOSABLE_PG_TEST')=='1' and os.getenv('PGDATABASE','').startswith('diavifin_test_')
         target=URL.create('postgresql+psycopg',username=os.environ['PGUSER'],password=os.environ['PGPASSWORD'],host=os.environ['PGHOST'],port=int(os.environ['PGPORT']),database=os.environ['PGDATABASE'])
     with tempfile.TemporaryDirectory() as td:
-        a,e,o,wid,url,eid=setup(td,analytic=True);path=url+'/unified-projection';raw=a.get(url).json();s=raw['state'];rev=raw['revision'];p=u.prepare(s,wid,rev);r=p['report'];assert r['approved_entries']==1 and r['approved_lines']==3 and r['journal_references']==1 and r['explicit_proposal_links']==1 and r['ledger_excluded_entries']==1 and r['ledger_excluded_lines']==2,r
-        assert Decimal(r['total_debit'])==Decimal(r['total_credit'])==Decimal('1200') and r['coverage']['projected']==r['commercial_and_directory_rows']+5
+        a,e,o,wid,url,eid=setup(td,analytic=True);path=url+'/unified-projection';raw=a.get(url).json();s=raw['state'];rev=raw['revision'];p=u.prepare(s,wid,rev);r=p['report'];assert r['approved_entries']==1 and r['approved_lines']==3 and r['journal_references']==len(s['rows'][l.JOURNAL]) and r['explicit_proposal_links']==1 and r['ledger_excluded_entries']==1 and r['ledger_excluded_lines']==2,r
+        assert Decimal(r['total_debit'])==Decimal(r['total_credit'])==Decimal('1200') and r['coverage']['projected']==r['commercial_and_directory_rows']+r['journal_references']+4
         assert r['analytic']['dimension_rows']==4 and r['analytic']['explicit_invoice_links']==3 and r['coverage']['by_form']['core.project']['projected']==1
         assert all(k not in r['cutover']['base_nonempty_fields_not_projected'] for k in r['analytic']['recovered_base_fields'])
+        assert r['journal_reference_coverage']['used_by_approved_entries']==1
+        assert r['journal_reference_coverage']['projected']==len(s['rows'][l.JOURNAL])
+        for field,value,reason in (('code','bad code','invalid_reference'),('code','AC','ambiguous_code'),
+                ('source_document_id','unmapped','document_not_migrated'),('source_type','unknown','invalid_origin')):
+            bad=copy.deepcopy(s);unused=next(x for x in bad['rows'][l.JOURNAL] if x['values']['code']=='CA');unused['values'][field]=value
+            check=u.prepare(bad,wid,rev)['report']['journal_reference_coverage']
+            assert check['preserved'][reason]==(2 if reason=='ambiguous_code' else 1)
+            assert check['projected']==len(s['rows'][l.JOURNAL])-check['preserved'][reason]
         assert p['links']==[{'source_id':'inv-a','source_form':'operations.invoice','entry_id':eid}] and not r['production_authorized'] and not r['full_migration']
         assert r['cutover']['status']=='blocked' and r['cutover']['source_of_truth']=='pilot_register' and r['cutover']['ledger_excluded_entries']==1 and r['cutover']['postgresql_validated'] is False and r['cutover']['production_cutover'] is False
         q=a.get(path);assert q.status_code==200 and q.json()==r and q.headers['cache-control']=='no-store',q.text
@@ -321,7 +335,7 @@ def main():
         assert excluded['markets']['contract_rows']==0 and excluded['markets']['preserved_contracts']
         assert excluded['markets']['invoice_links']==0 and excluded['cutover']['base_nonempty_fields_not_projected']['operations.invoice.contract_id']==1
         assert not market_plan['report']['cutover']['base_fields_without_preservation']
-        assert market_plan['report']['cutover']['base_nonempty_field_occurrences']==6+len(s['rows']['accounting.account'])
+        assert market_plan['report']['cutover']['base_nonempty_field_occurrences']==6+len(s['rows']['accounting.account'])+len(s['rows'][l.JOURNAL])
         def market_readback(engine):
             with engine.connect() as conn:
                 check_origins(conn,market_state,wid,rev)
