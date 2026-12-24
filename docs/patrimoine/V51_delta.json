@@ -464,7 +464,7 @@
     "tests/test_sage_intake_rc11.py": "8bee748c83760f2f82a10b0af278080908948216576262397db335509c5a35fa",
     "tests/test_sage_supervision_cloud5.py": "b992c8e2793caf2bd332ab6d9d354326b8c1597c44da2be7a5f0a942816635d3",
     "tests/test_server_entrypoint_rc17.py": "8e15a0fab35d174ae8359cefae88bf5b90cb263aee69e5c2fd17dd123ed4b45d",
-    "tests/test_unified_projection_rc312.py": "9b98ca380aa53bcd43f550ac2e909a3b079fdf941220a238ecb977e98e6982eb",
+    "tests/test_unified_projection_rc312.py": "4e057be104fdb217eae507cf9c38500b78f1df1756f60f3a919542ff98375511",
     "tests/test_v5_preflight.py": "dee521548b470bd0c17e1b94f80846475cfca292b42ee09fa4cff23cc55625a4",
     "tools/audit_rc312.py": "5565a2cc224978063c376476988e1d2ecb26e9591c7191ebf26e7fd04091ff01",
     "tools/cloud8_recipe.py": "6725ea6e16dfa1102af1053a97ae0446c5ae38e07d260c9aa0943bdad23e5f22",

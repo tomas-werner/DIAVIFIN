@@ -142,10 +142,24 @@ def with_historical(state):
                ['7111','2026-01-02','OD','TEST','Synthetic credit','',0,123456,-123456,3]],
         errors=[],alerts=[],totD=123456,totC=123456,openingD=0,openingC=0,ran=0,missing=0,balErrors=0,duplicates=0,
         min='2026-01-02',max='2026-01-02',accounts=2,counts={'OD':2},periodError='',created='2026-01-02T00:00:00Z')]
+    # A previous version with a blank balance, a repeated zero line and
+    # a missing piece must survive without contributing to active balances.
+    archived=copy.deepcopy(s['imports'][0])
+    archived.update(id='previous-fictional',hash='b'*64,deleted='2026-01-03T00:00:00Z',
+                    missing=2,duplicates=1,counts={'OD':4})
+    archived['lines'].extend([['5141','2026-01-02','OD','','Zero movement','',0,0,123456,n] for n in (4,5)])
+    archived['lines'].append(['7111','2026-01-02','OD','TEST','Settlement','',123456,0,None,6])
+    archived['lines'].append(['5141','2026-01-02','OD','TEST','Settlement','',0,123456,None,7])
+    archived.update(totD=246912,totC=246912,counts={'OD':6})
+    s['imports'].append(archived)
     return s
 
 
 def historical_checks(state,wid,rev):
+    state=copy.deepcopy(state)
+    both=u.prepare(state,wid,rev)['report']['historical_sage']
+    assert (both['projected_batches'],both['projected_lines'],both['selected_batches'])==(2,8,1)
+    state['imports'].pop()
     p=u.prepare(state,wid,rev)['report']['historical_sage']
     assert p['projected_batches']==p['selected_batches']==1 and p['projected_lines']==2 and p['preserved_batches']==0
     for change in (lambda b:b.update(totD=0),lambda b:b['lines'][0].__setitem__(0,'nonexistent'),
@@ -379,7 +393,7 @@ def main():
             with engine.connect() as conn:
                 check_origins(conn,market_state,wid,rev)
                 from backend.unified_read import read_verified
-                assert read_verified(conn,market_state,wid,rev)['evidence']['historical_sage']['lines_verified']==2
+                assert read_verified(conn,market_state,wid,rev)['evidence']['historical_sage']['lines_verified']==8
                 assert conn.execute(text("SELECT c.reference,c.validation_status,c.amount FROM operations.contract c JOIN operations.invoice i ON i.company_id=c.company_id AND i.contract_id=c.id WHERE i.invoice_number='A-01'")).one()==('M-SYNTHETIC','draft','1000.1234')
         local_transaction_adapter(market_state,wid,rev,readback=market_readback,origin_faults=ORIGIN_FAULTS)
         if pg:
@@ -414,7 +428,10 @@ def main():
                 check_origins(conn,s,wid,rev)
                 from backend.unified_read import read_verified
                 evidence=read_verified(conn,s,wid,rev)['evidence']['historical_sage']
-                assert evidence['lines_verified']==2 and evidence['postgresql_views_verified']
+                assert evidence['lines_verified']==8 and evidence['postgresql_views_verified']
+                assert evidence['batches_verified']==2 and evidence['selected_batches_verified']==1
+                assert conn.scalar(text('SELECT count(*) FROM accounting.v_sage_active_balance'))==2
+                assert conn.scalar(text('SELECT count(*) FROM accounting.v_sage_balance'))==4
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.seal')).scalar_one()==1
                 assert conn.execute(text('SELECT count(*) FROM accounting.journal_entry')).scalar_one()==0
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.line')).scalar_one()==7
