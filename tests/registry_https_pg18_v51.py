@@ -170,7 +170,8 @@ def exercise(td, tls, port_pg, owner, owner_pw):
         assert after["service"]["login_members"] == 1 and after["loader"]["login_members"] == 0
         assert after["loader"]["owner_admin_only"] == 1
     run(access + ["loader"], env=loader, ok=False)
-    assert json.loads(run(api + ["--check"], env=service))["registry_checked"]
+    report = json.loads(run(api + ["--check"], env=service))
+    assert report["registry_checked"] and report["certificate_verified"] and not report["https_verified"]
     run(api + ["--check"], env=dict(service, DIAVIFIN_SERVICE_URL=urls["load"]), ok=False)
     run(api + ["--check"], env=dict(service, DIAVIFIN_REQUIRE_MFA="0"), ok=False)
     print("PASS PG18 verified TLS, empty target, restricted one-time account setup, wrong role and MFA refusals", flush=True)

@@ -61,6 +61,39 @@ def service_paths(env):
                 key=private_path(tls / "server.key"), ca=private_path(tls / "ca.pem"))
 
 
+def verify_tls_config(paths):
+    """Exercise the local certificate, private key, trust chain and hostname.
+
+    Memory BIOs perform a real TLS handshake without opening any socket. This
+    is a certificate preflight, not proof that the deployed listener is live.
+    """
+    server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.load_cert_chain(paths["cert"], paths["key"])
+    client_ctx = ssl.create_default_context(cafile=str(paths["ca"]))
+    client_in, client_out, server_in, server_out = (ssl.MemoryBIO() for _ in range(4))
+    client = client_ctx.wrap_bio(client_in, client_out, server_hostname="localhost")
+    server = server_ctx.wrap_bio(server_in, server_out, server_side=True)
+    complete = [False, False]
+    for _ in range(16):
+        for i, peer in enumerate((client, server)):
+            if not complete[i]:
+                try:
+                    peer.do_handshake()
+                    complete[i] = True
+                except ssl.SSLWantReadError:
+                    pass
+        if all(complete):
+            return
+        outgoing = client_out.read(), server_out.read()
+        if not any(outgoing):
+            break
+        if outgoing[0]:
+            server_in.write(outgoing[0])
+        if outgoing[1]:
+            client_in.write(outgoing[1])
+    raise ValueError("Incomplete private TLS certificate verification")
+
+
 def connection_pool(url):
     options = runtime_limits().engine_options(url)
     options["connect_args"]["options"] += " -c search_path=public -c row_security=off"
@@ -83,8 +116,7 @@ def checked_engine(*, maintenance=False):
     if not maintenance:
         if not (checks["runtime_ready"] and checks["ocr_french_english_ready"]):
             raise ValueError("Runtime unavailable")
-        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(paths["cert"], paths["key"])
-        ssl.create_default_context(cafile=str(paths["ca"]))
+        verify_tls_config(paths)
     engine = connection_pool(url)
     try:
         with engine.connect().execution_options(isolation_level="REPEATABLE READ") as conn:
@@ -149,7 +181,8 @@ def main():
                 print(json.dumps({"backup_verified": result["local_decrypt_readback_verified"],
                                   "tables": len(result["tables"]), "production_authorized": False}))
             else:
-                print(json.dumps({"registry_checked": True, "read_only": True, "https_verified": False,
+                print(json.dumps({"registry_checked": True, "read_only": True, "certificate_verified": True,
+                                  "https_verified": False,
                                   "production_authorized": False}))
         finally:
             engine.dispose()

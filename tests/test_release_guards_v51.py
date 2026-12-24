@@ -4,10 +4,11 @@ from pathlib import Path
 import json
 import sys
 import tempfile
+import ssl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.production_check import profile
-from backend.private_registry import database_target
+from backend.private_registry import database_target, verify_tls_config
 from tools.prepare_production_registry import statements
 from tools.frontend_sources import read_sources
 from tools import candidate_integrity as ci, migration_versions as mv
@@ -21,7 +22,67 @@ def reject(fn, *args):
     raise AssertionError("Expected refusal")
 
 
+def certificate_preflight():
+    """Real in-memory TLS with valid and independently invalid certificates."""
+    from datetime import datetime, timedelta, timezone
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    now = datetime.now(timezone.utc)
+    def issue(name, *, issuer=None, expired=False):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        ca = issuer is None
+        builder = (x509.CertificateBuilder().subject_name(subject)
+                   .issuer_name(subject if ca else issuer[0].subject)
+                   .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                   .not_valid_before(now - timedelta(days=3))
+                   .not_valid_after(now + timedelta(days=-1 if expired else 2))
+                   .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True))
+        if not ca:
+            builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False)
+        return builder.sign(key if ca else issuer[1], hashes.SHA256()), key
+
+    ca = issue("Synthetic test CA")
+    wrong_ca = issue("Untrusted test CA")
+    leaf = issue("localhost", issuer=ca)
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        paths = {name:base / name for name in ("cert", "key", "ca")}
+        def write(server, authority, *, key=None):
+            paths["cert"].write_bytes(server[0].public_bytes(serialization.Encoding.PEM))
+            paths["key"].write_bytes((key or server[1]).private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+            paths["ca"].write_bytes(authority[0].public_bytes(serialization.Encoding.PEM))
+
+        write(leaf, ca)
+        verify_tls_config(paths)
+        for invalid, trust in ((issue("wrong.invalid", issuer=ca), ca),
+                               (leaf, wrong_ca), (issue("localhost", issuer=ca, expired=True), ca)):
+            write(invalid, trust)
+            # The old load-only check accepted these three configurations.
+            ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(paths["cert"], paths["key"])
+            ssl.create_default_context(cafile=str(paths["ca"]))
+            try:
+                verify_tls_config(paths)
+            except ssl.SSLCertVerificationError:
+                pass
+            else:
+                raise AssertionError("Invalid TLS certificate accepted")
+        write(leaf, ca, key=wrong_ca[1])
+        try:
+            verify_tls_config(paths)
+        except ssl.SSLError:
+            pass
+        else:
+            raise AssertionError("Mismatched TLS private key accepted")
+    print("PASS offline TLS handshake: trusted localhost, wrong name, wrong CA, expiry and wrong key")
+
+
 def main():
+    certificate_preflight()
     runtime_config = read_sources(ci.ROOT / "frontend")["runtime-config.js"]
     assert "tls-registry" in runtime_config and "Registre privé" in runtime_config
     args = ("diavifin_live", "diavifin_app", "diavifin_loader")

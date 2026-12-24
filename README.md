@@ -332,7 +332,7 @@ Les actions métier initiales concernent la famille 17 dans son ensemble, qui co
 | `DIAVIFIN_PRIVATE_TLS_DIR` | Répertoire de `server.pem`, `server.key` et `ca.pem` pour localhost |
 | `TMPDIR` | Répertoire de travail distinct de ceux des clés, des certificats et des sauvegardes |
 
-Utiliser des répertoires réservés au compte de service (0700), des fichiers privés (0600) et des chemins absolus sans lien symbolique. Exécuter `python -m backend.private_registry --check`, puis `python -m backend.private_registry --serve` uniquement après réception. Depuis une autre console privée, exécuter `python -m backend.private_registry --health` pour contrôler le certificat et la réponse HTTPS. Aucun de ces contrôles ne signe la réception métier.
+Utiliser des répertoires réservés au compte de service (0700), des fichiers privés (0600) et des chemins absolus sans lien symbolique. Exécuter `python -m backend.private_registry --check`, qui vérifie aussi la confiance du certificat, sa validité et le nom `localhost` par une négociation TLS en mémoire (sans écoute réseau). Exécuter `python -m backend.private_registry --serve` uniquement après réception. Depuis une autre console privée, exécuter `python -m backend.private_registry --health` pour contrôler le certificat et la réponse HTTPS. Aucun de ces contrôles ne signe la réception métier.
 
 Pour une sauvegarde, exécuter `python -m backend.private_registry --backup /chemin/prive/instantane.dfb` avec un nouveau nom à chaque exécution. Le programme vérifie le déchiffrement et la relecture, exclut les sessions et refuse l’écrasement. Sauvegarder séparément les clés, les rôles et les paramètres du serveur. Planifier les sauvegardes sur l’hôte et vérifier une restauration isolée avant l’ouverture aux utilisateurs.
 
