@@ -307,6 +307,21 @@ def verify_historical(conn, plan, ids, company):
     require(conn.execute(text('SELECT count(*) FROM accounting.sage_batch WHERE company_id=:c'),dict(c=company)).scalar_one()==len(batch_ids))
     require(set(map(tuple,conn.execute(text('SELECT fiscal_year_id,batch_id FROM accounting.sage_selection WHERE company_id=:c'),dict(c=company))))==selected)
     if conn.dialect.name=='postgresql':
+        # Check both directions with multiplicity. A row count alone cannot
+        # detect an archived version substituted for the selected version.
+        mismatch=conn.execute(text("""WITH wanted AS (
+            SELECT v.* FROM accounting.v_sage_balance v
+            JOIN accounting.sage_selection s USING(company_id,fiscal_year_id,batch_id)
+            WHERE v.company_id=:c
+        ), actual AS (
+            SELECT * FROM accounting.v_sage_active_balance WHERE company_id=:c
+        )
+        SELECT EXISTS (
+            (SELECT * FROM wanted EXCEPT ALL SELECT * FROM actual)
+            UNION ALL
+            (SELECT * FROM actual EXCEPT ALL SELECT * FROM wanted)
+        )"""),dict(c=company)).scalar_one()
+        require(not mismatch)
         events=conn.execute(text('SELECT fiscal_year_id,new_batch_id,old_batch_id,event_type FROM accounting.sage_selection_event WHERE company_id=:c'),dict(c=company)).all()
         require(set(map(tuple,events))=={(fy,bid,None,'insert') for fy,bid in selected} and len(events)==len(selected))
     return {'batches_verified':len(rows),'lines_verified':line_count,'account_balances_verified':balances,'selected_batches_verified':len(selected),

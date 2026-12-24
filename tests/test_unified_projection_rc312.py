@@ -432,6 +432,19 @@ def main():
                 assert evidence['batches_verified']==2 and evidence['selected_batches_verified']==1
                 assert conn.scalar(text('SELECT count(*) FROM accounting.v_sage_active_balance'))==2
                 assert conn.scalar(text('SELECT count(*) FROM accounting.v_sage_balance'))==4
+                # Same cardinality, wrong version. Roll back the disposable view.
+                savepoint=conn.begin_nested()
+                try:
+                    conn.execute(text('''CREATE OR REPLACE VIEW accounting.v_sage_active_balance AS
+                        SELECT v.* FROM accounting.v_sage_balance v
+                        WHERE NOT EXISTS (SELECT 1 FROM accounting.sage_selection s
+                            WHERE (s.company_id,s.fiscal_year_id,s.batch_id)=
+                                  (v.company_id,v.fiscal_year_id,v.batch_id))'''))
+                    assert conn.scalar(text('SELECT count(*) FROM accounting.v_sage_active_balance'))==2
+                    try:read_verified(conn,s,wid,rev)
+                    except ValueError as exc:assert 'Historical Sage SQL readback differs' in str(exc)
+                    else:raise AssertionError('Archived version accepted as active')
+                finally:savepoint.rollback()
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.seal')).scalar_one()==1
                 assert conn.execute(text('SELECT count(*) FROM accounting.journal_entry')).scalar_one()==0
                 assert conn.execute(text('SELECT count(*) FROM ledger_projection.line')).scalar_one()==7
